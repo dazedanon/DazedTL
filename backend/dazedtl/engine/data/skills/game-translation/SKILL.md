@@ -252,6 +252,7 @@ Look for these indicator files in the game folder:
 | `Engine/` + `*.pak`/`*.utoc`/`*.ucas` | **Unreal** | `engine-unreal.md` | retoc/repak/UAssetGUI → patch pak |
 | `*.xp3` | **KiriKiri** | `engine-vn-engines.md` | XP3 unpack, patch.xp3 |
 | `Scene.pck` + `Gameexe.dat` + `SiglusEngine.exe` | **Siglus** | `engine-vn-engines.md` | Binary patch Scene.pck + exe + g00 |
+| `*.sec5` + `*.iar` / `*.war` (exe description `solfasys`) | **SAS5** | **`engine-sas5.md`** | Rebuilt `.sec5`, patched `.exe` UI and repacked `.iar` |
 | `*.ypf` / `*.ystb` | **YU-RIS** | `engine-vn-engines.md` | YPF/YSTB extract/repack |
 | `resources/app.asar` or `app/` + `data/scenario/*.ks` | **TyranoScript/Builder** | **`engine-tyranoscript.md`** | Build-dependent loose override or verified ASAR installer |
 | `*.pck` (Godot) | **Godot** | `engine-vn-engines.md` | PCK extract/repack |
