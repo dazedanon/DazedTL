@@ -60,7 +60,7 @@ Read `references/project-lifecycle.md` for the required source preservation, loc
 These are part of the same starting prompt, before and after the engine-specific translation work.
 `main` contains only the reviewed runtime patch and minimal repository metadata.
 `original` retains matching untranslated runtime files for restores and version updates; translation-only additions have no fabricated original.
-All `.dazedtl` working records, source copies and QA artifacts remain ignored on both.
+All `.dazedtl` working records, source copies and QA artifacts remain ignored on both; Git keeps only the portable guidance the lifecycle names.
 In DazedTL, the app commits your changes to the game as checkpoints itself; outside it, use the live `git-scope` helper the lifecycle describes before patch checkpoints.
 Read `references/progress-reporting.md` and maintain the compact progress panel after each saved batch or milestone, and at least every 10 minutes during active work.
 Report it with the project helper's `progress --input <report>`; keep the narrative in `status.md`.

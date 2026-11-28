@@ -94,8 +94,9 @@ Git setup, extraction and guidance, then stops before translation or injection.
 ## 2. Preserve work that can be resumed
 
 The handoff identifies `.dazedtl/len-method/work/` as the default location for authored tools, translated text records, image sources, research and QA notes.
-All `.dazedtl` files are local and ignored on both `main` and `original`, including glossary, settings, `project.json`, `progress.json` and `status.md`.
-Preserve these records and export them under `work/`; the patch repository does not protect ignored files.
+Git keeps the game's portable guidance on `main` only, out of every patch ZIP and download: `.dazedtl/glossary.txt`, `.dazedtl/settings.json`, `.dazedtl/skills/*.md` and the game-root `AGENTS.md`; the app commits them, so leave them tracked.
+Every other `.dazedtl` file is local and ignored on both `main` and `original`, including `project.json`, `progress.json`, `status.md` and everything under `work/`.
+Preserve those records as exports under `work/` yourself; the patch repository does not protect ignored files.
 Export database-backed translations to stable JSONL/JSON/CSV records there for recovery and review.
 Keep existing project-local adaptations and do not delete working files while removing them from Git tracking.
 Do not force-add work records to either game branch.

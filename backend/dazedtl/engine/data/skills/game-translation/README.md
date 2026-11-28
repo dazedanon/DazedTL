@@ -17,7 +17,7 @@ Copy only the needed tools before adapting or running scripts that write beside 
 
 The starting prompt also runs the lifecycle in `references/project-lifecycle.md`: preserve the source, set up or reuse Git through the helper's `operation git_setup`, and keep local checkpoints, which DazedTL makes itself in Assistant-led.
 New Len baselines retain native game bytes and their reviewed ignore rules.
-Authored tools, translated text records and QA notes belong in the project's versioned `.dazedtl/len-method/work/`; generated context and provider state remain local.
+Authored tools, translated text records and QA notes belong in the project's `.dazedtl/len-method/work/`, which Git ignores; generated context and provider state remain local too.
 For a later release, use **Start game update** on the project's **Checkpoints** tab, then **Copy post-update task**.
 
 Run the self-check from anywhere:
