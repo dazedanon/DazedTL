@@ -191,6 +191,30 @@ class CensusTests(unittest.TestCase):
                 ("tag:chara_new.storage", "あかね.png"),
             },
         )
+        # Inline tags cut a line into pieces. The punctuation beside a name
+        # macro or a line break tag belongs to a line that is sent, so it is
+        # no unsent line: listed as one, no unit could ever hold it, since
+        # the unit's whole line holds a word. A line whose body is
+        # punctuation alone stays listed, whatever tags it carries.
+        scenario = (
+            "【[name]】「……[name]、おはよう。」\n"
+            "「……[r]おはよう」\n"
+            "「……」[p]\n"
+            '[voice storage="あかね.ogg"]！？[l]……[p]\n'
+        )
+        result = scan({"data/scenario/first.ks": scenario.encode()})
+        self.assertEqual(
+            [(entry["location"], entry["runs"]) for entry in result["unsent"]],
+            [("3:0", ["「", "」"]), ("4:25", ["！？"])],
+        )
+        self.assertEqual(
+            census.unsent(result, ["「……」", "！？"], []),
+            ({"runs": 3, "extracted": 3}, []),
+        )
+        self.assertEqual(
+            [entry["runs"] for entry in result["entries"]],
+            [["、おはよう。」"], ["おはよう」"], ["あかね"]],
+        )
         renpy = census.read_renpy('# メモ\ne "やあ"\ndefine e = Character("エリ")\n')
         self.assertEqual(
             [(field, text) for _kind, _at, field, text in renpy],

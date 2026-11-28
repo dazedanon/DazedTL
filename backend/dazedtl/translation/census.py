@@ -466,7 +466,10 @@ def read_code(kind, text, ruby=False, multiline=False):
 def read_kag(text):
     """KiriKiri and TyranoScript scenarios: comments, labels and their save
     titles, speaker lines, tag attributes and body text; iscript blocks are
-    read as code."""
+    read as code. Inline tags cut a line's body into pieces, and a piece of
+    punctuation alone is listed only when no other piece of its line holds a
+    word: beside one, such as the 「 before a line break tag, it is part of a
+    line that is sent, which no unit holds as marks."""
     rows, script, start = [], None, 0
     for number, line in enumerate(text.splitlines(), 1):
         stripped = line.strip()
@@ -494,23 +497,20 @@ def read_kag(text):
         elif stripped.startswith("@"):
             rows += _tag(f"{number}:0", stripped[1:])
         else:
-            position = 0
+            position, pieces = 0, []
             for match in re.finditer(r"\[([^\]]*)\]", line):
-                if line[position : match.start()].strip():
-                    rows.append(
-                        (
-                            "script:ks",
-                            f"{number}:{position}",
-                            "body",
-                            line[position : match.start()],
-                        )
-                    )
-                rows += _tag(f"{number}:{match.start()}", match.group(1))
+                pieces.append((position, "body", line[position : match.start()]))
+                pieces.append((match.start(), "tag", match.group(1)))
                 position = match.end()
-            if line[position:].strip():
-                rows.append(
-                    ("script:ks", f"{number}:{position}", "body", line[position:])
-                )
+            pieces.append((position, "body", line[position:]))
+            worded = any(
+                field == "body" and runs(piece) for _at, field, piece in pieces
+            )
+            for at, field, piece in pieces:
+                if field == "tag":
+                    rows += _tag(f"{number}:{at}", piece)
+                elif piece.strip() and (runs(piece) or not worded):
+                    rows.append(("script:ks", f"{number}:{at}", "body", piece))
     return rows
 
 
