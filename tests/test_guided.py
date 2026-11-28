@@ -2639,6 +2639,17 @@ class GuidedTests(unittest.TestCase):
         )
         self.assertIsNone(self.guided.context_status(self.identity)["layout"])
         self.backend.workflows.apply_layout_settings.assert_not_called()
+        # An Assistant-led project that never opened Guided steps has no
+        # Guided work: the helper's context told its assistant to open
+        # Translation to initialize a workspace that was already set up.
+        self.backend.workflows.projects.clear()
+        with self.assertRaisesRegex(ValueError, "Open Translation to initialize"):
+            self.guided.context_status(self.identity)
+        self.projects.choose_method(self.identity, "len")
+        with self.assertRaisesRegex(ValueError, "Assistant-led.*nothing needs"):
+            self.guided.context_status(self.identity)
+        self.backend.workflows.projects["native"] = self.native
+        self.projects.choose_method(self.identity, "guided")
         # A report that could not measure the windows finishes the task and
         # keeps the widths; another game's report says nothing.
         unmeasured = {**report, "layout": None}

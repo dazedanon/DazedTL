@@ -98,7 +98,7 @@ Save the extracted lines as source units and run the project helper's `organize`
 Each request carries the system prompt and matched glossary, for direct translation and API runs alike.
 SFX and reference translations are advisory.
 Organize again after guidance changes; retain the request fingerprint with retries and review records.
-The helper's `context` reads the verified context investigation results and the current guidance document revisions.
+The helper's `context` is Guided steps' and reads nothing here: this route's context is `context.json` and `setup.md`, and the helper's `state` reports where the work stands.
 The compiler itself makes no API calls and exports no credentials.
 
 For dialogue, give each unit the speaker the engine's own evidence names.

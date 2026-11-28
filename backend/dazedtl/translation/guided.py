@@ -206,9 +206,17 @@ class Guided:
             )
 
     def record(self, project_id):
+        """The project and its Guided work, which only opening Translation in
+        Guided steps starts. An Assistant-led project that never did has none
+        and nothing to initialize, so it is told whose command it ran, such as
+        the helper's `context`."""
         project = self.projects.get(project_id)
         native = self.backend.workflows.projects.get(project.get("backend_id"))
         if not native or native["source"] != project["source"]:
+            if project.get("method") == "len":
+                raise ValueError(
+                    "This reads Guided steps' work, which an Assistant-led project doesn't have; nothing needs initializing. The helper's state shows where this project's work stands."
+                )
             raise ValueError("Open Translation to initialize this game's workspace.")
         if native["engine"] not in {"MVMZ", "ACE"}:
             raise ValueError(

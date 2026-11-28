@@ -686,7 +686,7 @@ def main():
     event_text.add_argument("--apply", action="store_true")
     commands.add_parser(
         "context",
-        help="Read verified context investigation results and current document revisions",
+        help="Guided steps only: read verified context investigation results and current document revisions",
     )
     census_command = commands.add_parser(
         "census",
