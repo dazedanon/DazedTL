@@ -57,11 +57,32 @@ reads `*.rbr` from that temp folder.
 
 So a patch has to either rebuild the 3-4 GB pack or reach that temp folder. The
 temp folder is fully populated before the player process exists, which makes an
-**overlay** the cheap answer: register an `AppDomainManager` in
-`data\bakinplayer.exe.config` (three lines), and it runs before `Main`, reads
-`launchDir`/`tempDir` out of `/TMP=`, and copies `<launchDir>\translation\` over
-the temp folder. No game binary is modified; reverting is restoring one config
-file. Working hook: `BakinTLHook/` in the reference pipeline.
+**overlay** the cheap answer: a hook that runs before the engine reads anything
+takes `launchDir`/`tempDir` out of `/TMP=` and copies `<launchDir>\translation\`
+over the temp folder. No game binary is modified; reverting is restoring one
+config file and deleting what the patch added.
+
+### Delivery needs two hooks
+
+Every patch ships both, whatever system it was made on: players use Windows, Linux and Steam Deck, and neither hook runs on the other's.
+
+- **Windows: `BakinTranslationHook.dll`**, an `AppDomainManager` registered by two lines in `data\bakinplayer.exe.config`, which runs before `Main`.
+  Only .NET Framework reads them; Wine's Mono ignores `appDomainManagerAssembly`, so with this hook alone the game stays fully Japanese under Wine and Proton.
+- **Wine/Proton: `BakinTranslationHookWine.dll` and `data\common.dll.config`**, which holds `<dllmap dll="nvapi64.dll" target="BakinTranslationHookWine.dll" />`.
+  That call is the one to map because `bakinplayer.exe` makes it first (`Yukar.Common.WindowsShellAPI.InitializeDedicatedGraphics`), before the engine reads the project, and inside a catch-all, so the missing entry point does no harm.
+  Only Mono reads a `<dllmap>`, so on Windows neither file does anything.
+- **The Wine hook must also declare the process DPI aware** (`SetProcessDPIAware`, before any window exists).
+  In a prefix above 96 DPI Wine scales the windows of unaware processes and Bakin's OpenGL surface does not follow: the game, untranslated too, draws a 256x256 corner of a black window.
+  A black capture or a corner of a picture is this, not the capture tool.
+- **A `.dlp` plugin in `data\` is too late**: the engine loads it on its plugin scan, after it has read the roms.
+- **A simulated start proves nothing about delivery.**
+  Starting the player yourself on a temp folder you already overlaid skips the launcher and the hook, so it looks right with a hook that never runs.
+  Open the game's own `.exe` the way its player does, from its own folder (the launcher reads `data` from the working directory), and read the screen; under Wine the hook also leaves `%TEMP%\bakin_translation_hook.txt` ("copied N files, 0 failed").
+
+Take delivery from the Artesia pipeline for either build: `BakinTLHook/` (both hooks, `build-wine.sh` for the Wine one), `tools/build_patch.py` (stages the patch; `dist/files.json` lists its files) and `tools/canary.py` (install, uninstall).
+The Miyutsure copies carry only the Windows hook.
+Before the canary, check that the game's `common.dll` still makes that `nvapi64.dll` call, with `BakinApi` or a search for the name, and that the game ships no `common.dll.config` of its own.
+The Wine hook has run in a real game only on Sacrificial Saint Charlotte, under Proton, without the removal of the unpacked maps it shares with the Windows one, which has run only on made-up files under Wine; the pair has not been tried on Windows.
 
 ## Do not hand-write a parser
 
@@ -739,7 +760,7 @@ scope-discipline rule in `SKILL.md`).
 - `roundtrip`: **138/138 rom files byte-identical**
 - **no-op inject**: all 27,890 units extracted, re-applied and written back,
   **138/138 byte-identical** - extraction and injection are lossless
-- **canary build**: title, glossary terms, UI labels and map names replaced,
-  installed, launched; the process reported the injected window title
+- **canary build** (Windows): title, glossary terms, UI labels and map names
+  replaced, installed, launched; the process reported the injected window title
 - **image canary**: a texture repointed at a loose scrambled substitute rendered
   in-game
