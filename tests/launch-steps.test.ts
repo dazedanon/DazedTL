@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   launchAsked,
+  launchShown,
   launchStanding,
 } from "../app/src/features/translation/launchSteps.ts";
 
@@ -41,6 +42,35 @@ test("Progress asks only about the finished build, once the patch waits for it o
     assert.equal(launchAsked(state(), last), true);
   }
   assert.equal(launchAsked(state(patch), steps(step("final", passed))), false);
+});
+
+test("Progress says once how the finished build was seen, on the patch built from it", () => {
+  const launch = steps(step("final", { ...passed, checked_at: "2026-11-29" }));
+  const shown = (at: string | null, phases = {}) =>
+    launchShown(
+      {
+        progress: { phases },
+        release: {
+          artifacts: at
+            ? [{ kind: "patch", launch: { seen: "passed", at } }]
+            : [],
+        },
+      } as never,
+      launch,
+    );
+  assert.equal(shown(null), true);
+  assert.equal(shown("2026-11-29"), false);
+  // A patch from an earlier build says nothing of this one.
+  assert.equal(shown("2026-11-01"), true);
+  const open = steps(step("final"));
+  assert.equal(
+    launchShown({ progress: null, release: null } as never, open),
+    false,
+  );
+  assert.equal(
+    launchShown(state({ qa: "complete", patch: "active" }), open),
+    true,
+  );
 });
 
 test("a step reads as its check, unless the user answered for it", () => {

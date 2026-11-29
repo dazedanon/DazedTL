@@ -74,7 +74,7 @@ PACKAGE = {
     "cannot-look": "DazedTL couldn't look at the finished build when it started it.",
     "failed": "The finished build didn't pass its launch check.",
     "look": "Nobody has looked at the finished build's picture yet.",
-    "outdated": "The game's files changed since the finished build was seen running.",
+    "outdated": "The game's files changed since the finished build was checked.",
 }
 # The records as polls read them, each while its file holds.
 _records = Digests(limit=64)

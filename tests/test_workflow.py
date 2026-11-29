@@ -2678,7 +2678,10 @@ class WorkflowTests(unittest.TestCase):
                 final.index("launch-check --step final"),
                 final.index("Use operation package"),
             )
-            for sentence in re.split(r"(?<=[.:])\s", text):
+            # What other checks may leave pending, a launch check may not.
+            other = "check other than a launch check"
+            self.assertEqual(text.count(other), 1)
+            for sentence in re.split(r"(?<=[.:])\s", text.replace(other, "check")):
                 if re.search(r"canary|launch|running game|window|capture", sentence):
                     self.assertNotRegex(sentence, r"\b(pending|optional)\b")
         update = prompt("1.1")

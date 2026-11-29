@@ -43,7 +43,7 @@ import {
 import { assistantRunState, phaseStates } from "./assistantPhases";
 import { DeclinedLines } from "./DeclinedLines";
 import { LaunchCheck, launchRunning } from "./LaunchCheck";
-import { launchAsked, launchFinal } from "./launchSteps";
+import { launchAsked, launchShown } from "./launchSteps";
 import { modeLabels } from "./OptionsPanel";
 import { OpenReleaseFolder, patchWaiting } from "./ReleaseTab";
 import { ReleaseArtifactRow } from "../guided/Release";
@@ -117,7 +117,7 @@ export function ProgressPanel({
     now - new Date(activity!).getTime() > QUIET_MINUTES * 60_000;
   const launch = state.launch;
   const asked = !!launch && launchAsked(state, launch);
-  const launchCheck = launch && (asked || launchFinal(launch).stands) && (
+  const launchCheck = launch && launchShown(state, launch) && (
     <LaunchCheck
       state={state}
       launch={launch}

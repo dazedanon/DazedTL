@@ -249,9 +249,7 @@ export function ReleaseContent({
 
 /** How the finished build a patch holds was seen running. */
 function packagedLaunch({ seen, at }: PackagedLaunch) {
-  const when = at
-    ? ` · ${new Date(at).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}`
-    : "";
+  const when = at ? ` · ${new Date(at).toLocaleString()}` : "";
   return (
     {
       passed: "Seen running on this computer",

@@ -7,6 +7,7 @@ No API credentials belong in adapter files or prompts.
 ## Project helper
 
 The assistant runs the generated command prefix with `scripts/project.py`, which talks only to the running app's authenticated loopback endpoint, never through a proxy or redirects.
+Keep DazedTL open; after it reopens, the same command reconnects and resumes saved state.
 
 - Start with `state`: it reports the portable options, Git state, whether the original game files are recorded, saved progress, drafts, frozen runs and any run that needs recovery.
 - Record the engine with `identify` and a project-relative investigation report.
@@ -22,7 +23,7 @@ The helper also drives the app's tasks:
 | `images` | Runs Assistant-led's Images steps, `--scan`, `--investigate`, `--translate` and `--apply`, and `--status` names the next. Images decoded from the game's archives go in a game folder named with `--scan --root`. |
 | `qa` | Text QA: `--prepare` prepares or resumes its task, whose README the assistant follows; `--apply` applies findings (`--wait` for the user's answers) as a checkpoint on RPG Maker MV/MZ and VX Ace, or elsewhere as correction receipts to inject ([units_qa](../backend/dazedtl/translation/units_qa.py)); `--undo`/`--apply-again` undo or redo one. Off RPG Maker, or with Checks only, `--check` runs text-only checks. |
 | `playtest` | The release playtest for MV/MZ: `--run` plays the game in a hidden window, `--stops FILE` adds places to visit, and `--fix` writes the fixes plugin only once a play with it breaks nothing new. |
-| `launch-check` | Starts the game as its player does and reads its window, at three `--step`s: `untouched` and `canary`, reported to the user, and `final`, which `package` waits for. `--text` names translated text that must show, `--looked` what its picture showed; only the user's answer in the app, which `--wait` waits for, stands in for `final` ([launch_gate](../backend/dazedtl/translation/launch_gate.py)). |
+| `launch-check` | Starts the game as its player does and reads its window: `--step untouched` and `canary` to report to the user, `final` for `package`. `--text` names translated text that must show, `--looked` what the picture showed ([launch_gate](../backend/dazedtl/translation/launch_gate.py)). |
 
 ### Sandboxed connections
 
@@ -174,7 +175,8 @@ Every change DazedTL makes to the game is a [checkpoint](architecture.md#checkpo
 - The app also checkpoints the assistant's own work at each progress report and when a translation run ends, named for the phase the last report named, and `write_rpgmaker` and `rebase_rpgmaker` wait for that checkpoint.
 - Undoing a phase's checkpoint, or going back past it, reopens that phase and every later one, and a game update reopens extraction and the phases after it ([progress_report](../backend/dazedtl/translation/progress_report.py)).
 - Changes made outside DazedTL get a checkpoint of their own before the next change DazedTL makes.
-- DazedTL takes no new backups: `backups` lists older ones, and `restore_backup` restores one into a new folder outside the game without overwriting anything; the [user guide](user-guide.md#backups-from-before-checkpoints) covers recovery without the app.
+- Don't create full workspace copies or checkpoint ZIPs.
+  DazedTL takes no new backups: `backups` lists older ones, and `restore_backup` restores one into a new folder outside the game without overwriting anything; the [user guide](user-guide.md#backups-from-before-checkpoints) covers recovery without the app.
 
 Packaging:
 

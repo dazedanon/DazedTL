@@ -42,8 +42,8 @@ still define the scope; a legacy project.json task label does not.
 Continue until the local delivery is verified or a question only the user can answer
 blocks progress: spending approval, a missing API connection, denied access, the finished
 build's launch check that does not pass, or a decision no source evidence settles. Never ask
-for routine confirmations or for checks you can make yourself; record any other check you
-cannot make as pending and continue.
+for routine confirmations or for checks you can make yourself; record any check you cannot
+make, other than a launch check, as pending and continue.
 Finish independent work before asking. In API mode, show the cost in the conversation;
 the user approves it with the button on DazedTL's Progress tab, the only way a run
 starts. Do not ask the user to estimate requests in the app or copy a second prompt.

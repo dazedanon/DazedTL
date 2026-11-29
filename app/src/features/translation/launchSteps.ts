@@ -56,6 +56,22 @@ export const launchFinal = (launch: LaunchSteps) =>
   launch.steps[launch.steps.length - 1];
 
 /**
+ * Whether Progress shows the launch check: while the user is asked, and once
+ * it stands, unless the row of the patch built from it says the same.
+ */
+export function launchShown(
+  state: Pick<TranslationState, "progress" | "release">,
+  launch: LaunchSteps,
+) {
+  const final = launchFinal(launch);
+  const patch = state.release?.artifacts.find((item) => item.kind === "patch");
+  return (
+    launchAsked(state, launch) ||
+    (final.stands && launchStanding(final).at !== (patch?.launch?.at ?? ""))
+  );
+}
+
+/**
  * Whether the user is asked about the finished build: once the patch waits
  * for it, or its check was tried and did not pass.
  */

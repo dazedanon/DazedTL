@@ -3201,7 +3201,7 @@ export const scenarios = {
           );
           const kept = fs.readFileSync(map);
           fs.writeFileSync(map, Buffer.concat([kept, Buffer.from("\n")]));
-          await refused("changed since the finished build was seen running");
+          await refused("changed since the finished build was checked");
           fs.writeFileSync(map, kept);
           const launch = await launchSteps(page);
           if (launch.package)
@@ -3223,6 +3223,9 @@ export const scenarios = {
           if (patch.launch?.seen !== "passed")
             throw new Error(`The patch's build: ${JSON.stringify(patch)}`);
           await page.waitText("Seen running on this computer");
+          // The patch's row says it, so no panel says it again.
+          if ((await page.text()).includes("Launch check"))
+            throw new Error("Progress says twice how the build was seen.");
           await page.shot(path.join(state.work, "logs", "launch-packaged.png"));
         },
       ],

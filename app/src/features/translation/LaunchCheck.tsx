@@ -17,13 +17,7 @@ import { Modal } from "../../ui/Modal";
 import { StatusPanel } from "../../ui/StatusPanel";
 import { launchFinal, launchStanding } from "./launchSteps";
 
-const when = (at: string) =>
-  new Date(at).toLocaleString([], {
-    day: "numeric",
-    month: "short",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+const when = (at: string) => new Date(at).toLocaleString();
 
 /** The check that is running now, started here or by the assistant. */
 export const launchRunning = (jobs: TranslationJob[]) =>
