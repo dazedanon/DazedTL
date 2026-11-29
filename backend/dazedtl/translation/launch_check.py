@@ -14,8 +14,8 @@ The record stands for the game's files as they were: it binds the files of
 the translation's patch (operations.translation_files), none before Git is
 set up, and `read` says it is out of date once that set or any file in it
 changes, so a check of the untouched game never passes for the translated
-one. An earlier picture is removed before the game starts, so a check that
-saw no window leaves none.
+one. A check that saw no window removes the earlier picture with the
+earlier record, so none is left to be taken for its own.
 
 `programs` and `choose` name the program a player starts: the one given,
 else the one the last check started, else the only program at the top of
@@ -36,6 +36,7 @@ LABEL = "Check that the game starts"
 FOLDER = ".dazedtl/launch-check"
 RECORD = FOLDER + "/record.json"
 CAPTURE = FOLDER + "/capture.png"
+FRESH = FOLDER + "/capture.new.png"
 VERSION = 1
 OUTCOMES = ("seen", "no-window", "not-started", "running", "cannot-look")
 OUTDATED = "The game's translated files have changed since this check; check again."
@@ -112,8 +113,9 @@ def run(root, executable, paths, stopped, progress):
     root = Path(root)
     program = project_path(root, executable)
     capture = project_path(root, CAPTURE, exists=False)
+    fresh = project_path(root, FRESH, exists=False)
     capture.parent.mkdir(parents=True, exist_ok=True)
-    system.unlink(capture, missing_ok=True)
+    system.unlink(fresh, missing_ok=True)
     files = bound(root, paths)
     said = "Starting the game"
 
@@ -127,7 +129,13 @@ def run(root, executable, paths, stopped, progress):
         progress(said)
         return stopped()
 
-    answer = game_launch.look(program, root, capture, stopped=asked, progress=told)
+    answer = game_launch.look(program, root, fresh, stopped=asked, progress=told)
+    # The record and its picture change together, once the look has
+    # answered: a check stopped midway leaves the last one whole.
+    if fresh.is_file():
+        system.replace(fresh, capture)
+    else:
+        system.unlink(capture, missing_ok=True)
     record = {
         "version": VERSION,
         "checked_at": datetime.now(UTC).isoformat(timespec="seconds"),

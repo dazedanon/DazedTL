@@ -453,6 +453,22 @@ class RecordTests(unittest.TestCase):
         self.assertNotIn("capture", saved)
         self.assertFalse((self.root / launch_check.CAPTURE).exists())
 
+    def test_a_check_stopped_midway_leaves_the_last_one_whole(self):
+        saved = self.check()
+
+        def stopped(*_arguments, **_options):
+            raise InterruptedError
+
+        with (
+            mock.patch.object(game_launch, "look", stopped),
+            self.assertRaises(InterruptedError),
+        ):
+            launch_check.run(
+                self.root, "Game.exe", self.paths, lambda: True, lambda _message: None
+            )
+        self.assertEqual(launch_check.read(self.root, self.paths), saved)
+        self.assertTrue((self.root / launch_check.CAPTURE).is_file())
+
     def test_no_check_reads_as_none(self):
         self.assertIsNone(launch_check.read(self.root, self.paths))
 
