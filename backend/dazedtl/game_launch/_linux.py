@@ -520,15 +520,18 @@ class Desktop:
                 except OSError:
                     continue
 
-    def finish(self):
+    def finish(self, hurried=False):
         """Ends what is left of the opener DazedTL started and of its
-        helpers."""
+        helpers; *hurried* ends them by force without waiting."""
         if self.launch and self.launch.poll() is None:
             system.stop_tree(self.launch, force=True)
             try:
-                self.launch.wait(timeout=5)
+                self.launch.wait(timeout=0.5 if hurried else 5)
             except subprocess.TimeoutExpired:
                 pass
+        if hurried:
+            self.end(self._helpers(), force=True)
+            return
         for force in (False, True):
             helpers = self._helpers()
             if not helpers:

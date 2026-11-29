@@ -274,8 +274,9 @@ class X11:
             if not self.lib.XGetWindowAttributes(self.display, window, attributes):
                 continue
             # A minimized window is marked hidden, and unmapped by window
-            # managers that keep X11's own way; every window behind a
-            # locked screen is marked hidden too. None is drawn anywhere.
+            # managers that keep X11's own way; every window is marked
+            # hidden too while the screen is off or locked. None is drawn
+            # anywhere.
             hidden = self._atom("_NET_WM_STATE_HIDDEN") in self._numbers(
                 window, "_NET_WM_STATE"
             ) or self._numbers(window, "WM_STATE")[:1] == [_ICONIC]

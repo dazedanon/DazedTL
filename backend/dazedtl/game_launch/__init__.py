@@ -25,7 +25,7 @@ each keeps them):
   game's files or were opening them, never a game the user had open, and
   it removes only what those processes left in the temporary folder.
 - It answers only once the game it started is closed, so no game comes up
-  after the answer.
+  after the answer, and a look that is stopped ends the game at once.
 
 The picture's fact is how much of it differs from its most common colour:
 a window that draws nothing, or only a corner, is mostly one flat colour.
@@ -59,14 +59,19 @@ LONGEST_SECONDS = 180
 POLL_SECONDS = 0.5
 LOOK_SECONDS = 2.0
 STILL = 3
-# A window nothing shows, minimized or behind a locked screen, is given
-# this long to come back before the look gives up on its picture.
+# A window nothing shows, minimized or on a screen that is off or locked,
+# is given this long to come back before the look gives up on its picture.
 HIDDEN_SECONDS = 5
 # A game that has left for this long, its opener ended too, is gone.
 GONE_SECONDS = 5
 # What a window gets to close by itself before its process is ended.
 CLOSE_SECONDS = 3
 END_SECONDS = 10
+# How often a waiting look asks whether to stop, and what a stopped one
+# gives the opener to end by itself: the app ends a stopped worker 4
+# seconds after asking (translation/jobs Jobs.close).
+STOP_SECONDS = 0.2
+HURRIED_SECONDS = 1
 # Below this share of drawn picture a window is mostly one flat colour. A
 # black window with one drawn corner measured 0.04, and 0.12 on a smaller
 # screen; a logo on black 0.11; title screens 0.89 to 0.98.
@@ -140,11 +145,16 @@ def look(
             "opened": how,
             "started_at": started_at,
         }
-        progress(f"Started {name} ({how})")
+        hurried = False
         try:
+            # Whatever ends the look from here on, the game is closed first.
+            progress(f"Started {name} ({how})")
             found, picture = _watch(desktop, name, stopped, progress)
+        except InterruptedError:
+            hurried = True
+            raise
         finally:
-            answer["removed"] = _close(desktop)
+            answer["removed"] = _close(desktop, hurried)
         answer.update(found)
         if picture is not None:
             Path(capture).parent.mkdir(parents=True, exist_ok=True)
@@ -194,9 +204,20 @@ def _watch(desktop, name, stopped, progress) -> tuple[dict[str, Any], Any]:
             },
         }, picture
 
+    def pause(seconds):
+        """Waits, asking in between whether to stop: a stopped worker has
+        only a few seconds left to close the game in."""
+        deadline = time.monotonic() + seconds
+        while True:
+            if stopped():
+                raise InterruptedError("The launch check ended early at your request.")
+            left = deadline - time.monotonic()
+            if left <= 0:
+                return
+            time.sleep(min(STOP_SECONDS, left))
+
     while True:
-        if stopped():
-            raise InterruptedError("The launch check ended early at your request.")
+        pause(0)
         now = time.monotonic()
         keys = desktop.game()
         ever = ever or bool(keys)
@@ -238,14 +259,14 @@ def _watch(desktop, name, stopped, progress) -> tuple[dict[str, Any], Any]:
                     f"showed a window titled “{window.caption}”, but "
                     + (
                         "nothing shows it: the window is minimized, or the "
-                        "screen is locked. Unlock the screen or restore the "
-                        "window, then check again."
+                        "screen is off or locked. Turn the screen on and "
+                        "unlock it, or restore the window, then check again."
                         if window.hidden
                         else "its picture could not be taken."
                     ),
                     "window": _window(window, watched["since"] - started),
                 }, None
-            time.sleep(LOOK_SECONDS)
+            pause(LOOK_SECONDS)
             continue
         watched = None
         gone = not keys and desktop.ended() is not None
@@ -285,7 +306,7 @@ def _watch(desktop, name, stopped, progress) -> tuple[dict[str, Any], Any]:
                 if ever
                 else f"{name} had not started after {limit} seconds.",
             }, None
-        time.sleep(POLL_SECONDS)
+        pause(POLL_SECONDS)
 
 
 def _window(window, seconds):
@@ -297,9 +318,11 @@ def _window(window, seconds):
     }
 
 
-def _close(desktop):
+def _close(desktop, hurried=False):
     """Closes the game the look started and removes what it left; returns
-    the names of what was removed."""
+    the names of what was removed. *hurried*, as after a stop, ends the game
+    at once: the app ends a stopped worker a few seconds later, and a game
+    still asked to close by itself would outlive it."""
 
     def wait(seconds, done):
         deadline = time.monotonic() + seconds
@@ -310,12 +333,15 @@ def _close(desktop):
         return done()
 
     keys = desktop.game()
-    for window in desktop.windows(keys) if keys else []:
-        desktop.ask_close(window)
-    if keys and not wait(CLOSE_SECONDS, lambda: not desktop.game()):
-        desktop.end(desktop.game())
-        if not wait(END_SECONDS, lambda: not desktop.game()):
-            desktop.end(desktop.game(), force=True)
+    if hurried:
+        desktop.end(keys, force=True)
+    else:
+        for window in desktop.windows(keys) if keys else []:
+            desktop.ask_close(window)
+        if keys and not wait(CLOSE_SECONDS, lambda: not desktop.game()):
+            desktop.end(desktop.game())
+            if not wait(END_SECONDS, lambda: not desktop.game()):
+                desktop.end(desktop.game(), force=True)
 
     def settled():
         # A launcher may start one more process of the game on its way out.
@@ -324,8 +350,8 @@ def _close(desktop):
             desktop.end(late, force=True)
         return not late and desktop.ended() is not None
 
-    wait(END_SECONDS, settled)
-    desktop.finish()
+    wait(HURRIED_SECONDS if hurried else END_SECONDS, settled)
+    desktop.finish(hurried)
     # A helper ended by force may have started the game a moment before.
     late = desktop.game()
     if late:

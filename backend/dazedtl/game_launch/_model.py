@@ -2,22 +2,29 @@
 ways a look ends before any window is read."""
 
 import os
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 # What DazedTL adds to its own processes, which no double-click carries.
 OWN_VARIABLES = ("PYTHON", "DAZEDTL_", "ELECTRON_", "CHROME_", "NODE_", "NPM_")
+# Variables that hold a key or a token, such as a provider's API key in the
+# environment DazedTL was started from: a game has no use for one.
+SECRET = re.compile(
+    r"API[_-]?KEY|ACCESS[_-]?KEY|SECRET|TOKEN|PASSWORD|CREDENTIAL", re.IGNORECASE
+)
 INSTALL = Path(__file__).resolve().parents[3]
 
 
 def environment():
     """The desktop session's environment, as a double-click passes it on:
-    this process's without what DazedTL added for itself."""
+    this process's without what DazedTL added for itself, and without any
+    key or token it holds."""
     kept = {
         name: value
         for name, value in os.environ.items()
-        if not name.upper().startswith(OWN_VARIABLES)
+        if not name.upper().startswith(OWN_VARIABLES) and not SECRET.search(name)
     }
     # Electron renames the desktop for itself and keeps the real name here.
     original = kept.pop("ORIGINAL_XDG_CURRENT_DESKTOP", None)
@@ -46,7 +53,8 @@ class NotStarted(Exception):
 class Window:
     """A window of the game: `key` is the desktop's own name for it, the
     size is its drawing area's, and `hidden` says nothing shows it now, as
-    when it is minimized or the screen is locked, so it has no picture."""
+    when it is minimized or the screen is off or locked, so it has no
+    picture."""
 
     key: Any
     pid: int

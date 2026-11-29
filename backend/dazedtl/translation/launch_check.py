@@ -159,10 +159,25 @@ def _saved(root):
         not isinstance(record, dict)
         or record.get("version") != VERSION
         or record.get("outcome") not in OUTCOMES
+        or not isinstance(record.get("summary"), str)
+        or not isinstance(record.get("executable"), str)
         or not isinstance(record.get("files"), dict)
+        or not all(_held(entry) for entry in record["files"].values())
     ):
+        # A record this version did not write, or a damaged one, is no check.
         return None
     return record
+
+
+def _held(entry):
+    """Whether *entry* is what `bound` keeps of one file."""
+    return (
+        isinstance(entry, list)
+        and len(entry) == 3
+        and type(entry[0]) is int
+        and type(entry[1]) is int
+        and isinstance(entry[2], str)
+    )
 
 
 def read(root, paths):

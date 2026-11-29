@@ -840,7 +840,8 @@ class Jobs:
         self.store.save(job)
         # The launch check starts the game on the user's desktop, so its
         # worker keeps the session's whole environment, display, bus and
-        # temporary folder included; it sends nothing to a provider.
+        # temporary folder included. It sends nothing to a provider, and
+        # hands the game no key or token (game_launch `environment`).
         desktop = plan.get("action") == launch_check.ACTION
         environment = (
             dict(os.environ)

@@ -200,7 +200,7 @@ class LookTests(Games):
             answer, capture = self.look(folder, program)
         self.assertEqual(answer["outcome"], "cannot-look", answer)
         self.assertEqual(answer["window"]["caption"], "Hidden stand-in")
-        self.assertIn("minimized, or the screen is locked", answer["summary"])
+        self.assertIn("minimized, or the screen is off or locked", answer["summary"])
         self.assertNotIn("picture", answer)
         self.assertFalse(capture.exists())
         self.assertFalse(self.running(folder))
@@ -258,10 +258,55 @@ class LookTests(Games):
     def test_a_start_that_fails_says_so_and_saves_nothing(self):
         folder, program = self.game(exit=3)
         answer, capture = self.look(folder, program)
-        self.assertIn(answer["outcome"], {"not-started", "no-window"}, answer)
         self.assertFalse(capture.exists())
-        if answer["outcome"] == "not-started":
+        if LINUX:
+            # What opens the program ended before any process ran it.
+            self.assertEqual(answer["outcome"], "not-started", answer)
             self.assertIn("exit code 3", answer["summary"])
+        else:
+            # On Windows the program itself ran, for a moment that a look
+            # may or may not have seen.
+            self.assertIn(answer["outcome"], {"not-started", "no-window"}, answer)
+
+    def test_a_stop_at_the_first_message_still_closes_the_game(self):
+        # The worker stops a check by raising from any progress message, and
+        # the first one came before anything was set to close the game.
+        folder, program = self.game()
+
+        def progress(_message):
+            raise InterruptedError("stopped")
+
+        with self.assertRaises(InterruptedError):
+            game_launch.look(program, folder, folder / "capture.png", progress=progress)
+        time.sleep(1)
+        self.assertFalse(self.running(folder))
+
+    def test_a_stopped_look_ends_at_once_a_game_that_will_not_close(self):
+        # The app ends a stopped worker four seconds after asking, and a
+        # game still being asked to close by itself outlived it.
+        folder, program = self.game(stays=True)
+        said: list[str] = []
+        asked: list[float] = []
+
+        def stopped():
+            found = any("Found the window" in message for message in said)
+            if found and not asked:
+                asked.append(time.monotonic())
+            return found
+
+        with (
+            mock.patch.object(game_launch, "CLOSE_SECONDS", 30),
+            self.assertRaises(InterruptedError),
+        ):
+            game_launch.look(
+                program,
+                folder,
+                folder / "capture.png",
+                stopped=stopped,
+                progress=said.append,
+            )
+        self.assertLess(time.monotonic() - asked[0], 3)
+        self.assertFalse(self.running(folder))
 
 
 @unittest.skipUnless(LINUX, "How Linux desktops open a file.")
@@ -394,6 +439,29 @@ class CannotLookTests(unittest.TestCase):
         self.assertIn("only on KDE Plasma", answer["summary"])
 
 
+class EnvironmentTests(unittest.TestCase):
+    def test_a_game_gets_the_sessions_variables_without_dazedtls_or_any_key(self):
+        from dazedtl.game_launch._model import environment
+
+        variables = {
+            "HOME": "/home/player",
+            "DISPLAY": ":7",
+            "OPENAI_API_KEY": "sk-canary",
+            "AWS_SECRET_ACCESS_KEY": "canary",
+            "GITHUB_TOKEN": "canary",
+            "DAZEDTL_PROFILE": "/profile",
+            "PYTHONUTF8": "1",
+            "PATH": os.pathsep.join(
+                ["/usr/bin", str(STANDIN.parents[2] / ".venv/bin")]
+            ),
+        }
+        with mock.patch.dict(os.environ, variables, clear=True):
+            self.assertEqual(
+                environment(),
+                {"HOME": "/home/player", "DISPLAY": ":7", "PATH": "/usr/bin"},
+            )
+
+
 class RecordTests(unittest.TestCase):
     """The saved record, with the look itself stood in for."""
 
@@ -470,6 +538,25 @@ class RecordTests(unittest.TestCase):
         self.assertTrue((self.root / launch_check.CAPTURE).is_file())
 
     def test_no_check_reads_as_none(self):
+        self.assertIsNone(launch_check.read(self.root, self.paths))
+
+    def test_a_damaged_record_reads_as_no_check(self):
+        self.check()
+        path = self.root / launch_check.RECORD
+        whole = json.loads(path.read_text(encoding="utf-8"))
+        for damage in (
+            {"files": {"data/Map001.json": 5}},
+            {"files": {"data/Map001.json": None}},
+            {"files": {"data/Map001.json": [1, 2]}},
+            {"summary": None},
+            {"executable": 7},
+            {"outcome": "passed"},
+            {"version": 0},
+        ):
+            with self.subTest(damage=damage):
+                path.write_text(json.dumps({**whole, **damage}), encoding="utf-8")
+                self.assertIsNone(launch_check.read(self.root, self.paths))
+        path.write_text("{", encoding="utf-8")
         self.assertIsNone(launch_check.read(self.root, self.paths))
 
     def test_the_program_is_the_one_named_then_the_last_then_the_only_one(self):

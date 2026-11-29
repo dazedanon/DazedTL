@@ -378,7 +378,7 @@ class Desktop:
                     self.kernel.TerminateProcess(handle, 1)
                 self.kernel.CloseHandle(handle)
 
-    def finish(self):
+    def finish(self, _hurried=False):
         if self.launch and self.ended() is None:
             self.kernel.TerminateProcess(self.launch, 1)
 
