@@ -162,7 +162,7 @@ jobs:
         scenarios:
           - playtested released images-archived assistant-checked assistant-checks-only launch-checked
           - fresh opened set-up translated qa-done paged moved-relabeled repriced shared images-kirikiri assistant-hook-probes
-          - assistant-led assistant-written assistant-released assistant-updated batch-waiting upgraded look-yields
+          - assistant-led assistant-written assistant-released assistant-updated batch-waiting upgraded look-yields guided-launch-check
           - released-ace released-mv moved images images-revised assistant-reorganized manual lmstudio-plamo
           - update-stopped plugins-applied batch-queued images-released qa-voice assistant-launch-gate qa-done --game ace
     steps:

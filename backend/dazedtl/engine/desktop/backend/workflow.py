@@ -370,8 +370,9 @@ class Workflows:
         self.folder(project_id)
         return documents_save(self.projects[project_id]["source"], changes)
 
-    def skill(self, project_id, name, thorough=False):
-        """One clipboard task; `thorough` runs its investigation as three blind passes."""
+    def skill(self, project_id, name, thorough=False, first_look=""):
+        """One clipboard task; `thorough` runs its investigation as three blind passes,
+        and setup's `first_look` is its look at the untouched game (load_project_setup)."""
         self.folder(project_id)
         project = self.projects[project_id]
         from util.skills import load_project_setup, load_clipboard_skill, load_walkthrough_skill, load_rpgmaker_qa_skill, build_known_speakers_context
@@ -389,7 +390,7 @@ class Workflows:
                         if row and (not row[2].strip() or is_unverified_nameplate(row[2])):
                             pairs.append(row[:2])
             engine = "wolf" if project["engine"] == "WOLF" else "rpgmaker"
-            return load_project_setup(engine, prepend=build_known_speakers_context(engine, pairs) + ("" if engine == "wolf" else setup_reference_note(project["source"], project["data"])), thorough=thorough)
+            return load_project_setup(engine, prepend=build_known_speakers_context(engine, pairs) + ("" if engine == "wolf" else setup_reference_note(project["source"], project["data"])), thorough=thorough, first_look=first_look)
         if name == "walkthrough":
             return load_walkthrough_skill(project["source"], "WOLF RPG" if project["engine"] == "WOLF" else "RPG Maker " + project["engine"])
         if name == "qa":

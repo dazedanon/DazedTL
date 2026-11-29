@@ -1676,12 +1676,30 @@ class WorkflowTests(unittest.TestCase):
             ],
         )
 
-    def test_the_users_answer_is_the_apps_and_assistant_leds(self):
+    def test_the_users_answer_is_the_apps_in_both_methods_and_not_manuals(self):
         self.engine.patch_files = lambda *_args, **_kwargs: {"files": ["source.json"]}
-        # Guided holds no launch check of its own yet.
-        self.assertIsNone(self.service.state(self.identity)["launch"])
-        with self.assertRaisesRegex(ValueError, "Assistant-led's"):
-            self.service.launch_answer(self.identity, "checked")
+        # Manual has no Release, and its user tests the game themselves.
+        for method in (None, "manual"):
+            if method:
+                self.projects.choose_method(self.identity, method)
+            self.assertIsNone(self.service.state(self.identity)["launch"])
+            with self.assertRaisesRegex(ValueError, "Assistant-led and Guided"):
+                self.service.launch_answer(self.identity, "checked")
+        # Guided's Release reads the same record, statuses and answers.
+        self.projects.choose_method(self.identity, "guided")
+        self.service.guided_patch = lambda _project_id, _source: ["source.json"]
+        launch = self.service.state(self.identity)["launch"]
+        self.assertEqual(launch["steps"][-1]["status"], "Not looked")
+        self.assertFalse(launch["quiet"])
+        # Going on without it stops the notice of a look that could not look
+        # until the user asks for it again, whatever they answer meanwhile.
+        for choice, quiet in (("without", True), ("checked", True), ("notify", False)):
+            steps = self.service.launch_answer(self.identity, choice)
+            check_response("project_launch_answer", steps)
+            self.assertEqual(steps["quiet"], quiet, choice)
+        self.assertEqual(
+            steps["steps"][-1]["answer"]["status"], "You checked it yourself"
+        )
         self.projects.choose_method(self.identity, "len")
         # Another game's Guided Batch, which can wait for hours, holds up no
         # answer; an operation of this project, which may write the record, does.
@@ -1696,6 +1714,35 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(
             steps["steps"][-1]["answer"]["status"], "You checked it yourself"
         )
+
+    def test_guided_looks_at_the_files_its_release_puts_in_the_patch(self):
+        # Guided's Release shows the finished build's look, which stands for
+        # the files Guided's own patch holds, not those of a runtime manifest.
+        (self.game / "Game.exe").write_bytes(b"MZ")
+        write_json(self.game / "guided.json", {"line": "Yes."})
+        self.engine.patch_files = lambda *_args, **_kwargs: {"files": ["source.json"]}
+        self.projects.choose_method(self.identity, "guided")
+        self.service.guided_patch = lambda _project_id, _source: ["guided.json"]
+        drawn = {
+            "outcome": "seen",
+            "summary": "Game.exe showed a window.",
+            "window": {"caption": "聖女", "width": 4, "height": 4, "seconds": 1.0},
+            "picture": {"drawn": 0.9, "blank": False, "width": 4, "height": 4},
+        }
+        job = self.service.launch_check(self.identity, step="final")["operation"]
+        plan = self.service.jobs.store.load(job["id"], self.identity)[1]
+        self.assertEqual(plan["paths"], ["guided.json"])
+        with patch("dazedtl.game_launch.look", self.sight(drawn)):
+            execute(self.engine, self.profile, job, plan, lambda: False, lambda _: None)
+
+        def final():
+            return self.service.state(self.identity)["launch"]["steps"][-1]
+
+        self.assertEqual(final()["status"], "A window drew")
+        write_json(self.game / "source.json", {"line": "Only Assistant-led's."})
+        self.assertEqual(final()["status"], "A window drew")
+        write_json(self.game / "guided.json", {"line": "Changed."})
+        self.assertEqual(final()["status"], "Not looked")
 
     def test_the_helper_runs_a_launch_check_for_its_step(self):
         (self.game / "Game.exe").write_bytes(b"MZ")

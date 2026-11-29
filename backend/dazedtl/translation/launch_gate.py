@@ -14,7 +14,9 @@ is reported and is none of the words the assistant named; only what it read
 in the picture is (`look`).
 
 The user may override the finished build's status with their own words
-(`answer`), which no helper command reaches.
+(`answer`), which no helper command reaches. Going on without it also stops
+the notice of a look that could not look, for the project, until the user
+asks for it again (`quiet`).
 
 The steps are kept in the project's records (RECORD), outside the game the
 assistant works in, and signed as an approval is (approval), so no file an
@@ -73,6 +75,8 @@ ANSWERS = {
     "checked": "You checked it yourself",
     "without": "You went on without it",
 }
+# The user's ask to be told again when a look could not look.
+NOTIFY = "notify"
 # What a look says, one fact each.
 STATUS = {
     "not-looked": "Not looked",
@@ -137,6 +141,41 @@ NAMES = {
 }
 # The records as polls read them, each while its file holds.
 _records = Digests(limit=64)
+
+
+def first_look(run):
+    """How an assistant sees the untouched game run before any other work,
+    given the helper's launch-check command *run*: the one text both
+    methods' tasks give it, Assistant-led's starting prompt and Guided's
+    setup task."""
+    return (
+        f"{run} --step untouched starts it as the user's double-click does, reads "
+        "its window and closes it again; open the picture it saves and record the "
+        "text you read in it with --looked. If it doesn't start or draw here, or "
+        "DazedTL couldn't look, tell the user so plainly before any other work, "
+        "with what it says, and go on. A launch check reports a fact, which you "
+        "judge, and never say more than it: nothing it reports holds back any work."
+    )
+
+
+def final_look(run, fix):
+    """How an assistant looks at the finished build and reads the
+    translation's words in its picture, given the helper's launch-check
+    command *run* and what it may *fix*: the one text Assistant-led's
+    starting prompt, Guided's Text QA final check and the task Release
+    copies give it (section 7 of the screen checks plan)."""
+    return (
+        f"look at the finished build: {run} --step final with --text for each "
+        "translated text its title screen shows. Open the picture it saves, look "
+        "at it, and record with --looked each of those texts you read in it, or "
+        "--looked with none when none is there; the window's title is reported "
+        f"and shows none of them. Judge what it reports: {fix}. Say in your "
+        "report what it showed and what you couldn't fix."
+    )
+
+
+# What an assistant that may change the build does with a bad report.
+FIX = "fix what is the build's and look again, and after the second look go on"
 
 
 def capture_path(step):
@@ -352,17 +391,24 @@ def look(workspace, project_id, source, step, read):
 
 
 def answer(workspace, project_id, source, choice, paths):
-    """Keeps the user's own override of the finished build's status, for the
-    game's files *paths* as they are."""
-    if choice not in ANSWERS:
+    """Keeps the user's say on the finished build's look: their own override
+    of its status, one of ANSWERS, for the game's files *paths* as they are,
+    or with NOTIFY that they are told again when a look could not look. Going
+    on "without" it also stops that notice for the project until then."""
+    if choice not in (*ANSWERS, NOTIFY):
         raise ValueError("Choose one of the launch check's answers.")
     record = deepcopy(_record(workspace, project_id))
-    record["steps"].setdefault(FINAL, {})["answer"] = {
-        "choice": choice,
-        "by": "user",
-        "at": datetime.now(UTC).isoformat(timespec="seconds"),
-        "basis": release.basis(source, paths),
-    }
+    if choice == NOTIFY:
+        record.pop("quiet", None)
+    else:
+        record["steps"].setdefault(FINAL, {})["answer"] = {
+            "choice": choice,
+            "by": "user",
+            "at": datetime.now(UTC).isoformat(timespec="seconds"),
+            "basis": release.basis(source, paths),
+        }
+        if choice == "without":
+            record["quiet"] = True
     _save(workspace, project_id, record)
 
 
@@ -424,7 +470,9 @@ def delivered(launch):
 
 def view(workspace, project_id, source):
     """Where the project's steps stand, for the app and the helper: the early
-    ones that were looked at, or whose look was stopped, and the final one."""
+    ones that were looked at, or whose look was stopped, and the final one,
+    and whether the user went on without the notice of a look that could
+    not look."""
     record = _record(workspace, project_id)
 
     def shown(step):
@@ -436,7 +484,8 @@ def view(workspace, project_id, source):
             _view(step, record["steps"].get(step) or {}, source)
             for step in STEPS
             if shown(step)
-        ]
+        ],
+        "quiet": record.get("quiet") is True,
     }
 
 
@@ -478,7 +527,10 @@ def _record(workspace, project_id):
             or "steps" not in receipt
         ):
             return nothing
-        return {key: receipt[key] for key in nothing}
+        return {
+            **{key: receipt[key] for key in nothing},
+            **({"quiet": True} if receipt.get("quiet") is True else {}),
+        }
 
     return _records.remember(str(path), info, read)
 

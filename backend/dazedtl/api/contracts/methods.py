@@ -596,7 +596,9 @@ class LaunchCheckRequest(TypedDict):
 
 class LaunchAnswerRequest(TypedDict):
     project_id: str
-    choice: Literal["checked", "without"]
+    # An override of the finished build's status, or "notify" to be told
+    # again when a look could not look.
+    choice: Literal["checked", "without", "notify"]
 
 
 class LaunchPictureRequest(TypedDict):

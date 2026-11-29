@@ -844,6 +844,9 @@ class LaunchSteps(TypedDict):
     """The launch check's early steps that were looked at and its final one."""
 
     steps: list[LaunchStep]
+    # Whether the user went on without it, which stops the notice of a look
+    # that could not look until they ask for it again.
+    quiet: bool
 
 
 class LaunchCompared(TypedDict):

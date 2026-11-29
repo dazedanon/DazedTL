@@ -208,8 +208,12 @@ export const api = {
      * saw, so it names no text. */
     launchCheck: (project_id: string, step: LaunchStep["step"]) =>
       request("translation_launch_check", { project_id, step }),
-    launchAnswer: (project_id: string, choice: "checked" | "without") =>
-      request("project_launch_answer", { project_id, choice }),
+    /** The user's override of the finished build's look, or "notify" to be
+     * told again when a look could not look. */
+    launchAnswer: (
+      project_id: string,
+      choice: "checked" | "without" | "notify",
+    ) => request("project_launch_answer", { project_id, choice }),
     launchPicture: (project_id: string, step: LaunchStep["step"]) =>
       request("project_launch_picture", { project_id, step }),
     releaseForm: (project_id: string, value: AssistantReleaseForm) =>

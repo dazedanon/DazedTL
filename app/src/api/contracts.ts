@@ -2216,6 +2216,7 @@ export type LaunchStep = {
 /** The launch check's early steps that were looked at and its final one. */
 export type LaunchSteps = {
   steps: LaunchStep[];
+  quiet: boolean;
 };
 
 /** Plain facts comparing a look with the untouched game's look on the
@@ -3826,7 +3827,7 @@ export type LaunchCheckRequest = {
 
 export type LaunchAnswerRequest = {
   project_id: string;
-  choice: "checked" | "without";
+  choice: "checked" | "without" | "notify";
 };
 
 export type LaunchPictureRequest = {

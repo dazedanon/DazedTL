@@ -487,6 +487,7 @@ class LaunchGateTests(unittest.TestCase):
                 saved["read"] = read
                 write_json(path, approval.sealed(self.workspace, record))
                 shown = self.step(FINAL)
+                self.assertFalse(self.view()["quiet"])
                 # It names no screen, which it did not keep.
                 self.assertEqual((shown["state"], shown["where"]), (state, []))
                 self.assertEqual(shown["answer"]["status"], "You checked it yourself")
@@ -507,6 +508,7 @@ class LaunchGateTests(unittest.TestCase):
     def test_the_users_override_is_the_finished_builds_alone_and_kept(self):
         self.assertEqual([row["step"] for row in self.view()["steps"]], [FINAL])
         self.check(FINAL, BLANK)
+        self.assertFalse(self.view()["quiet"])
         self.answer("without")
         kept = self.step(FINAL)
         self.assertEqual(
@@ -517,6 +519,13 @@ class LaunchGateTests(unittest.TestCase):
         # It stands over any status, and the user may change it.
         self.check(FINAL, texts=["New Game"], read=["New Game"])
         self.answer("checked")
+        # Going on without it stopped the notice of a look that could not
+        # look for the project, past the build it answered for.
+        self.patched.write_text('"rebuilt"', encoding="utf-8")
+        self.assertTrue(self.view()["quiet"])
+        self.answer(launch_gate.NOTIFY)
+        self.assertFalse(self.view()["quiet"])
+        self.patched.write_text("{}", encoding="utf-8")
         kept = self.step(FINAL)
         self.assertEqual(
             (kept["state"], kept["answer"]["status"]),

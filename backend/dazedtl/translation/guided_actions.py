@@ -663,6 +663,10 @@ class GuidedActions:
         row = ACTIONS[action]
         if action != "start":
             self.guided.idle(isolated_workers=row.isolated)
+        else:
+            # Translate runs beside DazedTL's other work, so it asks no gate;
+            # a look at the game gives way to it all the same (jobs.running).
+            self.guided.translation.jobs.running(project_id)
         self.require_ready(
             project_id,
             native,

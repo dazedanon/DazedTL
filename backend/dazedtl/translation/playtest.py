@@ -69,15 +69,23 @@ appears, how many characters the fitter counts it as (`counted`) and how wide th
 (`drawn`); keep more spare for one drawn wider than counted, and name them in {record}."""
 
 
-def final_check(playtest, plugins, qa):
+def final_check(playtest, plugins, qa, launch):
     """The playtest's part of the copied Text QA task for an RPG Maker MV/MZ
     game: the final check the assistant runs with QA, given the helper's
-    playtest, plugins and qa commands."""
+    playtest, plugins, qa and launch-check commands, which ends with a look
+    at the finished build (launch_gate.final_look)."""
+    from .launch_gate import final_look
+
+    looked = final_look(
+        "LAUNCH",
+        "fix what is the build's as steps 2 to 4 fix the playtest's problems and "
+        "look again, and after the second look go on",
+    )
     return f"""
 ## Playtest
 
 For this RPG Maker MV/MZ game, this task is also the final check: DazedTL plays the game and you fix what it finds. Do it while QA's workers review, so the playtest's findings in translated text join their review. Never ask the user to play the game or look at it.
-Below, PLAYTEST stands for `{playtest}`, PLUGINS for `{plugins}` and QA for `{qa}`; each alone prints where its work stands.
+Below, PLAYTEST stands for `{playtest}`, PLUGINS for `{plugins}`, QA for `{qa}` and LAUNCH for `{launch}`; PLAYTEST, PLUGINS and QA each alone print where their work stands.
 
 1. Run `PLAYTEST --run --wait 20`. DazedTL checks the game's files and plays it in a hidden window for a few minutes, up to ten on a system without a GPU, and writes nothing into the game. `PLAYTEST --report` names the report file; read its problems, and look at the capture each problem the tour saw names, an image in the report folder's captures.
 2. Each problem names its fix:
@@ -88,7 +96,9 @@ Below, PLAYTEST stands for `{playtest}`, PLUGINS for `{plugins}` and QA for `{qa
 3. The report's gaps and stops not reached name what the tour could not reach. For places only the game's events lead to, such as story scenes, other maps or a recollection room, find the map, event or common event in the game's data and add stops: write a JSON list such as `[{{"title": "Recollection room", "do": "map", "map": 12, "x": 8, "y": 6}}]` and run `PLAYTEST --run --stops FILE --wait 20`. A stop does `map` (map, x, y), `event` (event, with map, x and y to go there first), `common-event` (id), `battle` (troop), `scene` (scene) or `script` (script), and may set `switches` and `variables` ({{"id": value}}) first. DazedTL saves the stops, and every later run visits them; give `[]` to clear them.
 4. A fix or a Plugin files apply changes the game's plugins, so text QA reads outdated until it captures the game's screens again: run `QA --prepare`, which resumes the same task with its review, before `QA --apply`.
 5. After `QA --apply` puts QA's corrections into the game, run `PLAYTEST --run --wait 20` again and repeat steps 2 to 4 for what it finds. QA is complete by then, so `PLAYTEST` counts its text problems as `waiting`: run `QA --prepare`, which starts QA's next round with them and reviews only text not reviewed before or changed since, review that round as before, run `QA --apply`, and play the game again.
-6. Finish when no playtest is running, the latest report played the game as it now is, and it holds only gaps nothing in the game's data leads to and problems you can't fix here; DazedTL shows the task as finished then. A latest report of the game as it now is that could not play it, such as for a game without its engine's scripts, ends the check too once it names no crash for you to fix and no text problem waits for QA; say why it could not play. End with a short report: what the playtest reached, what you fixed in the fixes plugin and through Plugin files, and what stays, each with why.
+6. Finish when no playtest is running, the latest report played the game as it now is, and it holds only gaps nothing in the game's data leads to and problems you can't fix here; DazedTL shows the task as finished then. A latest report of the game as it now is that could not play it, such as for a game without its engine's scripts, ends the check too once it names no crash for you to fix and no text problem waits for QA; say why it could not play.
+7. Then, once nothing changes the game anymore, {looked} It starts the game in its folder as the player's double-click does and closes it again; nothing waits for it.
+8. End with a short report: what the playtest reached, what the look showed, what you fixed in the fixes plugin and through Plugin files, and what stays, each with why.
 """
 
 

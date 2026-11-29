@@ -84,6 +84,7 @@ class TextQATests(unittest.TestCase):
             task = Path(folder) / "qa-task"
             guided, _calls = fake_guided(folder, {"task": str(task), "current": True})
             command = helper_command(guided.translation.workspace, "p", "feedback")
+            launch = helper_command(guided.translation.workspace, "p", "launch-check")
             for engine in ("MVMZ", "ACE"):
                 text = GuidedContext(guided).qa_task(
                     "p", {"id": "native", "engine": engine}
@@ -92,6 +93,15 @@ class TextQATests(unittest.TestCase):
                 self.assertEqual(len(closing), 2, engine)
                 self.assertIn(f"run `{command}` and follow what it prints", closing[1])
                 self.assertEqual("## Playtest" in closing[0], engine == "MVMZ")
+                # MV/MZ's final check ends with a look at the finished build,
+                # in Assistant-led's words; Release copies it for VX Ace.
+                self.assertEqual(
+                    f"LAUNCH for `{launch}`" in closing[0], engine == "MVMZ"
+                )
+                self.assertEqual(
+                    "look at the finished build: LAUNCH --step final" in closing[0],
+                    engine == "MVMZ",
+                )
 
     def test_apply_publishes_every_finding_as_one_batch(self):
         # The assistant once applied corrections with engine commands that

@@ -33,6 +33,7 @@ _DISCOVERY_MARKERS = {
     False: ("<!-- discovery:standard -->", "<!-- /discovery:standard -->"),
 }
 _CHARACTER_IDENTITY_PLACEHOLDER = "{{CHARACTER_IDENTITY_RULES}}"
+_FIRST_LOOK_PLACEHOLDER = "{{FIRST_LOOK}}"
 
 _SPEAKER_CROSSCHECK = {
     "rpgmaker": "Actors.json and dialogue across the full event corpus",
@@ -128,9 +129,23 @@ def _investigation_phase(thorough: bool) -> str:
     return _choose_discovery(_read_skill_file(_LOCALIZATION_INVESTIGATION_FILENAME).strip(), thorough)
 
 
-def load_project_setup(engine: str = "rpgmaker", *, prepend: str = "", thorough: bool = False) -> str:
-    """Load one Setup prompt with its shared investigation phase for *engine*."""
+def load_project_setup(
+    engine: str = "rpgmaker", *, prepend: str = "", thorough: bool = False, first_look: str = ""
+) -> str:
+    """Load one Setup prompt with its shared investigation phase for *engine*.
+
+    *first_look* is the section that has the assistant see the untouched game
+    run before any other work, which the app words with its own launch check
+    command; without one the prompt has none, as for Assistant-led, whose
+    starting prompt takes that look itself.
+    """
     raw = _read_skill_file("project_setup.md")
+    if raw.count(_FIRST_LOOK_PLACEHOLDER) != 1:
+        raise ValueError("Project Setup skill must contain exactly one first look placeholder")
+    raw = raw.replace(
+        _FIRST_LOOK_PLACEHOLDER + "\n\n",
+        first_look.strip() + "\n\n---\n\n" if first_look.strip() else "",
+    )
     body = _extract_engine_section(raw, engine)
     if body.count(_INVESTIGATION_PHASE_PLACEHOLDER) != 1:
         raise ValueError(

@@ -20,6 +20,8 @@ file and report that result using the same ownership rules; do not touch the oth
 
 ---
 
+{{FIRST_LOOK}}
+
 ## Ownership (no duplication)
 
 | Block | Owns | Must NOT include |

@@ -3665,6 +3665,51 @@ export const scenarios = {
       ],
     ],
   },
+  "guided-launch-check": {
+    description:
+      "A Guided project whose game's program is the stand-in window: the assistant follows the copied names & glossary task, whose first step runs the launch check its LAUNCH names on the untouched game, reads the picture it saved and records what it read, and the untouched look is recorded.",
+    steps: () => [
+      open,
+      ...setup,
+      standInGame,
+      [
+        "The assistant takes the setup task's first look at the untouched game, with the command the task names",
+        async ({ page, state }) => {
+          await page.click("2Context");
+          const task = await copyTask(
+            page,
+            state,
+            "Copy names & glossary task",
+          );
+          const launch = /LAUNCH stands for `([^`]+)`/.exec(task)?.[1];
+          if (!launch || !task.includes("LAUNCH --step untouched"))
+            throw new Error("The setup task has no first look to take.");
+          // As an assistant's shell runs what the task names.
+          const shell = (...args) =>
+            JSON.parse(
+              execFileSync("sh", ["-c", [launch, ...args].join(" ")], {
+                encoding: "utf8",
+                maxBuffer: 64 * 1024 * 1024,
+              }),
+            );
+          const saw = shell("--step", "untouched");
+          console.log(`\n  ${saw.status}: ${saw.summary}`);
+          if (saw.status !== "A window drew")
+            throw new Error(`No window drew: ${JSON.stringify(saw)}`);
+          // The stand-in draws bands of colour and no text to read.
+          const read = shell("--step", "untouched", "--looked");
+          console.log(`  ${read.next}`);
+          const untouched = (await launchSteps(page))?.steps.find(
+            (step) => step.step === "untouched",
+          );
+          if (untouched?.state !== "drew" || !untouched.picture)
+            throw new Error(
+              `The untouched look is not recorded: ${JSON.stringify(untouched)}`,
+            );
+        },
+      ],
+    ],
+  },
   "look-yields": {
     description:
       "A Guided project whose game's program is the stand-in window, slow to show, its database translated: while the helper's launch-check looks at the game, the user applies the database on screen, which goes ahead at once, the look's game closed first, and the look prints that it was stopped for other work and saw nothing.",

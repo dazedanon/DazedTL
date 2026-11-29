@@ -252,9 +252,13 @@ def execute(engine, workspace, job, plan, stopped, progress=lambda _message: Non
         # game whatever it writes on any run: neither is a checkpoint.
         source, state = Path(plan["source"]), lifecycle(workspace, job["project_id"])
         arguments = plan["arguments"]
-        paths = translation_files(
-            engine, source, plan["options"], state.get("runtime_manifest")
-        )
+        # The service names the files the look stands for (launch_paths); a
+        # look planned before it did stands for the runtime manifest's.
+        paths = plan.get("paths")
+        if not isinstance(paths, list):
+            paths = translation_files(
+                engine, source, plan["options"], state.get("runtime_manifest")
+            )
         try:
             if not arguments.get("step"):
                 return launch_check.run(
