@@ -627,6 +627,55 @@ class LaunchGateTests(unittest.TestCase):
         self.assertEqual(self.step(CANARY), kept)
         launch_gate.picture(self.workspace, PROJECT, self.game, CANARY)
 
+    def test_a_stopped_look_is_no_status_counts_as_none_and_answers_no_ask(self):
+        def stopped(step, why, closed=True):
+            return launch_gate.stopped(self.workspace, PROJECT, step, why, closed)
+
+        said = stopped(FINAL, "yielded")
+        self.assertEqual(
+            (said["step"], said["status"], said["stopped"]),
+            (FINAL, "Not looked", "yielded"),
+        )
+        row = self.step(FINAL)
+        self.assertEqual((row["status"], row["checked_at"]), ("Not looked", None))
+        self.assertEqual(row["summary"], said["summary"])
+        self.assertIn("other work started in DazedTL", row["summary"])
+        self.assertIn("was closed first", row["summary"])
+        self.assertIn("says nothing about the game", row["summary"])
+        self.assertEqual(self.packaged(), "Not looked")
+        # It is no look: the next ask starts one, which ends the note.
+        self.ask(FINAL, titled("New Game"), ["New Game"])
+        self.assertEqual(self.starts, 1)
+        self.assertNotIn("stopped", self.step(FINAL)["summary"])
+        # Stopped after a look that still stands, it changes nothing of it:
+        # that look's record answers, and one more look may start.
+        stopped(FINAL, "asked")
+        row = self.step(FINAL)
+        self.assertEqual(row["status"], "A window drew")
+        self.assertIn("Game.exe showed a window.", row["summary"])
+        self.assertIn("A later look was stopped before it saw anything", row["summary"])
+        self.assertIn("a stop was asked for in DazedTL", row["summary"])
+        self.assertEqual(self.ask(FINAL)["recorded"]["why"], "unchanged")
+        self.ask(FINAL, again=True)
+        self.assertEqual(self.starts, 2)
+        self.assertEqual(self.ask(FINAL, again=True)["recorded"]["why"], "limit")
+        # A look that could not look ends the note too, and keeps the status.
+        stopped(FINAL, "yielded")
+        self.check(FINAL, LOCKED, user=True)
+        row = self.step(FINAL)
+        self.assertEqual(row["status"], "A window drew")
+        self.assertNotIn("stopped", row["summary"])
+        # An early step whose only look was stopped shows as that, and a
+        # worker that had to be ended does not say its game was closed.
+        stopped(CANARY, "closed", closed=False)
+        row = self.step(CANARY)
+        self.assertEqual(row["status"], "Not looked")
+        self.assertIn("anything: DazedTL closed.", row["summary"])
+        self.assertIn("may still be open", row["summary"])
+        # A check for no step leaves none.
+        self.assertNotIn("step", stopped(None, "asked"))
+        self.assertEqual([row["step"] for row in self.view()["steps"]], [CANARY, FINAL])
+
     def test_the_last_check_is_the_steps_own_afterwards(self):
         # A plain check, or another step's, leaves a step's picture to it.
         self.check(UNTOUCHED)

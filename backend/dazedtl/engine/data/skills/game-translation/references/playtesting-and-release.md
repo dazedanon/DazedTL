@@ -42,6 +42,9 @@ What you do with it:
   Never report more than the look did.
 - Asking again for a step while what it looked at is unchanged starts nothing and costs nothing: a look in which a window drew and stayed answers from its record, under `recorded` with when it was made.
   Use `--again` only when something the files don't show changed, such as a picture that caught the game still loading.
+- A look runs only while nothing else does in DazedTL, and gives way to whatever you or the user start there: it is stopped, the game it started is closed, and the other work goes ahead.
+  A stopped look prints **Not looked** with the reason; it says nothing about the game and counts as no look, so ask again when you still need it.
+  Asked for while other work runs, such as an API run, `launch-check` prints that it did not look; leave that work running and ask again once it has ended.
 - A later look on the same screen as the untouched game's adds `compared`: its window's size, its seconds and whether its picture is the same, as plain facts for you to judge; after an official update there is nothing to compare with.
 - Nothing stands in for a look: no simulated start, no start of the engine or player without the game's own launcher, no capture of your own, no note in `status.md`.
 

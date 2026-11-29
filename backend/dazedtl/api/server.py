@@ -212,7 +212,7 @@ class Application:
         if (
             str(root) in self.unlisted_games
             or self.backend.running()
-            or self.translation.jobs.running()
+            or self.translation.jobs.busy(looks=True)
         ):
             return
         self.unlisted_games.add(str(root))
@@ -242,7 +242,7 @@ class Application:
             except ValueError, OSError, RuntimeError, subprocess.SubprocessError:
                 pass  # The snapshot reports an unreadable project.
         value.update(
-            running=self.backend.running() or self.translation.jobs.running(),
+            running=self.backend.running() or self.translation.jobs.busy(),
             provider_ready=self.settings.ready(),
             observing=bool(project),
             recent=self.recent_folders.mark(value["recent"], project, available),

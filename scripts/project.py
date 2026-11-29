@@ -170,12 +170,14 @@ def wait_playtest(workspace, params, result, minutes):
 
 def launched(workspace, project_id, operation):
     """Waits while the launch check starts the game and reads its window,
-    then replies with what it saw; a check that could not run fails the
-    command."""
+    then replies with what it saw, or for a look that was stopped with why
+    it saw nothing; a check that could not run fails the command."""
     params = {"project_id": project_id, "run_id": operation["id"]}
     while operation["status"] in {"ready", "running", "waiting"}:
         time.sleep(1)
         operation = call(workspace, "translation_run", params)
+    if operation["status"] == "stopped" and operation["result"]:
+        return operation["result"]
     if operation["status"] != "complete":
         raise ValueError(operation["message"])
     return operation["result"]
@@ -436,7 +438,8 @@ def main():
         "launch-check",
         help="Start the game the way a double-click does on this computer, read its window's title and how much of its picture is drawn, and close it again; prints what it saw, with the picture saved in the game folder for you to look at. "
         "Asking again for a --step while what it looked at is unchanged starts nothing and prints the last look's record, which costs nothing, "
-        "and DazedTL starts the game at most twice for a step until that changes",
+        "and DazedTL starts the game at most twice for a step until that changes. "
+        "A look gives way to other work started in DazedTL and then prints Not looked with the reason, which counts as no look",
     )
     launch_check.add_argument(
         "--exe",

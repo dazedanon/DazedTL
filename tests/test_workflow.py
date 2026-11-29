@@ -1684,7 +1684,7 @@ class WorkflowTests(unittest.TestCase):
             self.service.launch_answer(self.identity, "checked")
         self.projects.choose_method(self.identity, "len")
         # Another game's Guided Batch, which can wait for hours, holds up no
-        # answer; this project's own check, which writes the record, does.
+        # answer; an operation of this project, which may write the record, does.
         with patch.object(self.settings.adapter, "running", lambda: True):
             with (
                 patch.object(self.service.jobs, "running", return_value=True),
@@ -1765,6 +1765,213 @@ class WorkflowTests(unittest.TestCase):
             helper(step="final", texts=["Yes."])
         title.assert_called_once_with(self.identity)
         update.assert_called_once_with(self.identity)
+
+    def working(self, identity, gives_way=False):
+        """Puts the saved job at work, its worker stood in for; one that
+        *gives_way* ends once it is asked to stop, as a look's does once the
+        game it started is closed."""
+        store = self.service.jobs.store
+        job = store.record(identity)
+        job.update(status="running")
+        store.save(job)
+
+        class Worker:
+            code = None
+
+            def poll(self):
+                if self.code is None and gives_way and store.stopped(identity):
+                    self.code = 0
+                return self.code
+
+        self.service.jobs.processes[identity] = Worker()
+        return identity
+
+    def looking(self, step="final"):
+        """A launch check's look at work for the project, as the user's
+        Check now starts it."""
+        (self.game / "Game.exe").write_bytes(b"MZ")
+        self.engine.patch_files = lambda *_args, **_kwargs: {"files": ["source.json"]}
+        look = self.service.launch_check(self.identity, step=step)["operation"]
+        return self.working(look["id"], gives_way=True)
+
+    def test_a_running_look_gives_way_to_every_action_that_needs_an_idle_project(self):
+        # A look held the project as any operation does, so for as long as
+        # it ran, half a minute or more, each of these was refused.
+        from dazedtl.images.native_translation import ImageNativeTranslation
+        from dazedtl.translation.guided import Guided
+
+        self.projects.choose_method(self.identity, "len")
+        jobs, store = self.service.jobs, self.service.jobs.store
+        backend = SimpleNamespace(
+            running=lambda: False, operations=SimpleNamespace(running=lambda: False)
+        )
+        guided = SimpleNamespace(
+            backend=backend, translation=self.service, projects=self.projects
+        )
+        images = SimpleNamespace(
+            backend=backend,
+            core=SimpleNamespace(translation=self.service, projects=self.projects),
+        )
+        starts = {
+            "a change of the project's inputs": lambda: self.service.idle(
+                self.identity
+            ),
+            "the assistant's operation": lambda: self.service.operation(
+                self.identity, "census", {}
+            ),
+            "the starting prompt": lambda: self.service.handoff(self.identity),
+            "the assistant's report": lambda: self.service.idle(
+                self.identity, "operation"
+            ),
+            "what the assistant read in a picture": lambda: self.service.launch_idle(
+                self.identity
+            ),
+            "the user's answer": lambda: self.service.launch_answer(
+                self.identity, "checked"
+            ),
+            "a saved phased run": lambda: self.assertRaisesRegex(
+                ValueError,
+                "available saved phased run",
+                self.service.legacy,
+                self.identity,
+                "resume",
+            ),
+            "GameUpdate's choice": lambda: self.service.game_update.act(
+                self.identity, "keep"
+            ),
+            "a Guided action": lambda: Guided.idle(guided),
+            "a Guided apply beside frozen workers": lambda: Guided.idle(
+                guided, isolated_workers=True
+            ),
+            "an image translation": lambda: ImageNativeTranslation._idle(
+                images, self.identity
+            ),
+            "a move of the game's folder": lambda: self.assertFalse(jobs.running()),
+        }
+        for name, start in starts.items():
+            with self.subTest(start=name):
+                look = self.looking()
+                # No screen shows the project busy, and watching stops nothing.
+                self.assertFalse(self.service.state(self.identity)["active"])
+                self.assertFalse(store.stopped(look))
+                start()
+                self.assertEqual(jobs.processes, {})
+                kept = store.record(look)
+                self.assertEqual(
+                    (kept["status"], kept["result"]["stopped"]), ("stopped", "yielded")
+                )
+        # Work nobody asked for waits for a look instead: neither sync writes.
+        look = self.looking()
+        with (
+            patch.object(self.engine, "game_update") as synced,
+            patch("dazedtl.translation.window_title.refresh") as titled,
+        ):
+            self.service.game_update.sync(self.identity)
+            self.service.window_titles.sync(self.identity)
+        synced.assert_not_called()
+        titled.assert_not_called()
+        self.assertFalse(store.stopped(look))
+        row = self.service.state(self.identity)["launch"]["steps"][-1]
+        self.assertEqual(row["status"], "Not looked")
+        self.assertIn("other work started in DazedTL", row["summary"])
+
+    def test_a_look_asked_for_while_other_work_runs_starts_nothing_and_stops_none(self):
+        jobs, store = self.service.jobs, self.service.jobs.store
+        seen = {
+            "outcome": "seen",
+            "summary": "Game.exe showed a window.",
+            "window": {"caption": "Game", "width": 4, "height": 4, "seconds": 1.0},
+            "picture": {"drawn": 0.9, "blank": False, "width": 4, "height": 4},
+        }
+        self.launched(seen, "canary", "New Game")
+
+        def assistant(**params):
+            app = SimpleNamespace(
+                closing=False, translation=SimpleNamespace(contacted=lambda _id: None)
+            )
+            return assistant_dispatch(
+                app,
+                lambda _name, values: self.service.launch_check(
+                    self.identity, **values
+                ),
+            )("translation_launch_check", params)
+
+        def refused(words, **params):
+            count = len(store.list(self.identity))
+            for ask in (assistant, partial(self.service.launch_check, self.identity)):
+                with self.assertRaisesRegex(ValueError, words):
+                    ask(**params)
+            self.assertEqual(len(store.list(self.identity)), count)
+
+        # One game, one look: a second ask does not start the look over.
+        look = self.looking()
+        refused("is looking at this game now", step="final")
+        refused("is looking at this game now")
+        self.assertFalse(store.stopped(look))
+        jobs.processes.clear()
+        # An operation changing the game, and a run at its provider, are
+        # never stopped for a look, which says that it did not look.
+        census = self.service.operation(self.identity, "census", {})
+        run = self.prepared(self.service.compile(self.identity, self.plan_path))
+        for held in (census["id"], run["id"]):
+            with self.subTest(held=store.record(held)["kind"]):
+                jobs.processes.clear()
+                self.working(held)
+                refused(
+                    "did not look: other work is running",
+                    step="final",
+                    texts=["New Game"],
+                )
+                refused(
+                    "did not look: other work is running", step="canary", again=True
+                )
+                self.assertFalse(store.stopped(held))
+                self.assertEqual(store.record(held)["status"], "running")
+        # While a run waits at its provider, a step's record still answers.
+        self.assertEqual(
+            assistant(step="canary")["record"]["recorded"]["why"], "unchanged"
+        )
+        # Another game's Guided run starts no look either.
+        jobs.processes.clear()
+        with patch.object(self.settings.adapter, "running", lambda: True):
+            refused(
+                "did not look: other work is running", step="final", texts=["New Game"]
+            )
+
+    def test_a_stopped_looks_operation_says_why_in_place_of_what_it_saw(self):
+        (self.game / "Game.exe").write_bytes(b"MZ")
+        self.engine.patch_files = lambda *_args, **_kwargs: {"files": ["source.json"]}
+        self.projects.choose_method(self.identity, "len")
+        store = self.service.jobs.store
+
+        def stopped(why, **params):
+            job = self.service.launch_check(self.identity, **params)["operation"]
+            plan = store.load(job["id"], self.identity)[1]
+            if why:
+                store.stop(job["id"], self.identity, why)
+            with (
+                patch("dazedtl.game_launch.look", side_effect=InterruptedError),
+                self.assertRaises(launch_gate.Stopped) as stop,
+            ):
+                execute(
+                    self.engine, self.profile, job, plan, lambda: True, lambda _t: None
+                )
+            self.assertEqual(str(stop.exception), stop.exception.result["summary"])
+            return stop.exception.result
+
+        said = stopped("yielded", step="final")
+        self.assertEqual(
+            (said["step"], said["status"], said["stopped"]),
+            ("final", "Not looked", "yielded"),
+        )
+        self.assertIn("was closed first", said["summary"])
+        row = self.service.state(self.identity)["launch"]["steps"][-1]
+        self.assertEqual(
+            (row["status"], row["summary"]), ("Not looked", said["summary"])
+        )
+        # A worker that stops with nobody asking lost its app.
+        said = stopped(None)
+        self.assertEqual((said.get("step"), said["stopped"]), (None, "closed"))
 
     def test_changed_inputs_cannot_approve_or_bless_old_results(self):
         selected = self.project.read()

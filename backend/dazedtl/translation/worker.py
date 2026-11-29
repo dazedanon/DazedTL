@@ -25,7 +25,7 @@ from dazedtl.projects import location
 from dazedtl.settings import language_pair
 from dazedtl.settings.execution import worker_secret
 from dazedtl.storage import WorkspaceError, WorkspaceLock
-from dazedtl.translation import progress_report
+from dazedtl.translation import launch_gate, progress_report
 from dazedtl.translation.compilation import verify_compilation
 from dazedtl.translation.files import verify_evidence
 from dazedtl.translation.jobs import RunStore
@@ -207,6 +207,9 @@ def run_locked(workspace, identity, store):
     except InterruptedError as exc:
         job = store.record(identity)
         job.update(status="stopped", message=str(exc))
+        if isinstance(exc, launch_gate.Stopped):
+            # What a stopped look says in place of what it saw.
+            job["result"] = exc.result
         store.save(job)
     except Exception as exc:  # noqa: BLE001
         if not explained(exc):

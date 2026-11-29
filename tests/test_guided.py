@@ -455,7 +455,7 @@ class GuidedTests(unittest.TestCase):
         self.backend.guided_run_context = lambda _pair: {"system.md": "fixture-context"}
         self.translation = SimpleNamespace(
             workspace=self.root / "profile",
-            jobs=SimpleNamespace(running=lambda: False),
+            jobs=SimpleNamespace(running=lambda: False, busy=lambda **_: False),
             engine=SimpleNamespace(
                 # The Batch route the settings send a run on.
                 batch_supported=lambda _configuration: self.route,

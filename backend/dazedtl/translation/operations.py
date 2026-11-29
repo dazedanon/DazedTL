@@ -26,6 +26,7 @@ from . import (
     progress_report,
 )
 from .files import digest, project_path, read_json, verify_evidence
+from .jobs import RunStore
 
 
 def lifecycle_path(workspace, project_id):
@@ -254,22 +255,33 @@ def execute(engine, workspace, job, plan, stopped, progress=lambda _message: Non
         paths = translation_files(
             engine, source, plan["options"], state.get("runtime_manifest")
         )
-        if not arguments.get("step"):
-            return launch_check.run(
-                source, arguments["executable"], paths, stopped, progress
+        try:
+            if not arguments.get("step"):
+                return launch_check.run(
+                    source, arguments["executable"], paths, stopped, progress
+                )
+            return launch_gate.run(
+                workspace,
+                job["project_id"],
+                source,
+                arguments["step"],
+                arguments.get("texts", "").splitlines(),
+                arguments["executable"],
+                paths,
+                stopped,
+                progress,
+                user=arguments.get("user") is True,
             )
-        return launch_gate.run(
-            workspace,
-            job["project_id"],
-            source,
-            arguments["step"],
-            arguments.get("texts", "").splitlines(),
-            arguments["executable"],
-            paths,
-            stopped,
-            progress,
-            user=arguments.get("user") is True,
-        )
+        except InterruptedError:
+            # A stopped look saw nothing; its operation says why it stopped.
+            raise launch_gate.Stopped(
+                launch_gate.stopped(
+                    workspace,
+                    job["project_id"],
+                    arguments.get("step"),
+                    RunStore(workspace).stop_reason(job["id"]),
+                )
+            ) from None
     # The helper's own operations are an assistant's, in Assistant-led.
     change = for_action(plan["action"], plan.get("label"), "Assistant-led")
     # An assistant writes the game's text one file at a time; those writes

@@ -9,11 +9,13 @@ step of their own under xvfb-run, outside the suite's time budget, since
 starting and closing a dozen programs takes far longer on its runner.
 """
 
+import contextlib
 import importlib.util
 import json
 import os
 import subprocess
 import sys
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -22,6 +24,7 @@ from unittest import mock
 
 from dazedtl import game_launch
 from dazedtl.translation import launch_check
+from dazedtl.translation.jobs import Jobs, RunStore
 from PIL import Image
 
 STANDIN = Path(__file__).resolve().parents[1] / "scripts/testkit/standin_game.py"
@@ -339,6 +342,80 @@ class LookTests(Games):
             )
         self.assertLess(time.monotonic() - asked[0], 3)
         self.assertFalse(self.running(folder))
+
+    def test_a_look_stopped_before_its_start_starts_no_game(self):
+        # A look that gives way while it is still getting ready started the
+        # game only to end it.
+        folder, program = self.game()
+        said: list[str] = []
+        with self.assertRaises(InterruptedError):
+            game_launch.look(
+                program,
+                folder,
+                folder / "capture.png",
+                stopped=lambda: True,
+                progress=said.append,
+            )
+        self.assertEqual(said, [])
+        self.assertFalse(self.running(folder))
+
+    def test_the_game_a_look_started_is_closed_before_whoever_asked_goes_on(self):
+        # A look held its project for as long as its game ran. Now whoever
+        # starts something is let through, and must never meet the game's
+        # open files: the stand-in keeps its program file mapped, and will
+        # not close when asked.
+        folder, program = self.game(stays=True)
+        store = RunStore(self.scratch / "profile")
+        manager = Jobs(store.workspace, False)
+        self.addCleanup(manager.close)
+        job = store.create(
+            "project",
+            {
+                "version": 1,
+                "kind": "operation",
+                "action": launch_check.ACTION,
+                "source": str(folder),
+                "arguments": {"executable": program.name},
+            },
+        )
+        job.update(status="running")
+        store.save(job)
+        said: list[str] = []
+
+        def look():
+            with contextlib.suppress(InterruptedError):
+                launch_check.run(
+                    folder,
+                    program.name,
+                    [],
+                    lambda: store.stopped(job["id"]),
+                    said.append,
+                )
+
+        class Worker:
+            """The look's worker, as a thread of this test."""
+
+            def __init__(self):
+                self.thread = threading.Thread(target=look)
+                self.thread.start()
+
+            def poll(self):
+                return None if self.thread.is_alive() else 0
+
+        manager.processes[job["id"]] = Worker()
+        self.wait(lambda: any("Found the window" in line for line in said), 15)
+        self.assertTrue(self.running(folder))
+        if WINDOWS:
+            with self.assertRaises(OSError), open(program, "r+b"):
+                pass
+        with mock.patch.object(game_launch, "CLOSE_SECONDS", 30):
+            self.assertFalse(manager.running("project"))
+        # Answered only now: the game is gone and its file is free to write.
+        self.assertFalse(self.running(folder))
+        with open(program, "r+b"):
+            pass
+        self.assertEqual(store.record(job["id"])["status"], "stopped")
+        self.assertFalse((folder / launch_check.RECORD).exists())
 
 
 @unittest.skipUnless(WINDOWS, "How Windows opens a file.")

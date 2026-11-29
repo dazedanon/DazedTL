@@ -476,7 +476,10 @@ class ReleaseTests(unittest.TestCase):
         update = GameUpdate(
             SimpleNamespace(
                 project=lambda _: (None, SimpleNamespace(root=Path("game"))),
-                jobs=SimpleNamespace(running=lambda *_: busy["value"]),
+                jobs=SimpleNamespace(
+                    running=lambda *_: busy["value"],
+                    busy=lambda *_, **_options: busy["value"],
+                ),
                 projects=SimpleNamespace(data={"projects": []}),
                 settings=SimpleNamespace(
                     game_update=dict,

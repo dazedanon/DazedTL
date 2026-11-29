@@ -144,8 +144,9 @@ def look(
     """Starts *executable*, a program of the game in the folder *root*, and
     answers what its window showed, saving the picture as the PNG *capture*.
 
-    *stopped* is asked between looks and ends the look early with
-    InterruptedError, the game closed first; *progress* is told each step.
+    *stopped* is asked before the start and between looks, and ends the look
+    early with InterruptedError, no game started or the game closed first;
+    *progress* is told each step.
     *waits* holds, by way of looking, the seconds the untouched game took to
     its picture there, which a look that way waits at least.
     """
@@ -175,6 +176,9 @@ def _look(executable, root, capture, stopped, progress, least) -> dict[str, Any]
                 "then check again.",
                 "desktop": desktop.name,
             }
+        if stopped():
+            # Stopped while it was still getting ready: no game is started.
+            raise InterruptedError("The launch check ended before it started the game.")
         started_at = datetime.now(UTC).isoformat(timespec="seconds")
         try:
             how = desktop.begin(executable)

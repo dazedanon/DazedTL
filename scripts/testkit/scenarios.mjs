@@ -3,7 +3,7 @@
 // steps.
 import fs from "node:fs";
 import path from "node:path";
-import { execFileSync } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import { python } from "../dependencies.mjs";
 import { Page, until } from "./cdp.mjs";
 import {
@@ -863,6 +863,61 @@ const standInGame = [
     run(state, "scripts/testkit/standin_game.py", "--install", state.game);
   },
 ];
+
+/**
+ * Starts the helper's launch-check on the open project while the stand-in's
+ * window comes late, so the look is still at work, and waits until it has
+ * started the game. Returns the project's ID and, as a promise, what the
+ * command prints once the look ends.
+ */
+async function looking(page, state, ...args) {
+  standInWindow(state, { delay: 60 });
+  const project_id = (await page.call("workspace_snapshot")).application.project
+    .id;
+  const [file, ...rest] = [
+    ...helperCommand(state, project_id),
+    "launch-check",
+    ...args,
+  ];
+  const printed = new Promise((resolve, reject) =>
+    execFile(
+      file,
+      rest,
+      { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
+      (error, stdout, stderr) =>
+        error
+          ? reject(new Error(stderr || error.message))
+          : resolve(JSON.parse(stdout)),
+    ),
+  );
+  // Read later, by gaveWay.
+  printed.catch(() => {});
+  await until("the look to start the game", async () => {
+    const { jobs } = await page.call("translation_state", { project_id });
+    return jobs.some(
+      (job) =>
+        job.action === "launch_check" &&
+        job.status === "running" &&
+        job.message.startsWith("Started "),
+    );
+  });
+  return { project_id, printed };
+}
+
+/**
+ * What a look that gave way `printed`: that it was stopped for other work,
+ * its game closed first, and never a fact about the game.
+ */
+async function gaveWay(printed) {
+  const saw = await printed;
+  if (
+    saw.status !== "Not looked" ||
+    saw.stopped !== "yielded" ||
+    !saw.summary.includes("was closed first")
+  )
+    throw new Error(`The look did not give way: ${JSON.stringify(saw)}`);
+  return saw;
+}
 
 /** How the stand-in window opens from now on. */
 const standInWindow = (state, window) =>
@@ -3496,7 +3551,7 @@ export const scenarios = {
   },
   "launch-checked": {
     description:
-      "An Assistant-led project whose game's program is the stand-in window (standin_game): the helper's launch-check starts it the way a double-click does on this system, reads its window's title and a drawn picture, saves the picture in the game folder and closes the game. A second check starts it again and replaces the first, and --report prints that check without starting the game. Asked twice for the untouched game, the second answer comes from the first look's record and starts nothing; --again starts it once more, and a third look does not start.",
+      "An Assistant-led project whose game's program is the stand-in window (standin_game): the helper's launch-check starts it the way a double-click does on this system, reads its window's title and a drawn picture, saves the picture in the game folder and closes the game. A second check starts it again and replaces the first, and --report prints that check without starting the game. Asked twice for the untouched game, the second answer comes from the first look's record and starts nothing; --again starts it once more, and a third look does not start. A look still at work then gives way to the assistant's census and to the starting prompt, its game closed first, printing why it saw nothing, and Progress shows the build as not looked at.",
     steps: () => [
       standInGame,
       assistantLed[0],
@@ -3568,6 +3623,68 @@ export const scenarios = {
           console.log(`  ${saw.next}`);
           if (saw.recorded?.why !== "limit")
             throw new Error(`A third look: ${JSON.stringify(saw)}`);
+        },
+      ],
+      [
+        "A running look gives way to the assistant's operation and to the starting prompt, which go ahead at once, its game closed first: it prints why it saw nothing, Progress shows the build as not looked at, and Copy starting prompt is never held",
+        async ({ page, state }) => {
+          const final = ["--step", "final", "--text", "New Game"];
+          let { project_id, printed } = await looking(page, state, ...final);
+          const working = async () =>
+            (await page.call("translation_state", { project_id })).active;
+          if (await working()) throw new Error("A look holds the project.");
+          const started = Date.now();
+          runPython([...helperCommand(state, project_id), "census"]);
+          const saw = await gaveWay(printed);
+          const seconds = ((Date.now() - started) / 1000).toFixed(1);
+          console.log(
+            `\n  The census started ${seconds} s later. ${saw.summary}`,
+          );
+          await until("the census to end", async () => !(await working()));
+          await openProgress(page);
+          await page.waitText("Launch check\nNot looked");
+          ({ printed } = await looking(page, state, ...final));
+          await page.waitText("Launch check\nWorking");
+          await until(
+            "Copy starting prompt to be enabled while the look runs",
+            () => page.locate("Copy starting prompt"),
+            5000,
+          );
+          await page.shot(path.join(state.work, "logs", "look-running.png"));
+          // What copying the starting prompt runs, without the clipboard.
+          await page.call("translation_prepare", { project_id });
+          await gaveWay(printed);
+          await page.waitText("Launch check\nNot looked");
+          await page.click("More");
+          await page.click("Details");
+          await page.waitText("stopped before it saw anything");
+          await page.shot(path.join(state.work, "logs", "look-stopped.png"));
+          await page.click("Close");
+          fs.rmSync(path.join(state.game, "standin-window.json"));
+        },
+      ],
+    ],
+  },
+  "look-yields": {
+    description:
+      "A Guided project whose game's program is the stand-in window, slow to show, its database translated: while the helper's launch-check looks at the game, the user applies the database on screen, which goes ahead at once, the look's game closed first, and the look prints that it was stopped for other work and saw nothing.",
+    steps: () => [
+      open,
+      ...setup,
+      standInGame,
+      [
+        "While a look runs, the user applies the translated database: nothing shows the app busy, Apply writes the game's files, and the look gave way, its game closed first",
+        async ({ page, state }) => {
+          await page.click("3Translate");
+          await translateTask(page, "Database files", { failed: true });
+          const { printed } = await looking(page, state);
+          if ((await page.call("workspace_snapshot")).application.running)
+            throw new Error("A look shows the app as busy.");
+          await page.shot(path.join(state.work, "logs", "look-running.png"));
+          await applyTask(page, "Database files");
+          const saw = await gaveWay(printed);
+          console.log(`\n  ${saw.summary}`);
+          fs.rmSync(path.join(state.game, "standin-window.json"));
         },
       ],
     ],

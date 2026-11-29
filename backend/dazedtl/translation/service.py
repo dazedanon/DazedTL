@@ -613,7 +613,8 @@ class Translation:
                 project.root,
                 record.get("method"),
             ),
-            "active": self.jobs.running(project_id),
+            # A look holds nothing, so no screen waits for it (jobs).
+            "active": self.jobs.busy(project_id),
             "warnings": warnings,
             "checkoutIssue": refused,
             "statusText": status.read_text(encoding="utf-8")[:250_000]
@@ -1111,9 +1112,10 @@ Additional project instructions:
         assistant read in the step's last picture. The assistant's ask for a
         step whose record answers starts nothing and returns that `record`
         (launch_gate.asked), unless *again* forces a look within the limit;
-        the user's always looks. With *report* it starts nothing and returns
-        the last check's record, None when there is none, and where the steps
-        stand."""
+        the user's always looks. A look asked for while another look or other
+        work runs starts nothing and stops nothing. With *report* it starts
+        nothing and returns the last check's record, None when there is none,
+        and where the steps stand."""
         _record, project = self.project(project_id)
         root = project.root
         if again not in (True, False):
@@ -1140,6 +1142,14 @@ Additional project instructions:
             }
         if executable is not None and not isinstance(executable, str):
             raise ValueError("Name the program as a path inside the game folder.")
+        if self.jobs.busy(project_id, "operation", looks=True):
+            # A look stops nothing: neither the look at work, which would
+            # start over on every ask, nor an operation changing the game.
+            raise ValueError(
+                launch_gate.NOT_STARTED
+                if self.jobs.busy(project_id, "operation")
+                else launch_gate.LOOKING
+            )
         arguments = {"executable": launch_check.choose(root, executable)}
         assistant = assistant_request.get()
         if step:
@@ -1160,7 +1170,6 @@ Additional project instructions:
             self.window_titles.sync(project_id)
             self.game_update.sync(project_id)
         if step and assistant:
-            self.launch_idle(project_id)
             recorded = launch_gate.asked(
                 self.workspace,
                 project_id,
@@ -1173,6 +1182,9 @@ Additional project instructions:
             )
             if recorded is not None:
                 return {"record": recorded}
+        if self.jobs.busy(project_id) or self.settings.adapter.running():
+            # A run at its provider lets a record answer, and starts no game.
+            raise ValueError(launch_gate.NOT_STARTED)
         return {
             "operation": self._operation(
                 project_id,
@@ -1184,7 +1196,7 @@ Additional project instructions:
 
     def launch_idle(self, project_id):
         """Refuses to change the steps' record while an operation of the
-        project, such as a launch check, may write it; no run does."""
+        project may write it; no run does, and a look gives way first."""
         if self.jobs.running(project_id, "operation"):
             raise ValueError("Wait for this project's current operation to finish.")
 

@@ -2,8 +2,24 @@ import type {
   LaunchStep,
   LaunchSteps,
   PackagedLaunch,
+  TranslationJob,
   TranslationState,
 } from "../../api/contracts";
+
+/**
+ * Whether an operation that changes the game is at work, which holds the
+ * starting prompt and the user's answer. A launch check's look is none: it
+ * gives way to whatever starts, so nothing waits for it.
+ */
+export const operating = (
+  jobs: Pick<TranslationJob, "kind" | "action" | "status">[],
+) =>
+  jobs.some(
+    (job) =>
+      job.kind === "operation" &&
+      job.action !== "launch_check" &&
+      ["running", "waiting"].includes(job.status),
+  );
 
 /**
  * The words a step shows, and since when: the fact its look ended in, unless

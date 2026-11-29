@@ -42,6 +42,13 @@ The untouched game's look is kept for each way of looking, stamped with the
 version of the original's files; a later look the same way waits at least as
 long as it took and adds plain facts comparing the two (`_compared`), on
 which no status depends.
+
+A look runs only while the project is idle and gives way to anything the user
+or the assistant starts (translation/jobs). A look that was stopped saw
+nothing, so it is no status: the step keeps what it held, "Not looked" when
+that is nothing, with a note of the stop and its reason (`stopped`), and the
+stopped look counts as none and answers no ask. One asked for while other
+work runs is not started and stops nothing (NOT_STARTED, LOOKING).
 """
 
 import unicodedata
@@ -80,6 +87,22 @@ STATUS = {
 }
 # The ones in which a window drew and stayed, so its picture can be read.
 DREW = ("drew", "seen", "not-shown")
+# Why a look was stopped before it saw anything.
+STOPPED = {
+    "asked": "a stop was asked for in DazedTL",
+    "yielded": "other work started in DazedTL, and a look gives way to it",
+    "closed": "DazedTL closed",
+}
+# What a look asked for while it cannot start is told; it stops nothing.
+NOT_STARTED = (
+    "DazedTL did not look: other work is running in DazedTL, and a look "
+    "starts only while nothing else does. That says nothing about the game. "
+    "Leave that work running, and ask again once it has ended."
+)
+LOOKING = (
+    "DazedTL did not look again: it is looking at this game now. Wait for "
+    "that look to end, then ask again; its record answers when it can."
+)
 CHANGED = "The game's files changed since the last look."
 # What of a check each step keeps.
 KEPT = (
@@ -162,9 +185,13 @@ def run(
     looks = 0 if user else counted + (state != "could-not-look")
     # A look that could not look replaces none in which a window drew.
     kept = state == "could-not-look" and earlier in DREW
+    # This look ended, so an earlier look's stop is no longer the last word.
+    noted = saved.pop("stopped", None)
     if kept:
-        if user and "looks" in saved:
+        again = user and "looks" in saved
+        if again:
             saved["looks"] = 0
+        if again or noted:
             _save(workspace, project_id, record)
     else:
         picture = _keep_picture(source, step)
@@ -198,6 +225,47 @@ def run(
             f"stands for them as it left them too. {reply['next']}"
         )
     return {**{key: check[key] for key in check if key != "print"}, **reply}
+
+
+class Stopped(InterruptedError):
+    """A look that was stopped; `result` is what its operation keeps in
+    place of what it saw (`stopped`)."""
+
+    def __init__(self, said):
+        super().__init__(said["summary"])
+        self.result = said
+
+
+def stopped(workspace, project_id, step, why, closed=True):
+    """Keeps that a look was stopped for *why*, one of STOPPED, and returns
+    what its operation says in place of what it saw. A look at *step* leaves
+    a note there and changes nothing else of it. *closed* is false when
+    nobody saw the game it started close, as when its worker had to be
+    ended."""
+    summary = (
+        f"This look was stopped before it saw anything: {STOPPED[why]}. "
+        + (
+            "The game it started was closed first."
+            if closed
+            else "The game it started may still be open."
+        )
+        + " That says nothing about the game, and it counts as no look."
+    )
+    if step in STEPS:
+        record = deepcopy(_record(workspace, project_id))
+        record["steps"].setdefault(step, {})["stopped"] = {
+            "at": datetime.now(UTC).isoformat(timespec="seconds"),
+            "why": why,
+            "summary": summary,
+        }
+        _save(workspace, project_id, record)
+    return {
+        **({"step": step} if step in STEPS else {}),
+        "state": "not-looked",
+        "status": STATUS["not-looked"],
+        "summary": summary,
+        "stopped": why,
+    }
 
 
 def asked(workspace, project_id, source, step, texts, executable, paths, again):
@@ -356,13 +424,18 @@ def delivered(launch):
 
 def view(workspace, project_id, source):
     """Where the project's steps stand, for the app and the helper: the early
-    ones that were looked at and the final one."""
+    ones that were looked at, or whose look was stopped, and the final one."""
     record = _record(workspace, project_id)
+
+    def shown(step):
+        saved = record["steps"].get(step) or {}
+        return step == FINAL or saved.get("check") or saved.get("stopped")
+
     return {
         "steps": [
             _view(step, record["steps"].get(step) or {}, source)
             for step in STEPS
-            if step == FINAL or (record["steps"].get(step) or {}).get("check")
+            if shown(step)
         ]
     }
 
@@ -587,11 +660,17 @@ def _view(step, saved, source):
     # A look that says nothing of what is there now shows nothing of it.
     check = {} if state == "not-looked" else saved.get("check") or {}
     given = saved.get("answer") if _answered(saved, source) else None
+    # A later look that was stopped changed nothing, and its note says so.
+    noted = (saved.get("stopped") or {}).get("summary", "")
+    if noted and check:
+        noted = noted.replace("This look", "A later look", 1)
     return {
         "step": step,
         "state": state,
         "status": STATUS[state],
-        "summary": CHANGED if outdated else check.get("summary", ""),
+        "summary": " ".join(
+            filter(None, [CHANGED if outdated else check.get("summary", ""), noted])
+        ),
         "caption": _caption(saved) if check else "",
         "hidden": bool(check.get("hidden")),
         "checked_at": check.get("checked_at"),

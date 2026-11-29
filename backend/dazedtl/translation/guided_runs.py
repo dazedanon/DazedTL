@@ -353,7 +353,7 @@ class GuidedRuns:
             or latest.get(APPROVAL)
             or latest.get("status") in {"ready", "running", "waiting"}
             or self.guided.backend.running()
-            or self.guided.translation.jobs.running()
+            or self.guided.translation.jobs.busy(looks=True)
         ):
             return
         path = self.guided.path(project_id, "published-names")

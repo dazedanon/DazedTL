@@ -1,4 +1,16 @@
-"""Durable project-owned runs and bounded worker lifecycle."""
+"""Durable project-owned runs and bounded worker lifecycle.
+
+`Jobs` is the one place that says whether work holds a project, and it has
+two questions. Whoever is about to start or change something asks `running`;
+whoever only watches, as a screen or work nobody asked for does, asks `busy`.
+
+A launch check's look (launch_check) is work of its own kind: it never holds
+a project against anything the user or the assistant starts (the user,
+2026-11-29: "we should not block the user just because it is not checked").
+`running` stops it first, waits until its worker has closed the game it
+started and ended, and only then answers, so the starter's work never meets
+the game's open files and is never refused for a look. `busy` stops nothing.
+"""
 
 import os
 import re
@@ -20,12 +32,17 @@ from dazedtl.projects import location
 from dazedtl.settings.providers import TEST_ENDPOINTS
 from dazedtl.storage import WorkspaceError, WorkspaceLock, write_bytes, write_json
 
-from . import approval, launch_check, plan_file
+from . import approval, launch_check, launch_gate, plan_file
 from .files import digest, read_json
 from .project import MANUAL, MANUAL_UNITS
 from .results import Results
 
 REPLACED = "Replaced by a newer estimate; no requests were sent."
+# What a look that gives way gets to close its game and end, which takes a
+# stopped look a few seconds (game_launch), before its worker is ended for
+# it, and what the ended worker then gets to be gone.
+GIVE_WAY_SECONDS = 10
+ENDED_SECONDS = 2
 
 
 def now():
@@ -460,9 +477,24 @@ class RunStore:
     def cancel_requested(self, identity):
         return (self.folder(identity) / "cancel.json").exists()
 
-    def stop(self, identity, project_id):
+    def stop_reason(self, identity):
+        """Why a stopped run was stopped, one of launch_gate.STOPPED: what
+        its stop names, or the app closing, which stops a run without one."""
+        try:
+            asked = read_json(self.folder(identity) / "stop.json", limit=4096)
+        except ValueError, OSError:
+            return "closed"
+        why = asked.get("why") if isinstance(asked, dict) else None
+        return why if why in launch_gate.STOPPED else "asked"
+
+    def stop(self, identity, project_id, why="asked"):
+        """Asks the run's worker to stop: at the user's ask, or as *why*
+        names. A run stopped twice keeps the first reason, the one that
+        stopped it."""
         self.record(identity, project_id)
-        write_json(self.folder(identity) / "stop.json", {"requested": now()})
+        path = self.folder(identity) / "stop.json"
+        if not path.exists():
+            write_json(path, {"requested": now(), "why": why})
 
     def settled(self, job):
         """The run with any declined request another run has since translated
@@ -668,6 +700,11 @@ class RunStore:
             )
 
 
+def _look(job):
+    """Whether *job* is a launch check's look."""
+    return job["kind"] == "operation" and job.get("action") == launch_check.ACTION
+
+
 class Jobs:
     def __init__(self, workspace, allow_providers):
         self.store = RunStore(workspace)
@@ -697,6 +734,10 @@ class Jobs:
                     status="interrupted",
                     message="The app closed. Resume to reconcile saved work.",
                 )
+                if _look(value) and not self._working(value["id"]):
+                    # Nothing of a look is resumed. One whose worker is
+                    # still closing its game says so itself.
+                    self._stopped(value, "closed")
                 self.store.save(value)
             if scratch(value["id"]).exists():
                 try:
@@ -710,26 +751,95 @@ class Jobs:
 
     def running(self, project_id=None, kind=None):
         """Whether a run or operation, or only one of the given kind, holds
-        the project."""
+        the project against whoever asks, who is about to start or change
+        something. A launch check's look never does: one at work is stopped
+        first, and this answers once the game it started is closed."""
+        jobs = list(self._at_work(project_id))
+        looks = [job for job in jobs if _look(job)]
+        if looks and kind != "translation":
+            self._give_way(looks)
+        return any(
+            not _look(job) and (kind is None or job["kind"] == kind) for job in jobs
+        )
+
+    def busy(self, project_id=None, kind=None, *, looks=False):
+        """Whether a run or operation, or only one of the given kind, is at
+        work in the project, for whoever only watches: nothing is stopped.
+        A launch check's look is none, so no screen shows the project busy
+        for it; with *looks* it counts, as for work nobody asked for, which
+        waits for a look instead of stopping it."""
+        return any(
+            (looks or not _look(job)) and (kind is None or job["kind"] == kind)
+            for job in self._at_work(project_id)
+        )
+
+    def _at_work(self, project_id):
+        """Each of the project's jobs at work, as its record: those with a
+        worker of this app, then those a previous app's worker still
+        finishes."""
         self.reconcile()
-        for identity in self.processes:
+        for identity in list(self.processes):
             record = self.store.record(identity)
-            if (project_id is None or record["project_id"] == project_id) and (
-                kind is None or record["kind"] == kind
-            ):
-                return True
+            if project_id is None or record["project_id"] == project_id:
+                yield record
         for job in self.store.list(project_id):
-            if job["status"] not in {"running", "waiting", "interrupted"}:
-                continue
-            if kind is not None and job["kind"] != kind:
-                continue
-            try:
-                lock = WorkspaceLock(self.store.folder(job["id"]))
-            except WorkspaceError:
-                return True
-            else:
-                lock.close()
+            if (
+                job["status"] in {"running", "waiting", "interrupted"}
+                and job["id"] not in self.processes
+                and self._working(job["id"])
+            ):
+                yield job
+
+    def _working(self, identity):
+        """Whether a worker still holds the run: this app's, or one a
+        previous app left."""
+        process = self.processes.get(identity)
+        if process is not None:
+            return process.poll() is None
+        try:
+            lock = WorkspaceLock(self.store.folder(identity))
+        except WorkspaceError:
+            return True
+        lock.close()
         return False
+
+    def _give_way(self, looks):
+        """Stops the *looks* and waits until each one's worker is gone, which
+        it is only once the game it started is closed (game_launch). One
+        still there after GIVE_WAY_SECONDS is ended with its whole tree, so
+        whoever asked goes ahead and is never refused; its record then says
+        that its game may still be open."""
+        for job in looks:
+            self.store.stop(job["id"], job["project_id"], "yielded")
+
+        def gone(seconds):
+            deadline = time.monotonic() + seconds
+            while any(self._working(job["id"]) for job in looks):
+                if time.monotonic() >= deadline:
+                    return False
+                time.sleep(0.05)
+            return True
+
+        if not gone(GIVE_WAY_SECONDS):
+            for job in looks:
+                process = self.processes.get(job["id"])
+                if process is not None and process.poll() is None:
+                    system.stop_tree(process)
+            gone(ENDED_SECONDS)
+        self.reconcile()
+
+    def _stopped(self, job, why):
+        """Marks a look whose worker is gone without saying how it ended as
+        stopped for *why*: it saw nothing, and nobody saw its game close."""
+        try:
+            plan = self.store.plan(self.store.folder(job["id"]), job)
+            step = (plan.get("arguments") or {}).get("step")
+        except ValueError, OSError:
+            step = None
+        said = launch_gate.stopped(
+            self.store.workspace, job["project_id"], step, why, closed=False
+        )
+        job.update(status="stopped", message=said["summary"], result=said)
 
     def reconcile(self):
         for identity, process in list(self.processes.items()):
@@ -747,6 +857,9 @@ class Jobs:
                     if job["kind"] == "translation"
                     else "The worker exited before completion. Run it again to continue.",
                 )
+                if _look(job) and self.store.stopped(identity):
+                    # A stopped look that ended, or was ended, without a word.
+                    self._stopped(job, self.store.stop_reason(identity))
                 self.store.save(job)
             elif self.run_failed and (report := failed_run(job)) is not None:
                 self.run_failed(report)
@@ -906,7 +1019,7 @@ class Jobs:
         system.unlink(self.owner_path, missing_ok=True)
         for identity in self.processes:
             job = self.store.record(identity)
-            self.store.stop(identity, job["project_id"])
+            self.store.stop(identity, job["project_id"], "closed")
         self.wait(4)
         for process in self.processes.values():
             if process.poll() is None:

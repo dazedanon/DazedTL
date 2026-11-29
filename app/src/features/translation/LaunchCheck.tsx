@@ -15,7 +15,12 @@ import { DialogBody, DialogHeader } from "../../ui/Dialog";
 import { Menu, MenuItem } from "../../ui/Menu";
 import { Modal } from "../../ui/Modal";
 import { StatusHeading } from "../../ui/StatusMark";
-import { launchFinal, launchSince, launchStanding } from "./launchSteps";
+import {
+  launchFinal,
+  launchSince,
+  launchStanding,
+  operating,
+} from "./launchSteps";
 
 const when = (at: string) => new Date(at).toLocaleString();
 
@@ -46,12 +51,9 @@ export function LaunchCheck({
   const step = launchFinal(launch);
   const { status, at } = launchStanding(step);
   const since = launchSince(step);
-  // Only an operation, such as a check, holds up an answer; a Batch waiting
+  // Only an operation changing the game holds up an answer; a Batch waiting
   // at its provider doesn't.
-  const waits = state.jobs.some(
-    (job) =>
-      job.kind === "operation" && ["running", "waiting"].includes(job.status),
-  )
+  const waits = operating(state.jobs)
     ? "Wait for the current work to finish."
     : undefined;
   const projectId = state.projectId;

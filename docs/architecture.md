@@ -355,6 +355,8 @@ Assistant-led runs:
 - Submission intent is saved before provider calls and raw receipts before acceptance, and an uncertain submission blocks overlapping work.
 - Approval receipts bind the project, plan and quote with a profile-local [signature](../backend/dazedtl/translation/approval.py); a saved boolean alone can't authorize a worker.
 - The launch check says only what it saw: a window's title is no proof of the translation, since a game once read English there and Japanese on screen, and its steps are kept outside the game and signed as approvals are, so only a look, or the user's override in the app, sets a status.
+- Whether work holds a project is [jobs](../backend/dazedtl/translation/jobs.py)' alone to say: whoever starts or changes something asks one question, and whoever only watches, as a screen or work nobody asked for does, asks another.
+  A launch check's look holds no project: it is stopped and the game it started closed before anything the user or the assistant starts goes ahead, no screen shows the project busy for it, and a stopped look is no status and no look.
 - Workers hold per-run locks and stop once their owning process is gone; closing asks them to stop at a checkpoint, then ends them with their processes, and each keeps its temporary files in a [folder of its own](../backend/dazedtl/translation/jobs.py) that the app removes.
 
 Games and Git:

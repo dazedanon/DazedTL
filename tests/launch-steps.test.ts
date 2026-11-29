@@ -4,6 +4,7 @@ import {
   launchShown,
   launchSince,
   launchStanding,
+  operating,
 } from "../app/src/features/translation/launchSteps.ts";
 
 const at = "2026-11-29";
@@ -46,4 +47,18 @@ test("Progress shows the finished build's launch check once there is one to look
     assert.equal(launchShown(phases("active"), steps(given)), true);
   // An early look is the assistant's to tell, not the panel's to show.
   assert.equal(launchShown(phases("active"), steps(look("x"), none)), false);
+});
+
+test("a running look holds neither the starting prompt nor an answer, and hides no operation that does", () => {
+  const job = (action: string, status = "running", kind = "operation") => ({
+    kind,
+    action,
+    status,
+  });
+  assert.equal(operating([job("launch_check")]), false);
+  assert.equal(operating([job("launch_check"), job("package")]), true);
+  assert.equal(operating([job("package", "waiting")]), true);
+  assert.equal(operating([job("package", "stopped")]), false);
+  // A Batch waiting at its provider holds neither.
+  assert.equal(operating([job("", "waiting", "translation")]), false);
 });
