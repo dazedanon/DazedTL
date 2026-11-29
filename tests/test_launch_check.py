@@ -591,6 +591,22 @@ class RecordTests(unittest.TestCase):
         (self.root / "data/Map001.json").unlink()
         self.assertFalse(launch_check.read(self.root, self.paths)["current"])
 
+    def test_a_record_naming_a_file_no_check_could_read_is_out_of_date(self):
+        # The record lies in the game folder, where anything may write it.
+        outside = self.root.parent / f"{self.root.name}-outside.json"
+        outside.write_text("{}", encoding="utf-8")
+        self.addCleanup(outside.unlink)
+        self.check()
+        path = self.root / launch_check.RECORD
+        record = json.loads(path.read_text(encoding="utf-8"))
+        info = outside.stat()
+        stamp = [info.st_size, info.st_mtime_ns, "0" * 64]
+        for name in (f"../{outside.name}", outside.as_posix()):
+            path.write_text(
+                json.dumps({**record, "files": {name: stamp}}), encoding="utf-8"
+            )
+            self.assertFalse(launch_check.read(self.root, [name])["current"])
+
     def test_a_check_that_saw_no_window_leaves_no_earlier_picture(self):
         self.check()
         saved = self.check("no-window")

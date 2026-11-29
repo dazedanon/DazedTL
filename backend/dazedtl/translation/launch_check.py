@@ -196,6 +196,9 @@ def _view(root, record, paths):
     record = dict(record)
     files = record.pop("files")
     try:
+        # Anything may have written the record, which the game folder holds.
+        for relative in files:
+            project_path(root, relative)
         current = set(paths) == set(files) and unchanged(root, files)
     except ValueError, OSError:
         current = False
