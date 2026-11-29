@@ -734,10 +734,14 @@ class Jobs:
                     status="interrupted",
                     message="The app closed. Resume to reconcile saved work.",
                 )
-                if _look(value) and not self._working(value["id"]):
+                if _look(value):
                     # Nothing of a look is resumed. One whose worker is
-                    # still closing its game says so itself.
+                    # still closing its game stays at work until it has,
+                    # and then says so itself.
+                    working = self._working(value["id"])
                     self._stopped(value, "closed")
+                    if working:
+                        value["status"] = "interrupted"
                 self.store.save(value)
             if scratch(value["id"]).exists():
                 try:
@@ -753,7 +757,9 @@ class Jobs:
         """Whether a run or operation, or only one of the given kind, holds
         the project against whoever asks, who is about to start or change
         something. A launch check's look never does: one at work is stopped
-        first, and this answers once the game it started is closed."""
+        first, and this answers once the game it started is closed. Asked
+        for no project, as the app-wide gates ask, every project's look
+        gives way."""
         jobs = list(self._at_work(project_id))
         looks = [job for job in jobs if _look(job)]
         if looks and kind != "translation":
@@ -808,7 +814,9 @@ class Jobs:
         it is only once the game it started is closed (game_launch). One
         still there after GIVE_WAY_SECONDS is ended with its whole tree, so
         whoever asked goes ahead and is never refused; its record then says
-        that its game may still be open."""
+        that its game may still be open. A previous app's worker cannot be
+        ended from here, so its look is waited for this once and then read
+        as stopped."""
         for job in looks:
             self.store.stop(job["id"], job["project_id"], "yielded")
 
@@ -827,19 +835,29 @@ class Jobs:
                     system.stop_tree(process)
             gone(ENDED_SECONDS)
         self.reconcile()
+        for job in looks:
+            if job["id"] not in self.processes and self._working(job["id"]):
+                held = self.store.record(job["id"])
+                self._stopped(held, self.store.stop_reason(job["id"]))
+                self.store.save(held)
 
     def _stopped(self, job, why):
-        """Marks a look whose worker is gone without saying how it ended as
-        stopped for *why*: it saw nothing, and nobody saw its game close."""
+        """Marks a look whose worker did not say how it ended as stopped for
+        *why*: it saw nothing, and nobody saw its game close."""
+
+        def said(step):
+            return launch_gate.stopped(
+                self.store.workspace, job["project_id"], step, why, closed=False
+            )
+
         try:
             plan = self.store.plan(self.store.folder(job["id"]), job)
-            step = (plan.get("arguments") or {}).get("step")
+            kept = said((plan.get("arguments") or {}).get("step"))
         except ValueError, OSError:
-            step = None
-        said = launch_gate.stopped(
-            self.store.workspace, job["project_id"], step, why, closed=False
-        )
-        job.update(status="stopped", message=said["summary"], result=said)
+            # Its plan or its step's record can't be read or written: the
+            # look still ends, with no note beside its step.
+            kept = said(None)
+        job.update(status="stopped", message=kept["summary"], result=kept)
 
     def reconcile(self):
         for identity, process in list(self.processes.items()):

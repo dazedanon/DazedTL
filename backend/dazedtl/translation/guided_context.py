@@ -376,6 +376,8 @@ class GuidedContext:
             update
             and not draft
             and not self.guided.backend.running()
+            # The measured layout is the user's task's result, so it asks as
+            # a starter does: a launch check's look gives way to it (jobs).
             and not self.guided.translation.jobs.running()
         ):
             try:

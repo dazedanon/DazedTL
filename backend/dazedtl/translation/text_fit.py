@@ -76,6 +76,8 @@ class TextFit:
             system.unlink(path, missing_ok=True)
             return None
         backend = self.guided.backend
+        # The fit is work the user's change queued, so it asks as a starter
+        # does: a launch check's look gives way to it (translation/jobs).
         if backend.running() or self.guided.translation.jobs.running():
             return None
         areas = read_json(path).get("areas", [])

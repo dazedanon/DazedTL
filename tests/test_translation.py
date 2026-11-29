@@ -1249,6 +1249,37 @@ class TranslationTests(unittest.TestCase):
         self.assertIn("may still be open", kept["message"])
         self.assertIn("may still be open", self.step("canary")["summary"])
         self.assertEqual(self.step("canary")["status"], "Not looked")
+        # A look a previous app's worker holds on to cannot be ended from
+        # here: it is waited for once, then read as stopped, and no later
+        # ask waits for it again.
+        orphan = self.look(manager, "untouched")
+        manager.processes.clear()
+        worker = WorkspaceLock(self.store.folder(orphan))
+        self.addCleanup(worker.close)
+        with (
+            patch.object(jobs, "GIVE_WAY_SECONDS", 0.1),
+            patch.object(jobs, "ENDED_SECONDS", 0.1),
+        ):
+            self.assertFalse(manager.running("project"))
+        kept = self.store.record(orphan)
+        self.assertEqual(
+            (kept["status"], kept["result"]["stopped"]), ("stopped", "yielded")
+        )
+        self.assertIn("may still be open", self.step("untouched")["summary"])
+        self.assertFalse(manager.busy("project", looks=True))
+        # A look whose step's record cannot be written still ends as stopped.
+        unwritten = self.look(manager, "final", gives_way=False)
+        manager.processes[unwritten].code = 1
+        self.store.stop(unwritten, "project")
+        with patch(
+            "dazedtl.translation.launch_gate._save", side_effect=OSError("full")
+        ):
+            self.assertFalse(manager.busy("project", looks=True))
+        kept = self.store.record(unwritten)
+        self.assertEqual(
+            (kept["status"], kept["result"]["stopped"]), ("stopped", "asked")
+        )
+        self.assertNotIn("step", kept["result"])
 
     def test_the_app_closing_stops_a_look_and_the_next_app_finds_none_at_work(self):
         manager = Jobs(self.store.workspace, False)
@@ -1272,6 +1303,19 @@ class TranslationTests(unittest.TestCase):
         self.assertEqual(self.store.record(run["id"])["status"], "interrupted")
         self.assertFalse(manager.busy("project", looks=True))
         self.assertFalse(manager.running("project"))
+        # One whose worker is still closing its game stays at work until it
+        # has, and offers nothing to resume meanwhile.
+        closing = self.look(manager, "canary")
+        worker = WorkspaceLock(self.store.folder(closing))
+        manager = Jobs(self.store.workspace, False)
+        kept = self.store.record(closing)
+        self.assertEqual(kept["status"], "interrupted")
+        self.assertIn("DazedTL closed", kept["message"])
+        self.assertNotIn("Resume", kept["message"])
+        self.assertTrue(manager.busy("project", looks=True))
+        self.assertFalse(manager.busy("project"))
+        worker.close()
+        self.assertFalse(manager.busy("project", looks=True))
 
     def test_a_failed_runs_frozen_settings_reach_settings_once_its_worker_exits(self):
         # Settings marks a thinking effort refused when a run's server

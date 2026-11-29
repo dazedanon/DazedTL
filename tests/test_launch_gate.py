@@ -665,6 +665,15 @@ class LaunchGateTests(unittest.TestCase):
         row = self.step(FINAL)
         self.assertEqual(row["status"], "A window drew")
         self.assertNotIn("stopped", row["summary"])
+        # Stopped after the build changed, it is not the look the changed
+        # files are measured from.
+        stopped(FINAL, "yielded")
+        self.patched.write_text('{"changed": true}', encoding="utf-8")
+        row = self.step(FINAL)
+        self.assertEqual(row["status"], "Not looked")
+        self.assertTrue(
+            row["summary"].startswith(launch_gate.CHANGED + " A later look")
+        )
         # An early step whose only look was stopped shows as that, and a
         # worker that had to be ended does not say its game was closed.
         stopped(CANARY, "closed", closed=False)

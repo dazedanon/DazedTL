@@ -662,7 +662,7 @@ def _view(step, saved, source):
     given = saved.get("answer") if _answered(saved, source) else None
     # A later look that was stopped changed nothing, and its note says so.
     noted = (saved.get("stopped") or {}).get("summary", "")
-    if noted and check:
+    if noted and saved.get("check"):
         noted = noted.replace("This look", "A later look", 1)
     return {
         "step": step,

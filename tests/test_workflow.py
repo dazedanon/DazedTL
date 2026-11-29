@@ -1797,8 +1797,13 @@ class WorkflowTests(unittest.TestCase):
     def test_a_running_look_gives_way_to_every_action_that_needs_an_idle_project(self):
         # A look held the project as any operation does, so for as long as
         # it ran, half a minute or more, each of these was refused.
+        from unittest.mock import MagicMock
+
         from dazedtl.images.native_translation import ImageNativeTranslation
+        from dazedtl.translation import context_setup
         from dazedtl.translation.guided import Guided
+        from dazedtl.translation.guided_context import GuidedContext
+        from dazedtl.translation.text_fit import TextFit
 
         self.projects.choose_method(self.identity, "len")
         jobs, store = self.service.jobs, self.service.jobs.store
@@ -1812,6 +1817,48 @@ class WorkflowTests(unittest.TestCase):
             backend=backend,
             core=SimpleNamespace(translation=self.service, projects=self.projects),
         )
+        queued = self.root / "fit.json"
+        fit = SimpleNamespace(
+            _path=lambda _id: queued,
+            waiting=lambda _id: "",
+            guided=SimpleNamespace(
+                backend=SimpleNamespace(
+                    running=lambda: False,
+                    workflows=SimpleNamespace(folder=lambda _id: self.root),
+                    operations=SimpleNamespace(start=lambda _plan: {"id": "fit"}),
+                    guided_guard=lambda *_: None,
+                ),
+                translation=self.service,
+            ),
+        )
+
+        def fitted():
+            write_json(queued, {"version": 1, "areas": []})
+            started = TextFit.advance(fit, self.identity, {"id": "native"}, ["a.json"])
+            self.assertEqual(started, {"id": "fit"})
+
+        context = MagicMock()
+        context.guided.record.return_value = (
+            None,
+            {"id": "native", "revision": 1, "widths": {}},
+        )
+        context.guided.layout_failures = {}
+        context.guided.path.side_effect = lambda _id, name: self.root / f"none-{name}"
+        context.guided.backend.running.return_value = False
+        context.guided.translation = self.service
+        saved = context.guided.backend.workflows.apply_layout_settings
+
+        def measured():
+            with (
+                patch.object(context_setup, "inspect", return_value={}),
+                patch.object(context_setup, "optional_record", return_value=None),
+                patch.object(
+                    context_setup, "layout_update", return_value={"reportId": "r"}
+                ),
+            ):
+                GuidedContext.context_status(context, self.identity)
+            saved.assert_called_once()
+
         starts = {
             "a change of the project's inputs": lambda: self.service.idle(
                 self.identity
@@ -1847,6 +1894,9 @@ class WorkflowTests(unittest.TestCase):
                 images, self.identity
             ),
             "a move of the game's folder": lambda: self.assertFalse(jobs.running()),
+            # Work the user's own change queued, which a poll starts.
+            "a queued fit": fitted,
+            "a measured layout": measured,
         }
         for name, start in starts.items():
             with self.subTest(start=name):
