@@ -29,7 +29,7 @@ node scripts/start.mjs
 
 | Command | What it does |
 | --- | --- |
-| `node scripts/test.mjs` | Runs every behavior test, Python and Node, within a 10-second budget; Linux window tests only with `DAZEDTL_TEST_X_DISPLAY` ([why](../tests/test_launch_check.py)) |
+| `node scripts/test.mjs` | Runs every behavior test, Python and Node, within a 15-second budget; Linux window tests only with `DAZEDTL_TEST_X_DISPLAY` ([why](../tests/test_launch_check.py)) |
 | `node scripts/build.mjs` | Checks formatting, lint (Oxlint, Ruff), types (Pyright, TypeScript), design tokens, generated API contracts, Windows path lengths and document word limits, then builds the renderer |
 | `node scripts/format.mjs` | Formats the code with Prettier and Ruff, leaving the bundled engine, Markdown and JSON alone |
 

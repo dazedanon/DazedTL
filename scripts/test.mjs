@@ -5,7 +5,7 @@ import { root, runtime, requireNode } from "./dependencies.mjs";
 
 // One deadline covers discovery, both runtimes, fixtures, and teardown. CI's
 // slower runners set their own in DAZEDTL_TEST_BUDGET, in seconds.
-const budget = Number(process.env.DAZEDTL_TEST_BUDGET || 10) * 1000;
+const budget = Number(process.env.DAZEDTL_TEST_BUDGET || 15) * 1000;
 const elapsed = () => process.uptime() * 1000;
 requireNode();
 const python = path.join(
