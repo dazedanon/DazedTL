@@ -98,6 +98,14 @@ class PlaytestOptions(TypedDict):
     editorCmd: str
 
 
+class PackagedLaunch(TypedDict):
+    """How a patch's build was seen: by its launch check, by the user, not at
+    all because the user went on without it, or not at all."""
+
+    seen: Literal["passed", "checked", "without", "unseen"]
+    at: str | None
+
+
 class ReleaseArtifact(TypedDict):
     id: str
     kind: Literal["game", "patch"]
@@ -109,6 +117,10 @@ class ReleaseArtifact(TypedDict):
     current: bool | None
     size: int | None
     saved: str | None
+    # How the finished build a patch holds was seen running
+    # (translation/launch_gate); None for a patch packaged before that was
+    # asked, missing for any other archive.
+    launch: NotRequired[PackagedLaunch | None]
 
 
 class GuidedFile(TypedDict):

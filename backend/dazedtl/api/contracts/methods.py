@@ -101,6 +101,9 @@ from dazedtl.api.contracts.translation import (
     GameUpdateStatus,
     HookProbes,
     LaunchCheckReply,
+    LaunchPictureFile,
+    LaunchStepName,
+    LaunchSteps,
     ManualLoad,
     PreparedHandoff,
     ProjectOptions,
@@ -580,8 +583,23 @@ class LaunchCheckRequest(TypedDict):
     project_id: str
     # The program to start, where the game folder leaves a choice.
     executable: NotRequired[str]
-    # Read the last check instead of starting one.
+    # Read the last check and the steps instead of starting one.
     report: NotRequired[bool]
+    # The step it is run for, the translated texts that must show, and what
+    # the assistant read in the step's last picture.
+    step: NotRequired[LaunchStepName]
+    texts: NotRequired[list[str]]
+    looked: NotRequired[list[str]]
+
+
+class LaunchAnswerRequest(TypedDict):
+    project_id: str
+    choice: Literal["checked", "without"]
+
+
+class LaunchPictureRequest(TypedDict):
+    project_id: str
+    step: LaunchStepName
 
 
 class SettingsModelDefaultsRequest(TypedDict):
@@ -1050,6 +1068,11 @@ METHODS: dict[str, Method] = {
         CheckpointChangesRequest, CheckpointChanges, refresh=False
     ),
     "project_checkpoint": Method(CheckpointRequest, TranslationJob),
+    # The user's own answer for the finished build; the user's control only.
+    "project_launch_answer": Method(LaunchAnswerRequest, LaunchSteps),
+    "project_launch_picture": Method(
+        LaunchPictureRequest, LaunchPictureFile, refresh=False
+    ),
     # Assistant-led Release; the user's controls only.
     "project_release_form": Method(ReleaseFormRequest, Saved, during_close=True),
     "project_release_destination": Method(

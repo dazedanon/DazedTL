@@ -11,6 +11,7 @@ import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
+from dazedtl.translation.launch_gate import STEPS as LAUNCH_STEPS
 from dazedtl.translation.organize import EXAMPLE as UNITS_EXAMPLE
 from dazedtl.translation.service import OPERATIONS
 
@@ -178,6 +179,19 @@ def launched(workspace, project_id, operation):
     if operation["status"] != "complete":
         raise ValueError(operation["message"])
     return operation["result"]
+
+
+def settled(workspace, params, result, minutes):
+    """Waits until the finished build's launch check passes or the user
+    answers it in the app, then replies with where it stands."""
+    deadline = time.monotonic() + minutes * 60
+    while True:
+        step = result["launch"]["steps"][-1]
+        remaining = deadline - time.monotonic()
+        if step["stands"] or remaining <= 0:
+            return step
+        time.sleep(min(10, remaining))
+        result = call(workspace, "translation_launch_check", params)
 
 
 def wait_capture(workspace, params, result, minutes):
@@ -440,9 +454,35 @@ def main():
         help="The program the game's player starts, as a path inside the game folder, where DazedTL cannot tell which one it is",
     )
     launch_check.add_argument(
+        "--step",
+        choices=LAUNCH_STEPS,
+        help="Check the game at one of the points of its work: untouched, before any other work; canary, the first "
+        "translated text installed, before bulk translation; final, the finished build, which packaging waits for",
+    )
+    launch_check.add_argument(
+        "--text",
+        action="append",
+        metavar="TEXT",
+        help="With --step canary or final: a translated text the game shows once it is open, which must show in "
+        "the window's title or in the picture; repeat for each. A later check of the step keeps the texts it had",
+    )
+    launch_check.add_argument(
+        "--looked",
+        action="append",
+        metavar="TEXT",
+        help="With --step: start nothing, and record a text you read in the picture its last check saved; repeat for each",
+    )
+    launch_check.add_argument(
+        "--wait",
+        type=float,
+        default=0,
+        metavar="MINUTES",
+        help="With --step final: start nothing, and wait up to MINUTES until it passes or the user answers it in DazedTL",
+    )
+    launch_check.add_argument(
         "--report",
         action="store_true",
-        help="Start nothing: print the last check and whether the patch's files are still the ones it saw",
+        help="Start nothing: print the last check, whether the patch's files are still the ones it saw, and where the steps stand",
     )
     speakers = commands.add_parser(
         "speakers",
@@ -627,12 +667,32 @@ def main():
             if args.command == "window-title" and args.title is not None:
                 params["title"] = args.title
             if args.command == "launch-check":
-                if args.report and args.exe:
-                    parser.error("--exe starts a check, which --report does not")
-                if args.report:
+                if sum((args.report, bool(args.looked), args.wait > 0)) > 1:
+                    parser.error("--report, --looked and --wait go one at a time")
+                if (args.report or args.looked or args.wait > 0) and (
+                    args.exe or args.text
+                ):
+                    parser.error(
+                        "--exe and --text start a check, which --report, --looked "
+                        "and --wait do not"
+                    )
+                if args.report and args.step:
+                    parser.error("--report prints every step")
+                if (args.text or args.looked) and not args.step:
+                    parser.error("--text and --looked go with --step")
+                if args.wait > 0 and args.step != LAUNCH_STEPS[-1]:
+                    parser.error("--wait goes with --step final, all that waits")
+                if args.report or args.wait > 0:
                     params["report"] = True
-                elif args.exe:
-                    params["executable"] = args.exe
+                else:
+                    for key, value in (
+                        ("executable", args.exe),
+                        ("step", args.step),
+                        ("texts", args.text),
+                        ("looked", args.looked),
+                    ):
+                        if value:
+                            params[key] = value
             if args.command == "hook-probes" and args.keep and not args.check:
                 parser.error("--keep goes with --check")
             if args.command == "hook-probes" and args.check:
@@ -771,11 +831,12 @@ def main():
             if args.command in {"compile", "organize"}:
                 result = prepared(args.workspace, args.project, result)
             if args.command == "launch-check":
-                result = (
-                    result["check"]
-                    if args.report
-                    else launched(args.workspace, args.project, result["operation"])
-                )
+                if args.wait > 0:
+                    result = settled(args.workspace, params, result, args.wait)
+                elif "operation" in result:
+                    result = launched(args.workspace, args.project, result["operation"])
+                elif args.looked:
+                    result = result["looked"]
             if args.command == "run" and args.wait > 0:
                 result = wait(args.workspace, params, result, args.wait)
             if args.command == "qa" and not args.check:

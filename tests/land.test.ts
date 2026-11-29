@@ -1024,6 +1024,7 @@ test("the platform rule marks every file a fix for Windows alone changed since 2
     // reads its window through each desktop's own calls.
     "backend/dazedtl/game_launch/_windows.py",
     "backend/dazedtl/translation/launch_check.py",
+    "backend/dazedtl/translation/launch_gate.py",
   ];
   const elsewhere = [
     "scripts/land.mjs",

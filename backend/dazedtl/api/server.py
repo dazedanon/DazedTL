@@ -1176,6 +1176,13 @@ def routes(app):
         app.translation.checkpoint,
         lambda value, _params: value,
     )
+    # Absent from the helper's methods too: only the user answers for a
+    # launch check.
+    for name in ("answer", "picture"):
+        methods["project_launch_" + name] = (
+            getattr(app.translation, "launch_" + name),
+            lambda value, _params: value,
+        )
     # Absent from the helper's methods too: Release is the user's.
     for name, function in (
         ("form", app.translation.releases.save_form),

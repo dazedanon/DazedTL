@@ -77,7 +77,7 @@ Every patch ships both, whatever system it was made on: players use Windows, Lin
 - **A `.dlp` plugin in `data\` is too late**: the engine loads it on its plugin scan, after it has read the roms.
 - **A simulated start proves nothing about delivery.**
   Starting the player yourself on a temp folder you already overlaid skips the launcher and the hook, so it looks right with a hook that never runs.
-  Open the game's own `.exe` the way its player does, from its own folder (the launcher reads `data` from the working directory), and read the screen; under Wine the hook also leaves `%TEMP%\bakin_translation_hook.txt` ("copied N files, 0 failed").
+  `launch-check` opens the game's own `.exe` the way its player does, from its own folder (the launcher reads `data` from the working directory), and saves the screen for you to read; under Wine the hook also leaves `%TEMP%\bakin_translation_hook.txt` ("copied N files, 0 failed").
 
 Take delivery from the Artesia pipeline for either build: `BakinTLHook/` (both hooks, `build-wine.sh` for the Wine one), `tools/build_patch.py` (stages the patch; `dist/files.json` lists its files) and `tools/canary.py` (install, uninstall).
 The Miyutsure copies carry only the Windows hook.

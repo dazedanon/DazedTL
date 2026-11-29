@@ -40,6 +40,7 @@ from . import (
     exchange,
     hook_probes,
     launch_check,
+    launch_gate,
     manual,
     name_codes,
     organize,
@@ -242,7 +243,7 @@ QA_OPERATIONS = {
 # The launch check's own step, which only its launch-check command and the
 # app start (launch_check), never the helper's operation command.
 LAUNCH_OPERATIONS = {
-    launch_check.ACTION: (launch_check.LABEL, {"executable"}),
+    launch_check.ACTION: (launch_check.LABEL, {"executable", "step", "texts"}),
 }
 
 # The Image Manager's progress as Len image records, which the app writes.
@@ -588,6 +589,11 @@ class Translation:
             "release": self.releases.view(project_id, project.root, saved_lifecycle)
             if record.get("method") == "len"
             else None,
+            # Guided takes the launch check's steps next; Manual's user
+            # tests the game themselves.
+            "launch": self.launch_steps(project_id)
+            if record.get("method") == "len"
+            else None,
             "originalsRecorded": originals.available(
                 self.workspace, project_id, project.root, saved_lifecycle
             ),
@@ -780,7 +786,7 @@ class Translation:
             opening = f"Official update {json.dumps(update, ensure_ascii=False)} is applied to this game. Translate the text it added or changed and deliver a verified local patch again using Len's maintained game-translation skills."
             resume = f"""
 
-Game update: preparation is done and the update keeps it, so after step 1's state read continue from step 4, without recording the original, setting up Git, running the canary or investigating again. Run census again, since the scope is now the new version's text. Reuse your extractor and injector in .dazedtl/len-method/work, adapting them to anything the update changed, extract the updated game's units with current source mappings and run organize --complete: requests whose lines and context are unchanged keep their translations, so only new and changed requests are left. {approval} Then {"translate its images as step 9 says, " if images else ""}inject, run QA and the playtest, package the patch and give tool feedback, as steps {injection} to {feedback} say."""
+Game update: preparation is done and the update keeps it, so after step 1's state read continue from step 4, without checking the untouched game, recording the original, setting up Git, running the canary or investigating again. Run census again, since the scope is now the new version's text. Reuse your extractor and injector in .dazedtl/len-method/work, adapting them to anything the update changed, extract the updated game's units with current source mappings and run organize --complete: requests whose lines and context are unchanged keep their translations, so only new and changed requests are left. {approval} Then {"translate its images as step 9 says, " if images else ""}inject, run QA and the playtest, see the updated build run with launch-check --step final, package the patch and give tool feedback, as steps {injection} to {feedback} say."""
             first = "extraction"
         return f"""{pair_note(source, target)}{opening}
 
@@ -791,7 +797,7 @@ Selected execution mode: {mode}
 Image translation: {"included" if selected["include_images"] else "excluded; report remaining baked text separately"}
 {investigation}{resume}
 
-Work autonomously from start to finish. Ask the user only when the work cannot continue without them: approving API spending, a missing or failing API connection in an API mode, access that is denied, or a decision only the user can make that no source evidence settles. Never ask for routine confirmations, permission to continue, or checks you could make or record yourself. When a check needs something you cannot do, such as capturing the game window, use the mechanical alternative, record the remaining check as pending in status.md and continue. Finish all independent work before asking, and report only such a question as the progress blocker, with the exact answer you need as next_action.
+Work autonomously from start to finish. Ask the user only when the work cannot continue without them: approving API spending, a missing or failing API connection in an API mode, access that is denied, the finished build's launch check that doesn't pass, or a decision only the user can make that no source evidence settles. Never ask for routine confirmations, permission to continue, or checks you could make or record yourself. When any other check needs something you cannot do, use the mechanical alternative, record the remaining check as pending in status.md and continue. The finished build's launch check has no alternative: it passes in DazedTL or the user answers it there. Finish all independent work before asking, and report only such a question as the progress blocker, with the exact answer you need as next_action.
 
 The user's assistant plan pays for this session, so keep it economical. Read the skill and the detected engine's reference first; read each other reference when its phase begins, and only the sections the current step needs: project-lifecycle before backup and Git, glossary-and-prompts before guidance, text-fitting before injection, playtesting-and-release before the canary and QA, and version-updates only for an official game update. Prefer scripts and the helper over reading or pasting large files, and don't reread files already in context.
 
@@ -808,16 +814,16 @@ This project uses the new DazedTL app as its state and execution owner. Keep the
 
 After a connection failure, inspect state and the relevant run before retrying any state-changing command; a lost response does not prove the action failed. Never blindly repeat a paid submission or project operation. The helper prints structured JSON; never copy API keys or the local connection token into game files, prompts, or arguments. If the app remains unreachable with permitted access, save local work and resume with the same prompt once the app is available. The app does not run the coding assistant itself.
 
-1. Inspect saved state, artifacts, existing Git branches and runs. Identify the engine using identify --engine <name> --evidence <project-relative investigation report>. Reuse valid work. When resuming, check the game files against Git and any saved hashes before trusting earlier notes, since a crash can undo a finished step such as a canary restore; restore and recheck anything changed, and record only checks whose output you saw. Do not re-submit in-flight work or regenerate reviewed translations merely because a session resumed. If state includes a legacyRun, recover it with legacy --action resume/export; only the user approves its submissions, in DazedTL. Preserve and review its exported results before importing matching receipts into the new request store.
+1. Inspect saved state, artifacts, existing Git branches and runs. Then, before any other work, see the untouched game run: launch-check --step untouched starts it as the user's double-click does, reads its window and closes it again; open the picture it saves and record the text you read in it with --looked. If it doesn't start or draw here, or DazedTL couldn't look, tell the user so plainly before anything else is done, with what it says, and go on: translation never waits for a launch check, and one that didn't pass is never reported as passed. Nothing else counts as a look at the game: no simulated start, start of the engine or player without the game's own launcher, capture of your own or note in status.md. Skip it when resuming a game that already carries your changes; state's launch holds what each check saw. Identify the engine using identify --engine <name> --evidence <project-relative investigation report>. Reuse valid work. When resuming, check the game files against Git and any saved hashes before trusting earlier notes, since a crash can undo a finished step such as a canary restore; restore and recheck anything changed, and record only checks whose output you saw. Do not re-submit in-flight work or regenerate reviewed translations merely because a session resumed. If state includes a legacyRun, recover it with legacy --action resume/export; only the user approves its submissions, in DazedTL. Preserve and review its exported results before importing matching receipts into the new request store.
 2. Before modifying runtime game files yourself, run operation record_original and wait for its saved job to complete. DazedTL keeps the original game's files in the game's own Git repository, under refs/dazedtl/originals, and records them itself before its first write to the game. Do not create full workspace copies, timestamped checkpoint directories or ZIPs inside .dazedtl. Keep existing older backups in .dazedtl/backups; never manually edit or prune them. Investigate the engine and adapt Len's tools in .dazedtl/len-method/work. RPG Maker uses operation rpgmaker_prepare, which also installs or takes out GameUpdate, Forge and TL Inspector as the project's options choose. For VX Ace it first converts Data into ace_json, the files you translate and write, and sets an archive beside Game.exe aside in .dazedtl/ace, since the game reads nothing else while it is there. For {gameupdate_engine_names("and")}, run operation gameupdate, which installs GameUpdate so players can update the patch, or takes it out when the options leave it out; GameUpdate copies the patch over the game and takes out a WOLF game's Data.wolf, so ship WOLF data loose in Data, never a repacked Data.wolf. Other engines keep their native preparation and byte-preservation rules.
-3. Prepare a complete runtime patch-file manifest and establish Git through operation git_setup, supplying the actual game version, manifest, and untranslated-source attestation after inspecting the game. Existing baselines and branches must be reused. Never place {target} on original. DazedTL records the prepared game's files in Git too, for source mappings. Do not invent a source release number; use initial-unversioned when no official label exists. Then prove the delivery path with the skill's canary before bulk translation: write a few visible strings through the real injection path, verify that they read back from the installed files and survive the engine's round trip, read the window title with a script where the engine allows, and restore the game byte for byte, checked against hashes saved before the canary. Looking at the running game is optional; if you cannot capture it, record the visual check as pending and continue.
+3. Prepare a complete runtime patch-file manifest and establish Git through operation git_setup, supplying the actual game version, manifest, and untranslated-source attestation after inspecting the game. Existing baselines and branches must be reused. Never place {target} on original. DazedTL records the prepared game's files in Git too, for source mappings. Do not invent a source release number; use initial-unversioned when no official label exists. Then prove the delivery path with the skill's canary before bulk translation: write a few strings the game shows as soon as it is open, such as its title and title menu, through the real injection path, verify that they read back from the installed files and survive the engine's round trip, and while they are installed run launch-check --step canary with --text for each. It passes only when each shows through the game's real start, in the window's title or in the picture, which you open and read with --looked. If it doesn't pass, fix the delivery and check again; what you can't fix, or DazedTL couldn't look at, you tell the user, and go on. Then restore the game byte for byte, checked against hashes saved before the canary.
 4. Complete the shared setup investigation. Keep glossary, context and voice guidance in their shared files; preserve user edits. Record what runtime substitutions stand for, such as \\N[1] or \\V[3] or the engine's equivalents, in game.md, which every request carries. Then run census, which counts every piece of {source} text in the original game itself, and wait for its run. What it counts is the scope: every map, event, scene, database entry, script and plugin the game loads, including ones that look unused; it leaves out plugins the game's plugin list turns off or lists again. Never leave text out because of its content; scope is not yours to decide. If census lists archives it can't read, decode them with Len's tools into a folder in the game and run census --decoded <folder>.
 5. Write Len's extractor for this engine as code and save everything in scope as source units in the format units-format prints: one unit per message the player reads at once, with lines the engine stores separately, such as RPG Maker's consecutive 401 commands, joined by newlines; IDs your injector maps back, scene and group keys in play order, each line's kind, the speaker the engine's own evidence names (nameplates, face or speaker codes) or null, and literal protected tokens and layout bounds. Make each scene one whole event or conversation as the player plays it, such as an event page or a dialogue controller, never one of its blocks, and its group the file or area it plays in, since organize keeps a scene's lines together. Accept also refuses a line that changes its source's backslash control codes, such as \\C[2], or the scopes they open and close, as Guided does, whether a unit lists them or not, and one that changes a name in a code's argument, such as \\fn[...] or \\SE[...]; only a ruby may be translated or left out. Never inherit the previous speaker or infer identity or gender from speech style; unknown speakers are valid. Apart from requests you translate or review yourself, move game text only with scripts: never paste, retype, summarize or quote {source} or translated game text in your replies or in files you write by hand. Run organize --input <project-relative units file>, adding --complete once the units cover the census, as API estimates require. It groups the lines into requests, compiles the run and replies with counts; when it names text that isn't extracted, fix the extractor and organize again, using the locations in census-uncovered.json. Extract too the lines its coverage counts as unsent, which hold Japanese punctuation but no letters, such as 「……」 or ！？, and which census-uncovered.json lists under unsent until units hold them; DazedTL writes them itself without a request, as Guided does. Text players never see, such as file names, internal names, comments, script code and another language's translation table, can be set aside only by rules in .dazedtl/len-method/work/scope-rules.json: version 1, rules of kind, field and reason (asset_name, identifier, comment, script_code, not_displayed or other_language), each optionally limited to files matching a path pattern (file) or to exact runs (values), such as a script format's {source} command words. Dialogue, choices and names in formats DazedTL reads itself can't be set aside, nor can comment lines a game's plugins show players, such as RPG Maker choice help (field {HELP_SEGMENT}): extract each comment's lines as one unit and leave the marker line above them as the game wrote it, since the plugin finds them by it. Keep the units file unchanged while its run is in use. Each request carries up to 8 lines played just before it in its scene and group as context, never across a field table, so units need no scene or line notes.
 6. Assistant only: read request --run <id> --index <n>, translate with your own session using every context field, perform the source-checked dialogue pass, and save a JSON receipt with request_sha256 and translations. Use accept --run <id> --batch <id> --input <project-relative receipt>. If you won't translate a request, run decline --run <id> --batch <id> --reason <one line without game text> instead of softening, shortening or leaving out lines, and go on with the next; declining is the only way not to translate something, and its lines stay in scope. When only declined requests remain, don't report them as a blocker: Progress shows them to the user, who has another model translate them. Report next_action as waiting for the declined lines, finish all independent work, then wait with run --run <id> --wait <minutes> until they are saved. DazedTL makes no translation API calls in this mode unless the user approves one for declined lines. Follow the user's delegation instructions.
 7. Live API or API Batch: if no API connection is saved, finish all independent work first, then ask the user to add one in DazedTL's Settings. Inspect the run and its quote with run --run <id>; don't read requests merely to check them. Only the user approves spending, with the button on DazedTL's Progress tab, which starts the run; you can't start a run they haven't approved there. Tell them the estimate is ready there and report that as the progress blocker, finish all independent work, then wait with run --run <id> --wait <minutes> until it starts. Each new organize or compile replaces the estimate waiting for approval, so prepare one only when its inputs or the API settings changed. DazedTL runs the job; while it works, continue independent work such as images and fitting or injection tools. To wait, use run --run <id> --wait <minutes>, which returns when the run finishes or changes state, with a command timeout longer than the wait, instead of polling repeatedly. Resume saved jobs the user approved with start --run <id>. If the connection cannot run Batch, or a Batch run fails, prepare a Live quote for the remaining work and ask the user to approve it; never replace Batch with Live silently. Reconcile uncertain submissions before any retry; use attach-batch only with the matching provider job ID. Prepare a new remaining-work quote for failed requests. Do not ask the user to return to the app or copy another prompt at routine phase boundaries.
 8. Save translation records and report progress after each saved milestone, before waits, and at least every ten minutes. Use progress --input <project-relative report> for the maintained Len progress format. Routine progress reporting is lightweight. DazedTL saves your changes to the game in its Git history itself, as checkpoints: each operation that writes the game, each progress report for the phase you were in and each run's end. Don't commit them yourself. Keep detailed evidence in status.md. Translation counts, source-checked review, images, injection, runtime QA and packaging are separate. Check every accepted line mechanically with scripts: IDs, protected tokens, layout bounds and untranslated text. Review accepted requests with review only after actually checking them, and any qa_notes they carry, against the {source}; review the ones you are willing to read, record the rest as not reviewed in status.md, and go on. Preserve intentional ambiguity in the translation; retain any unresolved blocker in status.md. Fingerprints are evidence, not counters to fabricate. For a correction, include the current result_sha256 as replaces_sha256 in the receipt and use accept again. It archives the previous result and invalidates affected review/QA; ordinary retries cannot overwrite accepted translations.{images}
 {injection}. Get the translations with results --run <id>, which writes them by line ID to a file, and inject from that file with scripts. For RPG Maker, first measure the game's message and help windows as text-fitting describes (width, faceWidth, listWidth, noteWidth, messageRows), then confirm the widths you find on screen. {layout} Note and plugin windows still need your own check. For VX Ace, which that check can't play, confirm them by running the game yourself, since its scripts often change the stock windows' {ace_widths}. Then write all five confirmed widths as JSON and save that file's project-relative path as widths with operation line_widths, which also fits text you wrote earlier to them, and put each message's lines in the commands that held its {source}, stage translated JSON and use operation write_rpgmaker with matching source, translated and output paths (or with backup_id, a commit of refs/dazedtl/originals or a backup from backups, naming the saved original the source path is read from). This preserves _original, refuses unsafe structural remapping and fits the text to the saved Line widths, laying each message out over its own commands, so don't wrap it yourself; shorten the text its result lists under misfits, which a window of fixed height cuts off, join the words of each plugin command or note tag it lists under split_commands as the helper's word-spacing describes, and write that file again. After an official source update, use rebase_rpgmaker with the current expected_original_commit when old metadata needs rebasing; it requires source bytes matching that exact original-branch file. Ordinary corrections keep their existing {source}. Other engines retain native source/injection sidecars, fit using the actual engine/renderer and use their own verified reconstruction tools. Record unresolved extraction explicitly.
-{qa}. Inject and verify the actual installed game. Keep the runtime manifest complete: every file the patch changes or adds, which checkpoints take into the patch. Complete targeted structural, source/live and runtime QA; unavailable checks remain pending. For RPG Maker MV/MZ, the release playtest is DazedTL's too: after injection, run playtest --run --wait 20, which checks the game's files and plays it in a hidden window without writing to it, and read the report playtest --report names. Each problem names its fix: translate `plugin-files` and `translate` problems, {source} a plugin or the game's data still holds, through your extraction and injection steps; {playtest_text}; and a `game` problem is {fixes} Run it again with --stops FILE for places its report lists as not reached when you know the event or map that leads there. Report anything still out of reach as a coverage gap; never ask the user to play. {text_qa} {others} {CHECK_STEP} Use operation package for a local Git patch after QA is complete; it needs organize --complete after the latest census, with every unit it accepted in your text export. Public publishing, uploads, remotes and pushes remain separate requests.
+{qa}. Inject and verify the actual installed game. Keep the runtime manifest complete: every file the patch changes or adds, which checkpoints take into the patch. Complete targeted structural, source/live and runtime QA, and record a check you can't make as pending, never as passed. For RPG Maker MV/MZ, the release playtest is DazedTL's too: after injection, run playtest --run --wait 20, which checks the game's files and plays it in a hidden window without writing to it, and read the report playtest --report names. Each problem names its fix: translate `plugin-files` and `translate` problems, {source} a plugin or the game's data still holds, through your extraction and injection steps; {playtest_text}; and a `game` problem is {fixes} Run it again with --stops FILE for places its report lists as not reached when you know the event or map that leads there. Report anything still out of reach as a coverage gap; never ask the user to play. {text_qa} {others} {CHECK_STEP} Once QA is complete and nothing changes the build anymore, see the finished build run: launch-check --step final with --text for its window title and each translated text its title screen shows, its picture opened and read with --looked as the canary's was. When it doesn't pass, follow the next step it prints: fix the build and check again, or report it as the progress blocker and wait with launch-check --step final --wait <minutes>; only the user's own answer under Launch check on DazedTL's Progress tab stands in for it. Neither the playtest nor a runtime hook's probes stand in for it, nor it for them. Use operation package for a local Git patch after that check passes, or the user answered it; it refuses until then and again once a file of the patch changes, and needs organize --complete after the latest census, with every unit it accepted in your text export. Public publishing, uploads, remotes and pushes remain separate requests.
 {feedback}. Tool feedback is the translation's last step: once the patch is packaged, run {command} feedback and follow what it prints. If you must stop before packaging for a reason no answer from the user can fix, give it then.
 
 For official updates, use stage_update with the new official folder/version to record its files in the game's Git and create a working copy. A folder holding fewer than half of the game's files is staged as a patch, whose files are copied over the game while every file it leaves out stays; pass patch true or false to override that, and check the returned layout for the folder that lined up with the game. It applies shared preparation to MV/MZ; complete the relevant skill's decryption, conversion or other prerequisites for other engines in the returned copy. Preview that prepared original with version_preview, inspect its saved result, then version_apply with that preview_id. Preserve conflict recovery and continue/abort through the helper. After a completed update, version_handoff returns the task that finishes it. Extract the updated game's units with current source mappings and organize them again; requests whose lines and context are unchanged keep their translations, and positional offsets alone are not stable across releases.
@@ -1057,34 +1063,113 @@ Additional project instructions:
             )
         return hook_probes.write(project.root, paths, held)
 
-    def launch_check(self, project_id, executable=None, report=False):
+    def launch_check(
+        self,
+        project_id,
+        executable=None,
+        report=False,
+        step=None,
+        texts=None,
+        looked=None,
+    ):
         """The launch check (launch_check): starts the game as its user does,
         in an operation worker, and returns that operation; *executable*
         names the program to start where the game folder leaves a choice.
-        With *report* it starts nothing and returns the last check's record,
-        None when there is none."""
+        With *step* it is one of the points of the project's work it is run
+        for (launch_gate), whose *texts* must show, or *looked* keeps what the
+        assistant read in the step's last picture. With *report* it starts
+        nothing and returns the last check's record, None when there is none,
+        and where the steps stand."""
         _record, project = self.project(project_id)
+        root = project.root
         if report:
-            if executable:
-                raise ValueError("Name a program only when starting a check.")
-            paths = translation_files(
-                self.engine,
-                project.root,
-                project.read()["options"],
-                lifecycle(self.workspace, project_id).get("runtime_manifest"),
-            )
-            return {"check": launch_check.read(project.root, paths)}
+            if executable or step or texts or looked:
+                raise ValueError("A report starts no check.")
+            return {
+                "check": launch_check.read(root, self.launch_paths(project_id)),
+                "launch": self.launch_steps(project_id),
+            }
+        if step is not None and step not in launch_gate.STEPS:
+            raise ValueError("Choose the launch check's step.")
+        if step is None and (texts or looked):
+            raise ValueError("Name the launch check's step.")
+        if looked is not None:
+            if executable or texts:
+                raise ValueError("Reading a picture starts no check.")
+            self.launch_idle(project_id)
+            return {
+                "looked": launch_gate.look(
+                    self.workspace, project_id, root, step, looked
+                )
+            }
         if executable is not None and not isinstance(executable, str):
             raise ValueError("Name the program as a path inside the game folder.")
-        name = launch_check.choose(project.root, executable)
+        arguments = {"executable": launch_check.choose(root, executable)}
+        if step:
+            # The user, who looks for themselves, may check again without it.
+            if texts or assistant_request.get():
+                texts = launch_gate.named(
+                    self.workspace,
+                    project_id,
+                    step,
+                    texts,
+                    language_pair.pair(self.settings, root),
+                )
+            arguments.update(step=step, texts="\n".join(texts or ()))
+        if step == launch_gate.FINAL:
+            # What packaging brings up to date itself, before the check sees it.
+            self.window_titles.sync(project_id)
+            self.game_update.sync(project_id)
         return {
             "operation": self._operation(
                 project_id,
                 launch_check.ACTION,
-                {"executable": name},
+                arguments,
                 LAUNCH_OPERATIONS[launch_check.ACTION],
             )
         }
+
+    def launch_idle(self, project_id):
+        """Refuses to change the steps' record while an operation of the
+        project, such as a launch check, may write it; no run does."""
+        if self.jobs.running(project_id, "operation"):
+            raise ValueError("Wait for this project's current operation to finish.")
+
+    def launch_paths(self, project_id):
+        """The patch's files, which a launch check stands for."""
+        _record, project = self.project(project_id)
+        return translation_files(
+            self.engine,
+            project.root,
+            project.read()["options"],
+            lifecycle(self.workspace, project_id).get("runtime_manifest"),
+        )
+
+    def launch_steps(self, project_id):
+        """Where the launch check's steps stand (launch_gate)."""
+        _record, project = self.project(project_id)
+        return launch_gate.view(self.workspace, project_id, project.root)
+
+    def launch_answer(self, project_id, choice):
+        """The user's own answer, in the app, for the finished build's launch
+        check; absent from the helper's methods."""
+        record, project = self.project(project_id)
+        if record.get("method") != "len":
+            raise ValueError("The launch check is Assistant-led's.")
+        self.launch_idle(project_id)
+        launch_gate.answer(
+            self.workspace,
+            project_id,
+            project.root,
+            choice,
+            self.launch_paths(project_id),
+        )
+        return self.launch_steps(project_id)
+
+    def launch_picture(self, project_id, step):
+        """The picture of a launch check step's last check, for Progress."""
+        _record, project = self.project(project_id)
+        return launch_gate.picture(self.workspace, project_id, project.root, step)
 
     def window_title(self, project_id, title=None):
         """The exact window title the assistant gives the game as a delivery
@@ -1389,8 +1474,9 @@ Additional project instructions:
         """The checks a finished translation's patch passes that this one
         doesn't, each a PackageRefusal, in the order the assistant meets them:
         QA complete with current evidence, the audited scope translated, the
-        whole census extracted, the game's tools as Options choose, and QA's
-        record of the runtime files. Refuses only a patch that can't exist."""
+        whole census extracted, the game's tools as Options choose, QA's
+        record of the runtime files, a runtime hook's self-test and the
+        finished build seen running. Refuses only a patch that can't exist."""
         _record, project = self.project(project_id)
         selected = project.read()["options"]
         manifest = self.patch_manifest(project_id)
@@ -1449,6 +1535,9 @@ Additional project instructions:
         if refusal := hook_probes.require(
             self.workspace, project_id, project.root, paths
         ):
+            unmet.append(PackageRefusal(*refusal))
+        # Last, since every other check above may still change the build.
+        if refusal := launch_gate.package(self.workspace, project_id, project.root):
             unmet.append(PackageRefusal(*refusal))
         return unmet
 

@@ -1,10 +1,7 @@
 """Durable project-owned runs and bounded worker lifecycle."""
 
-import hashlib
-import hmac
 import os
 import re
-import secrets
 import shutil
 import stat
 import subprocess
@@ -23,7 +20,7 @@ from dazedtl.projects import location
 from dazedtl.settings.providers import TEST_ENDPOINTS
 from dazedtl.storage import WorkspaceError, WorkspaceLock, write_bytes, write_json
 
-from . import launch_check, plan_file
+from . import approval, launch_check, plan_file
 from .files import digest, read_json
 from .project import MANUAL, MANUAL_UNITS
 from .results import Results
@@ -349,21 +346,16 @@ class RunStore:
     def authorize(self, job):
         if job["quote"] is None:
             raise ValueError("API authorization requires a concrete quote.")
-        key = self.root.parent / "approval.key"
-        if key.is_symlink():
-            raise ValueError("The approval key must be a regular workspace file.")
-        if not key.exists():
-            write_bytes(key, secrets.token_bytes(32))
-        receipt = {
-            "run_id": job["id"],
-            "project_id": job["project_id"],
-            "plan_sha256": job["plan_sha256"],
-            "quote_sha256": digest(job["quote"]),
-            "approved_at": now(),
-        }
-        receipt["signature"] = hmac.new(
-            key.read_bytes(), digest(receipt).encode("ascii"), hashlib.sha256
-        ).hexdigest()
+        receipt = approval.sealed(
+            self.workspace,
+            {
+                "run_id": job["id"],
+                "project_id": job["project_id"],
+                "plan_sha256": job["plan_sha256"],
+                "quote_sha256": digest(job["quote"]),
+                "approved_at": now(),
+            },
+        )
         write_json(self.folder(job["id"]) / "authorization.json", receipt)
         # Only the app approves; the assistant learns of it when it next
         # reaches the project, so Progress reminds the user until then.
@@ -373,28 +365,16 @@ class RunStore:
 
     def authorized(self, job):
         path = self.folder(job["id"]) / "authorization.json"
-        key = self.root.parent / "approval.key"
-        if not path.is_file() or not key.is_file() or key.is_symlink():
+        if not path.is_file():
             return False
-        receipt = read_json(path, limit=4096)
-        signature = receipt.pop("signature", "")
-        expected = {
+        receipt = approval.opened(self.workspace, read_json(path, limit=4096))
+        return receipt is not None and receipt == {
             "run_id": job["id"],
             "project_id": job["project_id"],
             "plan_sha256": job["plan_sha256"],
             "quote_sha256": digest(job["quote"]),
             "approved_at": receipt.get("approved_at"),
         }
-        return (
-            receipt == expected
-            and isinstance(signature, str)
-            and hmac.compare_digest(
-                signature,
-                hmac.new(
-                    key.read_bytes(), digest(receipt).encode("ascii"), hashlib.sha256
-                ).hexdigest(),
-            )
-        )
 
     def discard(
         self, job, message="Canceled before submission; no requests were sent."

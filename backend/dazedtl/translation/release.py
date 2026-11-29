@@ -10,7 +10,7 @@ import zipfile
 from contextlib import closing
 from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
-from stat import S_IFREG
+from stat import S_IFREG, S_ISREG
 
 from util.project_preparation import gameupdate_local
 
@@ -656,11 +656,14 @@ def _unchanged(root, path, saved):
     """
     if not isinstance(saved, list) or len(saved) not in (2, 3):
         return False
+    size, modified, *fingerprint = saved
+    # Polls ask this of every file of a patch, whose paths were checked as
+    # they were saved, so only one that changed is looked up as a path.
+    info = os.lstat(os.path.join(root, path))
+    if S_ISREG(info.st_mode) and (info.st_size, info.st_mtime_ns) == (size, modified):
+        return True
     target = project_path(root, path)
     info = target.stat()
-    size, modified, *fingerprint = saved
-    if (info.st_size, info.st_mtime_ns) == (size, modified):
-        return True
     return (
         bool(fingerprint)
         and info.st_size == size
@@ -700,23 +703,29 @@ def _shipped(name):
 
 
 def current(value, source):
-    """Whether a saved archive still matches the game's runtime files.
+    """Whether a saved archive still matches the game's runtime files
+    (`stands`), which a change its record was marked outdated by
+    (operations.outdate_patch) ends too."""
+    if not available(value) or value.get("outdated"):
+        return False
+    return stands(value, source)
 
-    None means the archive predates recorded inputs, so it cannot be compared.
-    Images applied after the build also make it outdated, but for those
-    decoded from the game's archives, which it never holds, as does a change
-    its record was marked outdated by (operations.outdate_patch), and a
-    checkpoint since its build that added, changed or removed another file a
-    release may hold, as a game update adding maps does. A record without
-    its checkpoint, or one Git can no longer read, is compared by its inputs
-    alone.
+
+def stands(value, source):
+    """Whether the game's runtime files are still those a saved `basis`
+    names, as an archive's, or a launch check's of the finished build.
+
+    None means the record predates recorded inputs, so it cannot be compared.
+    Images applied since also outdate it, but for those decoded from the
+    game's archives, which no ZIP holds, as does a checkpoint since that
+    added, changed or removed another file a release may hold, as a game
+    update adding maps does. A record without its checkpoint, or one Git can
+    no longer read, is compared by its inputs alone.
     """
     from util.paths import decoded_image_files
 
     from dazedtl.compatibility.checkpoint_commits import changed_since
 
-    if not available(value) or value.get("outdated"):
-        return False
     inputs = value.get("inputs")
     if not isinstance(inputs, dict):
         return None

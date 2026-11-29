@@ -475,6 +475,13 @@ export type PlaytestOptions = {
   editorCmd: string;
 };
 
+/** How a patch's build was seen: by its launch check, by the user, not at
+all because the user went on without it, or not at all. */
+export type PackagedLaunch = {
+  seen: "passed" | "checked" | "without" | "unseen";
+  at: string | null;
+};
+
 export type ReleaseArtifact = {
   id: string;
   kind: "game" | "patch";
@@ -484,6 +491,7 @@ export type ReleaseArtifact = {
   current: boolean | null;
   size: number | null;
   saved: string | null;
+  launch?: PackagedLaunch | null;
 };
 
 export type GuidedFile = {
@@ -1936,6 +1944,7 @@ export type TranslationState = ProjectOptions & {
   gameUpdateNeedsOwner: boolean;
   lifecycle: Lifecycle;
   release: AssistantRelease | null;
+  launch: LaunchSteps | null;
   originalsRecorded: boolean;
   jobs: TranslationJob[];
   active: boolean;
@@ -2141,13 +2150,64 @@ export type LaunchCheck = {
   picture?: LaunchPicture;
   capture?: string;
   removed?: string[];
+  closed?: boolean;
+  hidden?: boolean;
 };
 
-/** The operation a launch check runs as, or with `report` the last
-check, null when there is none. */
+/** The user's own answer, in the app, for the finished build's launch
+check: they checked the game themselves, or go on without it. */
+export type LaunchAnswer = {
+  choice: "checked" | "without";
+  by: "user";
+  at: string;
+};
+
+/** One of the points of a project's work the launch check is run for
+(translation/launch_gate): where its check stands, and for the finished
+build whether it or the user's answer lets the patch be packaged
+(`stands`). */
+export type LaunchStep = {
+  step: "untouched" | "canary" | "final";
+  state: "missing" | "cannot-look" | "failed" | "look" | "outdated" | "passed";
+  stands: boolean;
+  summary: string;
+  caption: string;
+  hidden: boolean;
+  checked_at: string | null;
+  picture: boolean;
+  texts: string[];
+  unread: string[];
+  answer: LaunchAnswer | null;
+};
+
+/** The launch check's early steps that were checked and its final one,
+and why the patch waits, "" when it doesn't. */
+export type LaunchSteps = {
+  steps: LaunchStep[];
+  package: string;
+};
+
+/** Where a step stands once its picture was read. */
+export type LaunchLooked = {
+  step: "untouched" | "canary" | "final";
+  state: "missing" | "cannot-look" | "failed" | "look" | "outdated" | "passed";
+  unread: string[];
+  next: string;
+};
+
+/** The operation a launch check runs as; with `report` the last check,
+null when there is none, and the steps; with `looked` where the step
+stands. */
 export type LaunchCheckReply = {
   operation?: TranslationJob;
   check?: LaunchCheck | null;
+  launch?: LaunchSteps;
+  looked?: LaunchLooked;
+};
+
+/** A launch check step's picture, as a data URL. */
+export type LaunchPictureFile = {
+  url: string;
 };
 
 export type WordSpacing = {
@@ -3696,6 +3756,19 @@ export type LaunchCheckRequest = {
   project_id: string;
   executable?: string;
   report?: boolean;
+  step?: "untouched" | "canary" | "final";
+  texts?: string[];
+  looked?: string[];
+};
+
+export type LaunchAnswerRequest = {
+  project_id: string;
+  choice: "checked" | "without";
+};
+
+export type LaunchPictureRequest = {
+  project_id: string;
+  step: "untouched" | "canary" | "final";
 };
 
 export type SettingsModelDefaultsRequest = {
@@ -4227,6 +4300,14 @@ export type RpcContract = {
     response: CheckpointChanges;
   };
   project_checkpoint: { request: CheckpointRequest; response: TranslationJob };
+  project_launch_answer: {
+    request: LaunchAnswerRequest;
+    response: LaunchSteps;
+  };
+  project_launch_picture: {
+    request: LaunchPictureRequest;
+    response: LaunchPictureFile;
+  };
   project_release_form: { request: ReleaseFormRequest; response: Saved };
   project_release_destination: {
     request: ReleaseDestinationRequest;

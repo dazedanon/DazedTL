@@ -1,5 +1,5 @@
 {
-  "version": "bec37ebde2a60fcb",
+  "version": "19044acd00470b39",
   "methods": {
     "workspace_snapshot": {
       "refresh": false,
@@ -451,6 +451,14 @@
     },
     "project_checkpoint": {
       "refresh": true,
+      "duringClose": false
+    },
+    "project_launch_answer": {
+      "refresh": true,
+      "duringClose": false
+    },
+    "project_launch_picture": {
+      "refresh": false,
       "duringClose": false
     },
     "project_release_form": {

@@ -173,6 +173,9 @@ class AssistantRelease:
                     "current": current(value, root)
                     if stamped or value.get("outdated")
                     else None,
+                    # How its build was seen running (launch_gate); none for
+                    # one packaged before that was asked.
+                    "launch": value.get("launch"),
                 }
             )
         return {"form": self.form(project_id), "artifacts": artifacts}

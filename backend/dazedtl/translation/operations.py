@@ -17,7 +17,7 @@ from dazedtl.freshness import Digests
 from dazedtl.languages import game_source
 from dazedtl.storage import staging_folder, write_json
 
-from . import backups, launch_check, originals, progress_report
+from . import backups, launch_check, launch_gate, originals, progress_report
 from .files import digest, project_path, read_json, verify_evidence
 
 
@@ -243,12 +243,22 @@ def execute(engine, workspace, job, plan, stopped, progress=lambda _message: Non
         # The launch check writes only its record and picture, and the
         # game whatever it writes on any run: neither is a checkpoint.
         source, state = Path(plan["source"]), lifecycle(workspace, job["project_id"])
-        return launch_check.run(
+        arguments = plan["arguments"]
+        paths = translation_files(
+            engine, source, plan["options"], state.get("runtime_manifest")
+        )
+        if not arguments.get("step"):
+            return launch_check.run(
+                source, arguments["executable"], paths, stopped, progress
+            )
+        return launch_gate.run(
+            workspace,
+            job["project_id"],
             source,
-            plan["arguments"]["executable"],
-            translation_files(
-                engine, source, plan["options"], state.get("runtime_manifest")
-            ),
+            arguments["step"],
+            arguments.get("texts", "").splitlines(),
+            arguments["executable"],
+            paths,
             stopped,
             progress,
         )
@@ -500,6 +510,11 @@ def _execute(engine, workspace, job, plan, stopped, progress, resources):
             )
         engine.outside_edits(source)
         save(for_action(action), manifest_path)
+        if planned is None and (
+            refusal := launch_gate.package(workspace, job["project_id"], source)
+        ):
+            # What the checkpoint took in is packaged too, so it was checked.
+            raise ValueError(refusal[0])
         manifest = runtime_manifest(source, manifest_path)
         if planned:
             output = release_destination(
@@ -541,7 +556,11 @@ def _execute(engine, workspace, job, plan, stopped, progress, resources):
             result.update(stamp=identity, size=identity[2], saved=now())
         # Release and Progress compare the game's files with the patch's.
         result.update(basis(source, result.pop("paths")))
-        state["delivery"] = {**result, "kind": "patch"}
+        state["delivery"] = {
+            **result,
+            "kind": "patch",
+            "launch": launch_gate.packaged(workspace, job["project_id"], source),
+        }
         # The job keeps what the ZIP holds; the file stamps stay in the record.
         result = {
             key: value
@@ -765,6 +784,7 @@ def _execute(engine, workspace, job, plan, stopped, progress, resources):
         system.unlink(
             progress_report.kept(workspace, job["project_id"]), missing_ok=True
         )
+        launch_gate.forget(workspace, job["project_id"])
     elif action in {"checkpoint_back", "checkpoint_undo"}:
         from . import checkpoint_records
 

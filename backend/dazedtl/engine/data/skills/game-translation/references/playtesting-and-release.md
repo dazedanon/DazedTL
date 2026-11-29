@@ -7,11 +7,33 @@ does not leak your workspace.
 
 ---
 
+## See the game run at three points
+
+Sacrificial Saint Charlotte was translated whole, packaged and reported working, and its user's double-click showed a Japanese title, Japanese menus and a black picture.
+Its canary and final build had been proved by a simulated start, which skips the launcher and the patch's hook, and the look at the game had been left for later.
+DazedTL now starts the game itself, as its user's double-click does, and reads that game's window alone.
+
+| Point | Command | Passes when |
+| --- | --- | --- |
+| The untouched game, before any other work | `launch-check --step untouched` | It opens, stays open and draws, and you read its picture. |
+| The canary, installed, before bulk translation | `launch-check --step canary --text ...` | The same, and every string you named shows in the window's title or in what you read. |
+| The finished build, before `operation package` | `launch-check --step final --text ...` | As the canary, for the files being packaged; a changed file asks again. |
+
+- Each check saves the window's picture: open it, look at it, and record what you read with `launch-check --step <step> --looked "<text>"`, once per text.
+  Name only what the picture shows: an error message, Japanese menus or a corner of a picture is a check that did not pass, whatever the title says.
+- Nothing stands in for a check: no simulated start, no start of the engine or player without the game's own launcher, no capture of your own, no note in `status.md`.
+- A check that does not pass prints what to do next: fix what you installed and check again.
+  The first two hold nothing back: what you cannot fix, you tell the user plainly, the untouched game before any other work, and go on; it is never reported as passed.
+  Packaging waits for the last: what you cannot fix there goes to the user as the progress blocker.
+  They answer under Launch check on DazedTL's Progress tab, and `launch-check --step final --wait <minutes>` waits for it.
+- "Cannot look" means the screen was off or locked, or this desktop shows DazedTL no windows; it says nothing about the game, so never report it as the game failing.
+
 ## Run a CANARY before a single line is translated
 
 Ship six obviously-English strings - the window title, the game title, two or
-three system buttons, one map name - build the patch, install it, launch, and
-look. Then uninstall.
+three system buttons, one map name - build the patch, install it, run
+`launch-check --step canary` with the ones the game shows as soon as it is open,
+and read the picture it saves. Then uninstall.
 
 The point is to prove the DELIVERY path while the text is still 100% Japanese,
 so a failure is unambiguous. Run it after a real translation instead and a
@@ -19,15 +41,12 @@ Japanese screen could be the loader hook, the archive scramble, the injector,
 the file naming, or the translation itself, and telling those apart costs hours.
 Doing it first costs ten minutes and it does not need the API at all.
 
-**Pick canary strings that are visible without playing**, so the check is
-mechanical rather than a screenshot you squint at. A window title is ideal:
-`Get-Process <player> | Select MainWindowTitle` answers it from a script.
-
-If you cannot capture or see the game window, the mechanical checks are the
-canary: the strings read back from the installed files, survive the engine's
-round trip, and show in a scripted window-title read where the engine allows.
-Record the visual look as pending in `status.md` and continue; do not stop the
-run or ask the user to look.
+**Pick canary strings that are visible without playing**, so the check needs no
+input: the launch check reads the window's title itself and saves the title
+screen for you to read. Text the untouched game already shows proves nothing,
+and neither does the title alone, which some patches set apart from the text.
+The strings must also read back from the installed files and survive the
+engine's round trip, beside the launch check and never in its place.
 
 It earns its place on the first run. On a Bakin game the canary changed
 `GameSettings.meta.title` and the title bar stayed Japanese - because the window

@@ -124,7 +124,7 @@ export const platformPaths = [
   /^backend\/dazedtl\/game_launch\//,
   /^backend\/dazedtl\/compatibility\/(checkpoint\w*|game_write|original_files|\w+_worker|images)\.py$/,
   /^backend\/dazedtl\/engine\/desktop\/backend\/(\w+_worker|\w+_environment|manual)\.py$/,
-  /^backend\/dazedtl\/translation\/(jobs|ownership|helper_command|files|context_setup|start_over|release|launch_check)\.py$/,
+  /^backend\/dazedtl\/translation\/(jobs|ownership|helper_command|files|context_setup|start_over|release|launch_check|launch_gate)\.py$/,
   /^backend\/dazedtl\/images\/service\.py$/,
   /^backend\/dazedtl\/engine\/util\/((paths|subprocess_runner|translation_task|linux_desktop|release_package)\.py$|version_update\/|ace\/)/,
   // Game updates, and the programs and tools the app and assistants run:

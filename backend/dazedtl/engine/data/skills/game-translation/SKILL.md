@@ -40,9 +40,10 @@ Explicitly narrower user instructions, such as preparation only or a targeted co
 still define the scope; a legacy project.json task label does not.
 
 Continue until the local delivery is verified or a question only the user can answer
-blocks progress: spending approval, a missing API connection, denied access, or a decision
-no source evidence settles. Never ask for routine confirmations or for checks you can make
-yourself; record a check you cannot make, such as a screenshot, as pending and continue.
+blocks progress: spending approval, a missing API connection, denied access, the finished
+build's launch check that does not pass, or a decision no source evidence settles. Never ask
+for routine confirmations or for checks you can make yourself; record any other check you
+cannot make as pending and continue.
 Finish independent work before asking. In API mode, show the cost in the conversation;
 the user approves it with the button on DazedTL's Progress tab, the only way a run
 starts. Do not ask the user to estimate requests in the app or copy a second prompt.
@@ -207,8 +208,9 @@ Reread the message before committing and remove anything a player who hasn't fin
 ## Work in measured milestones
 
 1. Detect the engine/build, read its reference, and inspect the relevant existing tools in `references/tools-catalog.md` before adapting a pipeline.
-2. Preserve the source and prove a small delivery canary before bulk translation.
-   Its mechanical checks are enough; a visual check you cannot make stays pending and never stops the run.
+2. See the untouched game run with the project helper's `launch-check --step untouched` before any other work, then preserve the source and prove a small delivery canary before bulk translation.
+   The canary passes only when `launch-check --step canary` shows its strings through the game's real start, in the window's title and in the picture you read; a simulated start never counts.
+   Translation waits for neither: tell the user plainly when one does not pass, which is never reported as passed, and go on (`references/playtesting-and-release.md`).
 3. Take DazedTL's census, the inventory of the original game's Japanese text that the extractor must cover, including plugin/script labels and runtime-generated text; images in the selected scope are inventoried separately.
    Keep stable occurrence IDs, source hashes, speaker/scene associations and a ledger of unresolved extraction.
    Set aside text players never see only with scope rules, as `references/review-decisions.md` describes.
@@ -225,6 +227,7 @@ Reread the message before committing and remove anything a player who hasn't fin
    Record which scenes ran, which fixtures were synthetic and what remains untested.
    A full playthrough or a second tester is optional unless the user requests it; do not spend days grinding routes to finish a text QA task.
 9. Re-inject before packaging, verify the payload allowlist and hashes, and test installation in a clean matching game copy.
+   Then see the finished build run with `launch-check --step final`: packaging waits until it passes or the user answers it in DazedTL.
    Follow the lifecycle's runtime-only Git scope and keep exports of ignored records.
    Draft a forum post only when requested, using `references/forum-post.md`; publishing requires its own authorization.
 

@@ -202,7 +202,8 @@ A Git baseline or store alone does not establish that the final injected text st
 Apply reviewed output with the engine's appropriate injector or patcher. Check source
 coverage, placeholders, layout, fonts, runtime-generated labels and images in scope.
 Report actual playtested scenes separately from static checks. Mark unavailable runtime
-verification pending instead of treating it as passed.
+verification pending instead of treating it as passed; the launch check is never left
+pending (`playtesting-and-release.md`, "See the game run at three points").
 Check speaker-to-line binding and the final restored nameplates as well as dialogue
 bodies; metadata separated from a text unit must not disappear from injection QA.
 

@@ -515,6 +515,8 @@ class TranslationState(ProjectOptions):
     lifecycle: Lifecycle
     # Release's options and ZIPs; None for a Guided project.
     release: AssistantRelease | None
+    # Where the launch check's steps stand; None for another method.
+    launch: LaunchSteps | None
     # Whether the game's original files are kept: in its Git repository, or
     # in a backup saved before that.
     originalsRecorded: bool
@@ -755,14 +757,77 @@ class LaunchCheck(TypedDict):
     capture: NotRequired[str]
     # What the game left in the temporary folder, which the check removed.
     removed: NotRequired[list[str]]
+    # A seen window or game that then went away by itself.
+    closed: NotRequired[bool]
+    # A cannot-look check whose window nothing showed, as behind a locked screen.
+    hidden: NotRequired[bool]
+
+
+LaunchStepName = Literal["untouched", "canary", "final"]
+
+
+class LaunchAnswer(TypedDict):
+    """The user's own answer, in the app, for the finished build's launch
+    check: they checked the game themselves, or go on without it."""
+
+    choice: Literal["checked", "without"]
+    by: Literal["user"]
+    at: str
+
+
+class LaunchStep(TypedDict):
+    """One of the points of a project's work the launch check is run for
+    (translation/launch_gate): where its check stands, and for the finished
+    build whether it or the user's answer lets the patch be packaged
+    (`stands`)."""
+
+    step: LaunchStepName
+    state: Literal["missing", "cannot-look", "failed", "look", "outdated", "passed"]
+    stands: bool
+    summary: str
+    caption: str
+    hidden: bool
+    checked_at: str | None
+    # Whether its picture is kept, for project_launch_picture.
+    picture: bool
+    # The translated texts it must show, and those not seen yet.
+    texts: list[str]
+    unread: list[str]
+    answer: LaunchAnswer | None
+
+
+class LaunchSteps(TypedDict):
+    """The launch check's early steps that were checked and its final one,
+    and why the patch waits, "" when it doesn't."""
+
+    steps: list[LaunchStep]
+    package: str
+
+
+class LaunchLooked(TypedDict):
+    """Where a step stands once its picture was read."""
+
+    step: LaunchStepName
+    state: Literal["missing", "cannot-look", "failed", "look", "outdated", "passed"]
+    unread: list[str]
+    next: str
 
 
 class LaunchCheckReply(TypedDict):
-    """The operation a launch check runs as, or with `report` the last
-    check, null when there is none."""
+    """The operation a launch check runs as; with `report` the last check,
+    null when there is none, and the steps; with `looked` where the step
+    stands."""
 
     operation: NotRequired[TranslationJob]
     check: NotRequired[LaunchCheck | None]
+    launch: NotRequired[LaunchSteps]
+    looked: NotRequired[LaunchLooked]
+
+
+class LaunchPictureFile(TypedDict):
+    """A launch check step's picture, as a data URL."""
+
+    url: str
 
 
 class WordSpacing(TypedDict):

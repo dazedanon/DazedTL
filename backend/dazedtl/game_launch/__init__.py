@@ -5,13 +5,14 @@ its window shows, and closes it again.
 with a sentence a person can act on.
 
 - `seen`: a window of the game was found; the answer holds its title and
-  how much of its picture is drawn, and the picture is saved.
+  how much of its picture is drawn, the picture is saved, and `closed` says
+  that the window or the game then went away by itself.
 - `no-window`: the game started and showed no window in time.
 - `not-started`: the start itself failed, with the reason.
 - `running`: the game was already running, so nothing was started.
 - `cannot-look`: DazedTL has no way to read the window on this desktop, or
-  nothing shows the window now, as behind a locked screen; a caller asks
-  the user to look instead. This never means the game failed.
+  nothing shows the window now, as behind a locked screen (`hidden`); a
+  caller asks the user to look instead. This never means the game failed.
 
 What it promises, whatever the desktop (the modules beside this one say how
 each keeps them):
@@ -194,7 +195,8 @@ def _watch(desktop, name, stopped, progress) -> tuple[dict[str, Any], Any]:
         return {
             "outcome": "seen",
             "summary": f"{name} showed a window titled “{window.caption}” "
-            f"after {seconds:.0f} seconds; its picture is {words}.{ending}",
+            f"after {seconds:.0f} second{'' if round(seconds) == 1 else 's'}; "
+            f"its picture is {words}.{ending}",
             "window": _window(window, seconds),
             "picture": {
                 "drawn": share,
@@ -202,6 +204,7 @@ def _watch(desktop, name, stopped, progress) -> tuple[dict[str, Any], Any]:
                 "width": picture.width,
                 "height": picture.height,
             },
+            **({"closed": True} if closed else {}),
         }, picture
 
     def pause(seconds):
@@ -265,6 +268,7 @@ def _watch(desktop, name, stopped, progress) -> tuple[dict[str, Any], Any]:
                         else "its picture could not be taken."
                     ),
                     "window": _window(window, watched["since"] - started),
+                    **({"hidden": True} if window.hidden else {}),
                 }, None
             pause(LOOK_SECONDS)
             continue

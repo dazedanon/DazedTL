@@ -7,13 +7,12 @@ No API credentials belong in adapter files or prompts.
 ## Project helper
 
 The assistant runs the generated command prefix with `scripts/project.py`, which talks only to the running app's authenticated loopback endpoint, never through a proxy or redirects.
-Keep DazedTL open; after it reopens, the same command reconnects and resumes saved state.
 
 - Start with `state`: it reports the portable options, Git state, whether the original game files are recorded, saved progress, drafts, frozen runs and any run that needs recovery.
 - Record the engine with `identify` and a project-relative investigation report.
 - Commands that start work return a saved job ID, and `run --wait MINUTES` waits until its state changes.
 - A lost reply may follow a completed action: read the saved state, runs and the task's active request before retrying a change or a paid submission.
-- The helper can't approve spending, publish plugin files or start what only the user starts, such as Start over, going back or undoing.
+- The helper can't approve spending, answer a launch check, publish plugin files or start what only the user starts, such as Start over, going back or undoing.
 
 The helper also drives the app's tasks:
 
@@ -23,6 +22,7 @@ The helper also drives the app's tasks:
 | `images` | Runs Assistant-led's Images steps, `--scan`, `--investigate`, `--translate` and `--apply`, and `--status` names the next. Images decoded from the game's archives go in a game folder named with `--scan --root`. |
 | `qa` | Text QA: `--prepare` prepares or resumes its task, whose README the assistant follows; `--apply` applies findings (`--wait` for the user's answers) as a checkpoint on RPG Maker MV/MZ and VX Ace, or elsewhere as correction receipts to inject ([units_qa](../backend/dazedtl/translation/units_qa.py)); `--undo`/`--apply-again` undo or redo one. Off RPG Maker, or with Checks only, `--check` runs text-only checks. |
 | `playtest` | The release playtest for MV/MZ: `--run` plays the game in a hidden window, `--stops FILE` adds places to visit, and `--fix` writes the fixes plugin only once a play with it breaks nothing new. |
+| `launch-check` | Starts the game as its player does and reads its window, at three `--step`s: `untouched` and `canary`, reported to the user, and `final`, which `package` waits for. `--text` names translated text that must show, `--looked` what its picture showed; only the user's answer in the app, which `--wait` waits for, stands in for `final` ([launch_gate](../backend/dazedtl/translation/launch_gate.py)). |
 
 ### Sandboxed connections
 
@@ -100,7 +100,6 @@ A plan written by hand compiles the same way with `compile --input`, `plan-forma
 - Every batch needs `kinds` and `speakers` with exactly the IDs of its `sources`, by the rules for [source units](#source-units); narration may name a known narrator without becoming dialogue, and unknown speakers never raise review flags.
 - A batch may add `source_context`, `scene_context`, an `instruction_key` from the field templates, and `constraints` by source ID: `tokens`, `max_lines` and `max_characters`; pixel fitting stays with the engine's renderer.
 - Optional `qa_notes` map source IDs to short notes, 1 to 2,000 characters, about a concrete ambiguity that could change meaning, gender, perspective or a plot fact; every mode gets them as uncertain context, and they appear beside the saved translations.
-  An unknown speaker alone is no reason for a note.
 - Keep occurrence identity and scene order; an exchange that spans requests carries the surrounding source of its scene.
 - The compiled run holds the full instructions, glossary and speaker guidance, field instructions and source context, and for API requests the exact provider payload and settings; source is never silently truncated.
 - Tracked sources bind to their original-branch blobs and other inputs to their bytes, so a changed source version, guidance, context or scope needs a new plan before new paid work; saved plans, results and approvals are never rewritten.
@@ -148,7 +147,6 @@ A translation file carries a project's lines out of DazedTL and back in every me
   Manual checks each line as organize checks a unit; an import needs only `id` and `source`.
 - CSV: a UTF-8 header row naming `id`, `scene`, `group`, `kind`, `speaker`, `source`, `translation`, `field`, `max_lines` or `max_characters`, at least `id` and `source`; an empty cell is null, and tokens and the glossary need JSON.
 - A plain units file reads as a translation file without translations.
-- Manual's **Save example…** writes `example`, organize's example units as a translation file.
 
 IDs are the units' own in Assistant-led and Manual.
 Guided names a line `<file>#<JSON pointer>` into the original game file: a value's own, or a message's, scrolling text's or comment's first command's, plus `/parameters/4` for a name box or `~<n>` for a later text the engine sends ([rpgmaker_blocks](../backend/dazedtl/engine/util/rpgmaker_blocks.py) `sent_texts`), so copies of one game version and speaker settings share IDs ([guided_lines](../backend/dazedtl/translation/guided_lines.py)).
@@ -176,17 +174,14 @@ Every change DazedTL makes to the game is a [checkpoint](architecture.md#checkpo
 - The app also checkpoints the assistant's own work at each progress report and when a translation run ends, named for the phase the last report named, and `write_rpgmaker` and `rebase_rpgmaker` wait for that checkpoint.
 - Undoing a phase's checkpoint, or going back past it, reopens that phase and every later one, and a game update reopens extraction and the phases after it ([progress_report](../backend/dazedtl/translation/progress_report.py)).
 - Changes made outside DazedTL get a checkpoint of their own before the next change DazedTL makes.
-- Don't create full workspace copies or checkpoint ZIPs.
-  DazedTL takes no new backups: `backups` lists older ones, and `restore_backup` restores one into a new folder outside the game without overwriting anything; the [user guide](user-guide.md#backups-from-before-checkpoints) covers recovery without the app.
+- DazedTL takes no new backups: `backups` lists older ones, and `restore_backup` restores one into a new folder outside the game without overwriting anything; the [user guide](user-guide.md#backups-from-before-checkpoints) covers recovery without the app.
 
 Packaging:
 
-- `package` needs current reported QA, saves outstanding changes and builds a local patch from the files the translation branch tracks; it creates no remote and never pushes or uploads.
+- `package` needs current reported QA and the files' `final` launch check, saves outstanding changes and builds a local patch from the files the translation branch tracks; it creates no remote and never pushes or uploads.
 - Checkpoints, packages and QA records carry DazedTL's own files the game holds, such as GameUpdate's files, the update check, Forge and the playtest's fixes plugin, so manifests need not list them; `gameupdate/patch-config.txt` ships only in a release of the verified public version (`public_version` in [release](../backend/dazedtl/translation/release.py)).
 - A package refuses a `plugins.js` that loads a plugin neither the patch nor the original game holds, and a `js/main.js` that doesn't match the fixes plugin, since players' game would stop at start.
-- TL Inspector stays on the translator's computer: no patch carries it, and `plugins.js` never lists it.
 
 For an official update, `stage_update` records the new release in the game's Git as a separate working copy, as a patch when it holds fewer than half the game's files unless `patch` says otherwise.
 Prepare it there, then run `version_preview` and `version_apply` with the saved preview ID; `version_continue` and `version_abort` use Git's recovery state.
 After the update, `version_handoff` returns the post-update task: the starting prompt's steps from census on, in the project's mode and language pair.
-Reuse unchanged translations with their source and context evidence, never by array position alone.
