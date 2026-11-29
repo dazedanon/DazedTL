@@ -1,29 +1,37 @@
-"""Proves a runtime hook shows English for every exported line before an
-Assistant-led patch that carries one packages: DazedTL writes each line as the
-game shows it, every placeholder the game fills filled with a value no line
-holds (`hook-probes`); the game's own self-test looks each one up through the
-hook's store and gate and writes what it would show; `hook-probes --check`
-judges those answers and binds them to the export and the plugin's files; and
-packaging refuses until every line comes back as clean English (`require`).
+"""Reports whether a runtime hook shows English for every exported line of an
+Assistant-led patch that carries one: DazedTL writes each line as the game
+shows it, every placeholder the game fills filled with a value no line holds
+(`hook-probes`); the game's own self-test looks each one up through the hook's
+store and gate and writes what it would show; and `hook-probes --check` judges
+those answers and binds them to the export and the plugin's files. What it
+judged is a fact in the project's state (`view`) and in the patch's record
+(`packaged`), which the assistant acts on and reports: no screen shows it and
+nothing waits for it (user, 2026-11-29). Only `check` sets it: the record is kept outside the game the
+assistant works in and signed as an approval is (approval).
 
 A whole-string key a game fills before showing it, as Labyrinth City Asylum
 filled `報酬{0}ゴールドをもらった。` with string.Format, misses once filled
 while its unfilled lookup hits; the filled probe is what tells them apart.
 
-A project translated before this rule packages as before until its next new
-translations (`required_from_now`), which reopen injection, QA and the patch.
+A project translated before there were probes shows nothing of them until its
+next new translations (`expected_from_now`), which reopen injection, QA and
+the patch, or until they are checked.
 """
 
 import json
 import re
 import unicodedata
+from datetime import UTC, datetime
 from itertools import count
 from pathlib import Path
 
 from util.languages import UNTRANSLATED_TEXT
 
+from dazedtl import system
+from dazedtl.freshness import Digests
 from dazedtl.storage import write_bytes, write_json
 
+from . import approval
 from .files import bound, digest, project_path, read_json, unchanged
 from .project import WORK
 from .results import EXPORT, exported_translations
@@ -35,15 +43,23 @@ from .results import EXPORT, exported_translations
 PROBES = WORK + "/work/hook-probes.jsonl"
 RESULTS = WORK + "/work/hook-results.jsonl"
 # The project's records: the judged answers, and the mark that new
-# translations reached the export since this rule began.
+# translations reached the export since there were probes.
 EVIDENCE = "hook-probes.json"
-REQUIRED = "hook-probes-required.json"
+EXPECTED = "hook-probes-required.json"
 # Raise when what makes an answer clean changes (problem), so answers judged
 # by older rules are judged again.
 VERSION = 1
 # Where a patch's BepInEx plugins live; a patch carrying one looks the game's
 # text up at run time.
 PLUGINS = "bepinex/plugins/"
+# What `check` found, one fact each; `clean` and `unclean` say how many lines
+# (_words).
+STATUS = {
+    "not-run": "Not run",
+    "outdated": "Out of date: the text or the plugin changed",
+    "unjudged": "Could not be judged",
+}
+JUDGED = ("clean", "unclean")
 # How many unclean lines the helper names, and the evidence keeps.
 NAMED = 20
 KEPT = 50
@@ -60,38 +76,43 @@ DIGITS = re.compile(r"\d+", re.ASCII)
 # another and a thousands separator stays out of most formats.
 FIRST_VALUE = 101
 
-# Why the patch waits, as (the assistant's next step, the user's reason).
-UNCHECKED = (
-    (
-        "Prove the plugin shows English for every line before packaging: run hook-probes, "
-        "start the game once so the plugin's self-test answers each probe, then run hook-probes --check."
-    ),
-    "Your assistant checks in the game that every line shows English first.",
-)
-OUTDATED = (
-    (
-        "The text export or the plugin's files changed since hook-probes --check read the self-test's answers. "
-        "Run hook-probes, start the game once so the self-test answers the current probes, then run hook-probes --check."
-    ),
-    "Your assistant checks again in the game that every line shows English, since the text or the plugin changed.",
-)
+# What an exported game's text index holds and the saved judgements, as polls
+# read them, each while its file holds.
+_parts = Digests(limit=64)
+_records = Digests(limit=64)
+
+
+class Unjudged(ValueError):
+    """Why the self-test's answers could not be judged: the message is the
+    assistant's next step; `reason` says it in the user's terms."""
+
+    def __init__(self, message, reason):
+        super().__init__(message)
+        self.reason = reason
 
 
 def covered(paths):
     """Whether a patch of runtime *paths* looks the game's English up at run
-    time, which the self-test must then prove: it carries a BepInEx plugin."""
+    time, which the self-test then answers for: it carries a BepInEx plugin."""
     return any(
         path.casefold().startswith(PLUGINS) and path.casefold().endswith(".dll")
         for path in paths
     )
 
 
-def required_from_now(workspace, project_id):
+def expected_from_now(workspace, project_id):
     """Marks that new translations reached the project's export, after which
-    a covered patch waits for the self-test."""
-    path = _record(workspace, project_id, REQUIRED)
+    a covered patch whose probes were not run says so."""
+    path = _record(workspace, project_id, EXPECTED)
     if not path.exists():
         write_json(path, {"version": 1})
+
+
+def forget(workspace, project_id):
+    """Drops what was judged and expected, as when the game goes back to its
+    original."""
+    for name in (EVIDENCE, EXPECTED):
+        system.unlink(_record(workspace, project_id, name), missing_ok=True)
 
 
 def write(source, paths, held):
@@ -118,12 +139,14 @@ def write(source, paths, held):
 
 
 def check(workspace, project_id, source, paths, held, keep=""):
-    """Judges the self-test's answers to the current probe list and saves the
-    judgement, bound to the export and the plugin's files, for `require`.
-    Refuses answers to another probe list, or older than a plugin file.
-    *keep* names the Japanese marks this game's English keeps on purpose,
-    such as Labyrinth City Asylum's ＜＞ around telepathy: punctuation and
-    symbols only, saved with the judgement and named in its answer."""
+    """Judges the self-test's answers to the current probe list and saves what
+    it found, bound to the export and the plugin's files, for `view`. Answers
+    it can't judge, such as ones to another probe list or older than a plugin
+    file, are refused and saved as that, unless an earlier judgement stands
+    for the same files. *keep* names the Japanese marks this game's English
+    keeps on purpose, such as Labyrinth City Asylum's ＜＞ around telepathy:
+    punctuation and symbols only, saved with the judgement and named in its
+    answer."""
     _covering(paths)
     kept = _kept(keep)
     units, probed, content = _current(source, held)
@@ -131,31 +154,17 @@ def check(workspace, project_id, source, paths, held, keep=""):
         raise ValueError(
             "Export the translated units first: the probes are the export's lines as the game shows them."
         )
-    listed = project_path(source, PROBES, exists=False)
-    if not listed.is_file() or listed.read_bytes() != content:
-        raise ValueError(
-            "The probe list is missing or was written for an earlier export. "
-            "Run hook-probes, then start the game once so its self-test answers it."
-        )
-    path = project_path(source, RESULTS, exists=False)
-    if not path.is_file():
-        raise ValueError(
-            "No self-test answers yet: start the game once with the plugin installed, so its self-test writes "
-            + RESULTS
-            + ", then run hook-probes --check."
-        )
-    written = path.stat()
-    answered, answers = _answers(path.read_bytes())
-    if answered != digest(content):
-        raise ValueError(
-            "The self-test answered an earlier probe list. Start the game again so it answers this one."
-        )
-    plugin = _plugin_files(source, paths)
-    files = bound(source, [*_export_files(source), *plugin])
-    if any(files[relative][1] > written.st_mtime_ns for relative in plugin):
-        raise ValueError(
-            "The plugin's files changed after the self-test ran. Start the game again so it answers with them."
-        )
+    try:
+        files, answers = _answered(source, paths, content)
+    except Unjudged as refusal:
+        if _state(_saved(workspace, project_id), source, paths) not in JUDGED:
+            _save(
+                workspace,
+                project_id,
+                files=bound(source, [*_export_files(source), *_plugin(source, paths)]),
+                reason=refusal.reason,
+            )
+        raise
     unclean = [
         {
             "unit": units[identity]["source_id"],
@@ -171,16 +180,14 @@ def check(workspace, project_id, source, paths, held, keep=""):
             )
         )
     ]
-    write_json(
-        _record(workspace, project_id, EVIDENCE),
-        {
-            "version": VERSION,
-            "files": files,
-            "kept": kept,
-            "lines": len(probed),
-            "unclean": len(unclean),
-            "problems": unclean[:KEPT],
-        },
+    _save(
+        workspace,
+        project_id,
+        files=files,
+        kept=kept,
+        lines=len(probed),
+        unclean=len(unclean),
+        problems=unclean[:KEPT],
     )
     return {
         "lines": len(probed),
@@ -188,52 +195,48 @@ def check(workspace, project_id, source, paths, held, keep=""):
         "unclean": len(unclean),
         "problems": unclean[:NAMED],
         "next": (
-            "Fix these lines in the plugin's store, start the game again so its self-test answers, then run hook-probes --check."
+            "Fix these lines in the plugin's store, start the game again so its self-test answers, then run hook-probes --check. "
+            "Nothing waits for it: report plainly any line you could not fix, and go on."
             if unclean
-            else "Every line comes back as clean English; packaging no longer waits for the self-test."
+            else "Recorded: every line comes back as clean English, so go on."
         ),
     }
 
 
-def require(workspace, project_id, source, paths):
-    """Why a patch of runtime *paths* can't package yet, as (the assistant's
-    next step, the user's reason), or None: it carries a BepInEx plugin, new
-    translations reached the export since this rule began, and the saved
-    judgement is missing, out of date, or found lines without clean English."""
-    if not covered(paths) or not _record(workspace, project_id, REQUIRED).exists():
+def view(workspace, project_id, source, paths):
+    """What `check` last judged of the patch of runtime *paths*, for the
+    assistant: one fact (its `state`), and what it says (`status`). None for a patch no hook looks text up for, and for one
+    translated before there were probes that was never checked."""
+    if not covered(paths) or not any(
+        _record(workspace, project_id, name).exists() for name in (EVIDENCE, EXPECTED)
+    ):
         return None
-    try:
-        evidence = read_json(_record(workspace, project_id, EVIDENCE))
-    except OSError, ValueError:
-        evidence = None
-    if not isinstance(evidence, dict) or not _readable(evidence):
-        return UNCHECKED
-    try:
-        current = {*_export_files(source), *_plugin_files(source, paths)}
-        if current != set(evidence["files"]) or not unchanged(
-            source, evidence["files"]
-        ):
-            return OUTDATED
-    except OSError, ValueError:
-        return OUTDATED
-    if not evidence["unclean"]:
+    saved = _saved(workspace, project_id)
+    fact = _fact(saved, _state(saved, source, paths))
+    standing = fact["state"] in JUDGED
+    return {
+        "state": fact["state"],
+        "status": _words(fact),
+        "reason": saved["reason"] if fact["state"] == "unjudged" else "",
+        "checked_at": fact["at"],
+        "kept": saved["kept"] if standing else "",
+        "unclean": fact["unclean"],
+        "problems": saved["problems"] if standing else [],
+    }
+
+
+def packaged(workspace, project_id, source, paths):
+    """The fact `view` gives, as a patch's own record keeps it."""
+    if view(workspace, project_id, source, paths) is None:
         return None
-    total = evidence["unclean"]
-    lines = "line" if total == 1 else "lines"
-    named = "; ".join(
-        f"{line['unit']} {_quoted(line['source'])}: {line['problem']}"
-        for line in evidence["problems"][:5]
-    )
-    return (
-        (
-            f"The game's self-test found {total:,} {lines} without clean English: {named}. "
-            f"Fix {'it' if total == 1 else 'them'} in the plugin's store, start the game again so its self-test answers, then run hook-probes --check."
-        ),
-        f"The game would show {total:,} {lines} without clean English, such as "
-        f"{_quoted(evidence['problems'][0]['source'])}. Your assistant fixes "
-        + ("it" if total == 1 else "them")
-        + " first.",
-    )
+    saved = _saved(workspace, project_id)
+    return _fact(saved, _state(saved, source, paths))
+
+
+def delivered(fact):
+    """What a patch's record says of its probes, as `packaged` wrote it; None
+    for a patch that has none."""
+    return {"status": _words(fact), "at": fact["at"]} if fact else None
 
 
 def probes(units):
@@ -358,27 +361,89 @@ def _formatted(value, spec):
     return value
 
 
-def _readable(evidence):
-    """Whether *evidence* is a judgement `check` saved by these rules."""
-    return (
-        isinstance(evidence, dict)
-        and evidence.get("version") == VERSION
-        and isinstance(evidence.get("files"), dict)
-        and all(
-            isinstance(entry, list) and len(entry) == 3
-            for entry in evidence["files"].values()
-        )
-        and type(evidence.get("unclean")) is int
-        and isinstance(evidence.get("problems"), list)
-        and all(
-            isinstance(line, dict)
-            and all(
-                isinstance(line.get(key), str) for key in ("unit", "source", "problem")
-            )
-            for line in evidence["problems"]
-        )
-        and (not evidence["unclean"] or bool(evidence["problems"]))
+def _saved(workspace, project_id):
+    """What `check` saved by these rules, empty before it did; a record it
+    didn't, such as a damaged one or one an earlier DazedTL left unsigned,
+    reads as answers that could not be judged."""
+    path = _record(workspace, project_id, EVIDENCE)
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return {}
+
+    def read():
+        try:
+            receipt = approval.opened(workspace, read_json(path))
+        except OSError, ValueError:
+            receipt = None
+        if (
+            receipt is None
+            or receipt.get("version") != VERSION
+            or receipt.get("project_id") != project_id
+        ):
+            return {"reason": "Its saved result can't be read.", "at": None}
+        return receipt
+
+    return _records.remember(str(path), info, read)
+
+
+def _save(workspace, project_id, **judged):
+    write_json(
+        _record(workspace, project_id, EVIDENCE),
+        approval.sealed(
+            workspace,
+            {
+                "version": VERSION,
+                "project_id": project_id,
+                "at": datetime.now(UTC).isoformat(timespec="seconds"),
+                **judged,
+            },
+        ),
     )
+
+
+def _state(saved, source, paths):
+    """The one fact *saved* is at, for the export and the plugin as they are."""
+    if not saved:
+        return "not-run"
+    if "files" in saved:
+        try:
+            current = {*_export_files(source), *_plugin(source, paths)}
+            if current != set(saved["files"]) or not unchanged(source, saved["files"]):
+                return "outdated"
+        except OSError, ValueError:
+            return "outdated"
+    if "lines" not in saved:
+        return "unjudged"
+    return "unclean" if saved["unclean"] else "clean"
+
+
+def _fact(saved, state):
+    """What a patch's record keeps of *saved*. A judgement that says nothing
+    of what is there now keeps only that it is out of date."""
+    standing = state in JUDGED
+    return {
+        "state": state,
+        "at": saved["at"] if standing or state == "unjudged" else None,
+        "lines": saved["lines"] if standing else 0,
+        "unclean": saved["unclean"] if standing else 0,
+        "example": saved["problems"][0]["source"] if state == "unclean" else "",
+    }
+
+
+def _words(fact):
+    """What a fact says."""
+    total, unclean = fact["lines"], fact["unclean"]
+    if fact["state"] == "clean":
+        lines = "The one line" if total == 1 else f"All {total:,} lines"
+        return f"{lines} translated cleanly"
+    if fact["state"] == "unclean":
+        lines = "line" if total == 1 else "lines"
+        return (
+            f"{unclean:,} of {total:,} {lines} not translated cleanly, such as "
+            + _quoted(fact["example"])
+        )
+    return STATUS[fact["state"]]
 
 
 def _kept(keep):
@@ -403,7 +468,7 @@ def _kept(keep):
 def _covering(paths):
     if not covered(paths):
         raise ValueError(
-            "The patch carries no BepInEx plugin, so nothing looks its text up at run time and packaging needs no probes."
+            "The patch carries no BepInEx plugin, so nothing looks its text up at run time and there is nothing to probe."
         )
 
 
@@ -433,6 +498,41 @@ def _current(source, held):
     return units, probed, "".join(line + "\n" for line in lines).encode("utf-8")
 
 
+def _answered(source, paths, content):
+    """The self-test's answers to the probe list *content* (_answers), and the
+    files they stand for; refuses answers that can't be judged."""
+    listed = project_path(source, PROBES, exists=False)
+    if not listed.is_file() or listed.read_bytes() != content:
+        raise Unjudged(
+            "The probe list is missing or was written for an earlier export. "
+            "Run hook-probes, then start the game once so its self-test answers it.",
+            "The game has not answered for the current text.",
+        )
+    path = project_path(source, RESULTS, exists=False)
+    if not path.is_file():
+        raise Unjudged(
+            "No self-test answers yet: start the game once with the plugin installed, so its self-test writes "
+            + RESULTS
+            + ", then run hook-probes --check.",
+            "The game has not answered yet.",
+        )
+    written = path.stat()
+    answered, answers = _answers(path.read_bytes())
+    if answered != digest(content):
+        raise Unjudged(
+            "The self-test answered an earlier probe list. Start the game again so it answers this one.",
+            "The game has not answered for the current text.",
+        )
+    plugin = _plugin(source, paths)
+    files = bound(source, [*_export_files(source), *plugin])
+    if any(files[relative][1] > written.st_mtime_ns for relative in plugin):
+        raise Unjudged(
+            "The plugin's files changed after the self-test ran. Start the game again so it answers with them.",
+            "The plugin changed after the game answered.",
+        )
+    return files, answers
+
+
 def _answers(content):
     """The probe list's SHA-256 the self-test answered and what it would
     show for each probe it answered, None for a miss."""
@@ -443,16 +543,18 @@ def _answers(content):
             if line.strip()
         ]
     except ValueError as error:
-        raise ValueError(
-            "The self-test's answers can't be read; start the game again so it writes them anew."
+        raise Unjudged(
+            "The self-test's answers can't be read; start the game again so it writes them anew.",
+            "The game's answers can't be read.",
         ) from error
     if (
         not lines
         or not isinstance(lines[0], dict)
         or not isinstance(lines[0].get("probes"), str)
     ):
-        raise ValueError(
-            "The self-test's answers name no probe list; start the game again with a current plugin."
+        raise Unjudged(
+            "The self-test's answers name no probe list; start the game again with a current plugin.",
+            "The game's answers can't be read.",
         )
     answers = {}
     for line in lines[1:]:
@@ -464,12 +566,19 @@ def _answers(content):
 
 
 def _export_files(source):
-    index = read_json(project_path(source, EXPORT))
-    parts = index.get("parts") if isinstance(index, dict) else None
-    return [EXPORT, *(parts if isinstance(parts, list) else ())]
+    """The game's text export, its index and the parts that names."""
+    index = project_path(source, EXPORT)
+
+    def parts():
+        value = read_json(index)
+        named = value.get("parts") if isinstance(value, dict) else None
+        named = named if isinstance(named, list) else []
+        return [part for part in named if isinstance(part, str)]
+
+    return [EXPORT, *_parts.remember(str(index), index.lstat(), parts)]
 
 
-def _plugin_files(source, paths):
+def _plugin(source, paths):
     """The patch's files in its BepInEx plugins folder, which a lookup reads."""
     return [
         relative

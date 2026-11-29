@@ -178,14 +178,15 @@ and the one exception was built at runtime by joining two FSM variables - both o
 which *were* extracted separately, and which the store's compose fallback splices.
 So coverage was effectively total, and the test proved it rather than assuming it.
 
-Packaging a patch that carries a BepInEx plugin waits for the plugin's coverage self-test, which DazedTL feeds and judges:
+For a patch that carries a BepInEx plugin, run the plugin's coverage self-test before packaging, which DazedTL feeds and judges:
 
 1. Run the project helper's `hook-probes` after each export: it writes every exported line as the game shows it, each `{0}`-style item and placeholder token filled with a number no line holds, to `.dazedtl/len-method/work/hook-probes.jsonl`.
 2. Start the game once with the plugin installed. Copy `CoverageSelfTest.cs` from the template or NTR Soccer's mod and call `CoverageSelfTest.Run(Paths.GameRootPath)` once the store loads: it looks each probe up through the store the hooks use and writes what the game would show to `hook-results.jsonl` beside the list. If the game's own hooks gate or rewrite text before the store, do the same in it.
 3. Run `hook-probes --check`, with `--keep` and the marks this game's English keeps on purpose, if any (`SKILL.md`, "What counts as untranslated text"). It names each line that misses, keeps Japanese by `SKILL.md`'s class, holds a carriage return or drops its filled value; fix the store, start the game again and check again.
+4. Go on once every line is clean or you could not fix the rest, and report plainly what the check found, each line you could not fix, or why it could not be judged.
 
-Packaging also refuses once the export or the plugin's files change after the check, so check again after either.
-Any DLL in the patch's `BepInEx/plugins/` counts, a layout plugin's too: a game whose English is in its own files has nothing for the self-test to look up, so its patch waits, and the user builds it from Release, whose review names this check.
+Nothing waits for it: its result is a fact, which `state`'s probes and the patch's record hold and no screen shows, so your report is how the user learns of it. It is out of date once the export or the plugin's files change, so check again after either.
+Any DLL in the patch's `BepInEx/plugins/` counts, a layout plugin's too: a game whose English is in its own files has nothing for the self-test to look up, so say that in your report and go on.
 
 The logger uses the store's predicate, so punctuation-only lines reach the diff; check that at least one seen in the game, such as `……。`, shows up as translated.
 

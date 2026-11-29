@@ -517,6 +517,9 @@ class TranslationState(ProjectOptions):
     release: AssistantRelease | None
     # Where the launch check's steps stand; None for another method.
     launch: LaunchSteps | None
+    # What the probes of a patch's plugin were last judged, for the assistant;
+    # None for a patch without one and for another method.
+    probes: HookProbeStatus | None
     # Whether the game's original files are kept: in its Git repository, or
     # in a backup saved before that.
     originalsRecorded: bool
@@ -712,6 +715,22 @@ class HookProbes(TypedDict):
     kept: NotRequired[str]
     unclean: NotRequired[int]
     problems: NotRequired[list[HookProbeProblem]]
+
+
+class HookProbeStatus(TypedDict):
+    """What hook-probes --check last judged of the patch's plugin, as one
+    fact, and what it says (translation/hook_probes view)."""
+
+    state: Literal["not-run", "outdated", "unjudged", "clean", "unclean"]
+    status: str
+    # Why the answers could not be judged.
+    reason: str
+    checked_at: str | None
+    # The marks the game's English keeps on purpose, as --keep named them.
+    kept: str
+    unclean: int
+    # The first of the unclean lines.
+    problems: list[HookProbeProblem]
 
 
 class LaunchWindow(TypedDict):

@@ -421,7 +421,7 @@ def main():
     )
     hook_probes = commands.add_parser(
         "hook-probes",
-        help="For a patch carrying a BepInEx plugin: write each exported line as the game shows it, placeholders filled, for the plugin's self-test to answer; --check judges its answers, which packaging waits for",
+        help="For a patch carrying a BepInEx plugin: write each exported line as the game shows it, placeholders filled, for the plugin's self-test to answer; --check judges its answers and reports the lines that are not clean, which nothing waits for",
     )
     hook_probes.add_argument(
         "--check",

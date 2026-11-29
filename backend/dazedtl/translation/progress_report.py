@@ -231,9 +231,9 @@ def refresh(workspace, project_id, engine, plan, *, started=False):
         phases = report.setdefault("phases", {})
         if changed:
             phases.update(injection="pending", qa="pending", patch="pending")
-            # From now on a patch carrying a runtime hook waits for its
-            # self-test; one translated before packages as before till here.
-            hook_probes.required_from_now(workspace, project_id)
+            # From now on a patch carrying a runtime hook says when its probes
+            # were not run; one translated before says nothing till here.
+            hook_probes.expected_from_now(workspace, project_id)
         if started:
             report["blocker"] = ""
         if changed or started:

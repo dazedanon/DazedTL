@@ -1,6 +1,7 @@
 """What only the user decides, signed with this profile's own key, so a saved
-file alone authorizes nothing: an API run's approval (jobs) and what the
-launch check saw at the points of a project's work (launch_gate)."""
+file alone authorizes nothing: an API run's approval (jobs), and beside it
+what DazedTL's own checks found, the launch check (launch_gate) and a runtime
+hook's probes (hook_probes)."""
 
 import hashlib
 import hmac

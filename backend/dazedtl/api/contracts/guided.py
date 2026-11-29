@@ -106,6 +106,13 @@ class PackagedLaunch(TypedDict):
     at: str | None
 
 
+class PackagedProbes(TypedDict):
+    """What a patch's plugin was last found to answer, and when."""
+
+    status: str
+    at: str | None
+
+
 class ReleaseArtifact(TypedDict):
     id: str
     kind: Literal["game", "patch"]
@@ -121,6 +128,9 @@ class ReleaseArtifact(TypedDict):
     # (translation/launch_gate); None for a patch packaged before looks were
     # kept, missing for any other archive.
     launch: NotRequired[PackagedLaunch | None]
+    # What its plugin's self-test answered (translation/hook_probes), for the
+    # assistant; None without one, missing for any other archive.
+    probes: NotRequired[PackagedProbes | None]
 
 
 class GuidedFile(TypedDict):

@@ -830,6 +830,32 @@ async function packagedLaunch(page) {
   return release.artifacts.find((item) => item.kind === "patch").launch?.status;
 }
 
+/** What the probes' facts say, which no screen shows. */
+const probeFacts =
+  /plugin text|translated cleanly|could not be judged|out of date: the text/i;
+
+/**
+ * Packages the patch with its probes at *status*, which its record and the
+ * assistant's state then say and no screen shows; returns the state's fact.
+ */
+async function probesPackaged(page, state, status) {
+  console.log(`\n  ${(await assistant(page, state, "package")).trim()}`);
+  const project_id = (await page.call("workspace_snapshot")).application.project
+    .id;
+  const { release, probes } = await page.call("translation_state", {
+    project_id,
+  });
+  const patch = release.artifacts.find((item) => item.kind === "patch");
+  for (const said of [patch.probes?.status, probes?.status])
+    if (said !== status)
+      throw new Error(`The probes read “${said}”, not “${status}”.`);
+  console.log(`  ${probes.status} ${probes.reason}`);
+  await page.waitText("Patch ZIP\nDone");
+  if (probeFacts.test(await page.text()))
+    throw new Error("Progress shows the probes.");
+  return probes;
+}
+
 /** The game's program, as the stand-in window the launch check starts. */
 const standInGame = [
   "The game's program is the stand-in window",
@@ -3327,7 +3353,7 @@ export const scenarios = {
   },
   "assistant-hook-probes": {
     description:
-      "An Assistant-led project on the Unity game, its patch a BepInEx plugin: the assistant translates all the text and builds the plugin's store with the quest reward line the game fills in kept whole, as Labyrinth City Asylum's builder did. hook-probes fills the line's amount, the plugin's self-test misses it, and packaging and Release's patch review name the line; stored as a pattern, the self-test answers every line in English and the patch packages.",
+      "An Assistant-led project on the Unity game, its patch a BepInEx plugin: the assistant translates all the text and builds the plugin's store with the quest reward line the game fills in kept whole, as Labyrinth City Asylum's builder did. The patch is packaged with its probes not run, not answered, with a line that is not clean, with a result out of date, every line clean and a damaged result, each kept in its record and told to the assistant as its fact, which no screen shows.",
     game: "unity",
     steps: () => [
       [
@@ -3360,57 +3386,110 @@ export const scenarios = {
               `Run ${run.id}: ${run.status}, ${run.message || ""}`,
             );
           await assistant(page, state, "write", "--whole-keys");
+          await openProgress(page);
         },
       ],
       [
-        "hook-probes fills the reward line's amount; the self-test misses it, and --check and packaging name the line",
+        "The patch packages with its probes not run, and before the game answered them",
         async ({ page, state }) => {
-          const { probe, check, refused } = JSON.parse(
-            await assistant(page, state, "hook-probes"),
+          await probesPackaged(page, state, "Not run");
+          const { probe, refused } = JSON.parse(
+            await assistant(page, state, "hook-probes", "--unanswered"),
           );
-          console.log(`\n  Probe: ${JSON.stringify(probe)}`);
-          console.log(`  Check: ${JSON.stringify(check.problems)}`);
-          console.log(`  Package: ${refused}`);
+          console.log(`\n  Probe: ${JSON.stringify(probe)}\n  ${refused}`);
           if (probe !== "クエストクリア！\r\n報酬101ゴールドをもらった。")
             throw new Error("The probe doesn't fill the reward's amount.");
-          if (
-            check.unclean !== 1 ||
-            check.problems[0].unit !== "level97/reward"
-          )
-            throw new Error("--check doesn't name the reward line alone.");
-          if (!refused.includes("level97/reward"))
-            throw new Error("Packaging doesn't name the reward line.");
+          const { reason } = await probesPackaged(
+            page,
+            state,
+            "Could not be judged",
+          );
+          if (reason !== "The game has not answered yet.")
+            throw new Error(`The reason: ${reason}`);
         },
       ],
       [
-        "Release's patch review lists the line in the user's words",
+        "The self-test misses the filled reward line: --check and the state name it, and the patch packages",
+        async ({ page, state }) => {
+          const { check } = JSON.parse(
+            await assistant(page, state, "hook-probes"),
+          );
+          console.log(`\n  Check: ${JSON.stringify(check.problems)}`);
+          if (
+            check.unclean !== 1 ||
+            check.problems[0].unit !== "level97/reward" ||
+            !check.next.includes("report plainly")
+          )
+            throw new Error("--check doesn't name the reward line alone.");
+          const { problems } = await probesPackaged(
+            page,
+            state,
+            `1 of ${check.lines} lines not translated cleanly, such as “クエストクリア！ 報酬{0}ゴールドをもらった。”`,
+          );
+          if (JSON.stringify(problems) !== JSON.stringify(check.problems))
+            throw new Error("The state doesn't name the line --check named.");
+        },
+      ],
+      [
+        "Release and its patch review show nothing of it",
         async ({ page, state }) => {
           await page.click("Release");
           await page.click(/^Patch ZIP/);
           await page.click("Review & build patch ZIP");
-          await page.waitText(
-            "The game would show 1 line without clean English, such as “クエストクリア！ 報酬{0}ゴールドをもらった。”. Your assistant fixes it first.",
-          );
-          await page.shot(
-            path.join(state.work, "logs", "hook-probes-release.png"),
-          );
+          await page.waitText("For the matching original game");
+          if (probeFacts.test(await page.text()))
+            throw new Error("Release shows the probes.");
+          await page.shot(path.join(state.work, "logs", "probes-release.png"));
           await page.click("Cancel");
           await page.click("Progress");
         },
       ],
       [
-        "Stored as a pattern, the self-test answers every line in English and the patch packages with no launch check",
+        "Stored as a pattern, the result is out of date and the patch packages; answered again, every line is clean",
         async ({ page, state }) => {
           await assistant(page, state, "write");
-          const probed = JSON.parse(
+          await probesPackaged(
+            page,
+            state,
+            "Out of date: the text or the plugin changed",
+          );
+          const { check } = JSON.parse(
             await assistant(page, state, "hook-probes"),
           );
-          const { check, refused } = probed;
-          if (check.unclean || refused)
-            throw new Error(
-              `The patch still waits: ${JSON.stringify(check.problems)} ${refused}`,
-            );
-          await page.waitText("Patch ZIP\nDone");
+          if (check.unclean)
+            throw new Error(`Not clean: ${JSON.stringify(check.problems)}`);
+          await probesPackaged(
+            page,
+            state,
+            `All ${check.lines} lines translated cleanly`,
+          );
+        },
+      ],
+      [
+        "A result written by hand or damaged is none, and the patch packages",
+        async ({ page, state }) => {
+          const project = (await page.call("workspace_snapshot")).application
+            .project.id;
+          const record = path.join(
+            state.profile,
+            "workspace/translation/projects",
+            project,
+            "hook-probes.json",
+          );
+          const kept = fs.readFileSync(record, "utf8");
+          fs.writeFileSync(
+            record,
+            JSON.stringify({ ...JSON.parse(kept), kept: "＜＞" }),
+          );
+          const { reason } = await probesPackaged(
+            page,
+            state,
+            "Could not be judged",
+          );
+          if (reason !== "Its saved result can't be read.")
+            throw new Error(`The reason: ${reason}`);
+          fs.writeFileSync(record, kept);
+          await probesPackaged(page, state, "All 3 lines translated cleanly");
         },
       ],
     ],

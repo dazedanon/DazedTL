@@ -17,7 +17,14 @@ from dazedtl.freshness import Digests
 from dazedtl.languages import game_source
 from dazedtl.storage import staging_folder, write_json
 
-from . import backups, launch_check, launch_gate, originals, progress_report
+from . import (
+    backups,
+    hook_probes,
+    launch_check,
+    launch_gate,
+    originals,
+    progress_report,
+)
 from .files import digest, project_path, read_json, verify_evidence
 
 
@@ -555,6 +562,9 @@ def _execute(engine, workspace, job, plan, stopped, progress, resources):
             **result,
             "kind": "patch",
             "launch": launch_gate.packaged(workspace, job["project_id"], source),
+            "probes": hook_probes.packaged(
+                workspace, job["project_id"], source, engine.runtime_paths(manifest)
+            ),
         }
         # The job keeps what the ZIP holds; the file stamps stay in the record.
         result = {
@@ -780,6 +790,7 @@ def _execute(engine, workspace, job, plan, stopped, progress, resources):
             progress_report.kept(workspace, job["project_id"]), missing_ok=True
         )
         launch_gate.forget(workspace, job["project_id"])
+        hook_probes.forget(workspace, job["project_id"])
     elif action in {"checkpoint_back", "checkpoint_undo"}:
         from . import checkpoint_records
 

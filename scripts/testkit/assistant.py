@@ -37,8 +37,10 @@ qa-applied (report the
 qa phase complete once Text QA's
 apply saved its work, as qa's next step says), final-check (play the game
 again after QA's apply, require the playtest to settle and report its
-problems and coverage), package (report QA done and package the patch, or
-with --refused print why packaging refuses) or
+problems and coverage), package (report QA done and package the patch),
+hook-probes (write a Unity game's probes, answer them as its plugin's
+self-test would and check the answers, or with --unanswered check before it
+answered, printing what the check says) or
 feedback (give tool feedback as the translation's last step, for a Guided
 project too).
 Each step reports the phase it enters, as the starting prompt asks, and
@@ -779,25 +781,30 @@ class Assistant:
         )
         return status
 
-    def package(self, refused=False):
+    def package(self):
         """Reports QA done, which records its evidence, and packages the
-        patch, as the starting prompt's last steps do, or prints why
-        packaging refuses when that is expected."""
+        patch, as the starting prompt's last steps do."""
         self.finished("patch")
-        if refused:
-            print("Refused:", self.refused())
-        else:
-            print("Packaged:", self.operation("package")["result"]["path"])
+        print("Packaged:", self.operation("package")["result"]["path"])
 
-    def hook_probes(self):
+    def hook_probes(self, unanswered=False):
         """Writes the hook's probes, answers them as the plugin's coverage
-        self-test does at startup, checks the answers and reports QA done;
-        returns the first probe, the check and packaging's refusal, if any."""
+        self-test does at startup and checks the answers, or with
+        *unanswered* finds the answers of a game that was never started;
+        returns the reward line's probe and what the check says."""
         written = self.helper("hook-probes")
         listed = (self.game / written["probes"]).read_bytes()
+        probes = [json.loads(line) for line in listed.decode("utf-8").splitlines()]
+        reward = next(probe for probe in probes if probe["unit"] == "level97/reward")
+        if unanswered:
+            (self.game / written["results"]).unlink(missing_ok=True)
+            try:
+                self.helper("hook-probes", "--check")
+            except SystemExit as refused:
+                return {"probe": reward["text"], "refused": str(refused)}
+            raise SystemExit("hook-probes --check judged no answers.")
         store = json.loads((self.game / STORE).read_text(encoding="utf-8"))
         answers = [json.dumps({"probes": sha256(listed)})]
-        probes = [json.loads(line) for line in listed.decode("utf-8").splitlines()]
         for probe in probes:
             shown = store["exact"].get(probe["text"])
             text = probe["text"].replace("\r", "")
@@ -815,31 +822,10 @@ class Assistant:
         (self.game / written["results"]).write_text(
             "\n".join(answers) + "\n", encoding="utf-8"
         )
-        checked = self.helper("hook-probes", "--check")
-        self.finished("patch")
-        refused = self.refused()
-        reward = next(probe for probe in probes if probe["unit"] == "level97/reward")
-        return {"probe": reward["text"], "check": checked, "refused": refused}
-
-    def refused(self):
-        """Why operation package refuses to start, or "" once it packaged."""
-        path = self.work / "op-package.json"
-        path.write_text("{}", encoding="utf-8")
-        result = subprocess.run(
-            [*self.command, "operation", "package", "--arguments-file", str(path)],
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            check=False,
-        )
-        if result.returncode:
-            return result.stderr.strip()
-        # The package started; its run says whether it built.
-        job = json.loads(result.stdout)
-        run = self.helper("run", "--run", job["id"], "--wait", "10")
-        if run["status"] != "complete":
-            raise SystemExit(f"package: {json.dumps(run, ensure_ascii=False)[:2000]}")
-        return ""
+        return {
+            "probe": reward["text"],
+            "check": self.helper("hook-probes", "--check"),
+        }
 
     def help_markers(self):
         """The comment heads MPP_ChoiceEX shows as a choice's help, from its
@@ -1370,9 +1356,9 @@ def main() -> None:
         help="write: keep every line the game fills in as a whole-string key",
     )
     parser.add_argument(
-        "--refused",
+        "--unanswered",
         action="store_true",
-        help="package: print why packaging refuses instead of packaging",
+        help="hook-probes: check before the game answered",
     )
     args = parser.parse_args()
     if args.step == "edit-images":
@@ -1395,14 +1381,16 @@ def main() -> None:
     elif args.step == "write":
         assistant.write(args.whole_keys)
     elif args.step == "package":
-        assistant.package(args.refused)
+        assistant.package()
+    elif args.step == "hook-probes":
+        result = assistant.hook_probes(args.unanswered)
+        print(json.dumps(result, ensure_ascii=False))
     elif args.step in {
         "play",
         "untranslated",
         "check",
         "checks-only",
         "final-check",
-        "hook-probes",
     }:
         result = getattr(assistant, args.step.replace("-", "_"))()
         print(json.dumps(result, ensure_ascii=False))

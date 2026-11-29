@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from dazedtl.translation import hook_probes
+from dazedtl.translation import approval, hook_probes
 from util.languages import UNTRANSLATED_TEXT
 from util.paths import SKILLS_DIR
 
@@ -137,22 +137,88 @@ class ProblemTests(unittest.TestCase):
         self.assertIsNone(hook_probes.problem(PROBE, "Got 101　〇〇 ●"))
 
 
-class GateTests(unittest.TestCase):
-    def test_a_damaged_judgement_reads_as_none(self):
-        # Release's review must name the check, not fail on the record.
-        with TemporaryDirectory() as folder:
-            records = Path(folder) / "translation/projects/p"
-            records.mkdir(parents=True)
-            (records / hook_probes.REQUIRED).write_text("{}", encoding="utf-8")
-            (records / hook_probes.EVIDENCE).write_text(
-                json.dumps({"version": hook_probes.VERSION}), encoding="utf-8"
-            )
+class FactTests(unittest.TestCase):
+    PLUGIN = ("BepInEx/plugins/Mod/Mod.dll",)
+
+    def setUp(self):
+        self.folder = Path(self.enterContext(TemporaryDirectory()))
+        self.records = self.folder / "translation/projects/p"
+        self.records.mkdir(parents=True)
+
+    def fact(self, paths=PLUGIN):
+        return hook_probes.view(self.folder, "p", self.folder, paths)
+
+    def saved(self, value):
+        path = self.records / hook_probes.EVIDENCE
+        path.write_text(json.dumps(value), encoding="utf-8")
+
+    def test_only_a_patch_with_a_plugin_and_new_lines_says_anything(self):
+        # One translated before there were probes says nothing until its next
+        # new lines (the user, 2026-11-11), nor does one without a plugin.
+        self.assertIsNone(self.fact())
+        hook_probes.expected_from_now(self.folder, "p")
+        self.assertEqual(
+            (self.fact()["state"], self.fact()["status"]), ("not-run", "Not run")
+        )
+        self.assertIsNone(self.fact(["js/plugins/Mod.js"]))
+        self.assertIsNone(self.fact(["BepInEx/config/Mod.cfg"]))
+
+    def test_a_record_the_check_did_not_save_is_no_result(self):
+        # One an earlier DazedTL left unsigned, a damaged one, one written by
+        # hand, and one signed for another project.
+        clean = {
+            "version": hook_probes.VERSION,
+            "project_id": "p",
+            "at": "2026-11-29T00:00:00+00:00",
+            "files": {},
+            "kept": "",
+            "lines": 1,
+            "unclean": 0,
+            "problems": [],
+        }
+        for value in (
+            {key: clean[key] for key in ("version", "files", "kept", "lines")},
+            {"version": hook_probes.VERSION},
+            [],
+            clean,
+            {**clean, "signature": "0" * 64},
+            approval.sealed(self.folder, {**clean, "project_id": "other"}),
+        ):
+            self.saved(value)
+            fact = self.fact()
             self.assertEqual(
-                hook_probes.require(
-                    folder, "p", folder, ["BepInEx/plugins/Mod/Mod.dll"]
-                ),
-                hook_probes.UNCHECKED,
+                (fact["state"], fact["reason"]),
+                ("unjudged", "Its saved result can't be read."),
             )
+            kept = hook_probes.packaged(self.folder, "p", self.folder, self.PLUGIN)
+            self.assertEqual(
+                hook_probes.delivered(kept),
+                {"status": "Could not be judged", "at": None},
+            )
+        (self.records / hook_probes.EVIDENCE).write_text("{", encoding="utf-8")
+        self.assertEqual(self.fact()["state"], "unjudged")
+        # The check's own, of an export that is gone since.
+        self.saved(approval.sealed(self.folder, clean))
+        self.assertEqual(self.fact()["state"], "outdated")
+
+    def test_each_fact_reads_in_its_own_words(self):
+        fact = {"at": None, "lines": 0, "unclean": 0, "example": ""}
+        for given, words in (
+            ({"state": "clean", "lines": 1}, "The one line translated cleanly"),
+            ({"state": "clean", "lines": 1200}, "All 1,200 lines translated cleanly"),
+            (
+                {
+                    "state": "unclean",
+                    "lines": 1200,
+                    "unclean": 2,
+                    "example": "あ\r\nい",
+                },
+                "2 of 1,200 lines not translated cleanly, such as “あ い”",
+            ),
+        ):
+            self.assertEqual(hook_probes.delivered({**fact, **given})["status"], words)
+        # A patch packaged before there was one, or without a plugin.
+        self.assertIsNone(hook_probes.delivered(None))
 
 
 class UntranslatedClassTests(unittest.TestCase):

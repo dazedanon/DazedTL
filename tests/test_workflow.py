@@ -13,6 +13,7 @@ from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
+from dazedtl.api.contracts.translation import HookProbeStatus
 from dazedtl.api.contracts.validation import check_response
 from dazedtl.api.server import assistant_dispatch
 from dazedtl.compatibility import estimate_prices, original_files
@@ -2306,7 +2307,7 @@ class WorkflowTests(unittest.TestCase):
                     self.identity, "package", reviewed([qa.reason])
                 )
 
-    def test_a_runtime_hooks_patch_waits_for_its_self_test(self):
+    def test_a_runtime_hooks_patch_packages_whatever_its_self_test_found(self):
         # Labyrinth City Asylum's game filled its quest reward line with
         # string.Format; its plugin held the line as a whole-string key, so
         # the dialogue box showed Japanese while a lookup of the unfilled
@@ -2352,44 +2353,28 @@ class WorkflowTests(unittest.TestCase):
         }
         delivery.record(self.game, manifest, runtime)
         self.enterContext(patch.object(self.service, "require_inventory"))
-        hook_probes.required_from_now(self.profile, self.identity)
-        # No look at the finished build, nor a bad one, is a reason to refuse,
-        # and the hook's probes stay one.
-        for look in (
-            None,
-            {"outcome": "cannot-look", "summary": "Locked.", "hidden": True},
-            {"outcome": "no-window", "summary": "It showed no window."},
-        ):
-            if look:
-                with patch("dazedtl.game_launch.look", self.sight(look)):
-                    launch_gate.run(
-                        self.profile,
-                        self.identity,
-                        self.game,
-                        "final",
-                        ["Yes."],
-                        runtime[0],
-                        runtime,
-                        lambda: False,
-                        lambda _message: None,
-                    )
-            self.assertEqual(
-                self.service.unfinished_reasons(self.identity),
-                [hook_probes.UNCHECKED[1]],
-            )
-        (self.profile / "translation/projects" / self.identity).joinpath(
-            hook_probes.REQUIRED
-        ).unlink()
-        self.enterContext(
+        built = self.enterContext(
             patch.object(
                 self.service.game_update, "sync", side_effect=RuntimeError("built")
             )
         )
 
-        def package():
-            with self.assertRaises(ValueError) as refused:
+        def found():
+            """What the probes are at; packaging goes ahead and Release's
+            review lists nothing, whatever that is (the user: "we should not
+            block the user just because it is not checked")."""
+            built.reset_mock()
+            with self.assertRaisesRegex(RuntimeError, "built"):
                 self.service.operation(self.identity, "package", {})
-            return str(refused.exception)
+            built.assert_called_once()
+            self.assertEqual(self.service.unfinished_reasons(self.identity), [])
+            state = self.service.state(self.identity)
+            fact = state["probes"]
+            if fact:
+                self.assertEqual(set(fact), set(HookProbeStatus.__annotations__))
+            kept = hook_probes.packaged(self.profile, self.identity, self.game, paths)
+            self.assertEqual(kept and kept["state"], fact and fact["state"])
+            return fact and fact["state"]
 
         def self_test(at):
             # The plugin's self-test, as the template's: each probe through
@@ -2413,16 +2398,13 @@ class WorkflowTests(unittest.TestCase):
             results.write_text("\n".join(lines) + "\n", encoding="utf-8")
             os.utime(results, ns=(at, at))
 
-        # A project translated before this rule packages as it did.
-        with self.assertRaisesRegex(RuntimeError, "built"):
-            self.service.operation(self.identity, "package", {})
-        # New translations start the rule, which waits for the self-test.
-        hook_probes.required_from_now(self.profile, self.identity)
-        self.assertIn("run hook-probes", package())
-        self.assertEqual(
-            self.service.unfinished_reasons(self.identity),
-            ["Your assistant checks in the game that every line shows English first."],
-        )
+        # Guided writes the game's own files, so nothing is looked up.
+        self.assertIsNone(self.service.state(self.identity)["probes"])
+        self.projects.choose_method(self.identity, "len")
+        # A project translated before there were probes says nothing of them.
+        self.assertIsNone(found())
+        hook_probes.expected_from_now(self.profile, self.identity)
+        self.assertEqual(found(), "not-run")
         written = self.service.hook_probes(self.identity)
         probe = json.loads((self.game / hook_probes.PROBES).read_text(encoding="utf-8"))
         self.assertEqual(
@@ -2431,6 +2413,11 @@ class WorkflowTests(unittest.TestCase):
         )
         with self.assertRaisesRegex(ValueError, "No self-test answers yet"):
             self.service.hook_probes(self.identity, check=True)
+        self.assertEqual(found(), "unjudged")
+        self.assertEqual(
+            self.service.state(self.identity)["probes"]["reason"],
+            "The game has not answered yet.",
+        )
         # The whole-string key misses the filled line.
         later = (self.game / runtime[1]).stat().st_mtime_ns + 1
         self_test(later)
@@ -2439,18 +2426,24 @@ class WorkflowTests(unittest.TestCase):
             (checked["unclean"], checked["problems"][0]["problem"]),
             (1, "the game finds no English for it"),
         )
-        self.assertIn(
-            "level97/reward “クエストクリア！ 報酬{0}ゴールドをもらった。”", package()
-        )
+        self.assertIn("report plainly any line you could not fix", checked["next"])
+        self.assertEqual(found(), "unclean")
+        fact = self.service.state(self.identity)["probes"]
         self.assertEqual(
-            self.service.unfinished_reasons(self.identity),
-            [
-                (
-                    "The game would show 1 line without clean English, such as "
-                    "“クエストクリア！ 報酬{0}ゴールドをもらった。”. Your assistant fixes it first."
-                )
-            ],
+            (fact["status"], fact["problems"]),
+            (
+                "1 of 1 line not translated cleanly, such as “クエストクリア！ 報酬{0}ゴールドをもらった。”",
+                checked["problems"],
+            ),
         )
+        # A check that can't judge the answers leaves what stands.
+        answers = self.game / hook_probes.RESULTS
+        read = answers.read_bytes()
+        answers.write_bytes(b"{")
+        with self.assertRaisesRegex(ValueError, "can't be read"):
+            self.service.hook_probes(self.identity, check=True)
+        self.assertEqual(found(), "unclean")
+        answers.write_bytes(read)
         # Stored as a pattern, its English holds the amount: the old answers
         # are out of date, and new ones from before the store changed refuse.
         # Its English keeps the ＜＞ the game draws around telepathy, which
@@ -2460,9 +2453,10 @@ class WorkflowTests(unittest.TestCase):
             store, {"exact": {}, "patterns": {reward.replace("\r", ""): english}}
         )
         delivery.record(self.game, manifest, runtime)
-        self.assertIn("changed since hook-probes --check", package())
+        self.assertEqual(found(), "outdated")
         with self.assertRaisesRegex(ValueError, "changed after the self-test ran"):
             self.service.hook_probes(self.identity, check=True)
+        self.assertEqual(found(), "unjudged")
         self_test((self.game / runtime[1]).stat().st_mtime_ns + 1)
         self.assertEqual(
             self.service.hook_probes(self.identity, check=True)["problems"][0][
@@ -2474,11 +2468,15 @@ class WorkflowTests(unittest.TestCase):
             self.service.hook_probes(self.identity, check=True, keep="＜＞ア")
         kept = self.service.hook_probes(self.identity, check=True, keep="＜＞＜")
         self.assertEqual((kept["kept"], kept["unclean"]), ("＜＞", 0))
-        with self.assertRaisesRegex(RuntimeError, "built"):
-            self.service.operation(self.identity, "package", {})
-        # Judged again without them, the line holds the patch again.
+        self.assertEqual(found(), "clean")
+        fact = self.service.state(self.identity)["probes"]
+        self.assertEqual(
+            (fact["status"], fact["kept"], fact["problems"]),
+            ("The one line translated cleanly", "＜＞", []),
+        )
+        # Judged again without them, the line is not clean again.
         self.service.hook_probes(self.identity, check=True)
-        self.assertIn("still shows ＜＞", package())
+        self.assertEqual(found(), "unclean")
         self.service.hook_probes(self.identity, check=True, keep="＜＞")
         # A new export is another probe list, and answers that leave its new
         # line out refuse that line.
@@ -2492,7 +2490,7 @@ class WorkflowTests(unittest.TestCase):
             }
         )
         write_json(self.game / part, rows)
-        self.assertIn("changed since hook-probes --check", package())
+        self.assertEqual(found(), "outdated")
         with self.assertRaisesRegex(ValueError, "written for an earlier export"):
             self.service.hook_probes(self.identity, check=True)
         self.service.hook_probes(self.identity)
@@ -2518,19 +2516,33 @@ class WorkflowTests(unittest.TestCase):
             ],
         )
 
-        # A manifest the engine refuses leaves the refusal to packaging.
+        self.assertEqual(found(), "unclean")
+        # The record of another DazedTL or of no check is no result.
+        record = self.profile / "translation/projects" / self.identity
+        record /= hook_probes.EVIDENCE
+        receipt = read_json(record)
+        write_json(record, {**receipt, "unclean": 0, "problems": []})
+        self.assertEqual(found(), "unjudged")
+        write_json(record, receipt)
+        self.assertEqual(found(), "unclean")
+
+        # A manifest the engine refuses fails nothing here: packaging, which
+        # reads it, says what is wrong with it.
         def rejected(_manifest):
             raise GitWorkflowError("The manifest names a path outside the game.")
 
         self.engine.runtime_paths = rejected
+        write_json(self.game / manifest, [*runtime, "source.json"])
+        self.assertIsNone(self.service.state(self.identity)["probes"])
         self.service.unfinished(self.identity)
         # A patch without a BepInEx plugin looks nothing up at run time.
         self.engine.runtime_paths = lambda _manifest: paths
         paths[:] = ["source.json"]
         with self.assertRaisesRegex(ValueError, "carries no BepInEx plugin"):
             self.service.hook_probes(self.identity)
-        with self.assertRaisesRegex(RuntimeError, "built"):
-            self.service.operation(self.identity, "package", {})
+        write_json(self.game / manifest, ["source.json"])
+        delivery.record(self.game, manifest, ["source.json"])
+        self.assertIsNone(found())
 
     def test_an_api_run_answers_its_approval_and_keeps_later_questions(self):
         selected = self.project.read()
@@ -2619,11 +2631,11 @@ class WorkflowTests(unittest.TestCase):
             },
         )
         # New translations reopen the phases after them, and from then on a
-        # patch carrying a runtime hook waits for its self-test; a project
-        # translated before this rule, whose export a refresh leaves as it
-        # is, packages as before.
+        # patch carrying a runtime hook says when its probes were not run; a
+        # project translated before, whose export a refresh leaves as it is,
+        # says nothing.
         required = self.profile / "translation/projects" / self.identity
-        required /= hook_probes.REQUIRED
+        required /= hook_probes.EXPECTED
         required.unlink()
         progress_report.refresh(self.profile, self.identity, self.engine, plan)
         self.assertFalse(required.exists())
@@ -2668,10 +2680,20 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(handoff.count(CHECK_STEP), 1)
 
     def waits_for_no_look(self, text):
-        """Fails on a sentence that has anyone wait for a launch check, takes
-        its title for a named word or calls one passed."""
+        """Fails on a sentence that has anyone wait for a launch check or a
+        plugin's probes, takes a window's title for a named word or calls one
+        passed."""
+        checks = (
+            r"(?i)launch[- ]check|finished build|--step final"
+            r"|hook-probes|self-test|coverage probe|BepInEx plugin"
+        )
+        self.assertNotRegex(
+            text,
+            r"(?i)(packaging|its patch|BepInEx plugin),?( also)? (waits|refuses)"
+            r"|(which|needs no) packaging|holds the patch",
+        )
         for sentence in re.split(r"(?<=[.:|])\s", text):
-            if re.search(r"(?i)launch[- ]check|finished build|--step final", sentence):
+            if re.search(checks, sentence):
                 self.assertNotRegex(
                     sentence,
                     r"(?i)(packag\w+|patch) waits|waits until|until it passes"
@@ -2711,12 +2733,24 @@ class WorkflowTests(unittest.TestCase):
                 final.index("launch-check --step final"),
                 final.index("Use operation package"),
             )
-            self.assertIn("whatever the look reported", final)
+            self.assertIn("whatever the look or the probes reported", final)
+            # A bad answer of the plugin's self-test is acted on and reported.
+            for words in (
+                "When the patch carries a BepInEx plugin",
+                "run hook-probes --check. Fix every line it names",
+                "start the game and check again",
+                "each line you couldn't fix, and why when it couldn't be judged",
+            ):
+                self.assertIn(words, final)
+                self.assertLess(
+                    final.index(words), final.index("launch-check --step final")
+                )
             self.waits_for_no_look(text)
         update = prompt("1.1")
         resumed = update[update.index("Game update:") :].split("\n")[0]
         self.assertIn("without checking the untouched game", resumed)
         self.assertIn("look at the updated build with launch-check", resumed)
+        self.assertIn("run the probes where the patch carries a BepInEx", resumed)
         # Nor do the skill the prompt names, the helper and the documents.
         root = Path(service_module.__file__).parents[3]
         for name in (
@@ -2734,9 +2768,18 @@ class WorkflowTests(unittest.TestCase):
             "SKILL.md",
             "references/playtesting-and-release.md",
             "references/project-lifecycle.md",
+            "references/engine-unity-mono.md",
+            "references/engine-unity-il2cpp.md",
+            "tools/Unity BepInEx Translation Plugin Template/SheepClickerTL/CoverageSelfTest.cs",
+            "tools/Reference Pipelines/Unity Mono (NTR Soccer)/mod/NTRSoccerEnglish/CoverageSelfTest.cs",
         ):
             text = (skill / name).read_text(encoding="utf-8")
             self.waits_for_no_look(text)
+            if name.endswith(".md") and "playtesting" not in name:
+                # Each place that names the probes has the assistant fix what
+                # is not clean and report the rest.
+                self.assertIn("hook-probes --check", text)
+                self.assertRegex(text, r"you could not (fix|\W+ as)|what you could not")
             for paragraph in re.split(r"\n\s*\n|\n(?=[-\d])", text):
                 if re.search(
                     r"canary|launch-check|visual check", paragraph, re.IGNORECASE
@@ -3177,6 +3220,8 @@ class WorkflowTests(unittest.TestCase):
         self.engine.read_documents = lambda source, drafted=(): read(source, drafted)
         records = self.profile / "translation/projects" / self.identity
         write_json(records / "assistant.json", {"seen_at": "2026-10-08T00:00:00"})
+        hook_probes.expected_from_now(self.profile, self.identity)
+        write_json(records / hook_probes.EVIDENCE, {"version": 1})
         # The attempt's tool feedback, which the next attempt must not show.
         (self.game / tool_feedback.PATH).write_text(
             "**How it went:** Fine.", encoding="utf-8"
@@ -3235,6 +3280,8 @@ class WorkflowTests(unittest.TestCase):
         self.assertFalse((records / "assistant.json").exists())
         # Nothing seen or answered before stands for the game as it is again.
         self.assertFalse((records / launch_gate.RECORD).exists())
+        self.assertFalse((records / hook_probes.EVIDENCE).exists())
+        self.assertFalse((records / hook_probes.EXPECTED).exists())
         self.assertFalse((self.game / ".dazedtl/backups").exists())
         # A project set up before original files were kept in Git starts
         # over from its backup. Running it again on the original changes no
@@ -3888,7 +3935,10 @@ class WorkflowTests(unittest.TestCase):
         )
         self.engine.outside_edits.reset_mock()
         operation("package")
-        kept = lifecycle(self.profile, self.identity)["delivery"]["launch"]
+        # Nor by a plugin's probes; a patch without one keeps none.
+        delivered = lifecycle(self.profile, self.identity)["delivery"]
+        self.assertIsNone(delivered["probes"])
+        kept = delivered["launch"]
         self.assertEqual((kept["state"], kept["answer"]["choice"]), ("seen", "without"))
         # Edits made outside DazedTL get their own checkpoint before the
         # package's.

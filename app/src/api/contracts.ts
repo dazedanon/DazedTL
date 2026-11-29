@@ -482,6 +482,12 @@ export type PackagedLaunch = {
   at: string | null;
 };
 
+/** What a patch's plugin was last found to answer, and when. */
+export type PackagedProbes = {
+  status: string;
+  at: string | null;
+};
+
 export type ReleaseArtifact = {
   id: string;
   kind: "game" | "patch";
@@ -492,6 +498,7 @@ export type ReleaseArtifact = {
   size: number | null;
   saved: string | null;
   launch?: PackagedLaunch | null;
+  probes?: PackagedProbes | null;
 };
 
 export type GuidedFile = {
@@ -1945,6 +1952,7 @@ export type TranslationState = ProjectOptions & {
   lifecycle: Lifecycle;
   release: AssistantRelease | null;
   launch: LaunchSteps | null;
+  probes: HookProbeStatus | null;
   originalsRecorded: boolean;
   jobs: TranslationJob[];
   active: boolean;
@@ -2111,6 +2119,18 @@ export type HookProbes = {
   kept?: string;
   unclean?: number;
   problems?: HookProbeProblem[];
+};
+
+/** What hook-probes --check last judged of the patch's plugin, as one
+fact, and what it says (translation/hook_probes view). */
+export type HookProbeStatus = {
+  state: "not-run" | "outdated" | "unjudged" | "clean" | "unclean";
+  status: string;
+  reason: string;
+  checked_at: string | null;
+  kept: string;
+  unclean: number;
+  problems: HookProbeProblem[];
 };
 
 /** The game's window as the launch check found it: its title, its

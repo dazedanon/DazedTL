@@ -19,7 +19,7 @@ from dazedtl.compatibility.translation import (
     gameupdate_engine_names,
     gameupdate_offered,
 )
-from dazedtl.freshness import Basis, Change, compare
+from dazedtl.freshness import Basis, Change, Digests, compare
 from dazedtl.languages import pair_note
 from dazedtl.settings import language_pair
 from dazedtl.settings.execution import (
@@ -287,6 +287,9 @@ class Translation:
         self.game_update = GameUpdate(self)
         self.window_titles = WindowTitle(self)
         self.releases = AssistantRelease(self)
+        # Each patch's files as its manifest lists them, which polls ask for;
+        # DazedTL's own files beside them are no plugin's.
+        self.patches = Digests(limit=64)
 
     def project(self, identity):
         record = self.projects.get(identity)
@@ -594,6 +597,10 @@ class Translation:
             "launch": self.launch_steps(project_id)
             if record.get("method") == "len"
             else None,
+            # Guided writes the game's own files, so nothing is looked up.
+            "probes": self.probes(project_id)
+            if record.get("method") == "len"
+            else None,
             "originalsRecorded": originals.available(
                 self.workspace, project_id, project.root, saved_lifecycle
             ),
@@ -786,7 +793,7 @@ class Translation:
             opening = f"Official update {json.dumps(update, ensure_ascii=False)} is applied to this game. Translate the text it added or changed and deliver a verified local patch again using Len's maintained game-translation skills."
             resume = f"""
 
-Game update: preparation is done and the update keeps it, so after step 1's state read continue from step 4, without checking the untouched game, recording the original, setting up Git, running the canary or investigating again. Run census again, since the scope is now the new version's text. Reuse your extractor and injector in .dazedtl/len-method/work, adapting them to anything the update changed, extract the updated game's units with current source mappings and run organize --complete: requests whose lines and context are unchanged keep their translations, so only new and changed requests are left. {approval} Then {"translate its images as step 9 says, " if images else ""}inject, run QA and the playtest, look at the updated build with launch-check --step final, package the patch and give tool feedback, as steps {injection} to {feedback} say."""
+Game update: preparation is done and the update keeps it, so after step 1's state read continue from step 4, without checking the untouched game, recording the original, setting up Git, running the canary or investigating again. Run census again, since the scope is now the new version's text. Reuse your extractor and injector in .dazedtl/len-method/work, adapting them to anything the update changed, extract the updated game's units with current source mappings and run organize --complete: requests whose lines and context are unchanged keep their translations, so only new and changed requests are left. {approval} Then {"translate its images as step 9 says, " if images else ""}inject, run QA and the playtest, run the probes where the patch carries a BepInEx plugin, look at the updated build with launch-check --step final, package the patch and give tool feedback, as steps {injection} to {feedback} say."""
             first = "extraction"
         return f"""{pair_note(source, target)}{opening}
 
@@ -823,7 +830,7 @@ After a connection failure, inspect state and the relevant run before retrying a
 7. Live API or API Batch: if no API connection is saved, finish all independent work first, then ask the user to add one in DazedTL's Settings. Inspect the run and its quote with run --run <id>; don't read requests merely to check them. Only the user approves spending, with the button on DazedTL's Progress tab, which starts the run; you can't start a run they haven't approved there. Tell them the estimate is ready there and report that as the progress blocker, finish all independent work, then wait with run --run <id> --wait <minutes> until it starts. Each new organize or compile replaces the estimate waiting for approval, so prepare one only when its inputs or the API settings changed. DazedTL runs the job; while it works, continue independent work such as images and fitting or injection tools. To wait, use run --run <id> --wait <minutes>, which returns when the run finishes or changes state, with a command timeout longer than the wait, instead of polling repeatedly. Resume saved jobs the user approved with start --run <id>. If the connection cannot run Batch, or a Batch run fails, prepare a Live quote for the remaining work and ask the user to approve it; never replace Batch with Live silently. Reconcile uncertain submissions before any retry; use attach-batch only with the matching provider job ID. Prepare a new remaining-work quote for failed requests. Do not ask the user to return to the app or copy another prompt at routine phase boundaries.
 8. Save translation records and report progress after each saved milestone, before waits, and at least every ten minutes. Use progress --input <project-relative report> for the maintained Len progress format. Routine progress reporting is lightweight. DazedTL saves your changes to the game in its Git history itself, as checkpoints: each operation that writes the game, each progress report for the phase you were in and each run's end. Don't commit them yourself. Keep detailed evidence in status.md. Translation counts, source-checked review, images, injection, runtime QA and packaging are separate. Check every accepted line mechanically with scripts: IDs, protected tokens, layout bounds and untranslated text. Review accepted requests with review only after actually checking them, and any qa_notes they carry, against the {source}; review the ones you are willing to read, record the rest as not reviewed in status.md, and go on. Preserve intentional ambiguity in the translation; retain any unresolved blocker in status.md. Fingerprints are evidence, not counters to fabricate. For a correction, include the current result_sha256 as replaces_sha256 in the receipt and use accept again. It archives the previous result and invalidates affected review/QA; ordinary retries cannot overwrite accepted translations.{images}
 {injection}. Get the translations with results --run <id>, which writes them by line ID to a file, and inject from that file with scripts. For RPG Maker, first measure the game's message and help windows as text-fitting describes (width, faceWidth, listWidth, noteWidth, messageRows), then confirm the widths you find on screen. {layout} Note and plugin windows still need your own check. For VX Ace, which that check can't play, confirm them by running the game yourself, since its scripts often change the stock windows' {ace_widths}. Then write all five confirmed widths as JSON and save that file's project-relative path as widths with operation line_widths, which also fits text you wrote earlier to them, and put each message's lines in the commands that held its {source}, stage translated JSON and use operation write_rpgmaker with matching source, translated and output paths (or with backup_id, a commit of refs/dazedtl/originals or a backup from backups, naming the saved original the source path is read from). This preserves _original, refuses unsafe structural remapping and fits the text to the saved Line widths, laying each message out over its own commands, so don't wrap it yourself; shorten the text its result lists under misfits, which a window of fixed height cuts off, join the words of each plugin command or note tag it lists under split_commands as the helper's word-spacing describes, and write that file again. After an official source update, use rebase_rpgmaker with the current expected_original_commit when old metadata needs rebasing; it requires source bytes matching that exact original-branch file. Ordinary corrections keep their existing {source}. Other engines retain native source/injection sidecars, fit using the actual engine/renderer and use their own verified reconstruction tools. Record unresolved extraction explicitly.
-{qa}. Inject and verify the actual installed game. Keep the runtime manifest complete: every file the patch changes or adds, which checkpoints take into the patch. Complete targeted structural, source/live and runtime QA, and record a check you can't make as pending, never as passed. For RPG Maker MV/MZ, the release playtest is DazedTL's too: after injection, run playtest --run --wait 20, which checks the game's files and plays it in a hidden window without writing to it, and read the report playtest --report names. Each problem names its fix: translate `plugin-files` and `translate` problems, {source} a plugin or the game's data still holds, through your extraction and injection steps; {playtest_text}; and a `game` problem is {fixes} Run it again with --stops FILE for places its report lists as not reached when you know the event or map that leads there. Report anything still out of reach as a coverage gap; never ask the user to play. {text_qa} {others} {CHECK_STEP} Once QA is complete and nothing changes the build anymore, look at the finished build: launch-check --step final with --text for each translated text its title screen shows, its picture opened and read with --looked as the canary's was. Judge what it reports, fix what is the build's and look again; after the second look, go on and say in your report what it showed and what you couldn't fix. Neither the playtest nor a runtime hook's probes stand in for it, nor it for them. Use operation package for a local Git patch whatever the look reported; it needs organize --complete after the latest census, with every unit it accepted in your text export. Public publishing, uploads, remotes and pushes remain separate requests.
+{qa}. Inject and verify the actual installed game. Keep the runtime manifest complete: every file the patch changes or adds, which checkpoints take into the patch. Complete targeted structural, source/live and runtime QA, and record a check you can't make as pending, never as passed. For RPG Maker MV/MZ, the release playtest is DazedTL's too: after injection, run playtest --run --wait 20, which checks the game's files and plays it in a hidden window without writing to it, and read the report playtest --report names. Each problem names its fix: translate `plugin-files` and `translate` problems, {source} a plugin or the game's data still holds, through your extraction and injection steps; {playtest_text}; and a `game` problem is {fixes} Run it again with --stops FILE for places its report lists as not reached when you know the event or map that leads there. Report anything still out of reach as a coverage gap; never ask the user to play. {text_qa} {others} {CHECK_STEP} When the patch carries a BepInEx plugin, which looks the game's text up as it runs, run hook-probes after the last export, start the game once so the plugin's self-test answers, and run hook-probes --check. Fix every line it names in the plugin's store, start the game and check again, as after any change to the export or the plugin; state's probes holds what it found. Then go on, and say in your report what it found, each line you couldn't fix, and why when it couldn't be judged. Once QA is complete and nothing changes the build anymore, look at the finished build: launch-check --step final with --text for each translated text its title screen shows, its picture opened and read with --looked as the canary's was. Judge what it reports, fix what is the build's and look again; after the second look, go on and say in your report what it showed and what you couldn't fix. Neither the playtest nor a runtime hook's probes stand in for it, nor it for them. Use operation package for a local Git patch whatever the look or the probes reported; it needs organize --complete after the latest census, with every unit it accepted in your text export. Public publishing, uploads, remotes and pushes remain separate requests.
 {feedback}. Tool feedback is the translation's last step: once the patch is packaged, run {command} feedback and follow what it prints. If you must stop before packaging for a reason no answer from the user can fix, give it then.
 
 For official updates, use stage_update with the new official folder/version to record its files in the game's Git and create a working copy. A folder holding fewer than half of the game's files is staged as a patch, whose files are copied over the game while every file it leaves out stays; pass patch true or false to override that, and check the returned layout for the folder that lined up with the game. It applies shared preparation to MV/MZ; complete the relevant skill's decryption, conversion or other prerequisites for other engines in the returned copy. Preview that prepared original with version_preview, inspect its saved result, then version_apply with that preview_id. Preserve conflict recovery and continue/abort through the helper. After a completed update, version_handoff returns the task that finishes it. Extract the updated game's units with current source mappings and organize them again; requests whose lines and context are unchanged keep their translations, and positional offsets alone are not stable across releases.
@@ -1046,8 +1053,7 @@ Additional project instructions:
     def hook_probes(self, project_id, check=False, keep=""):
         """Writes the probe list a runtime hook's self-test answers, or with
         *check* judges its answers, *keep* naming the Japanese marks the
-        game's English keeps on purpose, which a patch carrying a BepInEx
-        plugin waits for (hook_probes)."""
+        game's English keeps on purpose (hook_probes)."""
         _record, project = self.project(project_id)
         manifest = runtime_manifest(project.root, self.patch_manifest(project_id))
         paths = self.engine.runtime_paths(manifest)
@@ -1062,6 +1068,27 @@ Additional project instructions:
                 self.workspace, project_id, project.root, paths, held, keep
             )
         return hook_probes.write(project.root, paths, held)
+
+    def probes(self, project_id):
+        """What the probes of a patch's runtime hook were last judged
+        (hook_probes), None for a patch without one or one no manifest that
+        packaging could read lists."""
+        from util.version_update.git_workflow import GitWorkflowError
+
+        _record, project = self.project(project_id)
+        relative = lifecycle(self.workspace, project_id).get("runtime_manifest")
+        try:
+            path = project_path(project.root, relative or "")
+            paths = self.patches.remember(
+                str(path),
+                path.lstat(),
+                lambda: self.engine.runtime_paths(
+                    runtime_manifest(project.root, relative)
+                ),
+            )
+        except OSError, ValueError, GitWorkflowError:
+            return None
+        return hook_probes.view(self.workspace, project_id, project.root, paths)
 
     def launch_check(
         self,
@@ -1474,9 +1501,8 @@ Additional project instructions:
         """The checks a finished translation's patch passes that this one
         doesn't, each a PackageRefusal, in the order the assistant meets them:
         QA complete with current evidence, the audited scope translated, the
-        whole census extracted, the game's tools as Options choose, QA's
-        record of the runtime files and a runtime hook's self-test. Refuses
-        only a patch that can't exist."""
+        whole census extracted, the game's tools as Options choose and QA's
+        record of the runtime files. Refuses only a patch that can't exist."""
         _record, project = self.project(project_id)
         selected = project.read()["options"]
         manifest = self.patch_manifest(project_id)
@@ -1525,17 +1551,6 @@ Additional project instructions:
             unmet.append(
                 PackageRefusal(str(error), "The patch waits for your assistant's QA.")
             )
-        from util.version_update.git_workflow import GitWorkflowError
-
-        try:
-            paths = self.engine.runtime_paths(runtime_manifest(project.root, manifest))
-        except OSError, ValueError, GitWorkflowError:
-            # Packaging, which reads the manifest, says what is wrong with it.
-            paths = []
-        if refusal := hook_probes.require(
-            self.workspace, project_id, project.root, paths
-        ):
-            unmet.append(PackageRefusal(*refusal))
         return unmet
 
     def package_ready(self, project_id):

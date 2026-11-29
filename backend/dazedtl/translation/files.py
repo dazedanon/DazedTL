@@ -7,6 +7,7 @@ import stat
 from pathlib import Path
 
 from dazedtl import system
+from dazedtl.freshness import Digests
 from dazedtl.storage import write_json
 
 
@@ -260,15 +261,22 @@ def bound(root, paths):
     return files
 
 
+# Digests of bound files written again since, which polls would otherwise
+# read again and again.
+_rewritten = Digests()
+
+
 def unchanged(root, files):
     """Whether each bound file holds what it held: its size and time first,
     its content where those changed."""
     for relative, (size, mtime, sha256) in files.items():
         path = project_path(root, relative)
         stat = path.stat()
-        if [stat.st_size, stat.st_mtime_ns] != [size, mtime] and read_evidence(path)[
-            1
-        ] != sha256:
+        if [stat.st_size, stat.st_mtime_ns] == [size, mtime]:
+            continue
+        if sha256 != _rewritten.remember(
+            str(path), stat, lambda path=path: read_evidence(path)[1]
+        ):
             return False
     return True
 

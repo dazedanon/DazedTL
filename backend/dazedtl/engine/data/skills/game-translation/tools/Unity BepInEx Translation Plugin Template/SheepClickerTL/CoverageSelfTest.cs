@@ -6,14 +6,14 @@ using System.Text;
 namespace SheepClickerTL
 {
     /// <summary>
-    /// Answers DazedTL's coverage probes, which packaging waits for. The
-    /// project helper's `hook-probes` writes every exported line as the game
+    /// Answers DazedTL's coverage probes. The project
+    /// helper's `hook-probes` writes every exported line as the game
     /// shows it, each placeholder the code fills already filled, into the
     /// game's DazedTL work folder, which no patch carries and no player has.
     /// When that list exists at startup, each probe goes through the same
     /// store lookup the text hooks use, and what the game would show is
     /// written for `hook-probes --check`, which judges it: a miss, Japanese,
-    /// a carriage return or a lost filled value holds the patch.
+    /// a carriage return or a lost filled value is named as not clean.
     ///
     /// A lookup of the unfilled line proves nothing: a whole-string key for
     /// "報酬{0}ゴールド" hits it while the game shows "報酬1000ゴールド",

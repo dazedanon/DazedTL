@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING
 from dazedtl.actions import history_label
 from dazedtl.storage import write_json
 
-from . import launch_gate, originals
+from . import hook_probes, launch_gate, originals
 from .files import digest, read_json
 from .operations import (
     lifecycle,
@@ -176,6 +176,8 @@ class AssistantRelease:
                     # What was seen of its build; none for one packaged before
                     # looks were kept.
                     "launch": launch_gate.delivered(value.get("launch")),
+                    # What its plugin answered; none without one.
+                    "probes": hook_probes.delivered(value.get("probes")),
                 }
             )
         return {"form": self.form(project_id), "artifacts": artifacts}
