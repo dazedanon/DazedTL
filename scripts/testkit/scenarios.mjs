@@ -803,6 +803,43 @@ async function launchCheck(page, state, ...args) {
   );
 }
 
+/** What the helper's launch-check prints for one of the steps. */
+const launchStep = (page, state, step, ...args) =>
+  launchCheck(page, state, "--step", step, ...args);
+
+/** The open project's launch check steps, null before DazedTL had them. */
+async function launchSteps(page) {
+  const project_id = (await page.call("workspace_snapshot")).application.project
+    .id;
+  return (await page.call("translation_state", { project_id })).launch ?? null;
+}
+
+/**
+ * The user's answer for the finished build's launch check, in scenarios of
+ * other work; those of the check itself drive it.
+ */
+async function answerLaunch(page) {
+  const project_id = (await page.call("workspace_snapshot")).application.project
+    .id;
+  if (await launchSteps(page))
+    await page.call("project_launch_answer", { project_id, choice: "without" });
+}
+
+/** The game's program, as the stand-in window the launch check starts. */
+const standInGame = [
+  "The game's program is the stand-in window",
+  ({ state }) => {
+    run(state, "scripts/testkit/standin_game.py", "--install", state.game);
+  },
+];
+
+/** How the stand-in window opens from now on. */
+const standInWindow = (state, window) =>
+  fs.writeFileSync(
+    path.join(state.game, "standin-window.json"),
+    JSON.stringify(window),
+  );
+
 const assistantLed = [
   [
     "Open the game Assistant-led, the assistant translating",
@@ -3041,8 +3078,9 @@ export const scenarios = {
         },
       ],
       [
-        "The assistant packages the patch, which Progress shows",
+        "The user goes on without the finished build's launch check, and the assistant packages the patch, which Progress shows",
         async ({ page, state }) => {
+          await answerLaunch(page);
           console.log(
             `\n  ${(await assistant(page, state, "package")).trim()}`,
           );
@@ -3056,6 +3094,7 @@ export const scenarios = {
     description:
       "An Assistant-led project the assistant translated and wrote, but for one line its extractor missed, then played, that line translated through its extraction and injection once Text QA counted it never translated, reviewed with Text QA through the project helper, one correction applied, and played again before packaging; Progress holds QA at Final check until that playtest settles, the Playtest tab then reads Skipped for the game it could not play, its Patch phase shows the patch ZIP and then the tool feedback the assistant gives last, to copy, view and save, and Release builds a clean game ZIP and saves the patch ZIP, with QA's correction and that line, where it suggests.",
     steps: () => [
+      standInGame,
       [
         "Open the game Assistant-led, the assistant translating, without image text",
         async (context) => {
@@ -3118,11 +3157,74 @@ export const scenarios = {
         },
       ],
       [
-        "The assistant packages the patch",
-        async ({ page, state }) =>
+        "operation package refuses until the launch check has seen the finished build, and again once a file of the patch changes",
+        async ({ page, state }) => {
+          const refused = async (reason) => {
+            const said = await assistant(page, state, "package", "--refused");
+            console.log(`\n  ${said.trim()}`);
+            if (!said.includes(reason) || !said.includes("--step final"))
+              throw new Error(`Packaging did not refuse as ${reason}: ${said}`);
+          };
+          const title = "Stand-in game v1.0 | TL: DazedAnon";
+          const check = async (window) => {
+            standInWindow(state, window);
+            return launchCheck(
+              page,
+              state,
+              "--step",
+              "final",
+              "--text",
+              title,
+              "--text",
+              "New Game",
+            );
+          };
+          await refused("hasn't been seen running on this computer");
+          let saw = await check({ title, picture: "blank" });
+          if (saw.state !== "failed")
+            throw new Error(`A blank picture: ${JSON.stringify(saw)}`);
+          await refused("didn't pass its launch check");
+          await page.waitText("Launch check\nBlocked");
+          await page.waitText("The patch isn't packaged until it passes");
+          await page.shot(path.join(state.work, "logs", "launch-final.png"));
+          saw = await check({ title });
+          if (saw.state !== "look" || saw.unread.join() !== "New Game")
+            throw new Error(`Not read yet: ${JSON.stringify(saw)}`);
+          await refused("Nobody has looked at the finished build's picture");
+          const look = () =>
+            launchCheck(page, state, "--step", "final", "--looked", "New Game");
+          if ((await look()).state !== "passed")
+            throw new Error("Reading its picture did not pass the check.");
+          const map = path.join(
+            contentFolder([], state.game),
+            "data/Map001.json",
+          );
+          const kept = fs.readFileSync(map);
+          fs.writeFileSync(map, Buffer.concat([kept, Buffer.from("\n")]));
+          await refused("changed since the finished build was seen running");
+          fs.writeFileSync(map, kept);
+          const launch = await launchSteps(page);
+          if (launch.package)
+            throw new Error(`The same bytes again: ${launch.package}`);
+        },
+      ],
+      [
+        "The assistant packages the patch, whose row says its build was seen running",
+        async ({ page, state }) => {
           console.log(
             `\n  ${(await assistant(page, state, "package")).trim()}`,
-          ),
+          );
+          const project_id = (await page.call("workspace_snapshot")).application
+            .project.id;
+          const { release } = await page.call("translation_state", {
+            project_id,
+          });
+          const patch = release.artifacts.find((item) => item.kind === "patch");
+          if (patch.launch?.seen !== "passed")
+            throw new Error(`The patch's build: ${JSON.stringify(patch)}`);
+          await page.waitText("Seen running on this computer");
+          await page.shot(path.join(state.work, "logs", "launch-packaged.png"));
+        },
       ],
       [
         "The assistant gives tool feedback last, which Progress shows under the patch to copy, view and save",
@@ -3317,9 +3419,17 @@ export const scenarios = {
         },
       ],
       [
-        "Stored as a pattern, the self-test answers every line in English and the patch packages",
+        "Stored as a pattern, the self-test answers every line in English and the patch packages once the finished build's launch check is answered",
         async ({ page, state }) => {
           await assistant(page, state, "write");
+          const probed = JSON.parse(
+            await assistant(page, state, "hook-probes"),
+          );
+          if (!probed.refused.includes("launch-check --step final"))
+            throw new Error(
+              `The hook's self-test stood in for the launch check: ${probed.refused}`,
+            );
+          await answerLaunch(page);
           const { check, refused } = JSON.parse(
             await assistant(page, state, "hook-probes"),
           );
@@ -3336,17 +3446,7 @@ export const scenarios = {
     description:
       "An Assistant-led project whose game's program is the stand-in window (standin_game): the helper's launch-check starts it the way a double-click does on this system, reads its window's title and a drawn picture, saves the picture in the game folder and closes the game. A second check starts it again and replaces the first, and --report prints that check without starting the game.",
     steps: () => [
-      [
-        "The game's program is the stand-in window",
-        ({ state }) => {
-          run(
-            state,
-            "scripts/testkit/standin_game.py",
-            "--install",
-            state.game,
-          );
-        },
-      ],
+      standInGame,
       assistantLed[0],
       [
         "launch-check starts the game, reads its window and closes it",
@@ -3372,10 +3472,7 @@ export const scenarios = {
       [
         "A second check starts the game again and replaces the first",
         async ({ page, state }) => {
-          fs.writeFileSync(
-            path.join(state.game, "standin-window.json"),
-            JSON.stringify({ title: "Stand-in game, again" }),
-          );
+          standInWindow(state, { title: "Stand-in game, again" });
           // A game the first check left running would refuse this one.
           const check = await launchCheck(page, state);
           if (
@@ -3389,9 +3486,158 @@ export const scenarios = {
         "--report prints the last check without starting the game",
         async ({ page, state }) => {
           fs.rmSync(path.join(state.game, "standin-window.json"));
-          const check = await launchCheck(page, state, "--report");
+          const { check } = await launchCheck(page, state, "--report");
           if (check.window.caption !== "Stand-in game, again" || !check.current)
             throw new Error(`Not the last check: ${JSON.stringify(check)}`);
+        },
+      ],
+    ],
+  },
+  "assistant-launch-gate": {
+    description:
+      "An Assistant-led Live API project whose game's program is the stand-in window: the untouched game draws nothing, the canary's window is hidden as behind a locked screen and then shows a Japanese title, which the assistant is told to tell the user, never as passed, while the estimate is approved and translates the game and Progress shows neither check. Set right and read, the canary passes. The finished build doesn't start, so Progress asks the user, whose answer lets the patch through until a file of it changes and asks again, the screen locked and then the window shown.",
+    steps: () => [
+      standInGame,
+      [
+        "Open the game Assistant-led for Live API, the stand-in connected, its window drawn blank",
+        async (context) => {
+          standInWindow(context.state, { title: "聖女", picture: "blank" });
+          await reorganized[0][1](context);
+        },
+      ],
+      [
+        "The untouched game draws nothing: the assistant is told to tell the user and go on, and Progress asks nothing",
+        async ({ page, state }) => {
+          const saw = await launchStep(page, state, "untouched");
+          console.log(`\n  ${saw.summary}`);
+          if (
+            saw.state !== "failed" ||
+            !saw.next.includes("go on without waiting for an answer")
+          )
+            throw new Error(`Not a failed check: ${JSON.stringify(saw)}`);
+          await openProgress(page);
+          await page.waitText("Assistant task");
+          if ((await page.text()).includes("Launch check"))
+            throw new Error("Progress shows an early check.");
+          await page.shot(path.join(state.work, "logs", "launch-blank.png"));
+        },
+      ],
+      assistantLed[1],
+      [
+        "The assistant organizes all the text; nothing shows the canary's window, as behind a locked screen, and the estimate can be approved",
+        async ({ page, state }) => {
+          const texts = ["--text", "Saint DazedTL", "--text", "New Game"];
+          standInWindow(state, { title: "聖女", hidden: true });
+          const saw = await launchStep(page, state, "canary", ...texts);
+          console.log(`\n  ${saw.summary}`);
+          if (saw.state !== "cannot-look" || !saw.hidden)
+            throw new Error(`Not a look at nothing: ${JSON.stringify(saw)}`);
+          await assistant(page, state, "organize", "--complete");
+          await page.waitText("Approve and start Live");
+          await page.shot(path.join(state.work, "logs", "launch-estimate.png"));
+        },
+      ],
+      [
+        "The canary's window still shows the Japanese title; the run is approved all the same and translates the game",
+        async ({ page, state }) => {
+          standInWindow(state, { title: "聖女" });
+          let saw = await launchStep(page, state, "canary");
+          if (saw.state !== "look" || saw.unread.length !== 2)
+            throw new Error(`Not unread: ${JSON.stringify(saw)}`);
+          saw = await launchStep(
+            page,
+            state,
+            "canary",
+            "--looked",
+            "はじめから",
+          );
+          if (saw.state !== "look" || saw.unread.length !== 2)
+            throw new Error(`Japanese read as English: ${JSON.stringify(saw)}`);
+          await page.click("Approve and start Live");
+          const run = await until(
+            "the Live run to end",
+            async () => {
+              const job = await organizedRun(page, state);
+              return (
+                ["complete", "failed", "uncertain"].includes(job.status) && job
+              );
+            },
+            5 * 60_000,
+          );
+          if (run.status !== "complete")
+            throw new Error(`Run ${run.id}: ${run.status}, ${run.message}`);
+        },
+      ],
+      [
+        "Set right, the canary passes once its title and what the assistant reads show the text named for it",
+        async ({ page, state }) => {
+          standInWindow(state, { title: "Saint DazedTL" });
+          let saw = await launchStep(page, state, "canary");
+          if (saw.state !== "look" || saw.unread.join() !== "New Game")
+            throw new Error(`Not the title alone: ${JSON.stringify(saw)}`);
+          saw = await launchStep(page, state, "canary", "--looked", "New Game");
+          if (saw.state !== "passed")
+            throw new Error(`Not passed: ${JSON.stringify(saw)}`);
+          const { steps } = await launchSteps(page);
+          const told = steps.map((step) => `${step.step} ${step.state}`).join();
+          if (told !== "untouched failed,canary passed,final missing")
+            throw new Error(`The checks as the assistant reads them: ${told}`);
+        },
+      ],
+      [
+        "The finished build doesn't start: Progress asks the user, whose answers let it through, with who and when kept",
+        async ({ page, state }) => {
+          standInWindow(state, { exit: 3 });
+          const failed = await launchStep(
+            page,
+            state,
+            "final",
+            "--text",
+            "Saint DazedTL",
+          );
+          if (
+            failed.state !== "failed" ||
+            !failed.next.includes("progress blocker")
+          )
+            throw new Error(`Not a failed build: ${JSON.stringify(failed)}`);
+          await page.waitText("Launch check\nBlocked");
+          await page.shot(path.join(state.work, "logs", "launch-failed.png"));
+          await page.click("I checked it myself");
+          await page.waitText("You checked it yourself");
+          const answered = async (choice) => {
+            const { steps, package: waits } = await launchSteps(page);
+            const { answer } = steps.at(-1);
+            if (
+              waits ||
+              answer?.choice !== choice ||
+              answer.by !== "user" ||
+              !Date.parse(answer.at)
+            )
+              throw new Error(`The answer: ${JSON.stringify(steps)}`);
+          };
+          await answered("checked");
+          await page.waitText("Launch check\nDone");
+          await page.shot(path.join(state.work, "logs", "launch-checked.png"));
+          // A file of the patch that changes asks again, the screen locked
+          // this time.
+          await assistant(page, state, "write");
+          standInWindow(state, { title: "Saint DazedTL", hidden: true });
+          await launchStep(page, state, "final");
+          await page.waitText("Finished build · Screen off or locked");
+          await page.shot(path.join(state.work, "logs", "launch-locked.png"));
+          // Their own check, once the window shows, is theirs to judge.
+          standInWindow(state, { title: "Saint DazedTL" });
+          await page.click("Check again");
+          await page.waitText("Finished build · Picture not looked at yet");
+          await until("the picture", () =>
+            page.evaluate(
+              `!!document.querySelector(".launch-picture img")?.naturalWidth`,
+            ),
+          );
+          await page.shot(path.join(state.work, "logs", "launch-look.png"));
+          await page.click("Continue without it");
+          await page.waitText("You went on without it");
+          await answered("without");
         },
       ],
     ],

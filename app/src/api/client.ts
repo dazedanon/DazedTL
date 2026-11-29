@@ -6,6 +6,7 @@ import type {
   CompareChoice,
   CompareKind,
   ImageEditorSave,
+  LaunchStep,
   Screen,
   TranslationMethod,
   SourceLanguage,
@@ -203,6 +204,14 @@ export const api = {
       request("translation_operation", { project_id, action, arguments: args }),
     startOver: (project_id: string, keep_context: boolean) =>
       request("project_start_over", { project_id, keep_context }),
+    /** Runs the launch check of one of its steps; the user looks at what it
+     * saw, so it names no text. */
+    launchCheck: (project_id: string, step: LaunchStep["step"]) =>
+      request("translation_launch_check", { project_id, step }),
+    launchAnswer: (project_id: string, choice: "checked" | "without") =>
+      request("project_launch_answer", { project_id, choice }),
+    launchPicture: (project_id: string, step: LaunchStep["step"]) =>
+      request("project_launch_picture", { project_id, step }),
     releaseForm: (project_id: string, value: AssistantReleaseForm) =>
       request("project_release_form", { project_id, value }),
     releaseDestination: (

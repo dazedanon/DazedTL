@@ -42,6 +42,8 @@ import {
 } from "./apiRun";
 import { assistantRunState, phaseStates } from "./assistantPhases";
 import { DeclinedLines } from "./DeclinedLines";
+import { LaunchCheck, launchRunning } from "./LaunchCheck";
+import { launchAsked, launchFinal } from "./launchSteps";
 import { modeLabels } from "./OptionsPanel";
 import { OpenReleaseFolder, patchWaiting } from "./ReleaseTab";
 import { ReleaseArtifactRow } from "../guided/Release";
@@ -113,11 +115,24 @@ export function ProgressPanel({
     !untold &&
     !estimateOutdated(run) &&
     now - new Date(activity!).getTime() > QUIET_MINUTES * 60_000;
+  const launch = state.launch;
+  const asked = !!launch && launchAsked(state, launch);
+  const launchCheck = launch && (asked || launchFinal(launch).stands) && (
+    <LaunchCheck
+      state={state}
+      launch={launch}
+      asked={asked}
+      running={launchRunning(attempt)}
+      action={action}
+    />
+  );
   // Declined lines report their own estimate beside its button.
   const operation = attempt.find(
     (job) =>
       job.kind === "operation" &&
       job.action !== "start_over" &&
+      // Its panel shows it, once the patch waits for it.
+      !(asked && job.action === "launch_check") &&
       !job.finishes &&
       job.id !== redo?.id &&
       ["running", "waiting"].includes(job.status),
@@ -142,6 +157,8 @@ export function ProgressPanel({
           Change
         </Button>
       </p>
+      {/* What the work waits for comes first, so its actions show. */}
+      {asked && launchCheck}
       <AssistantTask
         state={status}
         progress={activity && "last active " + timeAgo(activity, now)}
@@ -256,6 +273,7 @@ export function ProgressPanel({
         )}
         {operation && <JobStatus job={operation} />}
       </AssistantTask>
+      {!asked && launchCheck}
       {declined && (
         <DeclinedLines
           run={declined}

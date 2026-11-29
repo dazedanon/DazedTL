@@ -37,7 +37,8 @@ qa-applied (report the
 qa phase complete once Text QA's
 apply saved its work, as qa's next step says), final-check (play the game
 again after QA's apply, require the playtest to settle and report its
-problems and coverage), package (report QA done and package the patch) or
+problems and coverage), package (report QA done and package the patch, or
+with --refused print why packaging refuses) or
 feedback (give tool feedback as the translation's last step, for a Guided
 project too).
 Each step reports the phase it enters, as the starting prompt asks, and
@@ -778,11 +779,15 @@ class Assistant:
         )
         return status
 
-    def package(self):
+    def package(self, refused=False):
         """Reports QA done, which records its evidence, and packages the
-        patch, as the starting prompt's last steps do."""
+        patch, as the starting prompt's last steps do, or prints why
+        packaging refuses when that is expected."""
         self.finished("patch")
-        print("Packaged:", self.operation("package")["result"]["path"])
+        if refused:
+            print("Refused:", self.refused())
+        else:
+            print("Packaged:", self.operation("package")["result"]["path"])
 
     def hook_probes(self):
         """Writes the hook's probes, answers them as the plugin's coverage
@@ -812,6 +817,12 @@ class Assistant:
         )
         checked = self.helper("hook-probes", "--check")
         self.finished("patch")
+        refused = self.refused()
+        reward = next(probe for probe in probes if probe["unit"] == "level97/reward")
+        return {"probe": reward["text"], "check": checked, "refused": refused}
+
+    def refused(self):
+        """Why operation package refuses to start, or "" once it packaged."""
         path = self.work / "op-package.json"
         path.write_text("{}", encoding="utf-8")
         result = subprocess.run(
@@ -821,17 +832,14 @@ class Assistant:
             encoding="utf-8",
             check=False,
         )
-        refused = result.stderr.strip() if result.returncode else ""
-        if not result.returncode:
-            # The package started; its run says whether it built.
-            job = json.loads(result.stdout)
-            run = self.helper("run", "--run", job["id"], "--wait", "10")
-            if run["status"] != "complete":
-                raise SystemExit(
-                    f"package: {json.dumps(run, ensure_ascii=False)[:2000]}"
-                )
-        reward = next(probe for probe in probes if probe["unit"] == "level97/reward")
-        return {"probe": reward["text"], "check": checked, "refused": refused}
+        if result.returncode:
+            return result.stderr.strip()
+        # The package started; its run says whether it built.
+        job = json.loads(result.stdout)
+        run = self.helper("run", "--run", job["id"], "--wait", "10")
+        if run["status"] != "complete":
+            raise SystemExit(f"package: {json.dumps(run, ensure_ascii=False)[:2000]}")
+        return ""
 
     def help_markers(self):
         """The comment heads MPP_ChoiceEX shows as a choice's help, from its
@@ -1361,6 +1369,11 @@ def main() -> None:
         action="store_true",
         help="write: keep every line the game fills in as a whole-string key",
     )
+    parser.add_argument(
+        "--refused",
+        action="store_true",
+        help="package: print why packaging refuses instead of packaging",
+    )
     args = parser.parse_args()
     if args.step == "edit-images":
         # A Guided task's editing request, which needs no project helper.
@@ -1381,6 +1394,8 @@ def main() -> None:
         assistant.organize(args.complete, args.miss)
     elif args.step == "write":
         assistant.write(args.whole_keys)
+    elif args.step == "package":
+        assistant.package(args.refused)
     elif args.step in {
         "play",
         "untranslated",

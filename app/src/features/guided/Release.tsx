@@ -4,6 +4,7 @@ import { PathInput } from "../../ui/PathInput";
 import type { ReactNode } from "react";
 import type {
   GuidedForm,
+  PackagedLaunch,
   Preview,
   ReleaseArtifact,
   ReleaseDestination,
@@ -246,6 +247,21 @@ export function ReleaseContent({
   );
 }
 
+/** How the finished build a patch holds was seen running. */
+function packagedLaunch({ seen, at }: PackagedLaunch) {
+  const when = at
+    ? ` · ${new Date(at).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}`
+    : "";
+  return (
+    {
+      passed: "Seen running on this computer",
+      checked: "You checked the finished build yourself",
+      without: "Packaged without a launch check, as you chose",
+      unseen: "Not seen running on this computer",
+    }[seen] + when
+  );
+}
+
 /**
  * A saved release ZIP: whether it is still on disk and matches the game, its
  * size, when it was saved and where, with `open` to show its folder. `build`
@@ -294,6 +310,7 @@ export function ReleaseArtifactRow({
           <small>
             <PathText path={artifact.path} />
           </small>
+          {artifact.launch && <small>{packagedLaunch(artifact.launch)}</small>}
           {artifact.available &&
             !artifact.current &&
             (outdatedNote === undefined ? (
