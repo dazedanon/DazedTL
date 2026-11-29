@@ -1,20 +1,31 @@
 """Turn an injected (plain, English) Bakin project into a distributable patch.
 
-    build_patch.py <originalProj> <injectedProj> <distDir> <hookDll>
+    build_patch.py <originalProj> <injectedProj> <distDir> <hookDir>
 
 The engine descrambles every file it reads off disk that is not served from the
 resource pack, so the shipped roms have to go back out SCRAMBLED. Only files
 that actually changed are shipped, except the map folder: translated map names
 change the map file names, so the hook replaces that folder wholesale and the
 whole set has to be present.
+
+<hookDir> is BakinTLHook, with both hooks built. <distDir>/files.json lists every
+file the patch puts in the game, relative to the game folder: the file list to
+package or keep in Git.
 """
 
+import json
 import os
 import shutil
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from scramble import scramble
+
+# Files the patch adds to data/ that apply the overlay: the first on Windows
+# (through CONFIG_NAME), the other two under Wine/Proton.
+HOOK_FILES = ("BakinTranslationHook.dll", "BakinTranslationHookWine.dll",
+              "common.dll.config")
+CONFIG_NAME = "bakinplayer.exe.config"
 
 CONFIG_HOOK = """    <appDomainManagerAssembly value="BakinTranslationHook, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null" />
     <appDomainManagerType value="BakinTranslationHook" />
@@ -31,7 +42,7 @@ def rel_rbr(root):
     return out
 
 
-def main(orig, inj, dist, hook_dll):
+def main(orig, inj, dist, hook_dir):
     a, b = rel_rbr(orig), rel_rbr(inj)
     tl = os.path.join(dist, 'data', 'translation')
     if os.path.exists(dist):
@@ -42,7 +53,7 @@ def main(orig, inj, dist, hook_dll):
         k.startswith('map/') and open(a[k], 'rb').read() != open(b[k], 'rb').read()
         for k in set(a) & set(b))
 
-    shipped = 0
+    shipped = []
     total = 0
     for k, p in sorted(b.items()):
         data = open(p, 'rb').read()
@@ -53,12 +64,16 @@ def main(orig, inj, dist, hook_dll):
         dst = os.path.join(tl, k.replace('/', os.sep))
         os.makedirs(os.path.dirname(dst), exist_ok=True)
         open(dst, 'wb').write(scramble(data))
-        shipped += 1
+        shipped.append('data/translation/' + k)
         total += len(data)
 
-    shutil.copy(hook_dll, os.path.join(dist, 'data', os.path.basename(hook_dll)))
+    for fn in HOOK_FILES:
+        shutil.copy(os.path.join(hook_dir, fn), os.path.join(dist, 'data', fn))
+    with open(os.path.join(dist, 'files.json'), 'w', encoding='utf-8') as f:
+        json.dump(sorted(shipped + ['data/' + fn for fn in HOOK_FILES + (CONFIG_NAME,)]),
+                  f, ensure_ascii=False, indent=1)
     print('shipped %d rom files (%.1f MB), maps replaced wholesale: %s'
-          % (shipped, total / 1e6, maps_changed))
+          % (len(shipped), total / 1e6, maps_changed))
     return 0
 
 

@@ -272,8 +272,7 @@ def cmd_patch(cfg, a):
     return subprocess.call([sys.executable,
                             os.path.join(HERE, "tools", "build_patch.py"),
                             cfg["proj_dir"], cfg["out_dir"], cfg["dist_dir"],
-                            os.path.join(HERE, "BakinTLHook",
-                                         "BakinTranslationHook.dll")])
+                            os.path.join(HERE, "BakinTLHook")])
 
 
 def cmd_selftest(cfg, a):

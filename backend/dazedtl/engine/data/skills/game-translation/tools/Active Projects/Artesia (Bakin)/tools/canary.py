@@ -23,8 +23,10 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, ROOT)
+sys.path.insert(0, HERE)
 
 from artl import config, store                                   # noqa: E402
+from build_patch import CONFIG_NAME, HOOK_FILES, patch_config    # noqa: E402
 
 CANARY = [
     # The window title comes from the GameSettings ROM ITEM's own `name`, not
@@ -75,14 +77,21 @@ def build(cfg):
     return subprocess.call(
         [sys.executable, os.path.join(HERE, "build_patch.py"),
          cfg["proj_dir"], out, os.path.join(ROOT, "dist_canary"),
-         os.path.join(ROOT, "BakinTLHook", "BakinTranslationHook.dll")])
+         os.path.join(ROOT, "BakinTLHook")])
 
 
 def install(cfg, dist=None):
     dist = dist or os.environ.get("ARTL_DIST") or os.path.join(ROOT, "dist_canary")
     data = os.path.join(cfg["game_dir"], "data")
-    cfgfile = os.path.join(data, "bakinplayer.exe.config")
+    cfgfile = os.path.join(data, CONFIG_NAME)
     backup = cfgfile + ".pre-translation"
+    # Uninstall deletes the hook files, so a game's own common.dll.config must
+    # never be taken for ours: merge the <dllmap> into it by hand.
+    dllmap = os.path.join(data, "common.dll.config")
+    if os.path.exists(dllmap):
+        with open(dllmap, encoding="utf-8-sig") as f:
+            if "BakinTranslationHookWine" not in f.read():
+                raise SystemExit("the game ships its own %s: nothing installed" % dllmap)
     if not os.path.exists(backup):
         shutil.copy2(cfgfile, backup)
         print("backed up %s" % backup)
@@ -96,15 +105,13 @@ def install(cfg, dist=None):
             shutil.copy2(s, d)
             n += 1
     print("copied %d file(s) into %s" % (n, data))
-    sys.path.insert(0, HERE)
-    from build_patch import patch_config
     print("config: %s" % ("patched" if patch_config(cfgfile) else "already patched"))
     return 0
 
 
 def uninstall(cfg):
     data = os.path.join(cfg["game_dir"], "data")
-    cfgfile = os.path.join(data, "bakinplayer.exe.config")
+    cfgfile = os.path.join(data, CONFIG_NAME)
     backup = cfgfile + ".pre-translation"
     if os.path.exists(backup):
         shutil.copy2(backup, cfgfile)
@@ -113,10 +120,11 @@ def uninstall(cfg):
     if os.path.isdir(tl):
         shutil.rmtree(tl)
         print("removed %s" % tl)
-    dll = os.path.join(data, "BakinTranslationHook.dll")
-    if os.path.exists(dll):
-        os.unlink(dll)
-        print("removed %s" % dll)
+    for fn in HOOK_FILES:
+        p = os.path.join(data, fn)
+        if os.path.exists(p):
+            os.unlink(p)
+            print("removed %s" % p)
     return 0
 
 

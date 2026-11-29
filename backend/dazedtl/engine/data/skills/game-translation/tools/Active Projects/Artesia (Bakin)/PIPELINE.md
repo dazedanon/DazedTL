@@ -926,7 +926,16 @@ process exists, so it can simply be overlaid.
 `data\bakinplayer.exe.config`. It runs before `Main`, reads `launchDir` and
 `tempDir` out of `/TMP=`, deletes `tempDir\map\*.rbr` (translated map names
 rename the rom files) and copies `<launchDir>\translation\` over the temp
-folder. **No game binary is modified**; reverting is restoring one config file.
+folder. **No game binary is modified**; reverting is `canary.py uninstall`.
+
+That hook runs only on Windows.
+`BakinTLHook\HookWine.c` applies the same overlay under Wine/Proton; why, and the rules both follow, are in `engine-bakin.md`, "Delivery needs two hooks".
+Build both before `tl.py patch` or `canary.py build`:
+
+    csc -target:library -out:BakinTLHook\BakinTranslationHook.dll BakinTLHook\Hook.cs
+    bash BakinTLHook/build-wine.sh        (mingw-w64, on Linux)
+
+`dist\files.json` lists every file the patch puts in the game.
 
 Shipped roms go out **scrambled** (M = 13), because that is the state the
 launcher leaves everything it does not descramble. `data.rbpack` is never
@@ -935,7 +944,7 @@ rebuilt: the patch is ~48 MB of roms against a 1.7 GB pack.
 **Proven in-game.** `tools\canary.py build install` put eight obviously-English
 strings in, the game launched, and the process reported
 `MainWindowTitle: [CANARY WINDOW]`. `uninstall` restored the config
-byte-for-byte.
+byte-for-byte. That was Windows, before the Wine hook existed.
 
 Translating map names is what makes the patch 48 MB rather than 18 MB: it
 renames 305 rom files and forces the whole map set to ship. It is still correct
@@ -1028,7 +1037,7 @@ the shipped patch contains only files that actually differ.
     BakinTL\             C# - binds to the game's common.dll
     BakinApi\            C# - reflects over common.dll, for when the API moves
     BakinRes\            C# - reads assets through the engine's resource layer
-    BakinTLHook\         C# - the AppDomainManager overlay
+    BakinTLHook\         C# + C - the overlay hooks, Windows and Wine
     tools\               rbpack, scramble, index walk, censuses, audits, canary
     tests\selftest.py    41 offline checks
     tl\                  the store: glossary.json, game_prompt.md, units\

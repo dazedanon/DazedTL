@@ -8,6 +8,9 @@ using System.IO;
 // Hooked through <appDomainManagerAssembly> in bakinplayer.exe.config, which
 // runs before Main without modifying any of the game's own binaries. Reverting
 // the patch is deleting three lines from that config.
+//
+// .NET Framework only: under Wine/Proton HookWine.c applies the same overlay,
+// so a change to what is copied or deleted here belongs there too.
 public sealed class BakinTranslationHook : AppDomainManager
 {
     public override void InitializeNewDomain(AppDomainSetup info)
