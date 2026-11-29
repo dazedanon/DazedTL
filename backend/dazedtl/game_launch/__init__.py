@@ -345,6 +345,11 @@ def _close(desktop, hurried=False, stopped=lambda: False):
             time.sleep(STOP_SECONDS)
         return done()
 
+    def limit():
+        """What an end by force gets to take effect: little once a stop
+        hurries the close, whatever outlasts it."""
+        return HURRIED_SECONDS if hurried else END_SECONDS
+
     keys = desktop.game()
     if hurried:
         desktop.end(keys, force=True)
@@ -353,7 +358,7 @@ def _close(desktop, hurried=False, stopped=lambda: False):
             desktop.ask_close(window)
         if keys and not wait(CLOSE_SECONDS, lambda: not desktop.game()):
             desktop.end(desktop.game(), force=hurried)
-            if not wait(END_SECONDS, lambda: not desktop.game()):
+            if not wait(limit(), lambda: not desktop.game()):
                 desktop.end(desktop.game(), force=True)
 
     def settled():
@@ -363,13 +368,13 @@ def _close(desktop, hurried=False, stopped=lambda: False):
             desktop.end(late, force=True)
         return not late and desktop.ended() is not None
 
-    wait(HURRIED_SECONDS if hurried else END_SECONDS, settled)
+    wait(limit(), settled)
     desktop.finish(hurried)
     # A helper ended by force may have started the game a moment before.
     late = desktop.game()
     if late:
         desktop.end(late, force=True)
-        wait(END_SECONDS, lambda: not desktop.game())
+        wait(limit(), lambda: not desktop.game())
     removed = []
     for path, name in desktop.leftovers():
         if path.is_dir() and not path.is_symlink():

@@ -10,7 +10,9 @@ from typing import Any
 # What DazedTL adds to its own processes, which no double-click carries.
 OWN_VARIABLES = ("PYTHON", "DAZEDTL_", "ELECTRON_", "CHROME_", "NODE_", "NPM_")
 # Variables that hold a key or a token, such as a provider's API key in the
-# environment DazedTL was started from: a game has no use for one.
+# environment DazedTL was started from: a game has no use for one. A name
+# counts when it holds one of these words, or is KEY or ends in _KEY, so
+# that MONKEY and KEYBOARD_LAYOUT stay.
 SECRET = re.compile(
     r"API[_-]?KEY|ACCESS[_-]?KEY|(?:^|_)KEY$|SECRET|TOKEN|PASSWORD|CREDENTIAL",
     re.IGNORECASE,

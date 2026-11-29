@@ -29,7 +29,7 @@ node scripts/start.mjs
 
 | Command | What it does |
 | --- | --- |
-| `node scripts/test.mjs` | Runs every behavior test, Python and Node, within a 10-second budget |
+| `node scripts/test.mjs` | Runs every behavior test, Python and Node, within a 10-second budget; Linux window tests only with `DAZEDTL_TEST_X_DISPLAY` ([why](../tests/test_launch_check.py)) |
 | `node scripts/build.mjs` | Checks formatting, lint (Oxlint, Ruff), types (Pyright, TypeScript), design tokens, generated API contracts, Windows path lengths and document word limits, then builds the renderer |
 | `node scripts/format.mjs` | Formats the code with Prettier and Ruff, leaving the bundled engine, Markdown and JSON alone |
 
@@ -41,8 +41,8 @@ node --test --test-isolation=none tests/application.test.ts
 ```
 
 - Tests are hermetic: temporary workspaces and controlled API responses, with no provider, game or credentials.
-- The budget covers startup and teardown; `DAZEDTL_TEST_BUDGET` sets another in seconds, as CI does for its slower runners.
-  Near the end, the runner prints where Python is waiting; [tests/run.py](../tests/run.py) explains how it schedules modules.
+- The budget covers startup and teardown; `DAZEDTL_TEST_BUDGET` sets another in seconds, as CI does.
+  Near the end it prints where Python is waiting; [tests/run.py](../tests/run.py) explains its scheduling.
 - Python test modules share worker interpreters, so a test that replaces modules in `sys.modules` uses `replaced_modules` from [tests/engine.py](../tests/engine.py).
 - Ruff and [platform_calls](../scripts/platform_calls.py) reject file and process calls that go around the [platform layer](../backend/dazedtl/system.py), and text files opened without an encoding.
 - [Platform-sensitive](#ci) changes pass CI before landing.

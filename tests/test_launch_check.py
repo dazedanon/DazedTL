@@ -444,6 +444,32 @@ class CannotLookTests(unittest.TestCase):
         self.assertIn("only on KDE Plasma", answer["summary"])
 
 
+class CloseTests(unittest.TestCase):
+    def test_a_hurried_close_does_not_wait_out_a_game_that_outlasts_its_end(self):
+        # After a stop the app ends the worker four seconds later, and each
+        # wait for a forced end still ran its full ten.
+        class Undying:
+            def game(self):
+                return {(1, 1)}
+
+            def end(self, _keys, force=False):
+                pass
+
+            def ended(self):
+                return 0
+
+            def finish(self, _hurried=False):
+                pass
+
+            def leftovers(self):
+                return []
+
+        began = time.monotonic()
+        with mock.patch.object(game_launch, "HURRIED_SECONDS", 0.3):
+            self.assertEqual(game_launch._close(Undying(), True), [])
+        self.assertLess(time.monotonic() - began, 2)
+
+
 class EnvironmentTests(unittest.TestCase):
     def test_a_game_gets_the_sessions_variables_without_dazedtls_or_any_key(self):
         from dazedtl.game_launch._model import environment
