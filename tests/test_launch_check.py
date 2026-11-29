@@ -168,6 +168,28 @@ class Games(unittest.TestCase):
 
 
 class LookTests(Games):
+    def test_a_stop_while_the_game_is_closing_hurries_the_rest(self):
+        # A look that had its answer still waited out a game that would not
+        # close, and the app's close would have cut it off midway.
+        folder, program = self.game(stays=True)
+        closing: list[float] = []
+        ordinary = game_launch._close
+
+        def close(*arguments):
+            closing.append(time.monotonic())
+            return ordinary(*arguments)
+
+        with (
+            mock.patch.object(game_launch, "_close", close),
+            mock.patch.object(game_launch, "CLOSE_SECONDS", 30),
+        ):
+            answer = game_launch.look(
+                program, folder, folder / "capture.png", stopped=lambda: bool(closing)
+            )
+        self.assertEqual(answer["outcome"], "seen", answer)
+        self.assertLess(time.monotonic() - closing[0], 3)
+        self.assertFalse(self.running(folder))
+
     def test_a_drawn_window_is_read_and_the_game_closed(self):
         folder, program = self.game(title="生贄聖女 Stand-in")
         answer, capture = self.look(folder, program)
@@ -240,7 +262,10 @@ class LookTests(Games):
         folder, program = self.game(unpacks=True, stays=True)
         answer, _capture = self.look(folder, program)
         self.assertEqual(answer["outcome"], "seen", answer)
+        # Named by its place in the temporary folder, which may hold
+        # another entry of the same name.
         self.assertEqual(len(answer["removed"]), 1, answer)
+        self.assertRegex(answer["removed"][0], "^standin-game/[0-9a-f]+$")
         self.assertEqual(
             [path.name for path in (self.temporary / "standin-game").iterdir()],
             ["earlier"],
@@ -447,6 +472,7 @@ class EnvironmentTests(unittest.TestCase):
             "HOME": "/home/player",
             "DISPLAY": ":7",
             "OPENAI_API_KEY": "sk-canary",
+            "OPENROUTER_KEY": "canary",
             "AWS_SECRET_ACCESS_KEY": "canary",
             "GITHUB_TOKEN": "canary",
             "DAZEDTL_PROFILE": "/profile",
@@ -549,6 +575,7 @@ class RecordTests(unittest.TestCase):
             {"files": {"data/Map001.json": None}},
             {"files": {"data/Map001.json": [1, 2]}},
             {"summary": None},
+            {"capture": 5},
             {"executable": 7},
             {"outcome": "passed"},
             {"version": 0},

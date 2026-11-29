@@ -408,9 +408,13 @@ class Desktop:
         for root in sorted(roots):
             for first in entries(Path(root)):
                 if ours(first):
-                    found.append(first)
+                    found.append((first, first.name))
                 elif first.is_dir() and not first.is_symlink():
-                    found += [second for second in entries(first) if ours(second)]
+                    found += [
+                        (second, first.name + "/" + second.name)
+                        for second in entries(first)
+                        if ours(second)
+                    ]
         return found
 
     # Windows

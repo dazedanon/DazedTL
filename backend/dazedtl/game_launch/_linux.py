@@ -542,7 +542,8 @@ class Desktop:
                 time.sleep(0.2)
 
     def leftovers(self):
-        """What the launch left in the temporary folders, to be removed."""
+        """What the launch left in the temporary folders, to be removed:
+        each path with its name inside its temporary folder."""
 
         def ours(path):
             text = str(path)
@@ -574,7 +575,15 @@ class Desktop:
                     found.append(first)
                 elif first.is_dir() and not first.is_symlink():
                     found += [second for second in entries(first) if ours(second)]
-        return found
+        return [
+            (
+                path,
+                path.relative_to(
+                    next(r for r in self.temporary if path.is_relative_to(r))
+                ).as_posix(),
+            )
+            for path in found
+        ]
 
     # Windows
 

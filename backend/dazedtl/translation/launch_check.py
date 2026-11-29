@@ -161,6 +161,7 @@ def _saved(root):
         or record.get("outcome") not in OUTCOMES
         or not isinstance(record.get("summary"), str)
         or not isinstance(record.get("executable"), str)
+        or record.get("capture", CAPTURE) != CAPTURE
         or not isinstance(record.get("files"), dict)
         or not all(_held(entry) for entry in record["files"].values())
     ):

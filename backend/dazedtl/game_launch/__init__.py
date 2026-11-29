@@ -154,7 +154,7 @@ def look(
             hurried = True
             raise
         finally:
-            answer["removed"] = _close(desktop, hurried)
+            answer["removed"] = _close(desktop, hurried, stopped)
         answer.update(found)
         if picture is not None:
             Path(capture).parent.mkdir(parents=True, exist_ok=True)
@@ -318,18 +318,31 @@ def _window(window, seconds):
     }
 
 
-def _close(desktop, hurried=False):
+def _close(desktop, hurried=False, stopped=lambda: False):
     """Closes the game the look started and removes what it left; returns
-    the names of what was removed. *hurried*, as after a stop, ends the game
-    at once: the app ends a stopped worker a few seconds later, and a game
-    still asked to close by itself would outlive it."""
+    what was removed, each as its path inside the temporary folder.
+    *hurried*, as after a stop, ends the game at once: the app ends a stopped
+    worker a few seconds later, and a game still asked to close by itself
+    would outlive it. A stop that *stopped* reports while the game is closing
+    hurries the rest the same way."""
+
+    def pending():
+        try:
+            return stopped()
+        except InterruptedError:
+            return True
 
     def wait(seconds, done):
+        nonlocal hurried
         deadline = time.monotonic() + seconds
         while time.monotonic() < deadline:
             if done():
                 return True
-            time.sleep(0.2)
+            if not hurried and pending():
+                hurried = True
+                desktop.end(desktop.game(), force=True)
+                deadline = min(deadline, time.monotonic() + HURRIED_SECONDS)
+            time.sleep(STOP_SECONDS)
         return done()
 
     keys = desktop.game()
@@ -339,7 +352,7 @@ def _close(desktop, hurried=False):
         for window in desktop.windows(keys) if keys else []:
             desktop.ask_close(window)
         if keys and not wait(CLOSE_SECONDS, lambda: not desktop.game()):
-            desktop.end(desktop.game())
+            desktop.end(desktop.game(), force=hurried)
             if not wait(END_SECONDS, lambda: not desktop.game()):
                 desktop.end(desktop.game(), force=True)
 
@@ -358,10 +371,10 @@ def _close(desktop, hurried=False):
         desktop.end(late, force=True)
         wait(END_SECONDS, lambda: not desktop.game())
     removed = []
-    for path in desktop.leftovers():
+    for path, name in desktop.leftovers():
         if path.is_dir() and not path.is_symlink():
             system.remove_tree(path, ignore_errors=True)
         else:
             system.unlink(path, missing_ok=True, ignore_errors=True)
-        removed.append(path.name)
+        removed.append(name)
     return removed

@@ -12,7 +12,8 @@ OWN_VARIABLES = ("PYTHON", "DAZEDTL_", "ELECTRON_", "CHROME_", "NODE_", "NPM_")
 # Variables that hold a key or a token, such as a provider's API key in the
 # environment DazedTL was started from: a game has no use for one.
 SECRET = re.compile(
-    r"API[_-]?KEY|ACCESS[_-]?KEY|SECRET|TOKEN|PASSWORD|CREDENTIAL", re.IGNORECASE
+    r"API[_-]?KEY|ACCESS[_-]?KEY|(?:^|_)KEY$|SECRET|TOKEN|PASSWORD|CREDENTIAL",
+    re.IGNORECASE,
 )
 INSTALL = Path(__file__).resolve().parents[3]
 
