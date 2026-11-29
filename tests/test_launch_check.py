@@ -2,15 +2,16 @@
 double-click does and reads its window, and translation/launch_check keeps
 what it saw as a record bound to the patch's files.
 
-The windows are real: on Windows they open on the desktop, on Linux on a
-private X display, an Xvfb this module starts, or the one
-DAZEDTL_TEST_X_DISPLAY names where Xvfb is not installed.
+The windows are real. On Windows they open on the desktop. On Linux they
+open on the X display DAZEDTL_TEST_X_DISPLAY names, a private one and never
+the desktop's, and are skipped without it: CI's Checks job runs them in a
+step of their own under xvfb-run, outside the suite's time budget, since
+starting and closing a dozen programs takes far longer on its runner.
 """
 
 import importlib.util
 import json
 import os
-import shutil
 import subprocess
 import sys
 import time
@@ -41,32 +42,12 @@ QUICK = {
     "CLOSE_SECONDS": 0.4,
     "END_SECONDS": 4,
 }
-state: dict = {"display": None, "server": None}
+state: dict = {"display": None}
 
 
 def setUpModule():
-    if not LINUX:
-        return
-    named = os.environ.get("DAZEDTL_TEST_X_DISPLAY")
-    if named:
-        state["display"] = named
-    elif shutil.which("Xvfb"):
-        read, write = os.pipe()
-        state["server"] = subprocess.Popen(
-            ["Xvfb", "-displayfd", str(write), "-screen", "0", "1280x800x24"]
-            + ["-nolisten", "tcp"],
-            pass_fds=[write],
-            stderr=subprocess.DEVNULL,
-        )
-        os.close(write)
-        with os.fdopen(read, encoding="ascii") as answer:
-            state["display"] = ":" + answer.readline().strip()
-
-
-def tearDownModule():
-    if state["server"]:
-        state["server"].terminate()
-        state["server"].wait()
+    if LINUX:
+        state["display"] = os.environ.get("DAZEDTL_TEST_X_DISPLAY")
 
 
 class Games(unittest.TestCase):
@@ -76,7 +57,7 @@ class Games(unittest.TestCase):
 
     def setUp(self):
         if not WINDOWS and not state["display"]:
-            self.skipTest("Needs Xvfb, or DAZEDTL_TEST_X_DISPLAY naming an X display.")
+            self.skipTest("Needs DAZEDTL_TEST_X_DISPLAY naming a private X display.")
         scratch = TemporaryDirectory()
         self.addCleanup(scratch.cleanup)
         self.scratch = Path(os.path.realpath(scratch.name))
@@ -233,10 +214,10 @@ class LookTests(Games):
         front = self.by_hand(bystander)
         self.wait(lambda: self.running(bystander.parent))
         folder, program = self.game(window=False)
-        with mock.patch.object(game_launch, "WINDOW_SECONDS", 1):
+        with mock.patch.object(game_launch, "WINDOW_SECONDS", 2):
             answer, capture = self.look(folder, program)
         self.assertEqual(answer["outcome"], "no-window", answer)
-        self.assertIn("no window within 1 seconds", answer["summary"])
+        self.assertIn("no window within 2 seconds", answer["summary"])
         self.assertNotIn("window", answer)
         self.assertFalse(capture.exists())
         # The check ended the game it started and nothing else.

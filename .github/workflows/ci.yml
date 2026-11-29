@@ -53,6 +53,16 @@ jobs:
           # whose 2-core runner is CPU-bound and took 127-172 s with one
           # commit ranging 141-168 s (2026-11-09), gets 240 s.
           DAZEDTL_TEST_BUDGET: ${{ runner.os == 'Windows' && 240 || 30 }}
+      # The launch check's tests open real windows: on the desktop on
+      # Windows, inside the suite above, and here on a private X server, as
+      # a step of their own, since starting and closing a dozen programs
+      # takes this runner longer than the suite's budget leaves them.
+      - if: runner.os == 'Linux'
+        run: >
+          xvfb-run --auto-servernum --server-args="-screen 0 1280x800x24"
+          bash -c 'DAZEDTL_TEST_X_DISPLAY=$DISPLAY .venv/bin/python
+          -X warn_default_encoding -W error::EncodingWarning -I -B
+          -m unittest discover -s tests -t . -p test_launch_check.py'
 
   qa-upgrade:
     name: Previous-release QA check (${{ matrix.os }})
