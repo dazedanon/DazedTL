@@ -2,7 +2,7 @@
 
 ### Added
 
-- **Assistant-led:** DazedTL starts the game to see it run, and Progress shows what it saw of the finished build under Launch check.
+- **Assistant-led:** DazedTL starts the game to see it run, again only after its files change, and Progress shows what it saw of the finished build.
 
 ### Changed
 
