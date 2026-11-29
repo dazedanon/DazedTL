@@ -109,8 +109,9 @@ def choose(root, executable=None):
 
 def run(root, executable, paths, stopped, progress, waits=None):
     """Starts *executable* and saves what its window showed as RECORD,
-    bound to the patch's files *paths*; returns `read`'s view of it. *waits*
-    is game_launch's, the seconds a look waits at least on each way."""
+    bound to the patch's files *paths*; returns `read`'s view of it with the
+    picture's `print`. *waits* is game_launch's, the seconds a look waits at
+    least on each way."""
     # Read only by the worker that looks: it loads the picture library.
     from dazedtl import game_launch
 
@@ -142,17 +143,21 @@ def run(root, executable, paths, stopped, progress, waits=None):
         system.replace(fresh, capture)
     else:
         system.unlink(capture, missing_ok=True)
+    # The picture's print is for the steps' comparison alone (launch_gate).
+    picture = dict(answer.get("picture") or {})
+    printed = picture.pop("print", None)
     record = {
         "version": VERSION,
         "checked_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "executable": executable,
         **answer,
+        **({"picture": picture} if picture else {}),
         "files": files,
     }
     if capture.is_file():
         record["capture"] = CAPTURE
     write_json(project_path(root, RECORD, exists=False), record)
-    return _view(root, record, paths)
+    return {**_view(root, record, paths), **({"print": printed} if printed else {})}
 
 
 def _saved(root):

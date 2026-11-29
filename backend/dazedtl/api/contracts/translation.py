@@ -751,8 +751,6 @@ class LaunchPicture(TypedDict):
     blank: bool
     width: int
     height: int
-    # A small grey print of it, which later looks compare theirs with.
-    print: NotRequired[str]
 
 
 class LaunchCheck(TypedDict):
@@ -876,6 +874,8 @@ class LaunchLooked(TypedDict):
     unread: list[str]
     next: str
     compared: NotRequired[LaunchCompared]
+    # With `recorded`, what the record's look saw, as its summary said.
+    summary: NotRequired[str]
     recorded: NotRequired[LaunchRecorded]
 
 

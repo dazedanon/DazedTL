@@ -90,11 +90,15 @@ class LaunchGateTests(unittest.TestCase):
         self.patched = self.game / "data/Map001.json"
         self.patched.write_text("{}", encoding="utf-8")
         # The games each look started, and what the last was told to wait.
-        self.starts, self.waits = 0, None
+        # The games each look started, what the last was told to wait, and
+        # whether the game rewrites a patch file whenever it runs.
+        self.starts, self.waits, self.rewrites = 0, None, False
 
     def check(self, step, answer=SEEN, texts=(), read=(), user=False):
         def look(_program, _root, capture, **options):
             self.waits = options.get("waits")
+            if self.rewrites:
+                self.patched.write_text(f'"{self.starts}"', encoding="utf-8")
             if answer["outcome"] == "seen":
                 Image.new("RGB", (4, 4), "red").save(capture)
             return {"screen": "real screen", **answer}
@@ -116,14 +120,14 @@ class LaunchGateTests(unittest.TestCase):
             return saw
         return launch_gate.look(self.workspace, PROJECT, self.game, step, list(read))
 
-    def asked(self, step, texts=(), again=False):
+    def asked(self, step, texts=(), again=False, executable="Game.exe"):
         return launch_gate.asked(
             self.workspace,
             PROJECT,
             self.game,
             step,
             list(texts),
-            "Game.exe",
+            executable,
             PATHS,
             again,
         )
@@ -210,6 +214,7 @@ class LaunchGateTests(unittest.TestCase):
                 checked = self.step(step)["checked_at"]
                 self.assertEqual(saw["recorded"], {"at": checked, "why": "unchanged"})
                 self.assertEqual((self.starts, saw["state"]), (1, "drew"))
+                self.assertEqual(saw["summary"], SEEN["summary"])
                 self.assertIn(
                     f"started nothing: {launch_gate.NAMES[step]}'s files", saw["next"]
                 )
@@ -239,7 +244,11 @@ class LaunchGateTests(unittest.TestCase):
                     self.update_game()
                 else:
                     self.patched.write_text(f'"{step}"', encoding="utf-8")
-                self.assertEqual(self.step(step)["state"], "not-looked")
+                # The finished build's look ends; an early step's shows what
+                # it saw at its point of the work.
+                self.assertEqual(
+                    self.step(step)["state"], "not-looked" if step == FINAL else "drew"
+                )
                 for user in (False, True):
                     self.ask(step, user=user)
                     if user:
@@ -279,6 +288,19 @@ class LaunchGateTests(unittest.TestCase):
             self.assertNotIn("recorded", self.ask(FINAL, answer, again=True))
         self.assertEqual(self.ask(FINAL, again=True)["recorded"]["why"], "limit")
         self.assertEqual(self.starts, 6)
+        # Nor does another program, which the record does not answer for.
+        self.assertEqual(
+            self.asked(FINAL, executable="Launcher.exe")["recorded"]["why"], "limit"
+        )
+        # A game that rewrites a patch file whenever it runs is answered for
+        # the files as it left them.
+        launch_gate.forget(self.workspace, PROJECT)
+        self.starts, self.rewrites = 0, True
+        self.assertIn("as it ran", self.ask(FINAL)["next"])
+        self.assertEqual(self.ask(FINAL)["recorded"]["why"], "unchanged")
+        self.ask(FINAL, again=True)
+        self.assertEqual(self.ask(FINAL, again=True)["recorded"]["why"], "limit")
+        self.assertEqual((self.starts, self.step(FINAL)["state"]), (2, "drew"))
 
     def test_a_later_look_is_compared_with_the_untouched_games_as_facts(self):
         saw = self.check(CANARY, texts=["New Game"])
@@ -349,11 +371,16 @@ class LaunchGateTests(unittest.TestCase):
         original_files.ensure_found(self.game)
         original_files.record(self.game, original_files.PREPARED, "1.0")
         self.assertEqual(self.check(CANARY)["compared"]["at"], untouched)
+        official = self.game.parent / "official"
+        official.mkdir()
+        (official / "Game.exe").write_bytes(b"MZ 1.1")
+        original_files.record(self.game, original_files.UPDATE, "1.1", folder=official)
+        self.assertEqual(self.check(CANARY)["compared"]["at"], untouched)
         self.update_game()
         saw = self.check(CANARY)
         self.assertEqual((saw["compared"]["at"], self.waits), (None, {}))
         self.assertEqual(
-            (saw["state"], self.step(UNTOUCHED)["state"]), ("drew", "not-looked")
+            (saw["state"], self.step(UNTOUCHED)["state"]), ("drew", "drew")
         )
 
     def test_a_named_word_shows_only_by_being_read_in_the_picture(self):

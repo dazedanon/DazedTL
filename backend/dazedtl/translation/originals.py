@@ -370,7 +370,8 @@ def version(root):
     must tell an official update from the game as it came, before its files
     were recorded too: "" for the game as DazedTL found and first prepared
     it, else the commit of the prepared record an official release's files
-    came before. A staged update not yet applied leaves it as it was. Read
+    came before, or the `original` branch's version label where no prepared
+    record is read. A staged update not yet applied leaves it as it was. Read
     again only once the game's records or its `original` branch move."""
     root = Path(root)
     key, stamp = str(root), original_files.revision(root)
@@ -379,7 +380,12 @@ def version(root):
     current = original_files.prepared_record(root)
     rows = original_files.records(root)
     found = ""
-    if current is not None:
+    if current is None and rows:
+        # An update applied with no record of its own, as a patch laid over
+        # a game whose originals were not kept, names only its version.
+        label = _current_version(root)
+        found = f"version {label}" if label else ""
+    elif current is not None:
         before = rows[
             : next((n for n, row in enumerate(rows) if row.commit == current.commit), 0)
         ]

@@ -2149,7 +2149,6 @@ export type LaunchPicture = {
   blank: boolean;
   width: number;
   height: number;
-  print?: string;
 };
 
 /** What the last launch check saw (translation/launch_check): `outcome`
@@ -2253,6 +2252,7 @@ export type LaunchLooked = {
   unread: string[];
   next: string;
   compared?: LaunchCompared;
+  summary?: string;
   recorded?: LaunchRecorded;
 };
 

@@ -23,16 +23,20 @@ assistant writes stands in for a look or an answer.
 Each step's look stands for what it looked at (`_basis`): the untouched game
 for the version of the original game's files (originals.version), the canary
 and the final step for the patch's files as they were, by the rule a built
-ZIP stays current (release.stands). A look stops standing once that changes,
-and the user's answer for the finished build the same way.
+ZIP stays current (release.stands), or for them as a game that rewrites some
+of them whenever it runs left them. Once that changes, the finished build's
+look and the user's answer for it stop standing; an early step's look keeps
+showing what it saw at that point of the work, but answers nothing more.
 
 A look is heavy, so it is made only when necessary (the user, 2026-11-28: "it
 needs to be efficiently used"). The assistant asking again while what a look
 saw is unchanged is answered from its record (`asked`) when a window drew and
-stayed in it, and DazedTL starts at most LOOKS games for a step while that is
-unchanged, a forced look included; a look that could not look starts none.
-The user's own look in the app always starts the game and starts the count
-again.
+stayed in it, and DazedTL starts at most LOOKS looks for a step while that is
+unchanged, a forced look included. A look that could not look spends none,
+even one that started a game whose window nothing showed, as behind a locked
+screen (the coordinator's reading: a locked screen overnight must not spend
+the limit). The user's own look in the app always starts the game and starts
+the count again.
 
 The untouched game's look is kept for each way of looking, stamped with the
 version of the original's files; a later look the same way waits at least as
@@ -88,6 +92,7 @@ KEPT = (
     "window",
     "picture",
     "took",
+    "print",
     "closed",
     "hidden",
 )
@@ -144,14 +149,16 @@ def run(
     saved = record["steps"].setdefault(step, {})
     # Read before the game runs, which may write files of its own.
     earlier = _state(step, saved, source)
-    same = (saved.get("check") or {}).get("executable") == executable
-    counted = saved.get("looks", 0) if same and _stands(step, saved, source) else 0
+    counted = saved.get("looks", 0) if _stands(step, saved, source) else 0
     check = launch_check.run(
         source, executable, paths, stopped, progress, _waits(record, step, source)
     )
+    # A game may rewrite some of the patch's files whenever it runs; the look
+    # stands for them as it left them too.
+    ran = basis if step == UNTOUCHED else _basis(source, step, paths)
     state = _seen(check)
-    # Only a look that started the game counts, so a locked screen overnight
-    # spends none; the user's own look starts the count again.
+    # A look that could not look counts for nothing, so a locked screen
+    # overnight spends none; the user's own look starts the count again.
     looks = 0 if user else counted + (state != "could-not-look")
     # A look that could not look replaces none in which a window drew.
     kept = state == "could-not-look" and earlier in DREW
@@ -169,6 +176,7 @@ def run(
             "read": [],
             **({"picture": picture} if picture else {}),
             "basis": basis,
+            **({"ran": ran} if ran != basis else {}),
             "looks": looks,
         }
         if step == UNTOUCHED:
@@ -184,7 +192,12 @@ def run(
             "DazedTL could not look this time, so the earlier look's status "
             f"stays. {reply['next']}"
         )
-    return {**check, **reply}
+    elif ran != basis:
+        reply["next"] = (
+            "The game changed some of the patch's files as it ran, so this look "
+            f"stands for them as it left them too. {reply['next']}"
+        )
+    return {**{key: check[key] for key in check if key != "print"}, **reply}
 
 
 def asked(workspace, project_id, source, step, texts, executable, paths, again):
@@ -197,13 +210,11 @@ def asked(workspace, project_id, source, step, texts, executable, paths, again):
     record = deepcopy(_record(workspace, project_id))
     saved = record["steps"].get(step) or {}
     check = saved.get("check") or {}
-    if (
-        type(saved.get("looks")) is not int
-        or check.get("executable") != executable
-        or not _stands(step, saved, source)
-    ):
+    if type(saved.get("looks")) is not int or not _stands(step, saved, source):
         return None
-    if _state(step, saved, source) in DREW and not again:
+    # The limit counts the step's looks whatever program they started.
+    same = check.get("executable") == executable
+    if same and _state(step, saved, source) in DREW and not again:
         why = "unchanged"
     elif saved["looks"] >= LOOKS:
         why = "limit"
@@ -230,7 +241,12 @@ def asked(workspace, project_id, source, step, texts, executable, paths, again):
             "user's own look in DazedTL, starts the count again. Say in your "
             "report what it showed and what you could not fix, and go on."
         )
-    return {**reply, "next": said, "recorded": {"at": at, "why": why}}
+    return {
+        **reply,
+        "summary": check.get("summary", ""),
+        "next": said,
+        "recorded": {"at": at, "why": why},
+    }
 
 
 def look(workspace, project_id, source, step, read):
@@ -452,16 +468,19 @@ def _stands(step, saved, source):
         return basis["originals"] == originals.version(source)
     if step != FINAL and not isinstance(basis, dict):
         return None
-    return release.stands(basis or {}, source)
+    stands = release.stands(basis or {}, source)
+    if not stands and isinstance(saved.get("ran"), dict):
+        stands = release.stands(saved["ran"], source) or stands
+    return stands
 
 
 def _outdated(step, saved, source):
-    """Whether what the step's look looked at changed since; an early
-    step's look from before it was kept stands, as it did then."""
-    if not saved.get("check"):
-        return False
-    stands = _stands(step, saved, source)
-    return not stands if step == FINAL else stands is False
+    """Whether the game's files changed since the finished build's look. An
+    early step's look shows what it saw at its point of the work, the canary
+    restored or the game updated since."""
+    return (
+        step == FINAL and bool(saved.get("check")) and not _stands(step, saved, source)
+    )
 
 
 def _waits(record, step, source):
@@ -490,7 +509,7 @@ def _keep_way(saved, check, version):
         "at": check.get("checked_at"),
         "window": check.get("window") or {},
         "took": check.get("took"),
-        "print": (check.get("picture") or {}).get("print"),
+        "print": check.get("print"),
     }
 
 
@@ -517,7 +536,8 @@ def _compared(untouched, check, version):
         return f"{window.get('width')} x {window.get('height')} pixels"
 
     def seconds(window):
-        count = round(window.get("seconds") or 0)
+        # Rounded half up, as the look's summary reads.
+        count = int((window.get("seconds") or 0) + 0.5)
         return f"{count} second{'' if count == 1 else 's'}"
 
     if check["outcome"] != "seen" or not window:
@@ -530,9 +550,7 @@ def _compared(untouched, check, version):
     else:
         from dazedtl import game_launch
 
-        alike = game_launch.alike(
-            (check.get("picture") or {}).get("print"), way.get("print")
-        )
+        alike = game_launch.alike(check.get("print"), way.get("print"))
         facts = [
             f"Its window is {size(window)}, "
             + (
