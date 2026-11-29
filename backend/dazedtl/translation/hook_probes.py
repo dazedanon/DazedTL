@@ -6,8 +6,9 @@ store and gate and writes what it would show; and `hook-probes --check` judges
 those answers and binds them to the export and the plugin's files. What it
 judged is a fact in the project's state (`view`) and in the patch's record
 (`packaged`), which the assistant acts on and reports: no screen shows it and
-nothing waits for it (user, 2026-11-29). Only `check` sets it: the record is kept outside the game the
-assistant works in and signed as an approval is (approval).
+nothing waits for it (user, 2026-11-29). Only `check` sets it: the record is
+kept outside the game the assistant works in and signed as an approval is
+(approval).
 
 A whole-string key a game fills before showing it, as Labyrinth City Asylum
 filled `報酬{0}ゴールドをもらった。` with string.Format, misses once filled
@@ -94,10 +95,13 @@ class Unjudged(ValueError):
 def covered(paths):
     """Whether a patch of runtime *paths* looks the game's English up at run
     time, which the self-test then answers for: it carries a BepInEx plugin."""
-    return any(
-        path.casefold().startswith(PLUGINS) and path.casefold().endswith(".dll")
-        for path in paths
-    )
+    return any(path.casefold().endswith(".dll") for path in looked_up(paths))
+
+
+def looked_up(paths):
+    """The files of a patch of runtime *paths* a hook's lookup reads, which
+    are all this module asks of it."""
+    return [path for path in paths if path.casefold().startswith(PLUGINS)]
 
 
 def expected_from_now(workspace, project_id):
@@ -205,8 +209,9 @@ def check(workspace, project_id, source, paths, held, keep=""):
 
 def view(workspace, project_id, source, paths):
     """What `check` last judged of the patch of runtime *paths*, for the
-    assistant: one fact (its `state`), and what it says (`status`). None for a patch no hook looks text up for, and for one
-    translated before there were probes that was never checked."""
+    assistant: one fact (its `state`), and what it says (`status`). None for a
+    patch no hook looks text up for, and for one translated before there were
+    probes that was never checked."""
     if not covered(paths) or not any(
         _record(workspace, project_id, name).exists() for name in (EVIDENCE, EXPECTED)
     ):
@@ -378,6 +383,7 @@ def _saved(workspace, project_id):
             receipt = None
         if (
             receipt is None
+            or receipt.get("kind") != EVIDENCE
             or receipt.get("version") != VERSION
             or receipt.get("project_id") != project_id
         ):
@@ -393,6 +399,7 @@ def _save(workspace, project_id, **judged):
         approval.sealed(
             workspace,
             {
+                "kind": EVIDENCE,
                 "version": VERSION,
                 "project_id": project_id,
                 "at": datetime.now(UTC).isoformat(timespec="seconds"),
@@ -582,9 +589,8 @@ def _plugin(source, paths):
     """The patch's files in its BepInEx plugins folder, which a lookup reads."""
     return [
         relative
-        for relative in paths
-        if relative.casefold().startswith(PLUGINS)
-        and project_path(source, relative, exists=False).is_file()
+        for relative in looked_up(paths)
+        if project_path(source, relative, exists=False).is_file()
     ]
 
 

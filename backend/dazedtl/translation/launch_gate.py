@@ -288,6 +288,8 @@ def _record(workspace, project_id):
             receipt is None
             or receipt.get("version") != VERSION
             or receipt.get("project_id") != project_id
+            # Another check's record, signed for the same project.
+            or "steps" not in receipt
         ):
             return nothing
         return {key: receipt[key] for key in nothing}

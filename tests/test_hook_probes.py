@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from dazedtl.translation import approval, hook_probes
+from dazedtl.translation import approval, hook_probes, launch_gate
 from util.languages import UNTRANSLATED_TEXT
 from util.paths import SKILLS_DIR
 
@@ -168,6 +168,7 @@ class FactTests(unittest.TestCase):
         # hand, and one signed for another project.
         clean = {
             "version": hook_probes.VERSION,
+            "kind": hook_probes.EVIDENCE,
             "project_id": "p",
             "at": "2026-11-29T00:00:00+00:00",
             "files": {},
@@ -200,6 +201,23 @@ class FactTests(unittest.TestCase):
         # The check's own, of an export that is gone since.
         self.saved(approval.sealed(self.folder, clean))
         self.assertEqual(self.fact()["state"], "outdated")
+
+    def test_another_checks_signed_record_is_no_result(self):
+        # Signed by this profile for this project, in the other one's place:
+        # it once failed the state and packaging with a KeyError.
+        launch_gate._save(
+            self.folder, "p", {"version": launch_gate.VERSION, "steps": {}}
+        )
+        probes = self.records / hook_probes.EVIDENCE
+        looks = self.records / launch_gate.RECORD
+        probes.write_bytes(looks.read_bytes())
+        self.assertEqual(self.fact()["state"], "unjudged")
+        kept = hook_probes.packaged(self.folder, "p", self.folder, self.PLUGIN)
+        self.assertEqual(kept["state"], "unjudged")
+        hook_probes._save(self.folder, "p", files={}, reason="No answers.")
+        looks.write_bytes(probes.read_bytes())
+        steps = launch_gate.view(self.folder, "p", self.folder)["steps"]
+        self.assertEqual([step["state"] for step in steps], ["not-looked"])
 
     def test_each_fact_reads_in_its_own_words(self):
         fact = {"at": None, "lines": 0, "unclean": 0, "example": ""}

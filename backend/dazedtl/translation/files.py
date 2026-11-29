@@ -261,24 +261,44 @@ def bound(root, paths):
     return files
 
 
-# Digests of bound files written again since, which polls would otherwise
-# read again and again.
+# Files written again since a record was made of them are read to compare
+# them; each is read again only once it changes.
 _rewritten = Digests()
 
 
+def holds(root, path, saved):
+    """Whether a game file holds what it held when *saved* was recorded of it:
+    its size, time and SHA-256.
+
+    Its size and time say so without reading it. A file written again with
+    the same bytes, as a checkpoint restore that went back to the same files
+    writes it, still holds it: its digest tells. A record from before digests
+    were kept cannot tell, so the file reads changed.
+    """
+    if not isinstance(saved, list) or len(saved) not in (2, 3):
+        return False
+    size, modified, *fingerprint = saved
+    # Polls ask this of every file of a patch or an export, whose paths were
+    # checked as they were saved, so only one that changed is looked up as a
+    # path.
+    info = os.lstat(os.path.join(root, path))
+    if stat.S_ISREG(info.st_mode) and (info.st_size, info.st_mtime_ns) == (
+        size,
+        modified,
+    ):
+        return True
+    target = project_path(root, path)
+    info = target.stat()
+    return (
+        bool(fingerprint)
+        and info.st_size == size
+        and fingerprint == [_rewritten.file(target, info)]
+    )
+
+
 def unchanged(root, files):
-    """Whether each bound file holds what it held: its size and time first,
-    its content where those changed."""
-    for relative, (size, mtime, sha256) in files.items():
-        path = project_path(root, relative)
-        stat = path.stat()
-        if [stat.st_size, stat.st_mtime_ns] == [size, mtime]:
-            continue
-        if sha256 != _rewritten.remember(
-            str(path), stat, lambda path=path: read_evidence(path)[1]
-        ):
-            return False
-    return True
+    """Whether each bound file holds what it held."""
+    return all(holds(root, path, saved) for path, saved in files.items())
 
 
 def verify_evidence(root, expected):

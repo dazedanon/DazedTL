@@ -10,15 +10,15 @@ import zipfile
 from contextlib import closing
 from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
-from stat import S_IFREG, S_ISREG
+from stat import S_IFREG
 
 from util.project_preparation import gameupdate_local
 
 from dazedtl import system
 from dazedtl.actions import stopped_note
-from dazedtl.freshness import Basis, Digests, compare
+from dazedtl.freshness import Basis, compare
 
-from .files import evidence, project_path, read_evidence, read_json
+from .files import evidence, holds, project_path, read_evidence, read_json
 
 _PRIVATE_DIRS = {
     ".git",
@@ -641,36 +641,6 @@ def input_stamps(source, paths):
     return stamps
 
 
-# Runtime files written again since a build are read to compare them; each
-# is read again only once it changes.
-_rewritten = Digests()
-
-
-def _unchanged(root, path, saved):
-    """Whether a runtime file holds what it held when an archive was built.
-
-    Its size and time say so without reading it. A file written again with
-    the same bytes, as a checkpoint restore that went back to the build's
-    files writes it, keeps the archive current: its digest tells. An archive
-    saved before digests were recorded cannot tell, so the file reads changed.
-    """
-    if not isinstance(saved, list) or len(saved) not in (2, 3):
-        return False
-    size, modified, *fingerprint = saved
-    # Polls ask this of every file of a patch, whose paths were checked as
-    # they were saved, so only one that changed is looked up as a path.
-    info = os.lstat(os.path.join(root, path))
-    if S_ISREG(info.st_mode) and (info.st_size, info.st_mtime_ns) == (size, modified):
-        return True
-    target = project_path(root, path)
-    info = target.stat()
-    return (
-        bool(fingerprint)
-        and info.st_size == size
-        and fingerprint == [_rewritten.file(target, info)]
-    )
-
-
 def basis(source, paths):
     """What a later freshness check (`current`) compares an archive with:
     the checkpoint the game was at and the stamps of `paths`, the runtime
@@ -732,7 +702,7 @@ def stands(value, source):
     try:
         applied = set(applied_images(source))
         if not all(
-            _unchanged(source, path, saved) for path, saved in inputs.items()
+            holds(source, path, saved) for path, saved in inputs.items()
         ) or not applied - decoded_image_files(source, applied) <= set(inputs):
             return False
     except OSError, ValueError:

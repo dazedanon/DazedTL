@@ -287,9 +287,9 @@ class Translation:
         self.game_update = GameUpdate(self)
         self.window_titles = WindowTitle(self)
         self.releases = AssistantRelease(self)
-        # Each patch's files as its manifest lists them, which polls ask for;
-        # DazedTL's own files beside them are no plugin's.
-        self.patches = Digests(limit=64)
+        # Each patch's plugin files as its manifest lists them, which polls
+        # ask for; DazedTL's own files beside them are no plugin's.
+        self.plugins = Digests(limit=64)
 
     def project(self, identity):
         record = self.projects.get(identity)
@@ -1079,11 +1079,11 @@ Additional project instructions:
         relative = lifecycle(self.workspace, project_id).get("runtime_manifest")
         try:
             path = project_path(project.root, relative or "")
-            paths = self.patches.remember(
+            paths = self.plugins.remember(
                 str(path),
                 path.lstat(),
-                lambda: self.engine.runtime_paths(
-                    runtime_manifest(project.root, relative)
+                lambda: hook_probes.looked_up(
+                    self.engine.runtime_paths(runtime_manifest(project.root, relative))
                 ),
             )
         except OSError, ValueError, GitWorkflowError:
