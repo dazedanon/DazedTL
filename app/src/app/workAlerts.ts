@@ -109,7 +109,11 @@ function userWork(snapshot: WorkspaceSnapshot, projectId: string): Work[] {
   const method = snapshot.application.project?.method;
   const translation =
     snapshot.translation?.projectId === projectId ? snapshot.translation : null;
-  const jobs: TranslationJob[] = translation?.jobs || [];
+  // A look at the game that gave way to other work saw nothing, so it ended
+  // no work: it is no failure to call the user back for.
+  const jobs: TranslationJob[] = (translation?.jobs || []).filter(
+    (job) => !(job.action === "launch_check" && job.status === "stopped"),
+  );
   if (method === "len")
     return jobs
       .filter((job) =>

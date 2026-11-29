@@ -115,6 +115,43 @@ test("Guided work the user may have left alerts once when it ends or waits, unle
   assert.equal(at(98, [batch("failed")]), null);
 });
 
+test("A look at the game that gave way is no failed work to call the user back for", () => {
+  const alerts = new WorkAlerts();
+  const look = (status: string) =>
+    ({
+      id: "look",
+      kind: "operation",
+      action: "launch_check",
+      label: "Look at the game",
+      status,
+      created: "",
+    }) as unknown as TranslationJob;
+  const apply = (status: string) => ({
+    id: "apply",
+    label: "Apply",
+    status,
+    log: [],
+    message: "",
+  });
+  const at = (
+    seconds: number,
+    jobs: TranslationJob[],
+    steps: Partial<Job>[] = [],
+  ) => {
+    const snapshot = guided([], steps);
+    snapshot.translation!.jobs = jobs;
+    return alerts.observe(snapshot, seconds * 1000);
+  };
+  at(0, []);
+  at(1, [look("running")]);
+  // The user's Apply starts after a while, and the look gives way to it.
+  at(15, [look("stopped")], [apply("running")]);
+  at(18, [look("stopped")], [apply("complete")]);
+  assert.deepEqual(at(23, [look("stopped")], [apply("complete")])?.lines, [
+    "Apply · Finished",
+  ]);
+});
+
 test("Assistant-led alerts come from the assistant, never its helper steps", () => {
   const record = (
     resultAt: string | null,
