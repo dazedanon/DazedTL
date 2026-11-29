@@ -55,7 +55,6 @@ import { playtestActions } from "../guided/playtestView";
 import { finalCheckOpen } from "../guided/qaView";
 import { qaChecksOnly } from "../guided/qaUsage";
 import { assistantRunState } from "./assistantPhases";
-import { launchAsked } from "./launchSteps";
 import { runnableMode } from "./runnableMode";
 
 export type TranslationView =
@@ -387,9 +386,7 @@ function Workspace({
               {/* An estimate the user can approve or estimate again holds
                   the one primary; declined lines estimate in their panel. */}
               {copyControl(
-                (state.launch && launchAsked(state, state.launch)) ||
-                  (awaitingQuote(run) &&
-                    !(estimateOutdated(run) && run?.finishes))
+                awaitingQuote(run) && !(estimateOutdated(run) && run?.finishes)
                   ? "default"
                   : "primary",
               )}

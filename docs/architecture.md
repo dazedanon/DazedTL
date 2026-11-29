@@ -342,7 +342,7 @@ Guided and Assistant-led differ in who extracts, drives and reviews the work, ne
 A rule that shapes translated text, such as the prompt and its context, output checks and lint, fitting, [word spacing](../backend/dazedtl/engine/util/word_spacing.py) and Text QA, has one definition both methods call, and an improvement to either reaches the other in the same change or as a queued follow-up.
 Assistant-led brings each such rule that needs no engine parser to its other engines too.
 Features and workflow follow the methods the same way: a feature or step added to one, such as a Context document, a review view or a Release option, reaches the other wherever it fits cleanly and helps there, in the same change or as a queued follow-up, and a change that leaves the other method out says why.
-The launch check's steps, with their records, refusals and answers, are the [launch gate](../backend/dazedtl/translation/launch_gate.py)'s alone: the finished build's holds Assistant-led's patch, Guided's follows in its Check stage with the user looking in the assistant's place, no check holds back translation, and Manual is left out, since its user translates and tests the game themselves.
+The launch check's steps, with their records, statuses and the user's override, are the [launch gate](../backend/dazedtl/translation/launch_gate.py)'s alone: each look ends in one fact, which the assistant judges and nothing waits for, and Manual is left out, since its user translates and tests the game themselves.
 
 Assistant-led runs:
 
@@ -354,7 +354,7 @@ Assistant-led runs:
 - A request quotes the lines it follows in its group, since an extractor may cut one conversation into several scenes, and lists a partly translated scene's other stretches with the lines before them and their translation ([request_packing](../backend/dazedtl/engine/util/request_packing.py)); a Live run's request carries the English the run delivered for the lines it quotes, added at send time (`delivered_block` in [prompt_pair](../backend/dazedtl/engine/util/prompt_pair.py)), and a Batch builds every request before any result exists, so its requests carry the source alone.
 - Submission intent is saved before provider calls and raw receipts before acceptance, and an uncertain submission blocks overlapping work.
 - Approval receipts bind the project, plan and quote with a profile-local [signature](../backend/dazedtl/translation/approval.py); a saved boolean alone can't authorize a worker.
-- The patch waits until the finished build was seen running as its player starts it, because a patch proved by a simulated start once shipped Japanese; the launch check's steps are kept outside the game and signed as approvals are, so only a check or the user's answer in the app lets it through.
+- The launch check says only what it saw: a window's title is no proof of the translation, since a game once read English there and Japanese on screen, and its steps are kept outside the game and signed as approvals are, so only a look, or the user's override in the app, sets a status.
 - Workers hold per-run locks and stop once their owning process is gone; closing asks them to stop at a checkpoint, then ends them with their processes, and each keeps its temporary files in a [folder of its own](../backend/dazedtl/translation/jobs.py) that the app removes.
 
 Games and Git:

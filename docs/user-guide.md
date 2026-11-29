@@ -175,7 +175,7 @@ Your assistant translates the whole game from one starting prompt.
    It needs access to the game folder and the DazedTL folder.
 4. Keep DazedTL open.
    **Progress** shows each phase and anything that needs you.
-   Leave the screen on and unlocked: DazedTL opens and closes the game to see it run, asking under **Launch check** before packaging if it can't.
+   DazedTL opens and closes the game to see it run, if the screen is on and unlocked; **Launch check** shows what it saw.
    In the API modes, approve your assistant's estimate there; it can't spend anything until you do.
 5. Use **Release** to build a clean game ZIP or save the patch, even before your assistant finishes: the patch's review lists what's left.
 

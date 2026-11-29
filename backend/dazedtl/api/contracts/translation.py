@@ -744,11 +744,16 @@ class LaunchCheck(TypedDict):
     checked_at: str
     executable: str
     outcome: Literal["seen", "no-window", "not-started", "running", "cannot-look"]
+    # What kept a not-started game from starting: its own file or start, or
+    # this computer, such as one where nothing opens that kind of file.
+    cause: NotRequired[Literal["game", "computer"]]
     summary: str
     current: bool
     # How many files of the translation's patch the check stands for.
     files: int
     desktop: NotRequired[str]
+    # The display the look was made on; a check from before it was kept has none.
+    screen: NotRequired[str]
     opened: NotRequired[str]
     started_at: NotRequired[str]
     window: NotRequired[LaunchWindow]
@@ -766,10 +771,26 @@ class LaunchCheck(TypedDict):
 LaunchStepName = Literal["untouched", "canary", "final"]
 
 
-class LaunchAnswer(TypedDict):
-    """The user's own answer, in the app, for the finished build's launch
-    check: they checked the game themselves, or go on without it."""
+# The one fact a step's look ends in (launch_gate STATUS); a step's `status`
+# is its words.
+LaunchState = Literal[
+    "not-looked",
+    "could-not-look",
+    "did-not-start",
+    "no-window",
+    "blank",
+    "closed",
+    "drew",
+    "seen",
+    "not-shown",
+]
 
+
+class LaunchAnswer(TypedDict):
+    """The user's override, in the app, of the finished build's status, with
+    its own words: they checked the game themselves, or go on without it."""
+
+    status: str
     choice: Literal["checked", "without"]
     by: Literal["user"]
     at: str
@@ -777,38 +798,40 @@ class LaunchAnswer(TypedDict):
 
 class LaunchStep(TypedDict):
     """One of the points of a project's work the launch check is run for
-    (translation/launch_gate): where its check stands, and for the finished
-    build whether it or the user's answer lets the patch be packaged
-    (`stands`)."""
+    (translation/launch_gate), and the fact its look ended in."""
 
     step: LaunchStepName
-    state: Literal["missing", "cannot-look", "failed", "look", "outdated", "passed"]
-    stands: bool
+    state: LaunchState
+    status: str
     summary: str
     caption: str
     hidden: bool
     checked_at: str | None
+    # The program it started, and where, as the look recorded it; empty before
+    # a look, and `where` for one from before its screen was kept.
+    executable: str
+    where: list[str]
     # Whether its picture is kept, for project_launch_picture.
     picture: bool
-    # The translated texts it must show, and those not seen yet.
+    # The translated texts to look for, and those not read in its picture.
     texts: list[str]
     unread: list[str]
     answer: LaunchAnswer | None
 
 
 class LaunchSteps(TypedDict):
-    """The launch check's early steps that were checked and its final one,
-    and why the patch waits, "" when it doesn't."""
+    """The launch check's early steps that were looked at and its final one."""
 
     steps: list[LaunchStep]
-    package: str
 
 
 class LaunchLooked(TypedDict):
     """Where a step stands once its picture was read."""
 
     step: LaunchStepName
-    state: Literal["missing", "cannot-look", "failed", "look", "outdated", "passed"]
+    state: LaunchState
+    status: str
+    where: list[str]
     unread: list[str]
     next: str
 

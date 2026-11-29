@@ -49,7 +49,13 @@ class CannotLook(Exception):
 
 
 class NotStarted(Exception):
-    """The game could not be started; the message is a whole sentence."""
+    """The game could not be started; the message is a whole sentence.
+    `cause` says what kept it from starting: the `game`'s own file or start,
+    or this `computer`, such as one where nothing opens that kind of file."""
+
+    def __init__(self, message, cause="game"):
+        super().__init__(message)
+        self.cause = cause
 
 
 @dataclass(frozen=True)

@@ -99,10 +99,10 @@ class PlaytestOptions(TypedDict):
 
 
 class PackagedLaunch(TypedDict):
-    """How a patch's build was seen: by its launch check, by the user, not at
-    all because the user went on without it, or not at all."""
+    """What was seen of a patch's build: its look's status, or the user's
+    override, in the words its row shows, and when."""
 
-    seen: Literal["passed", "checked", "without", "unseen"]
+    status: str
     at: str | None
 
 
@@ -117,9 +117,9 @@ class ReleaseArtifact(TypedDict):
     current: bool | None
     size: int | None
     saved: str | None
-    # How the finished build a patch holds was seen running
-    # (translation/launch_gate); None for a patch packaged before that was
-    # asked, missing for any other archive.
+    # What was seen of the finished build a patch holds
+    # (translation/launch_gate); None for a patch packaged before looks were
+    # kept, missing for any other archive.
     launch: NotRequired[PackagedLaunch | None]
 
 

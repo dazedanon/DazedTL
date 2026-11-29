@@ -1,6 +1,6 @@
-"""The launch check's three steps: what each passes by, what the patch waits
-for and what stands in for it. The look itself is stood in for; its windows
-are test_launch_check's."""
+"""The launch check's three steps: the one fact each look ends in, and the
+user's override. The look itself is stood in for; its windows are
+test_launch_check's."""
 
 import os
 import unittest
@@ -11,7 +11,7 @@ from unittest import mock
 from dazedtl import game_launch
 from dazedtl.api.local import AGENT_METHODS
 from dazedtl.storage import write_json
-from dazedtl.translation import launch_check, launch_gate
+from dazedtl.translation import approval, launch_check, launch_gate
 from dazedtl.translation.files import read_json
 from dazedtl.translation.launch_gate import CANARY, FINAL, UNTOUCHED
 from PIL import Image
@@ -30,6 +30,32 @@ LOCKED = {
     "summary": "DazedTL cannot look at windows here: the screen is off or locked.",
     "window": SEEN["window"],
     "hidden": True,
+}
+
+
+# A look at each outcome game_launch.look returns, with the fact it ends in.
+LOOKS = {
+    "seen": [
+        (SEEN, "drew"),
+        (BLANK, "blank"),
+        ({**SEEN, "closed": True}, "closed"),
+        ({**BLANK, "closed": True}, "blank"),
+    ],
+    "no-window": [({"outcome": "no-window", "summary": "None came."}, "no-window")],
+    "not-started": [
+        (
+            {"outcome": "not-started", "summary": "Exit code 3.", "cause": "game"},
+            "did-not-start",
+        ),
+        (
+            {"outcome": "not-started", "summary": "No opener.", "cause": "computer"},
+            "could-not-look",
+        ),
+        # Kept before the cause was, so it says only that the start failed.
+        ({"outcome": "not-started", "summary": "It failed."}, "did-not-start"),
+    ],
+    "running": [({"outcome": "running", "summary": "Open."}, "could-not-look")],
+    "cannot-look": [(LOCKED, "could-not-look")],
 }
 
 
@@ -53,7 +79,7 @@ class LaunchGateTests(unittest.TestCase):
         def look(_program, _root, capture, **_options):
             if answer["outcome"] == "seen":
                 Image.new("RGB", (4, 4), "red").save(capture)
-            return dict(answer)
+            return {"screen": "real screen", **answer}
 
         with mock.patch.object(game_launch, "look", look):
             saw = launch_gate.run(
@@ -71,9 +97,9 @@ class LaunchGateTests(unittest.TestCase):
             return saw
         return launch_gate.look(self.workspace, PROJECT, self.game, step, list(read))
 
-    def package(self):
-        refusal = launch_gate.package(self.workspace, PROJECT, self.game)
-        return refusal and refusal[1]
+    def packaged(self):
+        kept = launch_gate.packaged(self.workspace, PROJECT, self.game)
+        return launch_gate.delivered(kept)["status"]
 
     def answer(self, choice="checked"):
         launch_gate.answer(
@@ -89,131 +115,176 @@ class LaunchGateTests(unittest.TestCase):
     def named(self, step, texts):
         return launch_gate.named(self.workspace, PROJECT, step, texts, PAIR)
 
-    def test_a_step_passes_once_its_picture_is_read_and_shows_every_named_text(self):
-        # Sacrificial Saint Charlotte was packaged on a simulated start, so
-        # neither its Japanese title nor its black picture held anything.
-        saw = self.check(UNTOUCHED)
-        # A drawn picture may be an error message, so someone reads it.
-        self.assertEqual(saw["state"], "look")
-        self.assertEqual(self.check(UNTOUCHED, read=["はじめから"])["state"], "passed")
-        # The title stays Japanese: what the assistant reads must show it.
-        texts = ["Sacrificial Saint", "New Game"]
-        saw = self.check(CANARY, texts=texts)
-        self.assertEqual((saw["state"], saw["unread"]), ("look", texts))
-        self.assertIn("doesn't show", saw["next"])
-        saw = self.check(CANARY, texts=texts, read=["はじめから"])
-        self.assertEqual((saw["state"], saw["unread"]), ("look", texts))
-        # A check again keeps the texts it named, and reads afresh.
-        saw = self.check(CANARY, titled("Sacrificial  SAINT Charlotte"))
-        self.assertEqual((saw["state"], saw["unread"]), ("look", ["New Game"]))
-        saw = launch_gate.look(
-            self.workspace, PROJECT, self.game, CANARY, ["New Game / Continue"]
-        )
-        self.assertEqual((saw["state"], saw["unread"]), ("passed", []))
-        # A title alone never passes: the picture is looked at too.
-        saw = self.check(FINAL, titled("New Game"), texts=["New Game"])
-        self.assertEqual((saw["state"], saw["unread"]), ("look", []))
-        self.assertEqual(self.package(), launch_gate.PACKAGE["look"])
+    def look(self, step, read):
+        return launch_gate.look(self.workspace, PROJECT, self.game, step, read)
 
-    def test_a_game_that_does_not_run_or_draw_fails_and_holds_only_the_patch(self):
-        for step in launch_gate.STEPS:
-            for answer in (
-                BLANK,
-                {**SEEN, "closed": True},
-                {"outcome": "no-window", "summary": "It showed no window."},
-                {"outcome": "not-started", "summary": "It did not start."},
-            ):
-                with self.subTest(step=step, answer=answer):
-                    saw = self.check(step, answer)
-                    self.assertEqual(saw["state"], "failed")
-                    # Translation never waits for a check (user, 2026-11-29);
-                    # the user hears of an early one, and packaging waits for
-                    # the last.
-                    final = step == FINAL
-                    self.assertEqual("go on without waiting" in saw["next"], not final)
-                    self.assertEqual("progress blocker" in saw["next"], final)
-                    with self.assertRaisesRegex(ValueError, "no picture"):
-                        launch_gate.look(
-                            self.workspace, PROJECT, self.game, step, ["Title"]
+    def test_every_outcome_of_a_look_ends_in_one_status(self):
+        self.assertEqual(set(LOOKS), set(launch_check.OUTCOMES))
+        reached = {"not-looked"}
+        for looks in LOOKS.values():
+            for answer, state in looks:
+                for step in launch_gate.STEPS:
+                    with self.subTest(step=step, answer=answer):
+                        launch_gate.forget(self.workspace, PROJECT)
+                        texts = [] if step == UNTOUCHED else ["New Game"]
+                        saw = self.check(step, answer, texts)
+                        reached.add(saw["state"])
+                        self.assertEqual(saw["state"], state)
+                        self.assertEqual(saw["status"], launch_gate.STATUS[state])
+                        self.assertEqual(
+                            saw["where"],
+                            ["the working folder", "this computer", "real screen"],
                         )
-            # One that passed before and fails now no longer passes.
-            texts = [] if step == UNTOUCHED else ["New Game"]
-            self.check(step, texts=texts, read=["New Game"])
-            self.assertEqual(self.step(step)["state"], "passed")
-            self.check(step, BLANK)
-            self.assertEqual(self.step(step)["state"], "failed")
-        self.assertEqual(self.package(), launch_gate.PACKAGE["failed"])
+                        self.assertNotRegex(saw["next"], "blocker|wait|pass")
+                        shown = self.step(step)
+                        self.assertEqual(shown["state"], state)
+                        self.assertEqual(shown["summary"], answer["summary"])
+                        self.assertEqual(shown["executable"], "Game.exe")
+                        # Words are read only of a window that drew and stayed.
+                        if state != "drew":
+                            with self.assertRaisesRegex(ValueError, "no picture"):
+                                self.look(step, ["New Game"])
+        for read, state in ((["New Game"], "seen"), ([], "not-shown")):
+            self.check(FINAL, texts=["New Game"])
+            reached.add(self.look(FINAL, read)["state"])
+        self.assertEqual(reached, set(launch_gate.STATUS))
 
-    def test_a_look_at_nothing_reads_as_that_and_takes_no_pass_away(self):
+    def test_a_named_word_shows_only_by_being_read_in_the_picture(self):
+        # Sacrificial Saint Charlotte was packaged on a simulated start, and on
+        # VX Ace a title read English while the game still showed Japanese.
+        texts = ["Sacrificial Saint", "New Game"]
+        saw = self.check(CANARY, titled("Sacrificial  SAINT Charlotte"), texts)
+        self.assertEqual((saw["state"], saw["unread"]), ("drew", texts))
+        saw = self.look(CANARY, ["はじめから"])
+        self.assertEqual((saw["state"], saw["unread"]), ("not-shown", texts))
+        self.assertEqual(saw["status"], "Translation not shown")
+        # One of them is enough for the fact, which names the others.
+        saw = self.look(CANARY, ["New Game / Continue"])
+        self.assertEqual((saw["state"], saw["unread"]), ("seen", texts[:1]))
+        self.assertIn("“Sacrificial Saint” was not read", saw["next"])
+        # A look again keeps the texts it named, and reads afresh.
+        saw = self.check(CANARY, titled("Sacrificial Saint"))
+        self.assertEqual((saw["state"], saw["unread"]), ("drew", texts))
+        # A look in which no text was read at all is one too.
+        saw = self.look(CANARY, [])
+        self.assertEqual((saw["state"], saw["unread"]), ("not-shown", texts))
+        # The untouched game has no translation to see.
+        self.check(UNTOUCHED)
+        self.assertEqual(self.look(UNTOUCHED, ["はじめから"])["state"], "drew")
+        # With nothing named, nothing can be looked for.
+        self.check(FINAL)
+        with self.assertRaisesRegex(ValueError, "No text was named"):
+            self.look(FINAL, [])
+
+    def test_a_look_that_could_not_look_replaces_none_that_drew(self):
         # Behind a locked screen every game's window is hidden.
         for step in launch_gate.STEPS:
             saw = self.check(step, LOCKED)
-            self.assertEqual(saw["state"], "cannot-look")
             self.assertIn("says nothing about the game", saw["next"])
-            shown = self.step(step)
-            self.assertTrue(shown["hidden"])
-            self.assertEqual(shown["summary"], LOCKED["summary"])
+            self.assertTrue(self.step(step)["hidden"])
             texts = [] if step == UNTOUCHED else ["New Game"]
-            self.check(step, texts=texts, read=["New Game"])
+            read = self.check(step, texts=texts, read=["New Game"])
             for answer in (LOCKED, {"outcome": "running", "summary": "Already open."}):
-                self.assertEqual(self.check(step, answer)["state"], "passed")
-            self.assertEqual(self.step(step)["state"], "passed")
+                saw = self.check(step, answer)
+                self.assertEqual(saw["state"], read["state"])
+                self.assertIn("could not look this time", saw["next"])
+            # One that reads a window does, whatever it shows.
+            self.check(step, BLANK)
+            self.assertEqual(self.step(step)["state"], "blank")
 
     def test_the_final_step_stands_only_for_the_files_it_saw(self):
-        self.assertEqual(self.package(), launch_gate.PACKAGE["missing"])
-        title = titled("Saint Charlotte")
-        self.check(FINAL, title, texts=["Saint"], read=["New Game"])
-        self.assertIsNone(self.package())
-        self.assertEqual(
-            launch_gate.packaged(self.workspace, PROJECT, self.game)["seen"], "passed"
-        )
+        self.assertEqual(self.packaged(), "Not looked")
+        self.check(FINAL, texts=["New Game"], read=["New Game"])
+        self.assertEqual(self.packaged(), "Translation seen")
         # As a game update or another correction changes them.
         self.patched.write_text('{"line": "Corrected"}', encoding="utf-8")
-        self.assertEqual(self.package(), launch_gate.PACKAGE["outdated"])
+        self.assertEqual(self.packaged(), "Not looked")
+        shown = self.step(FINAL)
         self.assertEqual(
-            launch_gate.packaged(self.workspace, PROJECT, self.game)["seen"], "unseen"
+            (shown["state"], shown["summary"], shown["checked_at"], shown["picture"]),
+            ("not-looked", launch_gate.CHANGED, None, False),
         )
+        # A bad look is its fact in the patch's record too.
         self.check(FINAL, BLANK)
-        self.assertEqual(self.package(), launch_gate.PACKAGE["failed"])
-        # So do both answers; a new check of the same files keeps them.
-        for choice in launch_gate.CHOICES:
+        self.assertEqual(self.packaged(), "Blank picture")
+        # So do both overrides; a new look at the same files keeps them.
+        for choice, words in launch_gate.ANSWERS.items():
             self.answer(choice)
-            self.assertIsNone(self.package())
-            self.check(FINAL, BLANK)
-            self.assertIsNone(self.package())
-            self.assertEqual(
-                launch_gate.packaged(self.workspace, PROJECT, self.game)["seen"],
-                choice,
-            )
+            self.assertEqual(self.packaged(), words)
+            self.check(FINAL, SEEN)
+            self.assertEqual(self.packaged(), words)
             self.patched.write_text(f'"{choice}"', encoding="utf-8")
-            self.assertIsNotNone(self.package())
+            self.assertEqual(self.packaged(), "Not looked")
 
-    def test_the_users_answer_is_the_finished_builds_alone_and_kept(self):
-        # A project prepared before this is asked once, at its next package.
+    def test_a_patch_packaged_before_looks_were_facts_reads_as_no_more(self):
+        at = "2026-11-29T09:00:00+00:00"
+        for seen, status in (
+            # A pass held a drawn window, but maybe its title alone.
+            ("passed", "A window drew"),
+            ("checked", "You checked it yourself"),
+            ("without", "You went on without it"),
+        ):
+            self.assertEqual(
+                launch_gate.delivered({"seen": seen, "at": at}),
+                {"status": status, "at": at},
+            )
+        self.assertIsNone(launch_gate.delivered({"seen": "unseen", "at": None}))
+        self.assertIsNone(launch_gate.delivered(None))
+
+    def test_records_from_before_looks_were_facts_show_one(self):
+        # As dev wrote them: no cause, no `looked`, texts the title passed.
+        path = self.workspace / "translation/projects" / PROJECT / launch_gate.RECORD
+        for answer, texts, read, state in (
+            (titled("New Game"), ["New Game"], ["Continue"], "not-shown"),
+            (SEEN, ["New Game"], ["New Game"], "seen"),
+            (SEEN, ["New Game"], [], "drew"),
+            (SEEN, [], [], "drew"),
+            ({"outcome": "not-started", "summary": "x"}, ["x"], [], "did-not-start"),
+        ):
+            with self.subTest(state=state, read=read):
+                launch_gate.forget(self.workspace, PROJECT)
+                self.check(FINAL, answer, texts)
+                self.answer("checked")
+                record = approval.opened(self.workspace, read_json(path))
+                saved = record["steps"][FINAL]
+                saved.pop("looked", None)
+                saved["check"].pop("screen")
+                saved["read"] = read
+                write_json(path, approval.sealed(self.workspace, record))
+                shown = self.step(FINAL)
+                # It names no screen, which it did not keep.
+                self.assertEqual((shown["state"], shown["where"]), (state, []))
+                self.assertEqual(shown["answer"]["status"], "You checked it yourself")
+
+    def test_the_users_override_is_the_finished_builds_alone_and_kept(self):
         self.assertEqual([row["step"] for row in self.view()["steps"]], [FINAL])
         self.check(FINAL, BLANK)
         self.answer("without")
         kept = self.step(FINAL)
         self.assertEqual(
             (kept["answer"]["choice"], kept["answer"]["by"], kept["state"]),
-            ("without", "user", "failed"),
+            ("without", "user", "blank"),
         )
         self.assertRegex(kept["answer"]["at"], r"^\d{4}-\d\d-\d\dT")
-        self.assertIsNone(self.package())
-        # One that needs none takes none, whatever it would be.
-        for choice in ("checked", "yes"):
-            with self.assertRaises(ValueError):
-                self.answer(choice)
-        # An early check the user heard of reads as it was, never as passed.
+        # It stands over any status, and the user may change it.
+        self.check(FINAL, texts=["New Game"], read=["New Game"])
+        self.answer("checked")
+        kept = self.step(FINAL)
+        self.assertEqual(
+            (kept["state"], kept["answer"]["status"]),
+            ("seen", "You checked it yourself"),
+        )
+        with self.assertRaises(ValueError):
+            self.answer("yes")
         self.check(CANARY, BLANK)
         self.assertEqual(
             [(row["step"], row["state"]) for row in self.view()["steps"]],
-            [(CANARY, "failed"), (FINAL, "failed")],
+            [(CANARY, "blank"), (FINAL, "seen")],
         )
         # Start over drops what was seen and answered.
         launch_gate.forget(self.workspace, PROJECT)
         self.assertEqual([row["step"] for row in self.view()["steps"]], [FINAL])
-        self.assertEqual(self.package(), launch_gate.PACKAGE["missing"])
+        self.assertEqual(self.packaged(), "Not looked")
 
     def test_no_file_an_assistant_writes_stands_in_for_a_check_or_an_answer(self):
         self.answer()
@@ -226,16 +297,17 @@ class LaunchGateTests(unittest.TestCase):
             [],
         ):
             write_json(path, forged)
-            self.assertEqual(self.package(), launch_gate.PACKAGE["missing"])
+            self.assertEqual(self.packaged(), "Not looked")
         path.write_text("{", encoding="utf-8")
-        self.assertEqual(self.package(), launch_gate.PACKAGE["missing"])
+        self.assertEqual(self.packaged(), "Not looked")
         write_json(path, signed)
-        self.assertIsNone(self.package())
+        self.assertEqual(self.packaged(), "You checked it yourself")
         # Nor one this profile signed for another project.
         other = path.parent.with_name("b" * 32)
         other.mkdir()
         write_json(other / launch_gate.RECORD, signed)
-        self.assertIsNotNone(launch_gate.package(self.workspace, "b" * 32, self.game))
+        row = launch_gate.packaged(self.workspace, "b" * 32, self.game)
+        self.assertIsNone(row["answer"])
         # A picture put in the place of the one a check saved is not read.
         self.check(CANARY, texts=["New Game"])
         (self.game / launch_gate.capture_path(CANARY)).write_bytes(b"another")
@@ -266,10 +338,9 @@ class LaunchGateTests(unittest.TestCase):
         self.assertEqual(self.named(CANARY, None), [])
         self.assertEqual(self.step(CANARY)["texts"], ["New Game"])
 
-    def test_the_users_own_check_again_never_passes_by_itself(self):
-        # They look themselves; without texts nothing says what must show.
+    def test_the_users_own_check_says_no_more_than_that_a_window_drew(self):
         saw = self.check(FINAL)
-        self.assertEqual(saw["state"], "look")
+        self.assertEqual(saw["state"], "drew")
         url = launch_gate.picture(self.workspace, PROJECT, self.game, FINAL)["url"]
         self.assertTrue(url.startswith("data:image/png;base64,"))
 

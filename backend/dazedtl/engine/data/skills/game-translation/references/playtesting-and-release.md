@@ -13,20 +13,33 @@ Sacrificial Saint Charlotte was translated whole, packaged and reported working,
 Its canary and final build had been proved by a simulated start, which skips the launcher and the patch's hook, and the look at the game had been left for later.
 DazedTL now starts the game itself, as its user's double-click does, and reads that game's window alone.
 
-| Point | Command | Passes when |
+| Point | Command | What you look for |
 | --- | --- | --- |
-| The untouched game, before any other work | `launch-check --step untouched` | It opens, stays open and draws, and you read its picture. |
-| The canary, installed, before bulk translation | `launch-check --step canary --text ...` | The same, and every string you named shows in the window's title or in what you read. |
-| The finished build, before `operation package` | `launch-check --step final --text ...` | As the canary, for the files being packaged; a changed file asks again. |
+| The untouched game, before any other work | `launch-check --step untouched` | It opens, stays open and draws. |
+| The canary, installed, before bulk translation | `launch-check --step canary --text ...` | The same, and the strings you named, in the picture. |
+| The finished build, before `operation package` | `launch-check --step final --text ...` | As the canary; a look is of the files as they were, so look again at changed ones. |
 
-- Each check saves the window's picture: open it, look at it, and record what you read with `launch-check --step <step> --looked "<text>"`, once per text.
-  Name only what the picture shows: an error message, Japanese menus or a corner of a picture is a check that did not pass, whatever the title says.
-- Nothing stands in for a check: no simulated start, no start of the engine or player without the game's own launcher, no capture of your own, no note in `status.md`.
-- A check that does not pass prints what to do next: fix what you installed and check again.
-  The first two hold nothing back: what you cannot fix, you tell the user plainly, the untouched game before any other work, and go on; it is never reported as passed.
-  Packaging waits for the last: what you cannot fix there goes to the user as the progress blocker.
-  They answer under Launch check on DazedTL's Progress tab, and `launch-check --step final --wait <minutes>` waits for it.
-- "Cannot look" means the screen was off or locked, or this desktop shows DazedTL no windows; it says nothing about the game, so never report it as the game failing.
+Each look ends in one fact, with what was started, where, and a sentence on what its window showed:
+
+- **Could not look**: the reason is this computer, such as a screen that is off or locked, a game already open or nothing here that opens such a file.
+  It says nothing about the game, so never report it as the game failing.
+- **Did not start**: the reason is the game's own file or its start.
+- **No window**: none came in time, or the game closed before one did.
+- **Blank picture**: the window's picture is blank or mostly blank.
+- **A window drew, then closed**: the game closed by itself, so no reading of its picture is taken.
+- **A window drew**: it drew and stayed; nobody has read the translation in it.
+- **Translation seen** and **Translation not shown**: at least one of the strings you named was read in the picture, or none was.
+
+What you do with it:
+
+- Each look saves the window's picture: open it, look at it, and record what you read with `launch-check --step <step> --looked "<text>"`, once per text, or `--looked` alone when you read none.
+  Name only what the picture shows, whatever the title says: it counts for nothing.
+- Judge the fact yourself: the build, this computer, a launcher, a slow start, or a screen with no text.
+  A window may be a launcher or an error message, so the fact alone never says the game works.
+- Fix what is the build's and look again, at most twice for the same files.
+  What you could not fix or see you tell the user plainly, the untouched game's before any other work, and go on: no look holds back translation or packaging.
+  Never report more than the look did.
+- Nothing stands in for a look: no simulated start, no start of the engine or player without the game's own launcher, no capture of your own, no note in `status.md`.
 
 ## Run a CANARY before a single line is translated
 
@@ -42,9 +55,9 @@ the file naming, or the translation itself, and telling those apart costs hours.
 Doing it first costs ten minutes and it does not need the API at all.
 
 **Pick canary strings that are visible without playing**, so the check needs no
-input: the launch check reads the window's title itself and saves the title
-screen for you to read. Text the untouched game already shows proves nothing,
-and neither does the title alone, which some patches set apart from the text.
+input: the launch check saves the title screen for you to read. Text the
+untouched game already shows proves nothing, and the window's title, which some
+patches set apart from the text, shows none of them.
 The strings must also read back from the installed files and survive the
 engine's round trip, beside the launch check and never in its place.
 

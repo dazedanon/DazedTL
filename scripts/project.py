@@ -181,19 +181,6 @@ def launched(workspace, project_id, operation):
     return operation["result"]
 
 
-def settled(workspace, params, result, minutes):
-    """Waits until the finished build's launch check passes or the user
-    answers it in the app, then replies with where it stands."""
-    deadline = time.monotonic() + minutes * 60
-    while True:
-        step = result["launch"]["steps"][-1]
-        remaining = deadline - time.monotonic()
-        if step["stands"] or remaining <= 0:
-            return step
-        time.sleep(min(10, remaining))
-        result = call(workspace, "translation_launch_check", params)
-
-
 def wait_capture(workspace, params, result, minutes):
     """Waits while the game shows the shortened labels, then returns how each
     one shows on its screen."""
@@ -457,27 +444,23 @@ def main():
         "--step",
         choices=LAUNCH_STEPS,
         help="Check the game at one of the points of its work: untouched, before any other work; canary, the first "
-        "translated text installed, before bulk translation; final, the finished build, which packaging waits for",
+        "translated text installed, before bulk translation; final, the finished build. It reports a fact and holds "
+        "nothing back",
     )
     launch_check.add_argument(
         "--text",
         action="append",
         metavar="TEXT",
-        help="With --step canary or final: a translated text the game shows once it is open, which must show in "
-        "the window's title or in the picture; repeat for each. A later check of the step keeps the texts it had",
+        help="With --step canary or final: a translated text the game shows once it is open, to look for in the "
+        "picture; repeat for each. A later check of the step keeps the texts it had",
     )
     launch_check.add_argument(
         "--looked",
-        action="append",
+        action="extend",
+        nargs="*",
         metavar="TEXT",
-        help="With --step: start nothing, and record a text you read in the picture its last check saved; repeat for each",
-    )
-    launch_check.add_argument(
-        "--wait",
-        type=float,
-        default=0,
-        metavar="MINUTES",
-        help="With --step final: start nothing, and wait up to MINUTES until it passes or the user answers it in DazedTL",
+        help="With --step: start nothing, and record each text you read in the picture its last check saved, or none "
+        "when you looked and read none",
     )
     launch_check.add_argument(
         "--report",
@@ -667,22 +650,19 @@ def main():
             if args.command == "window-title" and args.title is not None:
                 params["title"] = args.title
             if args.command == "launch-check":
-                if sum((args.report, bool(args.looked), args.wait > 0)) > 1:
-                    parser.error("--report, --looked and --wait go one at a time")
-                if (args.report or args.looked or args.wait > 0) and (
-                    args.exe or args.text
-                ):
+                looked = args.looked is not None
+                if args.report and looked:
+                    parser.error("--report and --looked go one at a time")
+                if (args.report or looked) and (args.exe or args.text):
                     parser.error(
-                        "--exe and --text start a check, which --report, --looked "
-                        "and --wait do not"
+                        "--exe and --text start a check, which --report and "
+                        "--looked do not"
                     )
                 if args.report and args.step:
                     parser.error("--report prints every step")
-                if (args.text or args.looked) and not args.step:
+                if (args.text or looked) and not args.step:
                     parser.error("--text and --looked go with --step")
-                if args.wait > 0 and args.step != LAUNCH_STEPS[-1]:
-                    parser.error("--wait goes with --step final, all that waits")
-                if args.report or args.wait > 0:
+                if args.report:
                     params["report"] = True
                 else:
                     for key, value in (
@@ -691,7 +671,7 @@ def main():
                         ("texts", args.text),
                         ("looked", args.looked),
                     ):
-                        if value:
+                        if value is not None:
                             params[key] = value
             if args.command == "hook-probes" and args.keep and not args.check:
                 parser.error("--keep goes with --check")
@@ -831,11 +811,9 @@ def main():
             if args.command in {"compile", "organize"}:
                 result = prepared(args.workspace, args.project, result)
             if args.command == "launch-check":
-                if args.wait > 0:
-                    result = settled(args.workspace, params, result, args.wait)
-                elif "operation" in result:
+                if "operation" in result:
                     result = launched(args.workspace, args.project, result["operation"])
-                elif args.looked:
+                elif args.looked is not None:
                     result = result["looked"]
             if args.command == "run" and args.wait > 0:
                 result = wait(args.workspace, params, result, args.wait)

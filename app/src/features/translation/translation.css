@@ -406,59 +406,12 @@
   font-size: var(--font-control);
   line-height: 1.5;
 }
-/* The launch check: the game's window as it was seen, beside what DazedTL
-   says of it and the user's answers. */
-.launch-check {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-4) var(--space-5);
-}
-.launch-check-said {
-  flex: 1 1 22rem;
-  min-width: 0;
-}
-.launch-check-said > p {
-  margin: 0 0 var(--space-2);
-  max-width: var(--measure);
-}
-.launch-check + .action-row,
-.launch-running + .action-row {
-  border-top: 1px solid var(--color-border);
-}
-.launch-check-said > .actions {
-  margin-top: var(--space-4);
-}
-.launch-picture {
-  flex: 0 0 auto;
-  align-self: flex-start;
-  width: 15rem;
-  padding: 0;
-  border: 1px solid var(--color-border);
-  border-radius: var(--control-radius);
-  background: var(--color-canvas-overlay);
-  overflow: hidden;
-  cursor: zoom-in;
-}
-.launch-picture > img {
-  display: block;
-  width: 100%;
-  height: auto;
-}
-.launch-picture-full img {
+/* The launch check's details: the game's window as it was seen. */
+.launch-details img {
   display: block;
   max-width: 100%;
   height: auto;
   margin: 0 auto;
   border: 1px solid var(--color-border);
   border-radius: var(--control-radius);
-}
-.launch-running > p {
-  margin: 0;
-}
-.launch-running {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3) var(--space-5);
 }

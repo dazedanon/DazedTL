@@ -83,6 +83,14 @@ static class StandinGame
         };
         // A game that asks "Quit?" stays open when its window is closed.
         form.FormClosing += (sender, closing) => closing.Cancel = stays;
+        double closes = Setting(settings, "closes", 0.0);
+        if (closes > 0)
+            form.Shown += (sender, shown) =>
+            {
+                var left = new System.Windows.Forms.Timer { Interval = (int)(closes * 1000) };
+                left.Tick += (timer, ticked) => Environment.Exit(0);
+                left.Start();
+            };
         Application.Run(form);
         if (unpacked != null) Directory.Delete(unpacked, true);
         return 0;

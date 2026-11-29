@@ -2,4 +2,4 @@
 
 ### Added
 
-- **Assistant-led:** DazedTL starts the game to see it run, and packaging waits until the finished build was seen or you answer under Launch check.
+- **Assistant-led:** DazedTL starts the game to see it run, and Progress shows what it saw of the finished build under Launch check.

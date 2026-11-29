@@ -191,7 +191,8 @@ def _command(path, entry, target):
     if not took:
         raise NotStarted(
             f"{entry.get('Name') or path.name}, which opens Windows programs "
-            "on this computer, takes no file to open."
+            "on this computer, takes no file to open.",
+            "computer",
         )
     return command
 
@@ -222,13 +223,15 @@ def start(executable):
         raise NotStarted(
             "No application on this computer is set to open Windows programs "
             "(.exe). Set one, such as Wine or a game launcher, as the "
-            "application that opens them, then check again."
+            "application that opens them, then check again.",
+            "computer",
         )
     entry = _groups(path)["Desktop Entry"]
     if entry.get("Terminal", "").lower() == "true":
         raise NotStarted(
             f"{entry.get('Name') or path.name}, which opens Windows programs "
-            "on this computer, runs in a terminal, which DazedTL does not open."
+            "on this computer, runs in a terminal, which DazedTL does not open.",
+            "computer",
         )
     return Start(
         _command(path, entry, executable),
@@ -432,7 +435,9 @@ class Desktop:
         except OSError as error:
             raise NotStarted(
                 f"{Path(plan.command[0]).name} could not be run: "
-                f"{error.strerror or error}."
+                f"{error.strerror or error}.",
+                # An opener that can't be run is no fault of the game's.
+                "game" if plan.direct else "computer",
             ) from None
         return plan.how
 

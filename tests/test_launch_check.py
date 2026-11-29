@@ -261,6 +261,15 @@ class LookTests(Games):
         # made by this launch, went with it.
         self.assertEqual(list(self.temporary.iterdir()), [])
 
+    def test_a_window_that_drew_and_then_closed_says_so(self):
+        folder, program = self.game(closes=1.5)
+        with mock.patch.object(game_launch, "STILL", 1000):
+            answer, _capture = self.look(folder, program)
+        self.assertEqual(answer["outcome"], "seen", answer)
+        self.assertFalse(answer["picture"]["blank"])
+        self.assertTrue(answer["closed"])
+        self.assertIn("closed by itself", answer["summary"])
+
     def test_a_start_that_fails_says_so_and_saves_nothing(self):
         folder, program = self.game(exit=3)
         answer, capture = self.look(folder, program)
@@ -269,6 +278,7 @@ class LookTests(Games):
             # What opens the program ended before any process ran it.
             self.assertEqual(answer["outcome"], "not-started", answer)
             self.assertIn("exit code 3", answer["summary"])
+            self.assertEqual(answer["cause"], "game")
         else:
             # On Windows the program itself ran, for a moment that a look
             # may or may not have seen.
@@ -314,6 +324,16 @@ class LookTests(Games):
         self.assertFalse(self.running(folder))
 
 
+@unittest.skipUnless(WINDOWS, "How Windows opens a file.")
+class WindowsStartTests(Games):
+    def test_a_program_that_cannot_run_is_the_games_own_cause(self):
+        folder, program = self.game()
+        program.write_bytes(b"MZ" + bytes(62))
+        answer, _capture = self.look(folder, program)
+        self.assertEqual(answer["outcome"], "not-started", answer)
+        self.assertEqual(answer["cause"], "game", answer)
+
+
 @unittest.skipUnless(LINUX, "How Linux desktops open a file.")
 class OpenerTests(Games):
     def test_no_application_for_windows_programs_is_not_a_start(self):
@@ -322,7 +342,31 @@ class OpenerTests(Games):
         answer, capture = self.look(folder, program)
         self.assertEqual(answer["outcome"], "not-started", answer)
         self.assertIn("No application on this computer", answer["summary"])
+        self.assertEqual(answer["cause"], "computer")
         self.assertFalse(capture.exists())
+
+    def test_a_file_that_cannot_be_run_is_the_games_own_cause(self):
+        folder, program = self.game()
+        for head in (b"GIF89a", b"#!/bin/sh\n", None):
+            if head is None:
+                program.unlink()
+            else:
+                program.write_bytes(head)
+            answer, _capture = self.look(folder, program)
+            self.assertEqual(answer["outcome"], "not-started", answer)
+            self.assertEqual(answer["cause"], "game", answer)
+
+    def test_an_opener_that_takes_no_file_or_a_terminal_is_this_computers(self):
+        folder, program = self.game()
+        entry = self.scratch / "share/applications/standin.desktop"
+        for line in ("Exec=true", "Exec=true %f\nTerminal=true", "Exec=/nowhere %f"):
+            entry.write_text(
+                f"[Desktop Entry]\nType=Application\nName=Opener\n{line}\n",
+                encoding="utf-8",
+            )
+            answer, _capture = self.look(folder, program)
+            self.assertEqual(answer["outcome"], "not-started", answer)
+            self.assertEqual(answer["cause"], "computer", answer)
 
     def hands_off(self):
         """The opener becomes a launcher that hands the game to a runner of

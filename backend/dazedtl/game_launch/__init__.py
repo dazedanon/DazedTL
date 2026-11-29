@@ -8,11 +8,17 @@ with a sentence a person can act on.
   how much of its picture is drawn, the picture is saved, and `closed` says
   that the window or the game then went away by itself.
 - `no-window`: the game started and showed no window in time.
-- `not-started`: the start itself failed, with the reason.
+- `not-started`: the start itself failed, with the reason, and `cause` says
+  whether the `game`'s own file or start failed or this `computer` cannot
+  start such a file.
 - `running`: the game was already running, so nothing was started.
 - `cannot-look`: DazedTL has no way to read the window on this desktop, or
-  nothing shows the window now, as behind a locked screen (`hidden`); a
-  caller asks the user to look instead. This never means the game failed.
+  nothing shows the window now, as behind a locked screen (`hidden`). This
+  never means the game failed.
+
+Each answer names its `screen`: the display of the session DazedTL runs in,
+the only one it looks at, is the "real screen". It does not see whether that
+session's own display is a virtual one, as a test's is.
 
 What it promises, whatever the desktop (the modules beside this one say how
 each keeps them):
@@ -82,6 +88,10 @@ BLANK = 0.2
 SAME = 2.0
 
 
+# The display a look is made on.
+SCREEN = "real screen"
+
+
 def _desktop(root):
     if sys.platform.startswith("linux"):
         from ._linux import Desktop
@@ -113,7 +123,13 @@ def look(
     *stopped* is asked between looks and ends the look early with
     InterruptedError, the game closed first; *progress* is told each step.
     """
-    progress = progress or (lambda _message: None)
+    answer = _look(
+        executable, root, capture, stopped, progress or (lambda _message: None)
+    )
+    return {**answer, "screen": SCREEN}
+
+
+def _look(executable, root, capture, stopped, progress) -> dict[str, Any]:
     root = Path(os.path.realpath(root))
     executable = Path(os.path.realpath(executable))
     name = executable.name
@@ -139,6 +155,7 @@ def look(
             return {
                 "outcome": "not-started",
                 "summary": str(error),
+                "cause": error.cause,
                 "desktop": desktop.name,
             }
         answer: dict[str, Any] = {
@@ -195,8 +212,9 @@ def _watch(desktop, name, stopped, progress) -> tuple[dict[str, Any], Any]:
         return {
             "outcome": "seen",
             "summary": f"{name} showed a window titled “{window.caption}” "
-            f"after {seconds:.0f} second{'' if round(seconds) == 1 else 's'}; "
-            f"its picture is {words}.{ending}",
+            f"of {window.width} x {window.height} pixels after {seconds:.0f} "
+            f"second{'' if round(seconds) == 1 else 's'}; its picture is "
+            f"{words}.{ending}",
             "window": _window(window, seconds),
             "picture": {
                 "drawn": share,
@@ -293,6 +311,7 @@ def _watch(desktop, name, stopped, progress) -> tuple[dict[str, Any], Any]:
                     if code
                     else "without starting the game."
                 ),
+                "cause": "game",
             }, None
         limit = LONGEST_SECONDS if last else WINDOW_SECONDS
         if now - started >= limit:

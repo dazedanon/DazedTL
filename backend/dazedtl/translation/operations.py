@@ -510,11 +510,6 @@ def _execute(engine, workspace, job, plan, stopped, progress, resources):
             )
         engine.outside_edits(source)
         save(for_action(action), manifest_path)
-        if planned is None and (
-            refusal := launch_gate.package(workspace, job["project_id"], source)
-        ):
-            # What the checkpoint took in is packaged too, so it was checked.
-            raise ValueError(refusal[0])
         manifest = runtime_manifest(source, manifest_path)
         if planned:
             output = release_destination(

@@ -475,10 +475,10 @@ export type PlaytestOptions = {
   editorCmd: string;
 };
 
-/** How a patch's build was seen: by its launch check, by the user, not at
-all because the user went on without it, or not at all. */
+/** What was seen of a patch's build: its look's status, or the user's
+override, in the words its row shows, and when. */
 export type PackagedLaunch = {
-  seen: "passed" | "checked" | "without" | "unseen";
+  status: string;
   at: string | null;
 };
 
@@ -2140,10 +2140,12 @@ export type LaunchCheck = {
   checked_at: string;
   executable: string;
   outcome: "seen" | "no-window" | "not-started" | "running" | "cannot-look";
+  cause?: "game" | "computer";
   summary: string;
   current: boolean;
   files: number;
   desktop?: string;
+  screen?: string;
   opened?: string;
   started_at?: string;
   window?: LaunchWindow;
@@ -2154,43 +2156,62 @@ export type LaunchCheck = {
   hidden?: boolean;
 };
 
-/** The user's own answer, in the app, for the finished build's launch
-check: they checked the game themselves, or go on without it. */
+/** The user's override, in the app, of the finished build's status, with
+its own words: they checked the game themselves, or go on without it. */
 export type LaunchAnswer = {
+  status: string;
   choice: "checked" | "without";
   by: "user";
   at: string;
 };
 
 /** One of the points of a project's work the launch check is run for
-(translation/launch_gate): where its check stands, and for the finished
-build whether it or the user's answer lets the patch be packaged
-(`stands`). */
+(translation/launch_gate), and the fact its look ended in. */
 export type LaunchStep = {
   step: "untouched" | "canary" | "final";
-  state: "missing" | "cannot-look" | "failed" | "look" | "outdated" | "passed";
-  stands: boolean;
+  state:
+    | "not-looked"
+    | "could-not-look"
+    | "did-not-start"
+    | "no-window"
+    | "blank"
+    | "closed"
+    | "drew"
+    | "seen"
+    | "not-shown";
+  status: string;
   summary: string;
   caption: string;
   hidden: boolean;
   checked_at: string | null;
+  executable: string;
+  where: string[];
   picture: boolean;
   texts: string[];
   unread: string[];
   answer: LaunchAnswer | null;
 };
 
-/** The launch check's early steps that were checked and its final one,
-and why the patch waits, "" when it doesn't. */
+/** The launch check's early steps that were looked at and its final one. */
 export type LaunchSteps = {
   steps: LaunchStep[];
-  package: string;
 };
 
 /** Where a step stands once its picture was read. */
 export type LaunchLooked = {
   step: "untouched" | "canary" | "final";
-  state: "missing" | "cannot-look" | "failed" | "look" | "outdated" | "passed";
+  state:
+    | "not-looked"
+    | "could-not-look"
+    | "did-not-start"
+    | "no-window"
+    | "blank"
+    | "closed"
+    | "drew"
+    | "seen"
+    | "not-shown";
+  status: string;
+  where: string[];
   unread: string[];
   next: string;
 };

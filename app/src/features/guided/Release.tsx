@@ -247,18 +247,9 @@ export function ReleaseContent({
   );
 }
 
-/** How the finished build a patch holds was seen running. */
-function packagedLaunch({ seen, at }: PackagedLaunch) {
-  const when = at ? ` · ${new Date(at).toLocaleString()}` : "";
-  return (
-    {
-      passed: "Seen running on this computer",
-      checked: "You checked the finished build yourself",
-      without: "Packaged without a launch check, as you chose",
-      unseen: "Not seen running on this computer",
-    }[seen] + when
-  );
-}
+/** What was seen of the finished build a patch holds. */
+const packagedLaunch = ({ status, at }: PackagedLaunch) =>
+  `Launch check: ${status}` + (at ? ` · ${new Date(at).toLocaleString()}` : "");
 
 /**
  * A saved release ZIP: whether it is still on disk and matches the game, its
@@ -272,9 +263,12 @@ export function ReleaseArtifactRow({
   build,
   open,
   outdatedNote,
+  launch = artifact.launch,
 }: {
   title: string;
   artifact: ReleaseArtifact;
+  /** What its build's launch check saw; null where that shows elsewhere. */
+  launch?: PackagedLaunch | null;
   build?: string;
   open: ReactNode;
   outdatedNote?: ReactNode;
@@ -308,7 +302,7 @@ export function ReleaseArtifactRow({
           <small>
             <PathText path={artifact.path} />
           </small>
-          {artifact.launch && <small>{packagedLaunch(artifact.launch)}</small>}
+          {launch && <small>{packagedLaunch(launch)}</small>}
           {artifact.available &&
             !artifact.current &&
             (outdatedNote === undefined ? (

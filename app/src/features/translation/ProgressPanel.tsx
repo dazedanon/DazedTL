@@ -43,7 +43,7 @@ import {
 import { assistantRunState, phaseStates } from "./assistantPhases";
 import { DeclinedLines } from "./DeclinedLines";
 import { LaunchCheck, launchRunning } from "./LaunchCheck";
-import { launchAsked, launchShown } from "./launchSteps";
+import { launchShown } from "./launchSteps";
 import { modeLabels } from "./OptionsPanel";
 import { OpenReleaseFolder, patchWaiting } from "./ReleaseTab";
 import { ReleaseArtifactRow } from "../guided/Release";
@@ -116,12 +116,11 @@ export function ProgressPanel({
     !estimateOutdated(run) &&
     now - new Date(activity!).getTime() > QUIET_MINUTES * 60_000;
   const launch = state.launch;
-  const asked = !!launch && launchAsked(state, launch);
-  const launchCheck = launch && launchShown(state, launch) && (
+  const shown = launch && launchShown(state, launch) ? launch : undefined;
+  const launchCheck = shown && (
     <LaunchCheck
       state={state}
-      launch={launch}
-      asked={asked}
+      launch={shown}
       running={launchRunning(attempt)}
       action={action}
     />
@@ -131,8 +130,8 @@ export function ProgressPanel({
     (job) =>
       job.kind === "operation" &&
       job.action !== "start_over" &&
-      // Its panel shows it, once the patch waits for it.
-      !(asked && job.action === "launch_check") &&
+      // Its panel shows it.
+      !(shown && job.action === "launch_check") &&
       !job.finishes &&
       job.id !== redo?.id &&
       ["running", "waiting"].includes(job.status),
@@ -157,8 +156,6 @@ export function ProgressPanel({
           Change
         </Button>
       </p>
-      {/* What the work waits for comes first, so its actions show. */}
-      {asked && launchCheck}
       <AssistantTask
         state={status}
         progress={activity && "last active " + timeAgo(activity, now)}
@@ -247,12 +244,14 @@ export function ProgressPanel({
             )}
           </p>
         )}
-        {(patch || feedback) && (
+        {(patch || shown || feedback) && (
           <ActionList>
             {patch && (
               <ReleaseArtifactRow
                 title="Patch ZIP"
                 artifact={patch}
+                // The row below says what was seen of the build.
+                launch={shown ? null : patch.launch}
                 // A patch that can't be compared keeps the row's own note.
                 outdatedNote={
                   patch.current === false
@@ -268,12 +267,12 @@ export function ProgressPanel({
                 }
               />
             )}
+            {launchCheck}
             {feedback}
           </ActionList>
         )}
         {operation && <JobStatus job={operation} />}
       </AssistantTask>
-      {!asked && launchCheck}
       {declined && (
         <DeclinedLines
           run={declined}

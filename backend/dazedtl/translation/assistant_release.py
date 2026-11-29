@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING
 from dazedtl.actions import history_label
 from dazedtl.storage import write_json
 
-from . import originals
+from . import launch_gate, originals
 from .files import digest, read_json
 from .operations import (
     lifecycle,
@@ -173,9 +173,9 @@ class AssistantRelease:
                     "current": current(value, root)
                     if stamped or value.get("outdated")
                     else None,
-                    # How its build was seen running (launch_gate); none for
-                    # one packaged before that was asked.
-                    "launch": value.get("launch"),
+                    # What was seen of its build; none for one packaged before
+                    # looks were kept.
+                    "launch": launch_gate.delivered(value.get("launch")),
                 }
             )
         return {"form": self.form(project_id), "artifacts": artifacts}

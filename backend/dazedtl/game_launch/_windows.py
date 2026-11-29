@@ -45,6 +45,9 @@ _NO_ASYNC = 0x100
 _NO_UI = 0x400
 _SHOW = 1
 _CLOAKED = 14
+# Why Windows opened nothing that says nothing of the file: no program is set
+# to open it, the user refused it, or a policy of this computer's did.
+_COMPUTERS = (1155, 1223, 1260)
 _CLOSE = 0x10
 _CLIENT_ONLY = 0x1
 _FULL_CONTENT = 0x2
@@ -317,7 +320,8 @@ class Desktop:
         if not opened:
             raise NotStarted(
                 f"Windows could not open {executable.name}: "
-                f"{ctypes.FormatError(code).strip()}"  # type: ignore[attr-defined]
+                f"{ctypes.FormatError(code).strip()}",  # type: ignore[attr-defined]
+                "computer" if code in _COMPUTERS else "game",
             )
         self.launch = request.process or None
         if self.launch:

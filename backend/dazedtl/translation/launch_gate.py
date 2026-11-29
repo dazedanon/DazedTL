@@ -1,32 +1,24 @@
-"""The launch check at the points of a project's work it is run for: the game
-has to be seen running on its user's computer before its patch is packaged,
-or the user has to say in the app that the work goes on without it.
+"""The launch check at the points of a project's work it is run for, and the
+one fact each look ends in (STATUS).
 
 Three steps, each the launch check (launch_check) run for its own point:
 
-- `untouched`: the game as it came, before any other work, so a game that
-  does not start or draw here is known before anything is done to it.
-- `canary`: the first translated text, installed as players will get it, so a
-  delivery that does not reach the running game is known before the text is
-  translated.
+- `untouched`: the game as it came, before any other work.
+- `canary`: the first translated text, installed as players will get it.
 - `final`: the finished build, in the QA phase.
 
-Only the patch waits, for the last (`package`), which is the one Progress
-shows: the assistant tells the user what the first two saw, and they hold
-nothing back, since translation never waits for a launch check (user,
-2026-11-29).
+A look reports what was started, where, and what its window showed, and never
+says that the game works or is broken: the assistant judges it. Nothing waits
+for one, and a bad one refuses nothing (user, 2026-11-29). The window's title
+is reported and is none of the words the assistant named; only what it read
+in the picture is (`look`).
 
-A step passes only by what the check read off the game's own window: it
-opened, stayed open and drew a picture, the assistant read that picture
-(`look`), since an error message is drawn as well, and every translated text
-it named beforehand shows in the window's title or in what it read. A check
-that could not look, such as behind a locked screen, says nothing of the
-game, so it replaces no pass. Only the user's own answer stands in for the
-final check (`answer`), which no helper command reaches.
+The user may override the finished build's status with their own words
+(`answer`), which no helper command reaches.
 
 The steps are kept in the project's records (RECORD), outside the game the
 assistant works in, and signed as an approval is (approval), so no file an
-assistant writes stands in for a check or an answer. The final step, checked
+assistant writes stands in for a look or an answer. The final step, looked at
 or answered, stands for the game's files as they were, by the rule a built
 ZIP stays current (release.stands).
 """
@@ -48,11 +40,31 @@ from .files import project_path, read_evidence, read_json
 UNTOUCHED, CANARY, FINAL = STEPS = ("untouched", "canary", "final")
 RECORD = "launch-steps.json"
 VERSION = 1
-# The user's answers: they looked at the running game, or go on without.
-CHECKED, WITHOUT = CHOICES = ("checked", "without")
+# The user's override of the finished build's status, and its words.
+ANSWERS = {
+    "checked": "You checked it yourself",
+    "without": "You went on without it",
+}
+# What a look says, one fact each.
+STATUS = {
+    "not-looked": "Not looked",
+    "could-not-look": "Could not look",
+    "did-not-start": "Did not start",
+    "no-window": "No window",
+    "blank": "Blank picture",
+    "closed": "A window drew, then closed",
+    "drew": "A window drew",
+    "seen": "Translation seen",
+    "not-shown": "Translation not shown",
+}
+# The ones in which a window drew and stayed, so its picture can be read.
+DREW = ("drew", "seen", "not-shown")
+CHANGED = "The game's files changed since the last look."
 # What of a check each step keeps.
 KEPT = (
     "outcome",
+    "cause",
+    "screen",
     "summary",
     "checked_at",
     "executable",
@@ -67,14 +79,6 @@ NAMES = {
     UNTOUCHED: "the untouched game",
     CANARY: "the canary",
     FINAL: "the finished build",
-}
-# Why the patch waits, in the user's terms, by where the final check stands.
-PACKAGE = {
-    "missing": "The finished build hasn't been seen running on this computer.",
-    "cannot-look": "DazedTL couldn't look at the finished build when it started it.",
-    "failed": "The finished build didn't pass its launch check.",
-    "look": "Nobody has looked at the finished build's picture yet.",
-    "outdated": "The game's files changed since the finished build was checked.",
 }
 # The records as polls read them, each while its file holds.
 _records = Digests(limit=64)
@@ -104,18 +108,15 @@ def run(
     progress,
 ):
     """Runs the launch check for *step* and keeps what it saw; *texts* are
-    the translated texts it must show, the last ones named when empty, and
-    *paths* the patch's files. Returns the check with where the step
-    stands."""
+    the translated texts to look for, the last ones named when empty, and
+    *paths* the patch's files. Returns the check with the step's status."""
     basis = release.basis(source, paths) if step == FINAL else None
     check = launch_check.run(source, executable, paths, stopped, progress)
     record = deepcopy(_record(workspace, project_id))
     saved = record["steps"].setdefault(step, {})
-    # A look at nothing takes no pass away.
-    if not (
-        check["outcome"] in {"cannot-look", "running"}
-        and _state(step, saved, source) == "passed"
-    ):
+    # A look that could not look replaces none in which a window drew.
+    kept = _seen(check) == "could-not-look" and _state(step, saved, source) in DREW
+    if not kept:
         picture = _keep_picture(source, step)
         record["steps"][step] = {
             **{key: saved[key] for key in ("answer",) if key in saved},
@@ -126,42 +127,50 @@ def run(
             **({"basis": basis} if basis else {}),
         }
         _save(workspace, project_id, record)
-    return {**check, **_reply(step, record, source)}
+    reply = _reply(step, record, source)
+    if kept:
+        reply["next"] = (
+            "DazedTL could not look this time, so the earlier look's status "
+            f"stays. {reply['next']}"
+        )
+    return {**check, **reply}
 
 
 def look(workspace, project_id, source, step, read):
     """Keeps the texts the assistant *read* in the picture of *step*'s last
-    check; refuses when there is no such picture to read."""
+    look, none when it could read none; refuses when there is no such picture
+    of a window that drew and stayed."""
     record = deepcopy(_record(workspace, project_id))
     saved = record["steps"].get(step) or {}
-    state = _state(step, saved, source)
-    if state not in {"look", "passed"}:
+    if _state(step, saved, source) not in DREW:
         raise ValueError(
             f"There is no picture of {NAMES[step]} to read: run launch-check "
             f"--step {step} first and follow what it prints."
+        )
+    if step != UNTOUCHED and not saved["texts"]:
+        raise ValueError(
+            "No text was named to look for. Run launch-check "
+            f"--step {step} --text with each translated text the game shows."
         )
     if not saved.get("picture") or _picture(source, step) != saved["picture"]:
         raise ValueError(
             "The picture that check saved is gone or changed. Run launch-check "
             f"--step {step} again."
         )
-    saved["read"] = list(
-        dict.fromkeys([*saved["read"], *_texts(read, "you read in the picture")])
-    )
+    new = _texts(read, "you read in the picture") if read else []
+    saved["read"] = list(dict.fromkeys([*saved["read"], *new]))
+    saved["looked"] = True
     _save(workspace, project_id, record)
     return _reply(step, record, source)
 
 
 def answer(workspace, project_id, source, choice, paths):
-    """Keeps the user's own answer for the finished build, which stands in
-    for its check, for the game's files *paths* as they are."""
-    if choice not in CHOICES:
+    """Keeps the user's own override of the finished build's status, for the
+    game's files *paths* as they are."""
+    if choice not in ANSWERS:
         raise ValueError("Choose one of the launch check's answers.")
     record = deepcopy(_record(workspace, project_id))
-    saved = record["steps"].setdefault(FINAL, {})
-    if _stands(saved, source):
-        raise ValueError("This launch check needs no answer anymore.")
-    saved["answer"] = {
+    record["steps"].setdefault(FINAL, {})["answer"] = {
         "choice": choice,
         "by": "user",
         "at": datetime.now(UTC).isoformat(timespec="seconds"),
@@ -171,9 +180,9 @@ def answer(workspace, project_id, source, choice, paths):
 
 
 def named(workspace, project_id, step, texts, pair):
-    """*texts* as *step* takes them: the translated texts that must show in
-    the running game, in the project's language *pair*. The assistant names
-    them before it looks; a step checked before keeps its own."""
+    """*texts* as *step* takes them: the translated texts to look for in the
+    running game, in the project's language *pair*. The assistant names them
+    before it looks; a step looked at before keeps its own."""
     if step == UNTOUCHED:
         if texts:
             raise ValueError("The untouched game shows no translated text to name.")
@@ -181,7 +190,7 @@ def named(workspace, project_id, step, texts, pair):
     saved = _record(workspace, project_id)["steps"]
     if not texts and (saved.get(step) or {}).get("texts"):
         return []
-    texts = _texts(texts, "the game must show once it is open")
+    texts = _texts(texts, "the game shows once it is open")
     before = _caption(saved.get(UNTOUCHED) or {})
     for text in texts:
         if source_left(text, "", pair["source"], pair["target"]):
@@ -196,44 +205,46 @@ def named(workspace, project_id, step, texts, pair):
     return texts
 
 
-def package(workspace, project_id, source):
-    """Why the patch waits, as (the assistant's next step, the user's
-    reason), or None."""
-    saved = _final(_record(workspace, project_id))
-    if _stands(saved, source):
-        return None
-    reason = PACKAGE[_state(FINAL, saved, source)]
-    return (
-        f"{reason[:-1]}: run launch-check --step final and follow what it prints.",
-        reason,
-    )
-
-
 def packaged(workspace, project_id, source):
-    """How the finished build a patch holds was seen, for the patch's own
-    record: `passed`, the user's answer, or `unseen`, and when."""
-    saved = _final(_record(workspace, project_id))
-    if _state(FINAL, saved, source) == "passed":
-        return {"seen": "passed", "at": saved["check"]["checked_at"]}
-    if _answered(saved, source):
-        return {"seen": saved["answer"]["choice"], "at": saved["answer"]["at"]}
-    return {"seen": "unseen", "at": None}
+    """What was seen of the build a patch holds, for the patch's own record:
+    the look's fact, when it was made, and the user's override."""
+    row = _view(FINAL, _final(_record(workspace, project_id)), source)
+    return {
+        "state": row["state"],
+        "at": row["checked_at"],
+        "answer": row["answer"],
+    }
+
+
+def delivered(launch):
+    """What a patch's record says of its build, as `packaged` wrote it, in
+    the words its row shows; None for a patch packaged before there was one."""
+    if not launch:
+        return None
+    if "state" not in launch:
+        # Records from before a look was a fact: a pass needed a drawn window
+        # and may have come from its title alone, and "unseen" held anything
+        # from no look to a bad one, so it says nothing.
+        seen = launch.get("seen")
+        status = STATUS["drew"] if seen == "passed" else ANSWERS.get(seen)
+        return {"status": status, "at": launch.get("at")} if status else None
+    given = launch.get("answer")
+    return {
+        "status": ANSWERS[given["choice"]] if given else STATUS[launch["state"]],
+        "at": given["at"] if given else launch["at"],
+    }
 
 
 def view(workspace, project_id, source):
     """Where the project's steps stand, for the app and the helper: the early
-    ones that were checked and the final one, with why the patch waits, ""
-    when it doesn't."""
+    ones that were looked at and the final one."""
     record = _record(workspace, project_id)
-    steps = [
-        _view(step, record["steps"].get(step) or {}, source)
-        for step in STEPS
-        if step == FINAL or (record["steps"].get(step) or {}).get("check")
-    ]
-    final = steps[-1]
     return {
-        "steps": steps,
-        "package": "" if final["stands"] else PACKAGE[final["state"]],
+        "steps": [
+            _view(step, record["steps"].get(step) or {}, source)
+            for step in STEPS
+            if step == FINAL or (record["steps"].get(step) or {}).get("check")
+        ]
     }
 
 
@@ -289,26 +300,41 @@ def _final(record):
     return record["steps"].get(FINAL) or {}
 
 
+def _seen(check):
+    """The fact a *check* alone ends in, before anyone reads its picture."""
+    outcome = check["outcome"]
+    if outcome == "seen":
+        if (check.get("picture") or {}).get("blank", True):
+            return "blank"
+        return "closed" if check.get("closed") else "drew"
+    if outcome == "no-window":
+        return "no-window"
+    # Checks before the cause was kept say only that the start failed.
+    if outcome == "not-started" and check.get("cause", "game") == "game":
+        return "did-not-start"
+    return "could-not-look"
+
+
 def _state(step, saved, source):
-    """Where a step's check stands: `missing`; `cannot-look`, when it read no
-    window and says nothing of the game; `failed`; `look`, when the picture
-    is still to be read; `outdated`, when the game's files changed since the
-    finished build was checked; or `passed`."""
+    """The one of STATUS a step is at, for what is there now."""
     check = saved.get("check")
-    if not check:
-        return "missing"
-    if step == FINAL and not release.stands(saved.get("basis") or {}, source):
-        return "outdated"
-    if check["outcome"] in {"cannot-look", "running"}:
-        return "cannot-look"
-    if (
-        check["outcome"] != "seen"
-        or check.get("closed")
-        or (check.get("picture") or {}).get("blank", True)
-    ):
-        return "failed"
-    named = step == UNTOUCHED or saved["texts"]
-    return "passed" if named and saved["read"] and not _unread(saved) else "look"
+    if not check or _outdated(step, saved, source):
+        return "not-looked"
+    state = _seen(check)
+    if state != "drew" or step == UNTOUCHED or not saved["texts"]:
+        return state
+    if not saved.get("looked", bool(saved["read"])):
+        return state
+    return "not-shown" if len(_unread(saved)) == len(saved["texts"]) else "seen"
+
+
+def _outdated(step, saved, source):
+    """Whether the game's files changed since the finished build's look."""
+    return (
+        step == FINAL
+        and bool(saved.get("check"))
+        and not release.stands(saved.get("basis") or {}, source)
+    )
 
 
 def _answered(saved, source):
@@ -317,98 +343,97 @@ def _answered(saved, source):
     return bool(given) and bool(release.stands(given.get("basis") or {}, source))
 
 
-def _stands(saved, source):
-    """Whether the finished build's check or the user's answer stands."""
-    return _state(FINAL, saved, source) == "passed" or _answered(saved, source)
-
-
 def _view(step, saved, source):
+    outdated = _outdated(step, saved, source)
+    # A look at files that changed since says nothing of those there now.
+    check = {} if outdated else saved.get("check") or {}
     state = _state(step, saved, source)
     given = saved.get("answer") if _answered(saved, source) else None
-    check = saved.get("check") or {}
     return {
         "step": step,
         "state": state,
-        "stands": state == "passed" or bool(given),
-        "summary": check.get("summary", ""),
-        "caption": _caption(saved),
+        "status": STATUS[state],
+        "summary": CHANGED if outdated else check.get("summary", ""),
+        "caption": _caption(saved) if check else "",
         "hidden": bool(check.get("hidden")),
         "checked_at": check.get("checked_at"),
-        "picture": bool(saved.get("picture")),
+        "executable": check.get("executable", ""),
+        # A look from before the screen was kept says nothing of it.
+        "where": ["the working folder", "this computer", check["screen"]]
+        if check.get("screen")
+        else [],
+        "picture": bool(check and saved.get("picture")),
         "texts": saved.get("texts", []),
         "unread": _unread(saved) if check else [],
-        "answer": {key: given[key] for key in ("choice", "by", "at")}
+        "answer": {
+            "status": ANSWERS[given["choice"]],
+            **{key: given[key] for key in ("choice", "by", "at")},
+        }
         if given
         else None,
     }
 
 
 def _reply(step, record, source):
-    """What the helper adds to a check, or a look at its picture."""
+    """What the helper adds to a look, or to a reading of its picture."""
     saved = record["steps"].get(step) or {}
+    row = _view(step, saved, source)
     return {
-        "step": step,
-        "state": _state(step, saved, source),
-        "unread": _unread(saved),
+        **{key: row[key] for key in ("step", "state", "status", "where", "unread")},
         "next": _next(step, saved, source),
     }
 
 
 def _next(step, saved, source):
-    """What the assistant does next for *step*. Only the finished build's
-    check stops it; what an early one saw it tells the user and goes on."""
+    """What the assistant does next for *step*: it judges what was seen, acts
+    on what is the build's, and goes on."""
     if step == FINAL and _answered(saved, source):
-        return "The user answered this launch check in DazedTL, so go on."
+        words = ANSWERS[saved["answer"]["choice"]]
+        return f"The user answered for this build in DazedTL, “{words}”, so go on."
     state = _state(step, saved, source)
     run = f"launch-check --step {step}"
-    if step == FINAL:
-        otherwise = (
-            "report this as the progress blocker, saying that Launch check on "
-            "DazedTL's Progress tab is where the user checks again, says they "
-            "checked it themselves or continues without it, then wait with "
-            f"{run} --wait 60. Nothing you record stands in for their answer."
+    unread = ", ".join(f"“{text}”" for text in _unread(saved))
+    if state == "not-looked":
+        return f"The game's files changed since this look: run {run} again."
+    if state == "could-not-look":
+        return (
+            "DazedTL could not look, for the reason the summary gives, which says "
+            "nothing about the game. Say so in your report and go on."
         )
-    else:
-        otherwise = (
-            "tell the user so plainly, with what the summary says, and go on "
-            "without waiting for an answer. It stays not passed."
+    if state == "seen":
+        return (
+            f"Recorded. {unread} was not read: judge whether that screen should "
+            "show it, and go on."
+            if unread
+            else "Recorded, so go on."
         )
-    if state == "passed":
-        return "Passed, so go on."
-    if state == "look":
-        look = (
+    if state == "drew":
+        read = (
             f"Open {capture_path(step)} in the game folder, look at it, and run "
-            f"{run} --looked with each text you read in it."
+            f"{run} --looked with each text you read in it"
         )
         if step == UNTOUCHED:
             return (
-                f"{look} If it shows an error message or anything but the game "
-                f"running, record nothing: {otherwise}"
+                f"{read}. If it shows an error message or anything but the game "
+                "running, tell the user so plainly, and go on."
             )
-        unread = ", ".join(f"“{text}”" for text in _unread(saved))
-        missing = f" The title doesn't show {unread}." if unread else ""
+        if not saved["texts"]:
+            return f"Run {run} --text with each translated text the game shows."
         return (
-            f"{look}{missing} Name only what the picture shows: if it doesn't show "
-            "the translation, the delivery doesn't reach the game its player "
-            f"starts, so fix it and check again. If you can't, {otherwise}"
+            f"{read}, or --looked with none when none is there. The title is none "
+            f"of them. Look for {unread}."
         )
-    if state == "cannot-look":
+    if step == UNTOUCHED:
         return (
-            "DazedTL could not look, which says nothing about the game. Do what "
-            f"the summary says if you can and check again; otherwise {otherwise}"
+            "The game was like this before anything was done to it. Look at what "
+            "the summary says and any picture, tell the user plainly what you "
+            "make of it before any other work, and go on."
         )
-    if state == "failed":
-        return (
-            "The game doesn't run or draw as its player starts it here, before "
-            f"anything was done to it: before any other work, {otherwise}"
-            if step == UNTOUCHED
-            else "What you installed doesn't run or show as its player starts it "
-            f"here: fix it and check again. If you can't, {otherwise}"
-        )
-    if state == "outdated":
-        return f"The game's files changed since this check: run {run} again."
-    return f"Run {run}" + (
-        "." if step == UNTOUCHED else " --text with each translated text it must show."
+    return (
+        "Judge what that means from the summary, any picture and what the "
+        "untouched game did: the build, this computer, a launcher, a slow start, "
+        "or a screen with no text. Fix what is the build's and look again; after "
+        "the second look, report what you could not fix and go on."
     )
 
 
@@ -435,9 +460,9 @@ def _shows(shown, text):
 
 
 def _unread(saved):
-    """The texts named for a check that neither its window's title nor what
-    was read in its picture shows."""
-    shown = [_caption(saved), *saved.get("read", [])]
+    """The texts named for a look that what was read in its picture does not
+    show. The window's title shows none: patches set it apart from the text."""
+    shown = saved.get("read", [])
     return [
         text
         for text in saved.get("texts", [])

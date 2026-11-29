@@ -21,6 +21,7 @@ every key optional:
 - "unpacks": true starts as a launcher that unpacks the game into the
   temporary folder, starts the player with that folder on its command line
   and exits; the player removes the folder when it closes by itself.
+- "closes": seconds after which the window's game ends by itself.
 - "exit": a number ends the program with that exit code at once.
 
 Usage: standin_game.py PROGRAM [--player FOLDER]
@@ -37,6 +38,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from pathlib import Path
 
@@ -46,8 +48,8 @@ EXPOSE, CLIENT_MESSAGE = 12, 33
 EXPOSURE_MASK, STRUCTURE_MASK = 1 << 15, 1 << 17
 
 
-def window(title, picture, stays, hidden):
-    """Shows the window until it is asked to close."""
+def window(title, picture, stays, hidden, closes):
+    """Shows the window until it is asked to close, or *closes* seconds."""
     lib = ctypes.CDLL(ctypes.util.find_library("X11") or "libX11.so.6")
     lib.XOpenDisplay.restype = ctypes.c_void_p
     lib.XCreateGC.restype = ctypes.c_void_p
@@ -102,6 +104,8 @@ def window(title, picture, stays, hidden):
         # A window manager minimizes it; without one the mark above stands.
         lib.XIconifyWindow(display, shown, lib.XDefaultScreen(display))
     lib.XFlush(display)
+    if closes:
+        threading.Timer(closes, os._exit, (0,)).start()
     event = (ctypes.c_long * 24)()
     while True:
         lib.XNextEvent(display, event)
@@ -200,6 +204,7 @@ def main():
         settings.get("picture", "drawn"),
         settings.get("stays", False),
         settings.get("hidden", False),
+        float(settings.get("closes", 0)),
     )
     held.close()
     if kept and unpacked:

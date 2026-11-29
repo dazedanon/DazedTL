@@ -585,8 +585,8 @@ class LaunchCheckRequest(TypedDict):
     executable: NotRequired[str]
     # Read the last check and the steps instead of starting one.
     report: NotRequired[bool]
-    # The step it is run for, the translated texts that must show, and what
-    # the assistant read in the step's last picture.
+    # The step it is run for, the translated texts to look for, and what the
+    # assistant read in the step's last picture, nothing when none is there.
     step: NotRequired[LaunchStepName]
     texts: NotRequired[list[str]]
     looked: NotRequired[list[str]]
@@ -1068,7 +1068,7 @@ METHODS: dict[str, Method] = {
         CheckpointChangesRequest, CheckpointChanges, refresh=False
     ),
     "project_checkpoint": Method(CheckpointRequest, TranslationJob),
-    # The user's own answer for the finished build; the user's control only.
+    # The user's override of the finished build; the user's control only.
     "project_launch_answer": Method(LaunchAnswerRequest, LaunchSteps),
     "project_launch_picture": Method(
         LaunchPictureRequest, LaunchPictureFile, refresh=False
