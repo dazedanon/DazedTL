@@ -2104,6 +2104,52 @@ export type HookProbes = {
   problems?: HookProbeProblem[];
 };
 
+/** The game's window as the launch check found it: its title, its
+drawing area in pixels and the seconds after the start it appeared. */
+export type LaunchWindow = {
+  caption: string;
+  width: number;
+  height: number;
+  seconds: number;
+};
+
+/** The window's picture: the share of it that differs from its most
+common colour, and whether that leaves it mostly blank. */
+export type LaunchPicture = {
+  drawn: number;
+  blank: boolean;
+  width: number;
+  height: number;
+};
+
+/** What the last launch check saw (translation/launch_check): `outcome`
+with its sentence, how and when the game was started, the window and
+picture a `seen` check found, and whether the patch's files are still
+the ones it saw (`current`). */
+export type LaunchCheck = {
+  version: number;
+  checked_at: string;
+  executable: string;
+  outcome: "seen" | "no-window" | "not-started" | "running" | "cannot-look";
+  summary: string;
+  current: boolean;
+  files: number;
+  desktop?: string;
+  opened?: string;
+  started_at?: string;
+  window?: LaunchWindow;
+  picture?: LaunchPicture;
+  capture?: string;
+  removed?: string[];
+};
+
+/** The operation a launch check runs as, or with `report` the last
+check, null when there is none. */
+export type LaunchCheckReply = {
+  operation?: TranslationJob;
+  check?: LaunchCheck | null;
+};
+
 export type WordSpacing = {
   rule: string;
   nbsp: NbspCoverage;
@@ -3646,6 +3692,12 @@ export type HookProbesRequest = {
   keep?: string;
 };
 
+export type LaunchCheckRequest = {
+  project_id: string;
+  executable?: string;
+  report?: boolean;
+};
+
 export type SettingsModelDefaultsRequest = {
   connection_id: string;
   model: string;
@@ -4099,6 +4151,10 @@ export type RpcContract = {
     response: AssistantWindowTitle;
   };
   translation_hook_probes: { request: HookProbesRequest; response: HookProbes };
+  translation_launch_check: {
+    request: LaunchCheckRequest;
+    response: LaunchCheckReply;
+  };
   translation_update_task: { request: ProjectRequest; response: UpdateTask };
   translation_release: {
     request: TranslationReleaseRequest;

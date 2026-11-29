@@ -183,6 +183,9 @@ export async function startDisplay({
         // Unset, Chromium would fall back to the desktop's wayland-0.
         WAYLAND_DISPLAY: name,
         GDK_BACKEND: "x11",
+        // What the display is to the app and to the programs it starts,
+        // whose windows the launch check reads there.
+        XDG_SESSION_TYPE: "x11",
         // A window manager sizes the window, which a click waits for.
         DAZEDTL_TEST_MANAGED_WINDOW: "1",
       },

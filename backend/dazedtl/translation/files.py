@@ -250,6 +250,29 @@ def read_evidence(path):
     return after, fingerprint
 
 
+def bound(root, paths):
+    """What a record keeps of the game files it stands for: each file's
+    size, time and SHA-256, which `unchanged` reads again."""
+    files = {}
+    for relative in dict.fromkeys(paths):
+        stat, sha256 = read_evidence(project_path(root, relative))
+        files[relative] = [stat.st_size, stat.st_mtime_ns, sha256]
+    return files
+
+
+def unchanged(root, files):
+    """Whether each bound file holds what it held: its size and time first,
+    its content where those changed."""
+    for relative, (size, mtime, sha256) in files.items():
+        path = project_path(root, relative)
+        stat = path.stat()
+        if [stat.st_size, stat.st_mtime_ns] != [size, mtime] and read_evidence(path)[
+            1
+        ] != sha256:
+            return False
+    return True
+
+
 def verify_evidence(root, expected):
     if (
         not isinstance(expected, dict)

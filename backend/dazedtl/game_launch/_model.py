@@ -1,0 +1,72 @@
+"""What the desktops of game_launch share: a window, a start, and the two
+ways a look ends before any window is read."""
+
+import os
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+# What DazedTL adds to its own processes, which no double-click carries.
+OWN_VARIABLES = ("PYTHON", "DAZEDTL_", "ELECTRON_", "CHROME_", "NODE_", "NPM_")
+INSTALL = Path(__file__).resolve().parents[3]
+
+
+def environment():
+    """The desktop session's environment, as a double-click passes it on:
+    this process's without what DazedTL added for itself."""
+    kept = {
+        name: value
+        for name, value in os.environ.items()
+        if not name.upper().startswith(OWN_VARIABLES)
+    }
+    # Electron renames the desktop for itself and keeps the real name here.
+    original = kept.pop("ORIGINAL_XDG_CURRENT_DESKTOP", None)
+    if original:
+        kept["XDG_CURRENT_DESKTOP"] = original
+    install = os.path.normcase(str(INSTALL)) + os.sep
+    path = next((name for name in kept if name.upper() == "PATH"), "PATH")
+    kept[path] = os.pathsep.join(
+        part
+        for part in kept.get(path, "").split(os.pathsep)
+        if part and not os.path.normcase(part + os.sep).startswith(install)
+    )
+    return kept
+
+
+class CannotLook(Exception):
+    """DazedTL cannot look at windows on this computer; the message says why
+    and completes "DazedTL cannot look at windows here: "."""
+
+
+class NotStarted(Exception):
+    """The game could not be started; the message is a whole sentence."""
+
+
+@dataclass(frozen=True)
+class Window:
+    """A window of the game: `key` is the desktop's own name for it, the
+    size is its drawing area's, and `hidden` says nothing shows it now, as
+    when it is minimized or the screen is locked, so it has no picture."""
+
+    key: Any
+    pid: int
+    caption: str
+    width: int
+    height: int
+    hidden: bool = False
+
+    @property
+    def area(self):
+        return self.width * self.height
+
+
+@dataclass
+class Start:
+    """How a double-click starts a file here: the command, the folder it
+    runs in, the words for it, and whether the file itself is the program
+    (`direct`) rather than one that another program opens."""
+
+    command: list[str]
+    folder: str
+    how: str
+    direct: bool

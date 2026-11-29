@@ -44,6 +44,8 @@ ignore = ["TRY004"]
 # Stands in for an outside assistant, which has only the project helper and the
 # Python command its prompt gives (python_command).
 "scripts/testkit/assistant.py" = ["TID251"]
+# Stands in for a game, which runs outside DazedTL and knows nothing of it.
+"scripts/testkit/standin_game.py" = ["TID251"]
 # A single call that must stay raw is marked `# noqa: TID251 - <reason>`.
 # scripts/platform_calls.py applies these ignores to the calls this rule cannot
 # see (Path.replace, rename, unlink and rmdir, raw reads of run records and

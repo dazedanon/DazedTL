@@ -1109,6 +1109,7 @@ def routes(app):
         "word_spacing",
         "window_title",
         "hook_probes",
+        "launch_check",
         "update_task",
         "release",
         "compile",

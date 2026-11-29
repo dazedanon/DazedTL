@@ -17,7 +17,7 @@ from dazedtl.freshness import Digests
 from dazedtl.languages import game_source
 from dazedtl.storage import staging_folder, write_json
 
-from . import backups, originals, progress_report
+from . import backups, launch_check, originals, progress_report
 from .files import digest, project_path, read_json, verify_evidence
 
 
@@ -237,6 +237,19 @@ def execute(engine, workspace, job, plan, stopped, progress=lambda _message: Non
             Path(plan["source"]),
             arguments["focus"],
             arguments.get("everything") is True,
+            progress,
+        )
+    if plan["action"] == launch_check.ACTION:
+        # The launch check writes only its record and picture, and the
+        # game whatever it writes on any run: neither is a checkpoint.
+        source, state = Path(plan["source"]), lifecycle(workspace, job["project_id"])
+        return launch_check.run(
+            source,
+            plan["arguments"]["executable"],
+            translation_files(
+                engine, source, plan["options"], state.get("runtime_manifest")
+            ),
+            stopped,
             progress,
         )
     # The helper's own operations are an assistant's, in Assistant-led.

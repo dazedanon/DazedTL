@@ -712,6 +712,59 @@ class HookProbes(TypedDict):
     problems: NotRequired[list[HookProbeProblem]]
 
 
+class LaunchWindow(TypedDict):
+    """The game's window as the launch check found it: its title, its
+    drawing area in pixels and the seconds after the start it appeared."""
+
+    caption: str
+    width: int
+    height: int
+    seconds: float
+
+
+class LaunchPicture(TypedDict):
+    """The window's picture: the share of it that differs from its most
+    common colour, and whether that leaves it mostly blank."""
+
+    drawn: float
+    blank: bool
+    width: int
+    height: int
+
+
+class LaunchCheck(TypedDict):
+    """What the last launch check saw (translation/launch_check): `outcome`
+    with its sentence, how and when the game was started, the window and
+    picture a `seen` check found, and whether the patch's files are still
+    the ones it saw (`current`)."""
+
+    version: int
+    checked_at: str
+    executable: str
+    outcome: Literal["seen", "no-window", "not-started", "running", "cannot-look"]
+    summary: str
+    current: bool
+    # How many files of the translation's patch the check stands for.
+    files: int
+    desktop: NotRequired[str]
+    opened: NotRequired[str]
+    started_at: NotRequired[str]
+    window: NotRequired[LaunchWindow]
+    picture: NotRequired[LaunchPicture]
+    # The picture's path inside the game folder.
+    capture: NotRequired[str]
+    # What the game left in the temporary folder, which the check removed.
+    removed: NotRequired[list[str]]
+
+
+class LaunchCheckReply(TypedDict):
+    """The operation a launch check runs as, or with `report` the last
+    check, null when there is none."""
+
+    operation: NotRequired[TranslationJob]
+    check: NotRequired[LaunchCheck | None]
+
+
 class WordSpacing(TypedDict):
     rule: str
     nbsp: NbspCoverage

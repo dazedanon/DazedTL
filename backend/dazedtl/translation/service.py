@@ -39,6 +39,7 @@ from . import (
     delivery,
     exchange,
     hook_probes,
+    launch_check,
     manual,
     name_codes,
     organize,
@@ -73,6 +74,7 @@ from .operations import (
     require_baseline,
     require_run_baseline,
     runtime_manifest,
+    translation_files,
 )
 from .playtest import game_fixes, layout_check
 from .project import (
@@ -235,6 +237,12 @@ GUIDED_OPERATIONS = {
 # command starts (text_qa), never the helper's operation command.
 QA_OPERATIONS = {
     "text_qa": ("Prepare text QA", {"focus", "everything"}),
+}
+
+# The launch check's own step, which only its launch-check command and the
+# app start (launch_check), never the helper's operation command.
+LAUNCH_OPERATIONS = {
+    launch_check.ACTION: (launch_check.LABEL, {"executable"}),
 }
 
 # The Image Manager's progress as Len image records, which the app writes.
@@ -1048,6 +1056,35 @@ Additional project instructions:
                 self.workspace, project_id, project.root, paths, held, keep
             )
         return hook_probes.write(project.root, paths, held)
+
+    def launch_check(self, project_id, executable=None, report=False):
+        """The launch check (launch_check): starts the game as its user does,
+        in an operation worker, and returns that operation; *executable*
+        names the program to start where the game folder leaves a choice.
+        With *report* it starts nothing and returns the last check's record,
+        None when there is none."""
+        _record, project = self.project(project_id)
+        if report:
+            if executable:
+                raise ValueError("Name a program only when starting a check.")
+            paths = translation_files(
+                self.engine,
+                project.root,
+                project.read()["options"],
+                lifecycle(self.workspace, project_id).get("runtime_manifest"),
+            )
+            return {"check": launch_check.read(project.root, paths)}
+        if executable is not None and not isinstance(executable, str):
+            raise ValueError("Name the program as a path inside the game folder.")
+        name = launch_check.choose(project.root, executable)
+        return {
+            "operation": self._operation(
+                project_id,
+                launch_check.ACTION,
+                {"executable": name},
+                LAUNCH_OPERATIONS[launch_check.ACTION],
+            )
+        }
 
     def window_title(self, project_id, title=None):
         """The exact window title the assistant gives the game as a delivery

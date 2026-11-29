@@ -1020,6 +1020,10 @@ test("the platform rule marks every file a fix for Windows alone changed since 2
     "scripts/testkit/group.mjs", // aae8644d
     "scripts/testkit/scenarios.mjs",
     ".github/workflows/ci.yml",
+    // Platform code from its first day: the launch check starts a game and
+    // reads its window through each desktop's own calls.
+    "backend/dazedtl/game_launch/_windows.py",
+    "backend/dazedtl/translation/launch_check.py",
   ];
   const elsewhere = [
     "scripts/land.mjs",

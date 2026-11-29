@@ -100,6 +100,7 @@ from dazedtl.api.contracts.translation import (
     CheckpointTimeline,
     GameUpdateStatus,
     HookProbes,
+    LaunchCheckReply,
     ManualLoad,
     PreparedHandoff,
     ProjectOptions,
@@ -575,6 +576,14 @@ class HookProbesRequest(TypedDict):
     keep: NotRequired[str]
 
 
+class LaunchCheckRequest(TypedDict):
+    project_id: str
+    # The program to start, where the game folder leaves a choice.
+    executable: NotRequired[str]
+    # Read the last check instead of starting one.
+    report: NotRequired[bool]
+
+
 class SettingsModelDefaultsRequest(TypedDict):
     connection_id: str
     model: str
@@ -995,6 +1004,9 @@ METHODS: dict[str, Method] = {
     ),
     # A runtime hook's coverage probes, and the judgement of its self-test.
     "translation_hook_probes": Method(HookProbesRequest, HookProbes, refresh=False),
+    "translation_launch_check": Method(
+        LaunchCheckRequest, LaunchCheckReply, refresh=False
+    ),
     # The assistant's task for the text an applied update brought in.
     "translation_update_task": Method(ProjectRequest, UpdateTask, refresh=False),
     # How a new official release's folder lines up with the game, before staging.

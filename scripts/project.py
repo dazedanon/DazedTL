@@ -167,6 +167,19 @@ def wait_playtest(workspace, params, result, minutes):
     return call(workspace, "translation_playtest", status) if settled else result
 
 
+def launched(workspace, project_id, operation):
+    """Waits while the launch check starts the game and reads its window,
+    then replies with what it saw; a check that could not run fails the
+    command."""
+    params = {"project_id": project_id, "run_id": operation["id"]}
+    while operation["status"] in {"ready", "running", "waiting"}:
+        time.sleep(1)
+        operation = call(workspace, "translation_run", params)
+    if operation["status"] != "complete":
+        raise ValueError(operation["message"])
+    return operation["result"]
+
+
 def wait_capture(workspace, params, result, minutes):
     """Waits while the game shows the shortened labels, then returns how each
     one shows on its screen."""
@@ -418,6 +431,19 @@ def main():
         "--keep",
         help="With --check: the Japanese punctuation this game's English keeps on purpose, such as ＜＞, which its notes record",
     )
+    launch_check = commands.add_parser(
+        "launch-check",
+        help="Start the game the way a double-click does on this computer, read its window's title and how much of its picture is drawn, and close it again; prints what it saw, with the picture saved in the game folder for you to look at",
+    )
+    launch_check.add_argument(
+        "--exe",
+        help="The program the game's player starts, as a path inside the game folder, where DazedTL cannot tell which one it is",
+    )
+    launch_check.add_argument(
+        "--report",
+        action="store_true",
+        help="Start nothing: print the last check and whether the patch's files are still the ones it saw",
+    )
     speakers = commands.add_parser(
         "speakers",
         help="Read speaker discovery results; --scan applies evidenced rules and runs the local parser without API calls",
@@ -600,6 +626,13 @@ def main():
                     params["root"] = args.root
             if args.command == "window-title" and args.title is not None:
                 params["title"] = args.title
+            if args.command == "launch-check":
+                if args.report and args.exe:
+                    parser.error("--exe starts a check, which --report does not")
+                if args.report:
+                    params["report"] = True
+                elif args.exe:
+                    params["executable"] = args.exe
             if args.command == "hook-probes" and args.keep and not args.check:
                 parser.error("--keep goes with --check")
             if args.command == "hook-probes" and args.check:
@@ -737,6 +770,12 @@ def main():
             result = call(args.workspace, method, params)
             if args.command in {"compile", "organize"}:
                 result = prepared(args.workspace, args.project, result)
+            if args.command == "launch-check":
+                result = (
+                    result["check"]
+                    if args.report
+                    else launched(args.workspace, args.project, result["operation"])
+                )
             if args.command == "run" and args.wait > 0:
                 result = wait(args.workspace, params, result, args.wait)
             if args.command == "qa" and not args.check:

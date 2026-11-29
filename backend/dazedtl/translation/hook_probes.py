@@ -24,7 +24,7 @@ from util.languages import UNTRANSLATED_TEXT
 
 from dazedtl.storage import write_bytes, write_json
 
-from .files import digest, project_path, read_evidence, read_json
+from .files import bound, digest, project_path, read_json, unchanged
 from .project import WORK
 from .results import EXPORT, exported_translations
 
@@ -151,7 +151,7 @@ def check(workspace, project_id, source, paths, held, keep=""):
             "The self-test answered an earlier probe list. Start the game again so it answers this one."
         )
     plugin = _plugin_files(source, paths)
-    files = _bound(source, [*_export_files(source), *plugin])
+    files = bound(source, [*_export_files(source), *plugin])
     if any(files[relative][1] > written.st_mtime_ns for relative in plugin):
         raise ValueError(
             "The plugin's files changed after the self-test ran. Start the game again so it answers with them."
@@ -210,7 +210,7 @@ def require(workspace, project_id, source, paths):
         return UNCHECKED
     try:
         current = {*_export_files(source), *_plugin_files(source, paths)}
-        if current != set(evidence["files"]) or not _unchanged(
+        if current != set(evidence["files"]) or not unchanged(
             source, evidence["files"]
         ):
             return OUTDATED
@@ -477,27 +477,6 @@ def _plugin_files(source, paths):
         if relative.casefold().startswith(PLUGINS)
         and project_path(source, relative, exists=False).is_file()
     ]
-
-
-def _bound(source, paths):
-    files = {}
-    for relative in dict.fromkeys(paths):
-        stat, sha256 = read_evidence(project_path(source, relative))
-        files[relative] = [stat.st_size, stat.st_mtime_ns, sha256]
-    return files
-
-
-def _unchanged(source, files):
-    """Whether each bound file holds what it held: its size and time first,
-    its content where those changed."""
-    for relative, (size, mtime, sha256) in files.items():
-        path = project_path(source, relative)
-        stat = path.stat()
-        if [stat.st_size, stat.st_mtime_ns] != [size, mtime] and read_evidence(path)[
-            1
-        ] != sha256:
-            return False
-    return True
 
 
 def _record(workspace, project_id, name):

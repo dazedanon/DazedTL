@@ -1,0 +1,184 @@
+"""The launch check: DazedTL starts the game as its user does, reads what
+its window shows, and keeps what it saw as one record a later step can
+trust. Both methods run it and read it here.
+
+`run` does the check in an operation worker (ACTION), which starts in the
+desktop session's own environment, since the game starts there
+(translation/jobs). It hands the start, the window and the picture to
+game_launch, which says how each desktop does them and what it promises,
+and saves RECORD with the picture as CAPTURE. Both sit in `.dazedtl/`,
+which the game's Git ignores and no patch or release ZIP carries
+(util/paths GAME_TOOL_GITIGNORE_BLOCK).
+
+The record stands for the game's files as they were: it binds the files of
+the translation's patch (operations.translation_files), none before Git is
+set up, and `read` says it is out of date once that set or any file in it
+changes, so a check of the untouched game never passes for the translated
+one. An earlier picture is removed before the game starts, so a check that
+saw no window leaves none.
+
+`programs` and `choose` name the program a player starts: the one given,
+else the one the last check started, else the only program at the top of
+the game folder.
+"""
+
+import re
+from datetime import UTC, datetime
+from pathlib import Path
+
+from dazedtl import system
+from dazedtl.storage import write_json
+
+from .files import bound, project_path, read_json, unchanged
+
+ACTION = "launch_check"
+LABEL = "Check that the game starts"
+FOLDER = ".dazedtl/launch-check"
+RECORD = FOLDER + "/record.json"
+CAPTURE = FOLDER + "/capture.png"
+VERSION = 1
+OUTCOMES = ("seen", "no-window", "not-started", "running", "cannot-look")
+OUTDATED = "The game's translated files have changed since this check; check again."
+# Programs beside a game that are not the game: installers, settings tools
+# and crash reporters.
+HELPERS = re.compile(
+    r"unins|setup|install|config|crash|notification_helper|redist|dxweb|"
+    r"update|patch|vc_|dotnet",
+    re.IGNORECASE,
+)
+# What a game's own program for this system is named, beside Windows' .exe.
+NATIVE = {"", ".sh", ".x86_64", ".x86", ".appimage"}
+
+
+def programs(root):
+    """The programs at the top of the game folder a player may start."""
+    found = []
+    for path in sorted(Path(root).iterdir(), key=lambda item: item.name.casefold()):
+        if path.is_symlink() or not path.is_file() or HELPERS.search(path.name):
+            continue
+        suffix = path.suffix.lower()
+        if suffix == ".exe":
+            found.append(path.name)
+        elif suffix in NATIVE and not path.name.startswith("."):
+            try:
+                with open(path, "rb") as handle:
+                    head = handle.read(4)
+            except OSError:
+                continue
+            if head == b"\x7fELF" or (suffix and head[:2] == b"#!"):
+                found.append(path.name)
+    return found
+
+
+def choose(root, executable=None):
+    """The program to start, as a path inside the game folder: *executable*
+    when given, else the last check's, else the only one there is."""
+    if executable:
+        project_path(root, executable)
+        return executable
+    saved = _saved(root)
+    if saved and saved.get("executable"):
+        try:
+            project_path(root, saved["executable"])
+        except ValueError:
+            pass
+        else:
+            return saved["executable"]
+    found = programs(root)
+    if len(found) == 1:
+        return found[0]
+    # RPG Maker's and many other engines' name for the game itself.
+    named = [name for name in found if name.casefold() == "game.exe"]
+    if named:
+        return named[0]
+    if not found:
+        raise ValueError(
+            "DazedTL found no program to start at the top of the game "
+            "folder. Name the file the game's player starts."
+        )
+    raise ValueError(
+        "Several programs could start this game: "
+        + ", ".join(found)
+        + ". Name the one its player starts."
+    )
+
+
+def run(root, executable, paths, stopped, progress):
+    """Starts *executable* and saves what its window showed as RECORD,
+    bound to the patch's files *paths*; returns `read`'s view of it."""
+    # Read only by the worker that looks: it loads the picture library.
+    from dazedtl import game_launch
+
+    root = Path(root)
+    program = project_path(root, executable)
+    capture = project_path(root, CAPTURE, exists=False)
+    capture.parent.mkdir(parents=True, exist_ok=True)
+    system.unlink(capture, missing_ok=True)
+    files = bound(root, paths)
+    said = "Starting the game"
+
+    def told(message):
+        nonlocal said
+        said = message
+        progress(message)
+
+    def asked():
+        # Each look also tells the worker it is still at work.
+        progress(said)
+        return stopped()
+
+    answer = game_launch.look(program, root, capture, stopped=asked, progress=told)
+    record = {
+        "version": VERSION,
+        "checked_at": datetime.now(UTC).isoformat(timespec="seconds"),
+        "executable": executable,
+        **answer,
+        "files": files,
+    }
+    if capture.is_file():
+        record["capture"] = CAPTURE
+    write_json(project_path(root, RECORD, exists=False), record)
+    return _view(root, record, paths)
+
+
+def _saved(root):
+    try:
+        path = project_path(root, RECORD, exists=False)
+        record = read_json(path) if path.is_file() else None
+    except ValueError, OSError:
+        return None
+    if (
+        not isinstance(record, dict)
+        or record.get("version") != VERSION
+        or record.get("outcome") not in OUTCOMES
+        or not isinstance(record.get("files"), dict)
+    ):
+        return None
+    return record
+
+
+def read(root, paths):
+    """The last check as its readers see it, or None when there is none:
+    the record without its file list, with `current` saying whether the
+    patch's files *paths* are still the ones it saw."""
+    record = _saved(root)
+    return None if record is None else _view(root, record, paths)
+
+
+def _view(root, record, paths):
+    record = dict(record)
+    files = record.pop("files")
+    try:
+        current = set(paths) == set(files) and unchanged(root, files)
+    except ValueError, OSError:
+        current = False
+    try:
+        if record.get("capture"):
+            project_path(root, CAPTURE)
+    except ValueError:
+        record.pop("capture")
+    record["files"] = len(files)
+    record["current"] = current
+    if not current:
+        record["summary"] += " " + OUTDATED
+    return record

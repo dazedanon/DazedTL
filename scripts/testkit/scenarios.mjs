@@ -795,6 +795,14 @@ async function assistant(page, state, step, ...args) {
   );
 }
 
+/** What the helper's launch-check prints for the open project. */
+async function launchCheck(page, state, ...args) {
+  const project = (await page.call("workspace_snapshot")).application.project;
+  return JSON.parse(
+    runPython([...helperCommand(state, project.id), "launch-check", ...args]),
+  );
+}
+
 const assistantLed = [
   [
     "Open the game Assistant-led, the assistant translating",
@@ -3320,6 +3328,70 @@ export const scenarios = {
               `The patch still waits: ${JSON.stringify(check.problems)} ${refused}`,
             );
           await page.waitText("Patch ZIP\nDone");
+        },
+      ],
+    ],
+  },
+  "launch-checked": {
+    description:
+      "An Assistant-led project whose game's program is the stand-in window (standin_game): the helper's launch-check starts it the way a double-click does on this system, reads its window's title and a drawn picture, saves the picture in the game folder and closes the game. A second check starts it again and replaces the first, and --report prints that check without starting the game.",
+    steps: () => [
+      [
+        "The game's program is the stand-in window",
+        ({ state }) => {
+          run(
+            state,
+            "scripts/testkit/standin_game.py",
+            "--install",
+            state.game,
+          );
+        },
+      ],
+      assistantLed[0],
+      [
+        "launch-check starts the game, reads its window and closes it",
+        async ({ page, state }) => {
+          const check = await launchCheck(page, state);
+          console.log(`\n  ${check.summary}`);
+          if (
+            check.outcome !== "seen" ||
+            check.window.caption !== "Stand-in game" ||
+            check.picture.blank ||
+            !check.current
+          )
+            throw new Error(`Not a drawn window: ${JSON.stringify(check)}`);
+          const capture = path.join(state.game, check.capture);
+          if (!fs.statSync(capture).size)
+            throw new Error("The picture was not saved.");
+          fs.copyFileSync(
+            capture,
+            path.join(state.work, "logs", "launch-check.png"),
+          );
+        },
+      ],
+      [
+        "A second check starts the game again and replaces the first",
+        async ({ page, state }) => {
+          fs.writeFileSync(
+            path.join(state.game, "standin-window.json"),
+            JSON.stringify({ title: "Stand-in game, again" }),
+          );
+          // A game the first check left running would refuse this one.
+          const check = await launchCheck(page, state);
+          if (
+            check.outcome !== "seen" ||
+            check.window.caption !== "Stand-in game, again"
+          )
+            throw new Error(`Not a second check: ${JSON.stringify(check)}`);
+        },
+      ],
+      [
+        "--report prints the last check without starting the game",
+        async ({ page, state }) => {
+          fs.rmSync(path.join(state.game, "standin-window.json"));
+          const check = await launchCheck(page, state, "--report");
+          if (check.window.caption !== "Stand-in game, again" || !check.current)
+            throw new Error(`Not the last check: ${JSON.stringify(check)}`);
         },
       ],
     ],

@@ -1,5 +1,5 @@
 {
-  "version": "88c27a0553fb511b",
+  "version": "bec37ebde2a60fcb",
   "methods": {
     "workspace_snapshot": {
       "refresh": false,
@@ -350,6 +350,10 @@
       "duringClose": false
     },
     "translation_hook_probes": {
+      "refresh": false,
+      "duringClose": false
+    },
+    "translation_launch_check": {
       "refresh": false,
       "duringClose": false
     },

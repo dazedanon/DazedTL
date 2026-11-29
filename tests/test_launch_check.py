@@ -1,0 +1,484 @@
+"""The launch check: game_launch starts a stand-in game the way a
+double-click does and reads its window, and translation/launch_check keeps
+what it saw as a record bound to the patch's files.
+
+The windows are real: on Windows they open on the desktop, on Linux on a
+private X display, an Xvfb this module starts, or the one
+DAZEDTL_TEST_X_DISPLAY names where Xvfb is not installed.
+"""
+
+import importlib.util
+import json
+import os
+import shutil
+import subprocess
+import sys
+import time
+import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest import mock
+
+from dazedtl import game_launch
+from dazedtl.translation import launch_check
+from PIL import Image
+
+STANDIN = Path(__file__).resolve().parents[1] / "scripts/testkit/standin_game.py"
+_spec = importlib.util.spec_from_file_location("standin_game", STANDIN)
+assert _spec and _spec.loader
+standin_game = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(standin_game)
+
+WINDOWS = os.name == "nt"
+LINUX = sys.platform.startswith("linux")
+# A look's waits, shortened: the stand-in draws at once.
+QUICK = {
+    "POLL_SECONDS": 0.05,
+    "LOOK_SECONDS": 0.1,
+    "WINDOW_SECONDS": 8,
+    "SETTLE_SECONDS": 4,
+    "GONE_SECONDS": 0.3,
+    "CLOSE_SECONDS": 0.4,
+    "END_SECONDS": 4,
+}
+state: dict = {"display": None, "server": None}
+
+
+def setUpModule():
+    if not LINUX:
+        return
+    named = os.environ.get("DAZEDTL_TEST_X_DISPLAY")
+    if named:
+        state["display"] = named
+    elif shutil.which("Xvfb"):
+        read, write = os.pipe()
+        state["server"] = subprocess.Popen(
+            ["Xvfb", "-displayfd", str(write), "-screen", "0", "1280x800x24"]
+            + ["-nolisten", "tcp"],
+            pass_fds=[write],
+            stderr=subprocess.DEVNULL,
+        )
+        os.close(write)
+        with os.fdopen(read) as answer:
+            state["display"] = ":" + answer.readline().strip()
+
+
+def tearDownModule():
+    if state["server"]:
+        state["server"].terminate()
+        state["server"].wait()
+
+
+class Games(unittest.TestCase):
+    """Stand-in games in a scratch folder, started as this system starts
+    them: on Linux a Windows program the stand-in is set to open, on
+    Windows the stand-in itself."""
+
+    def setUp(self):
+        if not WINDOWS and not state["display"]:
+            self.skipTest("Needs Xvfb, or DAZEDTL_TEST_X_DISPLAY naming an X display.")
+        scratch = TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        self.scratch = Path(os.path.realpath(scratch.name))
+        self.temporary = self.scratch / "tmp"
+        self.temporary.mkdir()
+        variables = {"TEMP": str(self.temporary), "TMP": str(self.temporary)}
+        removed = []
+        if LINUX:
+            empty = self.scratch / "empty"
+            applications = self.scratch / "share/applications"
+            applications.mkdir(parents=True)
+            (self.scratch / "config").mkdir()
+            empty.mkdir()
+            (applications / "standin.desktop").write_text(
+                "[Desktop Entry]\nType=Application\nName=Stand-in opener\n"
+                f'Exec="{sys.executable}" "{STANDIN}" %f\n',
+                encoding="utf-8",
+            )
+            (self.scratch / "config/mimeapps.list").write_text(
+                "[Default Applications]\n"
+                "application/vnd.microsoft.portable-executable=standin.desktop\n",
+                encoding="utf-8",
+            )
+            variables.update(
+                DISPLAY=state["display"],
+                XDG_SESSION_TYPE="x11",
+                XDG_DATA_HOME=str(self.scratch / "share"),
+                XDG_CONFIG_HOME=str(self.scratch / "config"),
+                XDG_DATA_DIRS=str(empty),
+                XDG_CONFIG_DIRS=str(empty),
+                TMPDIR=str(self.temporary),
+            )
+            removed = ["WAYLAND_DISPLAY", "XDG_CURRENT_DESKTOP"]
+        patched = mock.patch.dict(os.environ, variables)
+        patched.start()
+        self.addCleanup(patched.stop)
+        for name in removed:
+            os.environ.pop(name, None)
+        quick = mock.patch.multiple(game_launch, **QUICK)
+        quick.start()
+        self.addCleanup(quick.stop)
+        self.started = []
+        self.addCleanup(self.stop)
+
+    def stop(self):
+        for process in self.started:
+            process.kill()
+            process.wait()
+
+    def game(self, name="game", **settings):
+        folder = self.scratch / name
+        folder.mkdir()
+        if WINDOWS:
+            program = standin_game.install(folder)
+        else:
+            program = folder / "Game.exe"
+            program.write_bytes(b"MZ" + bytes(126))
+        if settings:
+            (folder / "standin-window.json").write_text(
+                json.dumps(settings), encoding="utf-8"
+            )
+        return folder, program
+
+    def by_hand(self, program):
+        """Starts a stand-in as its user would have, before any check."""
+        command = (
+            [str(program)] if WINDOWS else [sys.executable, str(STANDIN), str(program)]
+        )
+        process = subprocess.Popen(command)
+        self.started.append(process)
+        return process
+
+    def look(self, folder, program):
+        capture = folder / "capture.png"
+        return game_launch.look(program, folder, capture), capture
+
+    def running(self, folder):
+        desktop = game_launch._desktop(folder)
+        try:
+            return desktop.running()
+        finally:
+            desktop.close()
+
+    def wait(self, done, seconds=5):
+        deadline = time.monotonic() + seconds
+        while not done() and time.monotonic() < deadline:
+            time.sleep(0.05)
+        self.assertTrue(done())
+
+
+class LookTests(Games):
+    def test_a_drawn_window_is_read_and_the_game_closed(self):
+        folder, program = self.game(title="生贄聖女 Stand-in")
+        answer, capture = self.look(folder, program)
+        self.assertEqual(answer["outcome"], "seen", answer)
+        self.assertEqual(answer["window"]["caption"], "生贄聖女 Stand-in")
+        self.assertFalse(answer["picture"]["blank"])
+        self.assertGreater(answer["picture"]["drawn"], 0.8)
+        self.assertIn("生贄聖女 Stand-in", answer["summary"])
+        self.assertIn("drawn", answer["summary"])
+        with Image.open(capture) as picture:
+            self.assertEqual(picture.size, (480, 320))
+        self.assertFalse(self.running(folder))
+        if LINUX:
+            self.assertEqual(answer["opened"], "opened with Stand-in opener")
+
+    def test_a_window_that_draws_nothing_reads_as_mostly_blank(self):
+        folder, program = self.game(picture="blank")
+        with mock.patch.object(game_launch, "SETTLE_SECONDS", 0.5):
+            answer, capture = self.look(folder, program)
+        self.assertEqual(answer["outcome"], "seen", answer)
+        self.assertTrue(answer["picture"]["blank"])
+        self.assertIn("mostly blank", answer["summary"])
+        self.assertTrue(capture.is_file())
+
+    def test_a_window_nothing_shows_is_not_read_as_blank(self):
+        # Behind a locked screen every window came out black, and the check
+        # called a working game's picture blank.
+        folder, program = self.game(title="Hidden stand-in", hidden=True)
+        with mock.patch.object(game_launch, "HIDDEN_SECONDS", 0.3):
+            answer, capture = self.look(folder, program)
+        self.assertEqual(answer["outcome"], "cannot-look", answer)
+        self.assertEqual(answer["window"]["caption"], "Hidden stand-in")
+        self.assertIn("minimized, or the screen is locked", answer["summary"])
+        self.assertNotIn("picture", answer)
+        self.assertFalse(capture.exists())
+        self.assertFalse(self.running(folder))
+
+    def test_only_the_games_own_window_is_ever_captured(self):
+        # Another program's window is in front; the game shows none.
+        _other, bystander = self.game("other", title="Somebody else's window")
+        front = self.by_hand(bystander)
+        self.wait(lambda: self.running(bystander.parent))
+        folder, program = self.game(window=False)
+        with mock.patch.object(game_launch, "WINDOW_SECONDS", 1):
+            answer, capture = self.look(folder, program)
+        self.assertEqual(answer["outcome"], "no-window", answer)
+        self.assertIn("no window within 1 seconds", answer["summary"])
+        self.assertNotIn("window", answer)
+        self.assertFalse(capture.exists())
+        # The check ended the game it started and nothing else.
+        self.assertFalse(self.running(folder))
+        self.assertIsNone(front.poll())
+
+    def test_a_game_already_running_is_refused_and_left_running(self):
+        folder, program = self.game()
+        own = self.by_hand(program)
+        self.wait(lambda: self.running(folder))
+        answer, capture = self.look(folder, program)
+        self.assertEqual(answer["outcome"], "running", answer)
+        self.assertEqual(
+            answer["summary"],
+            "game is already running. Close the game, then check again.",
+        )
+        self.assertFalse(capture.exists())
+        self.assertIsNone(own.poll())
+
+    def test_what_a_game_ended_by_force_left_is_removed(self):
+        earlier = self.temporary / "standin-game" / "earlier"
+        earlier.mkdir(parents=True)
+        folder, program = self.game(unpacks=True, stays=True)
+        answer, _capture = self.look(folder, program)
+        self.assertEqual(answer["outcome"], "seen", answer)
+        self.assertEqual(len(answer["removed"]), 1, answer)
+        self.assertEqual(
+            [path.name for path in (self.temporary / "standin-game").iterdir()],
+            ["earlier"],
+        )
+        self.assertFalse(self.running(folder))
+
+    def test_a_game_that_closes_by_itself_leaves_nothing_behind(self):
+        folder, program = self.game(unpacks=True)
+        answer, _capture = self.look(folder, program)
+        self.assertEqual(answer["outcome"], "seen", answer)
+        # The player removed what it unpacked; the launcher's empty folder,
+        # made by this launch, went with it.
+        self.assertEqual(list(self.temporary.iterdir()), [])
+
+    def test_a_start_that_fails_says_so_and_saves_nothing(self):
+        folder, program = self.game(exit=3)
+        answer, capture = self.look(folder, program)
+        self.assertIn(answer["outcome"], {"not-started", "no-window"}, answer)
+        self.assertFalse(capture.exists())
+        if answer["outcome"] == "not-started":
+            self.assertIn("exit code 3", answer["summary"])
+
+
+@unittest.skipUnless(LINUX, "How Linux desktops open a file.")
+class OpenerTests(Games):
+    def test_no_application_for_windows_programs_is_not_a_start(self):
+        folder, program = self.game()
+        (self.scratch / "config/mimeapps.list").unlink()
+        answer, capture = self.look(folder, program)
+        self.assertEqual(answer["outcome"], "not-started", answer)
+        self.assertIn("No application on this computer", answer["summary"])
+        self.assertFalse(capture.exists())
+
+    def hands_off(self):
+        """The opener becomes a launcher that hands the game to a runner of
+        its own and ends at once, as Faugus does."""
+        (self.scratch / "share/applications/standin.desktop").write_text(
+            "[Desktop Entry]\nType=Application\nName=Stand-in launcher\n"
+            'Exec=sh -c \'setsid sh -c "sleep 0.5; exec \\"$0\\" \\"$1\\" '
+            f'\\"$2\\"" "$0" "$1" "$2" &\' "{sys.executable}" "{STANDIN}" %f\n',
+            encoding="utf-8",
+        )
+
+    def test_a_launcher_that_hands_the_game_on_and_ends_is_waited_for(self):
+        # The game came up after the check had answered that it never started.
+        self.hands_off()
+        folder, program = self.game()
+        answer, _capture = self.look(folder, program)
+        self.assertEqual(answer["outcome"], "seen", answer)
+        self.assertFalse(self.running(folder))
+
+    def test_a_look_that_ends_early_leaves_no_game_to_come_up(self):
+        self.hands_off()
+        folder, program = self.game()
+        with self.assertRaises(InterruptedError):
+            game_launch.look(
+                program, folder, folder / "capture.png", stopped=lambda: True
+            )
+        time.sleep(0.7)
+        self.assertFalse(self.running(folder))
+
+    def test_a_program_of_this_system_runs_directly(self):
+        folder = self.scratch / "native"
+        folder.mkdir()
+        program = standin_game.install(folder, "Game.sh")
+        answer, _capture = self.look(folder, program)
+        self.assertEqual(answer["outcome"], "seen", answer)
+        self.assertEqual(answer["opened"], "run directly")
+        self.assertFalse(self.running(folder))
+
+    def test_the_default_application_wins_over_one_that_only_claims_the_type(self):
+        from dazedtl.game_launch import _linux
+
+        applications = self.scratch / "share/applications"
+        (applications / "claims.desktop").write_text(
+            "[Desktop Entry]\nName=Claims\nExec=claims %f\n", encoding="utf-8"
+        )
+        (applications / "mimeinfo.cache").write_text(
+            "[MIME Cache]\napplication/x-ms-dos-executable=claims.desktop;\n",
+            encoding="utf-8",
+        )
+        self.assertEqual(
+            _linux._handler(_linux.WINDOWS_PROGRAM).name, "standin.desktop"
+        )
+        (self.scratch / "config/mimeapps.list").write_text(
+            "[Removed Associations]\napplication/x-ms-dos-executable=claims.desktop;\n",
+            encoding="utf-8",
+        )
+        self.assertIsNone(_linux._handler(_linux.WINDOWS_PROGRAM))
+
+    def test_an_exec_line_takes_the_file_where_its_field_code_stands(self):
+        from dazedtl.game_launch import _linux
+
+        target = Path("/games/My Game/Game.exe")
+        entry = {"Exec": 'env A=1 "/opt/run it" --file=%f %i %c %%', "Name": "Run It"}
+        self.assertEqual(
+            _linux._command(Path("/x/run.desktop"), entry, target),
+            ["env", "A=1", "/opt/run it", "--file=" + str(target), "Run It", "%"],
+        )
+
+
+@unittest.skipUnless(LINUX, "Linux desktops DazedTL cannot read.")
+class CannotLookTests(unittest.TestCase):
+    def look(self, **variables):
+        with TemporaryDirectory() as scratch:
+            kept = {
+                name: value
+                for name, value in os.environ.items()
+                if name
+                not in {"DISPLAY", "WAYLAND_DISPLAY", "XDG_SESSION_TYPE", "PATH"}
+                and "DESKTOP" not in name
+            }
+            with mock.patch.dict(os.environ, {**kept, **variables}, clear=True):
+                program = Path(scratch) / "Game.exe"
+                program.write_bytes(b"MZ")
+                return game_launch.look(program, scratch, Path(scratch) / "c.png")
+
+    def test_a_session_without_a_display_cannot_look(self):
+        answer = self.look(PATH=os.environ.get("PATH", ""))
+        self.assertEqual(answer["outcome"], "cannot-look")
+        self.assertEqual(
+            answer["summary"],
+            "DazedTL cannot look at windows here: this session has no display "
+            "(neither DISPLAY nor WAYLAND_DISPLAY is set).",
+        )
+
+    def test_a_missing_tool_is_named_at_once(self):
+        with TemporaryDirectory() as empty:
+            began = time.monotonic()
+            answer = self.look(
+                PATH=empty,
+                XDG_SESSION_TYPE="wayland",
+                XDG_CURRENT_DESKTOP="KDE",
+                WAYLAND_DISPLAY="wayland-none",
+            )
+        self.assertEqual(answer["outcome"], "cannot-look")
+        self.assertEqual(
+            answer["summary"],
+            "DazedTL cannot look at windows here: dbus-send is not installed.",
+        )
+        self.assertLess(time.monotonic() - began, 1)
+
+    def test_wayland_without_plasma_or_x11_cannot_look(self):
+        answer = self.look(
+            PATH=os.environ.get("PATH", ""),
+            XDG_SESSION_TYPE="wayland",
+            XDG_CURRENT_DESKTOP="GNOME",
+            WAYLAND_DISPLAY="wayland-none",
+        )
+        self.assertEqual(answer["outcome"], "cannot-look")
+        self.assertIn("only on KDE Plasma", answer["summary"])
+
+
+class RecordTests(unittest.TestCase):
+    """The saved record, with the look itself stood in for."""
+
+    def setUp(self):
+        scratch = TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        self.root = Path(os.path.realpath(scratch.name))
+        (self.root / "Game.exe").write_bytes(b"MZ")
+        (self.root / "data").mkdir()
+        (self.root / "data/Map001.json").write_text("{}", encoding="utf-8")
+        self.paths = ["data/Map001.json"]
+
+    def check(self, outcome="seen", paths=None):
+        def look(_program, _root, capture, **_options):
+            if outcome == "seen":
+                Image.new("RGB", (4, 4)).save(capture)
+            return {"outcome": outcome, "summary": "It showed a window."}
+
+        with mock.patch.object(game_launch, "look", look):
+            return launch_check.run(
+                self.root,
+                "Game.exe",
+                self.paths if paths is None else paths,
+                lambda: False,
+                lambda _message: None,
+            )
+
+    def test_a_check_is_kept_with_its_picture_and_reads_as_current(self):
+        saved = self.check()
+        self.assertEqual(saved, launch_check.read(self.root, self.paths))
+        self.assertTrue(saved["current"])
+        self.assertEqual(saved["executable"], "Game.exe")
+        self.assertEqual(saved["capture"], launch_check.CAPTURE)
+        self.assertEqual(saved["files"], 1)
+        self.assertTrue((self.root / launch_check.CAPTURE).is_file())
+
+    def test_a_changed_patch_file_puts_the_check_out_of_date(self):
+        self.check()
+        (self.root / "data/Map001.json").write_text('{"a": 1}', encoding="utf-8")
+        saved = launch_check.read(self.root, self.paths)
+        self.assertFalse(saved["current"])
+        self.assertEqual(
+            saved["summary"], "It showed a window. " + launch_check.OUTDATED
+        )
+
+    def test_a_file_the_patch_gained_or_lost_puts_the_check_out_of_date(self):
+        self.check(paths=[])
+        self.assertTrue(launch_check.read(self.root, [])["current"])
+        self.assertFalse(launch_check.read(self.root, self.paths)["current"])
+        self.check()
+        (self.root / "data/Map001.json").unlink()
+        self.assertFalse(launch_check.read(self.root, self.paths)["current"])
+
+    def test_a_check_that_saw_no_window_leaves_no_earlier_picture(self):
+        self.check()
+        saved = self.check("no-window")
+        self.assertNotIn("capture", saved)
+        self.assertFalse((self.root / launch_check.CAPTURE).exists())
+
+    def test_no_check_reads_as_none(self):
+        self.assertIsNone(launch_check.read(self.root, self.paths))
+
+    def test_the_program_is_the_one_named_then_the_last_then_the_only_one(self):
+        self.assertEqual(launch_check.choose(self.root), "Game.exe")
+        (self.root / "UnityCrashHandler64.exe").write_bytes(b"MZ")
+        self.assertEqual(launch_check.choose(self.root), "Game.exe")
+        (self.root / "Other.exe").write_bytes(b"MZ")
+        (self.root / "Game.exe").unlink()
+        (self.root / "Play.exe").write_bytes(b"MZ")
+        with self.assertRaisesRegex(ValueError, "Other.exe, Play.exe"):
+            launch_check.choose(self.root)
+        self.assertEqual(launch_check.choose(self.root, "Play.exe"), "Play.exe")
+        with self.assertRaises(ValueError):
+            launch_check.choose(self.root, "Missing.exe")
+        self.check_named("Play.exe")
+        self.assertEqual(launch_check.choose(self.root), "Play.exe")
+
+    def check_named(self, name):
+        with mock.patch.object(
+            game_launch,
+            "look",
+            lambda *_arguments, **_options: {"outcome": "running", "summary": "x"},
+        ):
+            launch_check.run(self.root, name, [], lambda: False, lambda _message: None)
+
+
+if __name__ == "__main__":
+    unittest.main()

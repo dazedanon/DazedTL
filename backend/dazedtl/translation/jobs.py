@@ -23,7 +23,7 @@ from dazedtl.projects import location
 from dazedtl.settings.providers import TEST_ENDPOINTS
 from dazedtl.storage import WorkspaceError, WorkspaceLock, write_bytes, write_json
 
-from . import plan_file
+from . import launch_check, plan_file
 from .files import digest, read_json
 from .project import MANUAL, MANUAL_UNITS
 from .results import Results
@@ -838,33 +838,41 @@ class Jobs:
             else "Resuming from saved checkpoints.",
         )
         self.store.save(job)
-        environment = {
-            key: value
-            for key, value in os.environ.items()
-            if key
-            in {
-                "PATH",
-                "SYSTEMROOT",
-                "WINDIR",
-                "TEMP",
-                "TMP",
-                "TMPDIR",
-                "LANG",
-                "LC_ALL",
-                "LD_LIBRARY_PATH",
-                "DYLD_LIBRARY_PATH",
-                "LOCALAPPDATA",
-                "HOME",
-                "USERPROFILE",
-                "GIT_CONFIG_GLOBAL",
-                "GIT_CONFIG_NOSYSTEM",
-                "GIT_ATTR_NOSYSTEM",
-                # A test scenario's stand-ins for the presets
-                # (settings/providers.TEST_ENDPOINTS).
-                *TEST_ENDPOINTS,
-                FOLDER,
+        # The launch check starts the game on the user's desktop, so its
+        # worker keeps the session's whole environment, display, bus and
+        # temporary folder included; it sends nothing to a provider.
+        desktop = plan.get("action") == launch_check.ACTION
+        environment = (
+            dict(os.environ)
+            if desktop
+            else {
+                key: value
+                for key, value in os.environ.items()
+                if key
+                in {
+                    "PATH",
+                    "SYSTEMROOT",
+                    "WINDIR",
+                    "TEMP",
+                    "TMP",
+                    "TMPDIR",
+                    "LANG",
+                    "LC_ALL",
+                    "LD_LIBRARY_PATH",
+                    "DYLD_LIBRARY_PATH",
+                    "LOCALAPPDATA",
+                    "HOME",
+                    "USERPROFILE",
+                    "GIT_CONFIG_GLOBAL",
+                    "GIT_CONFIG_NOSYSTEM",
+                    "GIT_ATTR_NOSYSTEM",
+                    # A test scenario's stand-ins for the presets
+                    # (settings/providers.TEST_ENDPOINTS).
+                    *TEST_ENDPOINTS,
+                    FOLDER,
+                }
             }
-        }
+        )
         environment.update(
             PYTHON_DOTENV_DISABLED="1",
             PYTHONNOUSERSITE="1",
@@ -890,9 +898,10 @@ class Jobs:
         remove_scratch(identity)
         try:
             temporary.mkdir(mode=0o700, exist_ok=True)
-            environment.update(
-                TEMP=str(temporary), TMP=str(temporary), TMPDIR=str(temporary)
-            )
+            if not desktop:
+                environment.update(
+                    TEMP=str(temporary), TMP=str(temporary), TMPDIR=str(temporary)
+                )
             # Only structured job records cross into the UI; raw provider output is never logged.
             self.processes[identity] = system.popen(
                 arguments,

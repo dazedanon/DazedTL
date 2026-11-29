@@ -27,6 +27,7 @@ Behavior one module owns is described in its docstring and pinned by its tests; 
 - Each workflow action is one row of the [action registry](../backend/dazedtl/actions.py), which says how it is reviewed and run and what History calls it; Guided, the worker and, through the generated contracts, the renderer read it.
 - Every change to a game's files goes through the [game-write gateway](../backend/dazedtl/compatibility/game_write.py), whose docstring holds the rules, and each change is a [checkpoint](#checkpoints).
 - Files and processes go through the [platform layer](../backend/dazedtl/system.py); see [Windows](#windows).
+- Starting a game on the user's desktop, reading its window and closing it again is [game_launch](../backend/dazedtl/game_launch/__init__.py)'s alone, whose docstrings say what it promises and how each desktop keeps it; the [launch check](../backend/dazedtl/translation/launch_check.py) keeps what it saw as one record both methods read, the project helper's `launch-check` runs it, and tests and scenarios start a [stand-in game](../scripts/testkit/standin_game.py) instead of a real one.
 
 ## Engine and resources
 
