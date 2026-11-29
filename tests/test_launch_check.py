@@ -646,9 +646,15 @@ class RecordTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Other.exe, Play.exe"):
             launch_check.choose(self.root)
         self.assertEqual(launch_check.choose(self.root, "Play.exe"), "Play.exe")
+        # A missing one is looked for, which says so; one outside is refused.
+        self.assertEqual(launch_check.choose(self.root, "Missing.exe"), "Missing.exe")
         with self.assertRaises(ValueError):
-            launch_check.choose(self.root, "Missing.exe")
+            launch_check.choose(self.root, "../Missing.exe")
         self.check_named("Play.exe")
+        self.assertEqual(launch_check.choose(self.root), "Play.exe")
+        # The one the last check started, gone, is still the one to look for.
+        (self.root / "Other.exe").unlink()
+        (self.root / "Play.exe").unlink()
         self.assertEqual(launch_check.choose(self.root), "Play.exe")
 
     def check_named(self, name):

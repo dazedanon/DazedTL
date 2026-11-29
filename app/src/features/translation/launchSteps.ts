@@ -15,6 +15,15 @@ export const launchStanding = (step: LaunchStep): PackagedLaunch =>
     : { status: step.status, at: step.checked_at };
 
 /**
+ * What a look made after the user's override saw, which the row says beside
+ * the override's words.
+ */
+export const launchSince = (step: LaunchStep): PackagedLaunch | undefined =>
+  step.answer && step.checked_at && step.checked_at > step.answer.at
+    ? { status: step.status, at: step.checked_at }
+    : undefined;
+
+/**
  * The finished build's step, the one Progress shows: the assistant tells the
  * user what it saw of the untouched game and the canary.
  */

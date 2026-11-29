@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   launchShown,
+  launchSince,
   launchStanding,
 } from "../app/src/features/translation/launchSteps.ts";
 
@@ -22,6 +23,15 @@ test("a step shows its look's fact, and the user's own words over any of them", 
     assert.deepEqual(launchStanding(look(status)), { status, at });
     assert.deepEqual(launchStanding(look(status, { answer })), answer);
   }
+  // A look made after it is said beside it, an earlier one only in Details.
+  const blank = look("Blank picture", { answer });
+  assert.equal(launchSince(blank), undefined);
+  const later = { answer, checked_at: "2026-12-01" };
+  assert.deepEqual(launchSince(look("Blank picture", later)), {
+    status: "Blank picture",
+    at: "2026-12-01",
+  });
+  assert.equal(launchSince(look("Blank picture")), undefined);
   assert.deepEqual(launchStanding(none), { status: "Not looked", at: null });
 });
 

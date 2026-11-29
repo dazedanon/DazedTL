@@ -51,8 +51,6 @@ LOOKS = {
             {"outcome": "not-started", "summary": "No opener.", "cause": "computer"},
             "could-not-look",
         ),
-        # Kept before the cause was, so it says only that the start failed.
-        ({"outcome": "not-started", "summary": "It failed."}, "did-not-start"),
     ],
     "running": [({"outcome": "running", "summary": "Open."}, "could-not-look")],
     "cannot-look": [(LOCKED, "could-not-look")],
@@ -142,7 +140,9 @@ class LaunchGateTests(unittest.TestCase):
                         self.assertEqual(shown["executable"], "Game.exe")
                         # Words are read only of a window that drew and stayed.
                         if state != "drew":
-                            with self.assertRaisesRegex(ValueError, "no picture"):
+                            with self.assertRaisesRegex(
+                                ValueError, f"ended in “{saw['status']}”"
+                            ):
                                 self.look(step, ["New Game"])
         for read, state in ((["New Game"], "seen"), ([], "not-shown")):
             self.check(FINAL, texts=["New Game"])
@@ -239,7 +239,7 @@ class LaunchGateTests(unittest.TestCase):
             (SEEN, ["New Game"], ["New Game"], "seen"),
             (SEEN, ["New Game"], [], "drew"),
             (SEEN, [], [], "drew"),
-            ({"outcome": "not-started", "summary": "x"}, ["x"], [], "did-not-start"),
+            ({"outcome": "not-started", "summary": "x"}, ["x"], [], "not-looked"),
         ):
             with self.subTest(state=state, read=read):
                 launch_gate.forget(self.workspace, PROJECT)

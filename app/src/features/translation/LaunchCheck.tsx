@@ -15,7 +15,7 @@ import { DialogBody, DialogHeader } from "../../ui/Dialog";
 import { Menu, MenuItem } from "../../ui/Menu";
 import { Modal } from "../../ui/Modal";
 import { StatusHeading } from "../../ui/StatusMark";
-import { launchFinal, launchStanding } from "./launchSteps";
+import { launchFinal, launchSince, launchStanding } from "./launchSteps";
 
 const when = (at: string) => new Date(at).toLocaleString();
 
@@ -45,15 +45,18 @@ export function LaunchCheck({
   const [details, setDetails] = useState(false);
   const step = launchFinal(launch);
   const { status, at } = launchStanding(step);
+  const since = launchSince(step);
+  // Only an operation, such as a check, holds up an answer; a Batch waiting
+  // at its provider doesn't.
+  const waits = state.jobs.some(
+    (job) =>
+      job.kind === "operation" && ["running", "waiting"].includes(job.status),
+  )
+    ? "Wait for the current work to finish."
+    : undefined;
   const projectId = state.projectId;
   // A check that could not run reports beside its button until the next one.
   const last = state.jobs.find((job) => job.action === "launch_check");
-  // Only an operation, such as a check, holds up an answer; a Batch waiting
-  // at its provider doesn't.
-  const operating = state.jobs.some(
-    (job) =>
-      job.kind === "operation" && ["running", "waiting"].includes(job.status),
-  );
   const refused =
     ["launch-checked", "launch-without"].includes(action.key) && action.error;
   const answer = (choice: "checked" | "without") =>
@@ -67,14 +70,25 @@ export function LaunchCheck({
       name="Launch check"
       label={
         <>
-          <StatusHeading title="Launch check" />
+          <StatusHeading
+            title="Launch check"
+            state={running ? "working" : undefined}
+          />
           <small role={running ? "status" : undefined}>
             {running
               ? running.message.replace(/^Starting…$/, "Starting the game")
               : [status, at && when(at)].filter(Boolean).join(" · ")}
           </small>
+          {!running && since && (
+            <small>
+              {[since.status, since.at && when(since.at)].join(" · ")}
+            </small>
+          )}
           {!running && step.hidden && !step.answer && (
-            <small>The screen was off or locked.</small>
+            <small>
+              Nothing showed the window: it was minimized, or the screen was off
+              or locked.
+            </small>
           )}
           {refused && <small role="alert">{refused}</small>}
         </>
@@ -129,14 +143,16 @@ export function LaunchCheck({
             )}
             <MenuItem
               current={step.answer?.choice === "checked"}
-              disabled={action.busy || operating}
+              disabled={action.busy || !!waits}
+              description={waits}
               onSelect={() => answer("checked")}
             >
               I checked it myself
             </MenuItem>
             <MenuItem
               current={step.answer?.choice === "without"}
-              disabled={action.busy || operating}
+              disabled={action.busy || !!waits}
+              description={waits}
               onSelect={() => answer("without")}
             >
               Continue without it

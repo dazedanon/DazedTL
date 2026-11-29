@@ -3657,6 +3657,13 @@ export const scenarios = {
             "checked",
           );
           await page.shot(path.join(state.work, "logs", "launch-checked.png"));
+          // A look made after it is said beside the user's words.
+          await page.click("Check again");
+          await until("the later look beside the override", async () =>
+            /Launch check\nYou checked it yourself[^\n]*\nA window drew ·/.test(
+              await page.text(),
+            ),
+          );
           const map = path.join(
             contentFolder([], state.game),
             "data/Map001.json",

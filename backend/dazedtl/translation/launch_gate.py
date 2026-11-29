@@ -142,10 +142,16 @@ def look(workspace, project_id, source, step, read):
     of a window that drew and stayed."""
     record = deepcopy(_record(workspace, project_id))
     saved = record["steps"].get(step) or {}
-    if _state(step, saved, source) not in DREW:
+    state = _state(step, saved, source)
+    if state == "not-looked":
         raise ValueError(
             f"There is no picture of {NAMES[step]} to read: run launch-check "
             f"--step {step} first and follow what it prints."
+        )
+    if state not in DREW:
+        raise ValueError(
+            f"The last look at {NAMES[step]} ended in “{STATUS[state]}”, so no "
+            f"text is read of it. {_next(step, saved, source)}"
         )
     if step != UNTOUCHED and not saved["texts"]:
         raise ValueError(
@@ -309,9 +315,9 @@ def _seen(check):
         return "closed" if check.get("closed") else "drew"
     if outcome == "no-window":
         return "no-window"
-    # Checks before the cause was kept say only that the start failed.
-    if outcome == "not-started" and check.get("cause", "game") == "game":
-        return "did-not-start"
+    if outcome == "not-started" and check.get("cause") != "computer":
+        # A check from before the cause was kept does not say which it was.
+        return "did-not-start" if check.get("cause") else "not-looked"
     return "could-not-look"
 
 
@@ -345,9 +351,9 @@ def _answered(saved, source):
 
 def _view(step, saved, source):
     outdated = _outdated(step, saved, source)
-    # A look at files that changed since says nothing of those there now.
-    check = {} if outdated else saved.get("check") or {}
     state = _state(step, saved, source)
+    # A look that says nothing of what is there now shows nothing of it.
+    check = {} if state == "not-looked" else saved.get("check") or {}
     given = saved.get("answer") if _answered(saved, source) else None
     return {
         "step": step,
@@ -394,7 +400,7 @@ def _next(step, saved, source):
     run = f"launch-check --step {step}"
     unread = ", ".join(f"“{text}”" for text in _unread(saved))
     if state == "not-looked":
-        return f"The game's files changed since this look: run {run} again."
+        return f"Nothing was seen of what is there now: run {run} again."
     if state == "could-not-look":
         return (
             "DazedTL could not look, for the reason the summary gives, which says "

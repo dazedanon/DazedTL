@@ -73,9 +73,10 @@ def programs(root):
 
 def choose(root, executable=None):
     """The program to start, as a path inside the game folder: *executable*
-    when given, else the last check's, else the only one there is."""
+    when given, else the last check's, else the only one there is. One that
+    is missing is a look that says so, not a refusal."""
     if executable:
-        project_path(root, executable)
+        project_path(root, executable, exists=False)
         return executable
     saved = _saved(root)
     if saved and saved.get("executable"):
@@ -92,6 +93,8 @@ def choose(root, executable=None):
     named = [name for name in found if name.casefold() == "game.exe"]
     if named:
         return named[0]
+    if not found and saved:
+        return saved["executable"]
     if not found:
         raise ValueError(
             "DazedTL found no program to start at the top of the game "
@@ -111,7 +114,7 @@ def run(root, executable, paths, stopped, progress):
     from dazedtl import game_launch
 
     root = Path(root)
-    program = project_path(root, executable)
+    program = project_path(root, executable, exists=False)
     capture = project_path(root, CAPTURE, exists=False)
     fresh = project_path(root, FRESH, exists=False)
     capture.parent.mkdir(parents=True, exist_ok=True)
