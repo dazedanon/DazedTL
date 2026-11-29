@@ -59,6 +59,9 @@ WINDOWS_PROGRAM = (
 # The game's Git and DazedTL's own files there, which its tools map too.
 SPARED = (".git", ".dazedtl")
 BOUNDARY = "\\/|\"' \t"
+# Named this way for the type check, which also runs on Windows, where the
+# signal does not exist.
+_KILL = getattr(signal, "SIGKILL", signal.SIGTERM)
 
 
 # Opening
@@ -516,7 +519,7 @@ class Desktop:
         for key in keys:
             if key in table and key not in self.before:
                 try:
-                    os.kill(key[0], signal.SIGKILL if force else signal.SIGTERM)
+                    os.kill(key[0], _KILL if force else signal.SIGTERM)
                 except OSError:
                     continue
 

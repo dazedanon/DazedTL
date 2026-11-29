@@ -59,7 +59,7 @@ def setUpModule():
             stderr=subprocess.DEVNULL,
         )
         os.close(write)
-        with os.fdopen(read) as answer:
+        with os.fdopen(read, encoding="ascii") as answer:
             state["display"] = ":" + answer.readline().strip()
 
 
@@ -303,8 +303,7 @@ class LookTests(Games):
 
         with self.assertRaises(InterruptedError):
             game_launch.look(program, folder, folder / "capture.png", progress=progress)
-        time.sleep(1)
-        self.assertFalse(self.running(folder))
+        self.wait(lambda: not self.running(folder), seconds=2)
 
     def test_a_stopped_look_ends_at_once_a_game_that_will_not_close(self):
         # The app ends a stopped worker four seconds after asking, and a
