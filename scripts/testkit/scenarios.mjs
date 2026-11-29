@@ -3496,7 +3496,7 @@ export const scenarios = {
   },
   "launch-checked": {
     description:
-      "An Assistant-led project whose game's program is the stand-in window (standin_game): the helper's launch-check starts it the way a double-click does on this system, reads its window's title and a drawn picture, saves the picture in the game folder and closes the game. A second check starts it again and replaces the first, and --report prints that check without starting the game.",
+      "An Assistant-led project whose game's program is the stand-in window (standin_game): the helper's launch-check starts it the way a double-click does on this system, reads its window's title and a drawn picture, saves the picture in the game folder and closes the game. A second check starts it again and replaces the first, and --report prints that check without starting the game. Asked twice for the untouched game, the second answer comes from the first look's record and starts nothing; --again starts it once more, and a third look does not start.",
     steps: () => [
       standInGame,
       assistantLed[0],
@@ -3543,11 +3543,38 @@ export const scenarios = {
             throw new Error(`Not the last check: ${JSON.stringify(check)}`);
         },
       ],
+      [
+        "Asked again while the game is unchanged, the untouched game's record answers and nothing starts; --again starts it, twice at most",
+        async ({ page, state }) => {
+          standInWindow(state, { title: "Stand-in game, untouched" });
+          let saw = await launchStep(page, state, "untouched");
+          if (saw.status !== "A window drew" || saw.recorded)
+            throw new Error(`Not a look: ${JSON.stringify(saw)}`);
+          standInWindow(state, { title: "Stand-in game, started" });
+          saw = await launchStep(page, state, "untouched");
+          console.log(`\n  ${saw.next}`);
+          if (
+            saw.recorded?.why !== "unchanged" ||
+            saw.status !== "A window drew"
+          )
+            throw new Error(`Not the record: ${JSON.stringify(saw)}`);
+          const { check } = await launchCheck(page, state, "--report");
+          if (check.window.caption !== "Stand-in game, untouched")
+            throw new Error(`A game started: ${JSON.stringify(check)}`);
+          saw = await launchStep(page, state, "untouched", "--again");
+          if (saw.recorded || saw.window.caption !== "Stand-in game, started")
+            throw new Error(`Not a look again: ${JSON.stringify(saw)}`);
+          saw = await launchStep(page, state, "untouched", "--again");
+          console.log(`  ${saw.next}`);
+          if (saw.recorded?.why !== "limit")
+            throw new Error(`A third look: ${JSON.stringify(saw)}`);
+        },
+      ],
     ],
   },
   "assistant-launch-gate": {
     description:
-      "An Assistant-led Live API project whose game's program is the stand-in window: the untouched game draws nothing, the canary's window is hidden as behind a locked screen and then shows a Japanese title and picture, each reported as its fact while the estimate is approved and translates the game and Progress shows neither look. Then the patch is packaged with no look, one that could not look, a game that does not start, a blank picture, a window that drew and closed, and one in which no named word was read, each kept in its record, and Progress shows the fact, the user's own look and their override, which a change to the build ends.",
+      "An Assistant-led Live API project whose game's program is the stand-in window: the untouched game draws nothing, the canary's window is hidden as behind a locked screen and then shows a Japanese title and picture, each reported as its fact while the estimate is approved and translates the game and Progress shows neither look; asked again with its files unchanged, the canary answers from its record until --again looks. Then the patch is packaged with no look, one that could not look, a game that does not start, a blank picture, a window that drew and closed, and one in which no named word was read, each kept in its record, the third look at the same build starting nothing until the user's Check again, and Progress shows the fact, the user's own look and their override, which a change to the build ends.",
     steps: () => [
       standInGame,
       [
@@ -3630,10 +3657,14 @@ export const scenarios = {
         },
       ],
       [
-        "Set right, the canary's translation is seen once the assistant reads it in the picture",
+        "Set right, the canary's translation is seen once the assistant looks again and reads it in the picture",
         async ({ page, state }) => {
           standInWindow(state, { title: "Saint DazedTL" });
+          // Its files are as they were, so only --again starts the game.
           let saw = await launchStep(page, state, "canary");
+          if (saw.recorded?.why !== "unchanged")
+            throw new Error(`Not the record: ${JSON.stringify(saw)}`);
+          saw = await launchStep(page, state, "canary", "--again");
           if (saw.status !== "A window drew" || saw.unread.length !== 2)
             throw new Error(`The title alone: ${JSON.stringify(saw)}`);
           saw = await launchStep(page, state, "canary", "--looked", "New Game");
@@ -3674,8 +3705,24 @@ export const scenarios = {
           for (const [status, window] of looks) {
             standInWindow(state, window);
             if (status === "Did not start") fs.writeFileSync(program, "GIF89a");
-            const saw = await launchStep(page, state, "final", ...texts);
+            let saw = await launchStep(
+              page,
+              state,
+              "final",
+              ...texts,
+              "--again",
+            );
             if (status === "Did not start") fs.writeFileSync(program, standIn);
+            if (saw.recorded) {
+              // Past two looks at the same build DazedTL starts none, until
+              // the user's own look starts the count again.
+              console.log(`\n  ${saw.next}`);
+              if (saw.recorded.why !== "limit")
+                throw new Error(`Not the limit: ${JSON.stringify(saw)}`);
+              await page.click("Check again");
+              await page.waitText(`Launch check\n${status}`);
+              saw = (await launchSteps(page)).steps.at(-1);
+            }
             console.log(`\n  ${saw.status}: ${saw.summary}`);
             if (saw.status !== status)
               throw new Error(`Not “${status}”: ${JSON.stringify(saw)}`);
@@ -3736,12 +3783,16 @@ export const scenarios = {
             "checked",
           );
           await page.shot(path.join(state.work, "logs", "launch-checked.png"));
-          // A look made after it is said beside the user's words.
+          // A look made after it is said beside the user's words. It waits
+          // at least as long as the untouched game's blank look took.
           await page.click("Check again");
-          await until("the later look beside the override", async () =>
-            /Launch check\nYou checked it yourself[^\n]*\nA window drew ·/.test(
-              await page.text(),
-            ),
+          await until(
+            "the later look beside the override",
+            async () =>
+              /Launch check\nYou checked it yourself[^\n]*\nA window drew ·/.test(
+                await page.text(),
+              ),
+            120_000,
           );
           const map = path.join(
             contentFolder([], state.game),

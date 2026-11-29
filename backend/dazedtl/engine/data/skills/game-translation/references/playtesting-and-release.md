@@ -36,9 +36,13 @@ What you do with it:
   Name only what the picture shows, whatever the title says: it counts for nothing.
 - Judge the fact yourself: the build, this computer, a launcher, a slow start, or a screen with no text.
   A window may be a launcher or an error message, so the fact alone never says the game works.
-- Fix what is the build's and look again, at most twice for the same files.
+- Fix what is the build's and look again.
+  DazedTL starts the game at most twice for a step while what it looks at is unchanged, `--again` included, and after that prints the last look's record instead; a new build, changed files, an official update of the game or the user's own look in DazedTL start the count again.
   What you could not fix or see you tell the user plainly, the untouched game's before any other work, and go on: no look holds back translation or packaging.
   Never report more than the look did.
+- Asking again for a step while what it looked at is unchanged starts nothing and costs nothing: a look in which a window drew and stayed answers from its record, under `recorded` with when it was made.
+  Use `--again` only when something the files don't show changed, such as a picture that caught the game still loading.
+- A later look on the same screen as the untouched game's adds `compared`: its window's size, its seconds and whether its picture is the same, as plain facts for you to judge; after an official update there is nothing to compare with.
 - Nothing stands in for a look: no simulated start, no start of the engine or player without the game's own launcher, no capture of your own, no note in `status.md`.
 
 ## Run a CANARY before a single line is translated

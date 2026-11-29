@@ -186,6 +186,23 @@ class LookTests(Games):
         if LINUX:
             self.assertEqual(answer["opened"], "opened with Stand-in opener")
 
+    def test_a_look_waits_at_least_as_long_as_the_untouched_game_took(self):
+        # A Charlotte copy read "Blank picture" 7 seconds in, maybe while it
+        # was still loading.
+        folder, program = self.game()
+        answer = game_launch.look(
+            program,
+            folder,
+            folder / "capture.png",
+            waits={game_launch.SCREEN: 2.5, "another way": 60},
+        )
+        self.assertEqual(answer["outcome"], "seen", answer)
+        self.assertGreaterEqual(answer["took"], 2.5)
+        self.assertLess(answer["took"], game_launch.SETTLE_SECONDS)
+        kept = answer["picture"]["print"]
+        self.assertTrue(game_launch.alike(kept, kept))
+        self.assertFalse(self.running(folder))
+
     def test_a_window_that_draws_nothing_reads_as_mostly_blank(self):
         folder, program = self.game(picture="blank")
         with mock.patch.object(game_launch, "SETTLE_SECONDS", 0.5):

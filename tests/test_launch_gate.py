@@ -2,6 +2,7 @@
 user's override. The look itself is stood in for; its windows are
 test_launch_check's."""
 
+import base64
 import os
 import unittest
 from pathlib import Path
@@ -10,6 +11,7 @@ from unittest import mock
 
 from dazedtl import game_launch
 from dazedtl.api.local import AGENT_METHODS
+from dazedtl.compatibility import original_files
 from dazedtl.storage import write_json
 from dazedtl.translation import approval, launch_check, launch_gate
 from dazedtl.translation.files import read_json
@@ -18,11 +20,26 @@ from PIL import Image
 
 PROJECT = "a" * 32
 PAIR = {"source": "Japanese", "target": "English"}
+PATHS = ["data/Map001.json"]
+
+
+def printed(level):
+    """A picture's print, as game_launch keeps it, of one grey *level*."""
+    return base64.b64encode(bytes([level]) * 64 * 36).decode("ascii")
+
+
 SEEN = {
     "outcome": "seen",
     "summary": "Game.exe showed a window.",
     "window": {"caption": "生贄聖女", "width": 4, "height": 4, "seconds": 1.0},
-    "picture": {"drawn": 0.9, "blank": False, "width": 4, "height": 4},
+    "picture": {
+        "drawn": 0.9,
+        "blank": False,
+        "width": 4,
+        "height": 4,
+        "print": printed(90),
+    },
+    "took": 6.0,
 }
 BLANK = {**SEEN, "picture": {**SEEN["picture"], "drawn": 0.03, "blank": True}}
 LOCKED = {
@@ -72,9 +89,12 @@ class LaunchGateTests(unittest.TestCase):
         (self.game / "Game.exe").write_bytes(b"MZ")
         self.patched = self.game / "data/Map001.json"
         self.patched.write_text("{}", encoding="utf-8")
+        # The games each look started, and what the last was told to wait.
+        self.starts, self.waits = 0, None
 
-    def check(self, step, answer=SEEN, texts=(), read=()):
-        def look(_program, _root, capture, **_options):
+    def check(self, step, answer=SEEN, texts=(), read=(), user=False):
+        def look(_program, _root, capture, **options):
+            self.waits = options.get("waits")
             if answer["outcome"] == "seen":
                 Image.new("RGB", (4, 4), "red").save(capture)
             return {"screen": "real screen", **answer}
@@ -87,13 +107,41 @@ class LaunchGateTests(unittest.TestCase):
                 step,
                 list(texts),
                 "Game.exe",
-                ["data/Map001.json"],
+                PATHS,
                 lambda: False,
                 lambda _message: None,
+                user=user,
             )
         if not read:
             return saw
         return launch_gate.look(self.workspace, PROJECT, self.game, step, list(read))
+
+    def asked(self, step, texts=(), again=False):
+        return launch_gate.asked(
+            self.workspace,
+            PROJECT,
+            self.game,
+            step,
+            list(texts),
+            "Game.exe",
+            PATHS,
+            again,
+        )
+
+    def ask(self, step, answer=SEEN, texts=(), again=False, user=False):
+        """Asks for a look at *step* as the service does: the assistant's
+        ask is answered from the record where it answers, else, as the
+        user's always, a look starts, which `starts` counts."""
+        if not user and (recorded := self.asked(step, texts, again)) is not None:
+            return recorded
+        self.starts += 1
+        return self.check(step, answer, texts, user=user)
+
+    def update_game(self):
+        """Records an official update of the game, applied."""
+        original_files.ensure_found(self.game)
+        original_files.record(self.game, original_files.UPDATE, "1.1")
+        original_files.record(self.game, original_files.PREPARED, "1.1")
 
     def packaged(self):
         kept = launch_gate.packaged(self.workspace, PROJECT, self.game)
@@ -148,6 +196,165 @@ class LaunchGateTests(unittest.TestCase):
             self.check(FINAL, texts=["New Game"])
             reached.add(self.look(FINAL, read)["state"])
         self.assertEqual(reached, set(launch_gate.STATUS))
+
+    def test_an_ask_while_nothing_changed_starts_no_game_and_twice_at_most(self):
+        # The user: "it needs to be efficiently used as we don't want to
+        # bottleneck screenchecking every little thing".
+        for step in launch_gate.STEPS:
+            with self.subTest(step=step):
+                launch_gate.forget(self.workspace, PROJECT)
+                self.starts = 0
+                texts = [] if step == UNTOUCHED else ["New Game"]
+                self.assertNotIn("recorded", self.ask(step, texts=texts))
+                saw = self.ask(step, texts=texts)
+                checked = self.step(step)["checked_at"]
+                self.assertEqual(saw["recorded"], {"at": checked, "why": "unchanged"})
+                self.assertEqual((self.starts, saw["state"]), (1, "drew"))
+                self.assertIn(
+                    f"started nothing: {launch_gate.NAMES[step]}'s files", saw["next"]
+                )
+                self.assertIn("--again", saw["next"])
+                if step != UNTOUCHED:
+                    # Each fact read in its picture answers too.
+                    for read, state in (([], "not-shown"), (["New Game"], "seen")):
+                        self.look(step, read)
+                        self.assertEqual(self.ask(step)["state"], state)
+                    # Texts named anew are read in the same picture again.
+                    saw = self.ask(step, texts=["Continue"])
+                    self.assertEqual(
+                        (saw["state"], saw["unread"]), ("drew", ["Continue"])
+                    )
+                self.assertEqual(self.starts, 1)
+                # --again looks, and counts: a third look does not start.
+                self.assertNotIn("recorded", self.ask(step, again=True))
+                saw = self.ask(step, again=True)
+                self.assertEqual(saw["recorded"]["why"], "limit")
+                self.assertIn(f"started {launch_gate.NAMES[step]} twice", saw["next"])
+                self.assertIn(launch_gate.AGAIN[step], saw["next"])
+                self.assertIn("go on", saw["next"])
+                self.assertEqual((self.starts, saw["state"]), (2, "drew"))
+                # What starts the count again: what it looks at changing, as
+                # a new build or a game update does, and the user's own look.
+                if step == UNTOUCHED:
+                    self.update_game()
+                else:
+                    self.patched.write_text(f'"{step}"', encoding="utf-8")
+                self.assertEqual(self.step(step)["state"], "not-looked")
+                for user in (False, True):
+                    self.ask(step, user=user)
+                    if user:
+                        self.assertNotIn("recorded", self.ask(step, again=True))
+                    self.ask(step, again=True)
+                    saw = self.ask(step, again=True)
+                    self.assertEqual(saw["recorded"]["why"], "limit")
+                self.assertEqual(self.starts, 7)
+                # Start over forgets what each look saw.
+                launch_gate.forget(self.workspace, PROJECT)
+                self.assertIsNone(self.asked(step))
+
+    def test_a_record_without_a_window_that_drew_and_stayed_never_answers(self):
+        for answer, state in [
+            *LOOKS["no-window"],
+            *LOOKS["not-started"][:1],
+            (BLANK, "blank"),
+            ({**SEEN, "closed": True}, "closed"),
+        ]:
+            for step in launch_gate.STEPS:
+                with self.subTest(state=state, step=step):
+                    launch_gate.forget(self.workspace, PROJECT)
+                    self.starts = 0
+                    for _ in range(2):
+                        self.assertEqual(self.ask(step, answer)["state"], state)
+                    saw = self.ask(step, answer)
+                    self.assertEqual((saw["state"], self.starts), (state, 2))
+                    self.assertEqual(saw["recorded"]["why"], "limit")
+        # A look that could not start the game spends none of the two, and
+        # leaves the window that drew before it answering.
+        launch_gate.forget(self.workspace, PROJECT)
+        self.starts = 0
+        for _ in range(3):
+            self.assertEqual(self.ask(FINAL, LOCKED)["state"], "could-not-look")
+        self.ask(FINAL)
+        for answer in (LOCKED, SEEN):
+            self.assertNotIn("recorded", self.ask(FINAL, answer, again=True))
+        self.assertEqual(self.ask(FINAL, again=True)["recorded"]["why"], "limit")
+        self.assertEqual(self.starts, 6)
+
+    def test_a_later_look_is_compared_with_the_untouched_games_as_facts(self):
+        saw = self.check(CANARY, texts=["New Game"])
+        self.assertIsNone(saw["compared"]["at"])
+        self.assertIn("nothing to compare with", saw["compared"]["facts"][0])
+        self.assertEqual(self.waits, {})
+        self.assertNotIn("compared", self.check(UNTOUCHED))
+        untouched = self.step(UNTOUCHED)["checked_at"]
+        # The same screen, and another one, larger and later.
+        other = {
+            **SEEN,
+            "window": {**SEEN["window"], "width": 8, "seconds": 3.0},
+            "picture": {**SEEN["picture"], "print": printed(200)},
+        }
+        same = "Its window is 4 x 4 pixels, as the untouched game's was."
+        for answer, facts in (
+            (
+                SEEN,
+                [
+                    same,
+                    (
+                        "It showed its window after 1 second, and the untouched "
+                        "game after 1 second."
+                    ),
+                    "Its picture is the same as the untouched game's.",
+                ],
+            ),
+            (
+                other,
+                [
+                    (
+                        "Its window is 8 x 4 pixels, and the untouched game's "
+                        "was 4 x 4 pixels."
+                    ),
+                    (
+                        "It showed its window after 3 seconds, and the untouched "
+                        "game after 1 second."
+                    ),
+                    "Its picture is not the same as the untouched game's.",
+                ],
+            ),
+            (
+                {"outcome": "no-window", "summary": "None came."},
+                [
+                    (
+                        "The untouched game showed a window of 4 x 4 pixels after "
+                        "1 second; this look showed none."
+                    )
+                ],
+            ),
+        ):
+            saw = self.check(FINAL, answer)
+            # A later look waits at least as long as the untouched one took.
+            self.assertEqual(self.waits, {"real screen": 6.0})
+            self.assertEqual(saw["compared"], {"at": untouched, "facts": facts})
+        # Answered from its record, a look says what it was compared with,
+        # and the user's override stays over its status.
+        self.check(FINAL)
+        self.answer("without")
+        self.assertEqual(self.asked(FINAL)["compared"]["facts"][0], same)
+        self.assertEqual(self.packaged(), "You went on without it")
+        # Another way of looking compares with none of this way's.
+        hidden = self.check(CANARY, {**SEEN, "screen": "hidden display"})
+        self.assertIsNone(hidden["compared"]["at"])
+        # Recording the original and staging an update leave the untouched
+        # look standing; once the update is applied there is nothing to
+        # compare with, and no status changes with that.
+        original_files.ensure_found(self.game)
+        original_files.record(self.game, original_files.PREPARED, "1.0")
+        self.assertEqual(self.check(CANARY)["compared"]["at"], untouched)
+        self.update_game()
+        saw = self.check(CANARY)
+        self.assertEqual((saw["compared"]["at"], self.waits), (None, {}))
+        self.assertEqual(
+            (saw["state"], self.step(UNTOUCHED)["state"]), ("drew", "not-looked")
+        )
 
     def test_a_named_word_shows_only_by_being_read_in_the_picture(self):
         # Sacrificial Saint Charlotte was packaged on a simulated start, and on
@@ -247,7 +454,8 @@ class LaunchGateTests(unittest.TestCase):
                 self.answer("checked")
                 record = approval.opened(self.workspace, read_json(path))
                 saved = record["steps"][FINAL]
-                saved.pop("looked", None)
+                for key in ("looked", "looks", "compared"):
+                    saved.pop(key, None)
                 saved["check"].pop("screen")
                 saved["read"] = read
                 write_json(path, approval.sealed(self.workspace, record))
@@ -255,6 +463,19 @@ class LaunchGateTests(unittest.TestCase):
                 # It names no screen, which it did not keep.
                 self.assertEqual((shown["state"], shown["where"]), (state, []))
                 self.assertEqual(shown["answer"]["status"], "You checked it yourself")
+                # It is looked at again rather than answered from.
+                self.assertIsNone(self.asked(FINAL))
+        # The early steps kept no record of what they looked at, so a change
+        # leaves the status they showed, and an ask looks again.
+        for step in (UNTOUCHED, CANARY):
+            self.check(step, texts=[] if step == UNTOUCHED else ["New Game"])
+            record = approval.opened(self.workspace, read_json(path))
+            for key in ("basis", "looks", "compared", "ways"):
+                record["steps"][step].pop(key, None)
+            write_json(path, approval.sealed(self.workspace, record))
+            self.patched.write_text('"changed"', encoding="utf-8")
+            self.assertEqual(self.step(step)["state"], "drew")
+            self.assertIsNone(self.asked(step))
 
     def test_the_users_override_is_the_finished_builds_alone_and_kept(self):
         self.assertEqual([row["step"] for row in self.view()["steps"]], [FINAL])

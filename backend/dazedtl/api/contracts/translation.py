@@ -751,6 +751,8 @@ class LaunchPicture(TypedDict):
     blank: bool
     width: int
     height: int
+    # A small grey print of it, which later looks compare theirs with.
+    print: NotRequired[str]
 
 
 class LaunchCheck(TypedDict):
@@ -777,6 +779,8 @@ class LaunchCheck(TypedDict):
     started_at: NotRequired[str]
     window: NotRequired[LaunchWindow]
     picture: NotRequired[LaunchPicture]
+    # The seconds after the start its picture was taken.
+    took: NotRequired[float]
     # The picture's path inside the game folder.
     capture: NotRequired[str]
     # What the game left in the temporary folder, which the check removed.
@@ -844,8 +848,26 @@ class LaunchSteps(TypedDict):
     steps: list[LaunchStep]
 
 
+class LaunchCompared(TypedDict):
+    """Plain facts comparing a look with the untouched game's look on the
+    same way, made at `at`; with `at` null, why there is nothing to compare
+    with. No status depends on them."""
+
+    at: str | None
+    facts: list[str]
+
+
+class LaunchRecorded(TypedDict):
+    """A look's record answering an ask that started no game: what it looked
+    at is `unchanged`, or the step's looks reached their `limit`."""
+
+    at: str | None
+    why: Literal["unchanged", "limit"]
+
+
 class LaunchLooked(TypedDict):
-    """Where a step stands once its picture was read."""
+    """Where a step stands once its picture was read, or as its record
+    answers an ask."""
 
     step: LaunchStepName
     state: LaunchState
@@ -853,14 +875,17 @@ class LaunchLooked(TypedDict):
     where: list[str]
     unread: list[str]
     next: str
+    compared: NotRequired[LaunchCompared]
+    recorded: NotRequired[LaunchRecorded]
 
 
 class LaunchCheckReply(TypedDict):
-    """The operation a launch check runs as; with `report` the last check,
-    null when there is none, and the steps; with `looked` where the step
-    stands."""
+    """The operation a launch check runs as, or the `record` that answers an
+    ask without starting one; with `report` the last check, null when there
+    is none, and the steps; with `looked` where the step stands."""
 
     operation: NotRequired[TranslationJob]
+    record: NotRequired[LaunchLooked]
     check: NotRequired[LaunchCheck | None]
     launch: NotRequired[LaunchSteps]
     looked: NotRequired[LaunchLooked]

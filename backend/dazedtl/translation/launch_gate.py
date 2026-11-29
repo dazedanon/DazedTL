@@ -18,9 +18,26 @@ The user may override the finished build's status with their own words
 
 The steps are kept in the project's records (RECORD), outside the game the
 assistant works in, and signed as an approval is (approval), so no file an
-assistant writes stands in for a look or an answer. The final step, looked at
-or answered, stands for the game's files as they were, by the rule a built
-ZIP stays current (release.stands).
+assistant writes stands in for a look or an answer.
+
+Each step's look stands for what it looked at (`_basis`): the untouched game
+for the version of the original game's files (originals.version), the canary
+and the final step for the patch's files as they were, by the rule a built
+ZIP stays current (release.stands). A look stops standing once that changes,
+and the user's answer for the finished build the same way.
+
+A look is heavy, so it is made only when necessary (the user, 2026-11-28: "it
+needs to be efficiently used"). The assistant asking again while what a look
+saw is unchanged is answered from its record (`asked`) when a window drew and
+stayed in it, and DazedTL starts at most LOOKS games for a step while that is
+unchanged, a forced look included; a look that could not look starts none.
+The user's own look in the app always starts the game and starts the count
+again.
+
+The untouched game's look is kept for each way of looking, stamped with the
+version of the original's files; a later look the same way waits at least as
+long as it took and adds plain facts comparing the two (`_compared`), on
+which no status depends.
 """
 
 import unicodedata
@@ -34,7 +51,7 @@ from dazedtl import system
 from dazedtl.freshness import Digests
 from dazedtl.storage import write_json
 
-from . import approval, launch_check, release
+from . import approval, launch_check, originals, release
 from .files import project_path, read_evidence, read_json
 
 UNTOUCHED, CANARY, FINAL = STEPS = ("untouched", "canary", "final")
@@ -70,11 +87,21 @@ KEPT = (
     "executable",
     "window",
     "picture",
+    "took",
     "closed",
     "hidden",
 )
 TEXTS = 12
 TEXT_LENGTH = 200
+# The most looks DazedTL starts for one step while what it looks at is
+# unchanged: a look and one after a fix.
+LOOKS, TIMES = 2, "twice"
+# What starts the count of a step's looks again, besides the user's look.
+AGAIN = {
+    UNTOUCHED: "An official update of the game",
+    CANARY: "A change to the patch's files",
+    FINAL: "A new build or any change to the patch's files",
+}
 NAMES = {
     UNTOUCHED: "the untouched game",
     CANARY: "the canary",
@@ -106,26 +133,50 @@ def run(
     paths,
     stopped,
     progress,
+    user=False,
 ):
     """Runs the launch check for *step* and keeps what it saw; *texts* are
     the translated texts to look for, the last ones named when empty, and
-    *paths* the patch's files. Returns the check with the step's status."""
-    basis = release.basis(source, paths) if step == FINAL else None
-    check = launch_check.run(source, executable, paths, stopped, progress)
+    *paths* the patch's files. A look the *user* started starts the count
+    of the step's looks again. Returns the check with the step's status."""
+    basis = _basis(source, step, paths)
     record = deepcopy(_record(workspace, project_id))
     saved = record["steps"].setdefault(step, {})
+    # Read before the game runs, which may write files of its own.
+    earlier = _state(step, saved, source)
+    same = (saved.get("check") or {}).get("executable") == executable
+    counted = saved.get("looks", 0) if same and _stands(step, saved, source) else 0
+    check = launch_check.run(
+        source, executable, paths, stopped, progress, _waits(record, step, source)
+    )
+    state = _seen(check)
+    # Only a look that started the game counts, so a locked screen overnight
+    # spends none; the user's own look starts the count again.
+    looks = 0 if user else counted + (state != "could-not-look")
     # A look that could not look replaces none in which a window drew.
-    kept = _seen(check) == "could-not-look" and _state(step, saved, source) in DREW
-    if not kept:
+    kept = state == "could-not-look" and earlier in DREW
+    if kept:
+        if user and "looks" in saved:
+            saved["looks"] = 0
+            _save(workspace, project_id, record)
+    else:
         picture = _keep_picture(source, step)
+        version = basis["originals"] if step == UNTOUCHED else originals.version(source)
         record["steps"][step] = {
-            **{key: saved[key] for key in ("answer",) if key in saved},
+            **{key: saved[key] for key in ("answer", "ways") if key in saved},
             "check": {key: check[key] for key in KEPT if key in check},
             "texts": list(texts) or saved.get("texts", []),
             "read": [],
             **({"picture": picture} if picture else {}),
-            **({"basis": basis} if basis else {}),
+            "basis": basis,
+            "looks": looks,
         }
+        if step == UNTOUCHED:
+            _keep_way(record["steps"][step], check, version)
+        elif state != "could-not-look":
+            record["steps"][step]["compared"] = _compared(
+                record["steps"].get(UNTOUCHED) or {}, check, version
+            )
         _save(workspace, project_id, record)
     reply = _reply(step, record, source)
     if kept:
@@ -134,6 +185,52 @@ def run(
             f"stays. {reply['next']}"
         )
     return {**check, **reply}
+
+
+def asked(workspace, project_id, source, step, texts, executable, paths, again):
+    """The answer to the assistant's ask for a look at *step* when it starts
+    no game, else None: while what the step's look saw is unchanged, its
+    record answers when a window drew and stayed in it, unless *again*
+    forces a look, and whatever it holds once LOOKS looks were started.
+    *texts* named anew replace the record's, to be read in its picture anew.
+    A record from before looks were counted answers nothing."""
+    record = deepcopy(_record(workspace, project_id))
+    saved = record["steps"].get(step) or {}
+    check = saved.get("check") or {}
+    if (
+        type(saved.get("looks")) is not int
+        or check.get("executable") != executable
+        or not _stands(step, saved, source)
+    ):
+        return None
+    if _state(step, saved, source) in DREW and not again:
+        why = "unchanged"
+    elif saved["looks"] >= LOOKS:
+        why = "limit"
+    else:
+        return None
+    if texts and texts != saved.get("texts"):
+        # Nobody looked for them yet, so the picture is read again.
+        saved.update(texts=list(texts), read=[], looked=False)
+        _save(workspace, project_id, record)
+    reply = _reply(step, record, source)
+    at = check.get("checked_at")
+    if why == "unchanged":
+        said = (
+            f"DazedTL started nothing: {NAMES[step]}'s files are unchanged "
+            f"since its last look, made at {at}, so this is that look's record. "
+            "Look again with --again only when something the files don't show "
+            f"changed, such as a game that was still loading. {reply['next']}"
+        )
+    else:
+        said = (
+            f"DazedTL started nothing: it has started {NAMES[step]} {TIMES} "
+            "while its files were unchanged, the most it starts, so this is the "
+            f"record of the last look, made at {at}. {AGAIN[step]}, or the "
+            "user's own look in DazedTL, starts the count again. Say in your "
+            "report what it showed and what you could not fix, and go on."
+        )
+    return {**reply, "next": said, "recorded": {"at": at, "why": why}}
 
 
 def look(workspace, project_id, source, step, read):
@@ -336,13 +433,128 @@ def _state(step, saved, source):
     return "not-shown" if len(_unread(saved)) == len(saved["texts"]) else "seen"
 
 
+def _basis(source, step, paths):
+    """What a look at *step* looks at, as `_stands` compares it later: the
+    version of the original game's files for the untouched game, the
+    patch's files *paths* and the checkpoint for the others."""
+    if step == UNTOUCHED:
+        return {"originals": originals.version(source)}
+    return release.basis(source, paths)
+
+
+def _stands(step, saved, source):
+    """Whether what *saved*'s look looked at is still what is there now;
+    None for a look from before the early steps kept it."""
+    basis = saved.get("basis")
+    if step == UNTOUCHED:
+        if not isinstance(basis, dict) or "originals" not in basis:
+            return None
+        return basis["originals"] == originals.version(source)
+    if step != FINAL and not isinstance(basis, dict):
+        return None
+    return release.stands(basis or {}, source)
+
+
 def _outdated(step, saved, source):
-    """Whether the game's files changed since the finished build's look."""
-    return (
-        step == FINAL
-        and bool(saved.get("check"))
-        and not release.stands(saved.get("basis") or {}, source)
-    )
+    """Whether what the step's look looked at changed since; an early
+    step's look from before it was kept stands, as it did then."""
+    if not saved.get("check"):
+        return False
+    stands = _stands(step, saved, source)
+    return not stands if step == FINAL else stands is False
+
+
+def _waits(record, step, source):
+    """The seconds the untouched game took to its picture on each way of
+    looking, for the current version of its files, which a later look waits
+    at least; none for the untouched game's own look."""
+    if step == UNTOUCHED:
+        return {}
+    version = originals.version(source)
+    ways = (record["steps"].get(UNTOUCHED) or {}).get("ways") or {}
+    return {
+        screen: way["took"]
+        for screen, way in ways.items()
+        if way.get("originals") == version and way.get("took")
+    }
+
+
+def _keep_way(saved, check, version):
+    """Keeps the untouched game's look of a window on its way of looking,
+    stamped with the version of the original's files, for later looks that
+    way to compare with."""
+    if check.get("outcome") != "seen" or not check.get("screen"):
+        return
+    saved.setdefault("ways", {})[check["screen"]] = {
+        "originals": version,
+        "at": check.get("checked_at"),
+        "window": check.get("window") or {},
+        "took": check.get("took"),
+        "print": (check.get("picture") or {}).get("print"),
+    }
+
+
+def _compared(untouched, check, version):
+    """Plain facts comparing *check* with the untouched game's look on its
+    way, when one was made for this *version* of the original's files: its
+    window's size, its seconds and whether the picture is the same."""
+    screen = check.get("screen") or ""
+    way = (untouched.get("ways") or {}).get(screen)
+    if not way or way.get("originals") != version:
+        return {
+            "at": None,
+            "facts": [
+                (
+                    "There is nothing to compare with: the untouched game was "
+                    f"not looked at on the {screen or 'same screen'} as its "
+                    "files are now."
+                )
+            ],
+        }
+    before, window = way["window"], check.get("window") or {}
+
+    def size(window):
+        return f"{window.get('width')} x {window.get('height')} pixels"
+
+    def seconds(window):
+        count = round(window.get("seconds") or 0)
+        return f"{count} second{'' if count == 1 else 's'}"
+
+    if check["outcome"] != "seen" or not window:
+        facts = [
+            (
+                f"The untouched game showed a window of {size(before)} after "
+                f"{seconds(before)}; this look showed none."
+            )
+        ]
+    else:
+        from dazedtl import game_launch
+
+        alike = game_launch.alike(
+            (check.get("picture") or {}).get("print"), way.get("print")
+        )
+        facts = [
+            f"Its window is {size(window)}, "
+            + (
+                "as the untouched game's was."
+                if size(window) == size(before)
+                else f"and the untouched game's was {size(before)}."
+            ),
+            (
+                f"It showed its window after {seconds(window)}, and the "
+                f"untouched game after {seconds(before)}."
+            ),
+            *(
+                []
+                if alike is None
+                else [
+                    "Its picture is the same as the untouched game's."
+                    if alike
+                    else "Its picture is not the same as the untouched game's."
+                ]
+            ),
+        ]
+    return {"at": way.get("at"), "facts": facts}
 
 
 def _answered(saved, source):
@@ -388,6 +600,11 @@ def _reply(step, record, source):
     row = _view(step, saved, source)
     return {
         **{key: row[key] for key in ("step", "state", "status", "where", "unread")},
+        **(
+            {"compared": saved["compared"]}
+            if row["checked_at"] and "compared" in saved
+            else {}
+        ),
         "next": _next(step, saved, source),
     }
 

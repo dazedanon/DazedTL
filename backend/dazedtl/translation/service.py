@@ -243,7 +243,10 @@ QA_OPERATIONS = {
 # The launch check's own step, which only its launch-check command and the
 # app start (launch_check), never the helper's operation command.
 LAUNCH_OPERATIONS = {
-    launch_check.ACTION: (launch_check.LABEL, {"executable", "step", "texts"}),
+    launch_check.ACTION: (
+        launch_check.LABEL,
+        {"executable", "step", "texts", "user"},
+    ),
 }
 
 # The Image Manager's progress as Len image records, which the app writes.
@@ -821,7 +824,7 @@ This project uses the new DazedTL app as its state and execution owner. Keep the
 
 After a connection failure, inspect state and the relevant run before retrying any state-changing command; a lost response does not prove the action failed. Never blindly repeat a paid submission or project operation. The helper prints structured JSON; never copy API keys or the local connection token into game files, prompts, or arguments. If the app remains unreachable with permitted access, save local work and resume with the same prompt once the app is available. The app does not run the coding assistant itself.
 
-1. Inspect saved state, artifacts, existing Git branches and runs. Then, before any other work, see the untouched game run: launch-check --step untouched starts it as the user's double-click does, reads its window and closes it again; open the picture it saves and record the text you read in it with --looked. If it doesn't start or draw here, or DazedTL couldn't look, tell the user so plainly before any other work, with what it says, and go on. A launch check reports a fact, which you judge, and never say more than it: nothing it reports holds back any work. Nothing else counts as a look at the game: no simulated start, start of the engine or player without the game's own launcher, capture of your own or note in status.md. Skip it when resuming a game that already carries your changes; state's launch holds what each check saw. Identify the engine using identify --engine <name> --evidence <project-relative investigation report>. Reuse valid work. When resuming, check the game files against Git and any saved hashes before trusting earlier notes, since a crash can undo a finished step such as a canary restore; restore and recheck anything changed, and record only checks whose output you saw. Do not re-submit in-flight work or regenerate reviewed translations merely because a session resumed. If state includes a legacyRun, recover it with legacy --action resume/export; only the user approves its submissions, in DazedTL. Preserve and review its exported results before importing matching receipts into the new request store.
+1. Inspect saved state, artifacts, existing Git branches and runs. Then, before any other work, see the untouched game run: launch-check --step untouched starts it as the user's double-click does, reads its window and closes it again; open the picture it saves and record the text you read in it with --looked. If it doesn't start or draw here, or DazedTL couldn't look, tell the user so plainly before any other work, with what it says, and go on. A launch check reports a fact, which you judge, and never say more than it: nothing it reports holds back any work. Asking launch-check again for a step while what it looked at is unchanged starts nothing and answers from its record, so it costs nothing; --again looks anew, as when the picture caught the game still loading, and DazedTL starts the game at most twice for a step until a new build, changed files or an official update starts the count again. Nothing else counts as a look at the game: no simulated start, start of the engine or player without the game's own launcher, capture of your own or note in status.md. Skip it when resuming a game that already carries your changes; state's launch holds what each check saw. Identify the engine using identify --engine <name> --evidence <project-relative investigation report>. Reuse valid work. When resuming, check the game files against Git and any saved hashes before trusting earlier notes, since a crash can undo a finished step such as a canary restore; restore and recheck anything changed, and record only checks whose output you saw. Do not re-submit in-flight work or regenerate reviewed translations merely because a session resumed. If state includes a legacyRun, recover it with legacy --action resume/export; only the user approves its submissions, in DazedTL. Preserve and review its exported results before importing matching receipts into the new request store.
 2. Before modifying runtime game files yourself, run operation record_original and wait for its saved job to complete. DazedTL keeps the original game's files in the game's own Git repository, under refs/dazedtl/originals, and records them itself before its first write to the game. Do not create full workspace copies, timestamped checkpoint directories or ZIPs inside .dazedtl. Keep existing older backups in .dazedtl/backups; never manually edit or prune them. Investigate the engine and adapt Len's tools in .dazedtl/len-method/work. RPG Maker uses operation rpgmaker_prepare, which also installs or takes out GameUpdate, Forge and TL Inspector as the project's options choose. For VX Ace it first converts Data into ace_json, the files you translate and write, and sets an archive beside Game.exe aside in .dazedtl/ace, since the game reads nothing else while it is there. For {gameupdate_engine_names("and")}, run operation gameupdate, which installs GameUpdate so players can update the patch, or takes it out when the options leave it out; GameUpdate copies the patch over the game and takes out a WOLF game's Data.wolf, so ship WOLF data loose in Data, never a repacked Data.wolf. Other engines keep their native preparation and byte-preservation rules.
 3. Prepare a complete runtime patch-file manifest and establish Git through operation git_setup, supplying the actual game version, manifest, and untranslated-source attestation after inspecting the game. Existing baselines and branches must be reused. Never place {target} on original. DazedTL records the prepared game's files in Git too, for source mappings. Do not invent a source release number; use initial-unversioned when no official label exists. Then prove the delivery path with the skill's canary before bulk translation: write a few strings the game shows as soon as it is open, such as its title and title menu, through the real injection path, verify that they read back from the installed files and survive the engine's round trip, and while they are installed run launch-check --step canary with --text for each. Open the picture it saves and record with --looked each text you read in it, or --looked with none; the window's title is reported and shows none of them. Judge what it reports: fix a delivery that doesn't reach the game and look again; after the second look, tell the user what you couldn't fix or DazedTL couldn't look at, and go on. Then restore the game byte for byte, checked against hashes saved before the canary.
 4. Complete the shared setup investigation. Keep glossary, context and voice guidance in their shared files; preserve user edits. Record what runtime substitutions stand for, such as \\N[1] or \\V[3] or the engine's equivalents, in game.md, which every request carries. Then run census, which counts every piece of {source} text in the original game itself, and wait for its run. What it counts is the scope: every map, event, scene, database entry, script and plugin the game loads, including ones that look unused; it leaves out plugins the game's plugin list turns off or lists again. Never leave text out because of its content; scope is not yours to decide. If census lists archives it can't read, decode them with Len's tools into a folder in the game and run census --decoded <folder>.
@@ -1098,19 +1101,25 @@ Additional project instructions:
         step=None,
         texts=None,
         looked=None,
+        again=False,
     ):
         """The launch check (launch_check): starts the game as its user does,
         in an operation worker, and returns that operation; *executable*
         names the program to start where the game folder leaves a choice.
         With *step* it is one of the points of the project's work it is run
         for (launch_gate), with *texts* to look for, or *looked* keeps what the
-        assistant read in the step's last picture. With *report* it starts
-        nothing and returns the last check's record, None when there is none,
-        and where the steps stand."""
+        assistant read in the step's last picture. The assistant's ask for a
+        step whose record answers starts nothing and returns that `record`
+        (launch_gate.asked), unless *again* forces a look within the limit;
+        the user's always looks. With *report* it starts nothing and returns
+        the last check's record, None when there is none, and where the steps
+        stand."""
         _record, project = self.project(project_id)
         root = project.root
+        if again not in (True, False):
+            raise ValueError("Say whether to look again with true or false.")
         if report:
-            if executable or step or texts or looked is not None:
+            if executable or step or texts or looked is not None or again:
                 raise ValueError("A report starts no check.")
             return {
                 "check": launch_check.read(root, self.launch_paths(project_id)),
@@ -1118,10 +1127,10 @@ Additional project instructions:
             }
         if step is not None and step not in launch_gate.STEPS:
             raise ValueError("Choose the launch check's step.")
-        if step is None and (texts or looked is not None):
+        if step is None and (texts or looked is not None or again):
             raise ValueError("Name the launch check's step.")
         if looked is not None:
-            if executable or texts:
+            if executable or texts or again:
                 raise ValueError("Reading a picture starts no check.")
             self.launch_idle(project_id)
             return {
@@ -1132,9 +1141,10 @@ Additional project instructions:
         if executable is not None and not isinstance(executable, str):
             raise ValueError("Name the program as a path inside the game folder.")
         arguments = {"executable": launch_check.choose(root, executable)}
+        assistant = assistant_request.get()
         if step:
             # The user, who looks for themselves, may check again without it.
-            if texts or assistant_request.get():
+            if texts or assistant:
                 texts = launch_gate.named(
                     self.workspace,
                     project_id,
@@ -1143,10 +1153,26 @@ Additional project instructions:
                     language_pair.pair(self.settings, root),
                 )
             arguments.update(step=step, texts="\n".join(texts or ()))
+            if not assistant:
+                arguments["user"] = True
         if step == launch_gate.FINAL:
             # What packaging brings up to date itself, before the check sees it.
             self.window_titles.sync(project_id)
             self.game_update.sync(project_id)
+        if step and assistant:
+            self.launch_idle(project_id)
+            recorded = launch_gate.asked(
+                self.workspace,
+                project_id,
+                root,
+                step,
+                texts or [],
+                arguments["executable"],
+                self.launch_paths(project_id),
+                again,
+            )
+            if recorded is not None:
+                return {"record": recorded}
         return {
             "operation": self._operation(
                 project_id,
@@ -2502,6 +2528,7 @@ If you won't translate a request, skip it and go on; it stays declined. Use the 
                 "patch_overlay",
                 "keep_context",
                 "everything",
+                "user",
             }:
                 if type(value) is not bool:
                     raise ValueError("Operation flags must be true or false.")

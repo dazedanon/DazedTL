@@ -210,6 +210,7 @@ Reread the message before committing and remove anything a player who hasn't fin
 2. See the untouched game run with the project helper's `launch-check --step untouched` before any other work, then preserve the source and prove a small delivery canary before bulk translation.
    Read the canary's strings in the picture `launch-check --step canary` saves of the game's real start; its title shows none of them, and a simulated start never counts.
    Each look reports a fact: judge it, fix what is the build's, tell the user plainly what you could not fix or see, and go on (`references/playtesting-and-release.md`).
+   Asking again while what a look saw is unchanged answers from its record and starts nothing; `--again` looks anew, at most twice for a step until something changes.
 3. Take DazedTL's census, the inventory of the original game's Japanese text that the extractor must cover, including plugin/script labels and runtime-generated text; images in the selected scope are inventoried separately.
    Keep stable occurrence IDs, source hashes, speaker/scene associations and a ledger of unresolved extraction.
    Set aside text players never see only with scope rules, as `references/review-decisions.md` describes.

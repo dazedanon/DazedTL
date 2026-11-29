@@ -434,7 +434,9 @@ def main():
     )
     launch_check = commands.add_parser(
         "launch-check",
-        help="Start the game the way a double-click does on this computer, read its window's title and how much of its picture is drawn, and close it again; prints what it saw, with the picture saved in the game folder for you to look at",
+        help="Start the game the way a double-click does on this computer, read its window's title and how much of its picture is drawn, and close it again; prints what it saw, with the picture saved in the game folder for you to look at. "
+        "Asking again for a --step while what it looked at is unchanged starts nothing and prints the last look's record, which costs nothing, "
+        "and DazedTL starts the game at most twice for a step until that changes",
     )
     launch_check.add_argument(
         "--exe",
@@ -453,6 +455,12 @@ def main():
         metavar="TEXT",
         help="With --step canary or final: a translated text the game shows once it is open, to look for in the "
         "picture; repeat for each. A later check of the step keeps the texts it had",
+    )
+    launch_check.add_argument(
+        "--again",
+        action="store_true",
+        help="With --step: start the game although the step's record would answer, as when its picture caught a game still loading; "
+        "it counts toward the step's two looks, which a new build, changed files, an official update of the game or the user's own look start again",
     )
     launch_check.add_argument(
         "--looked",
@@ -653,11 +661,13 @@ def main():
                 looked = args.looked is not None
                 if args.report and looked:
                     parser.error("--report and --looked go one at a time")
-                if (args.report or looked) and (args.exe or args.text):
+                if (args.report or looked) and (args.exe or args.text or args.again):
                     parser.error(
-                        "--exe and --text start a check, which --report and "
-                        "--looked do not"
+                        "--exe, --text and --again start a check, which --report "
+                        "and --looked do not"
                     )
+                if args.again and not args.step:
+                    parser.error("--again goes with --step")
                 if args.report and args.step:
                     parser.error("--report prints every step")
                 if (args.text or looked) and not args.step:
@@ -670,6 +680,7 @@ def main():
                         ("step", args.step),
                         ("texts", args.text),
                         ("looked", args.looked),
+                        ("again", args.again or None),
                     ):
                         if value is not None:
                             params[key] = value
@@ -813,6 +824,8 @@ def main():
             if args.command == "launch-check":
                 if "operation" in result:
                     result = launched(args.workspace, args.project, result["operation"])
+                elif "record" in result:
+                    result = result["record"]
                 elif args.looked is not None:
                     result = result["looked"]
             if args.command == "run" and args.wait > 0:

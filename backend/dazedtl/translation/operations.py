@@ -268,6 +268,7 @@ def execute(engine, workspace, job, plan, stopped, progress=lambda _message: Non
             paths,
             stopped,
             progress,
+            user=arguments.get("user") is True,
         )
     # The helper's own operations are an assistant's, in Assistant-led.
     change = for_action(plan["action"], plan.get("label"), "Assistant-led")

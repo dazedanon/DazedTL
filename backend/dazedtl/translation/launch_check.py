@@ -107,9 +107,10 @@ def choose(root, executable=None):
     )
 
 
-def run(root, executable, paths, stopped, progress):
+def run(root, executable, paths, stopped, progress, waits=None):
     """Starts *executable* and saves what its window showed as RECORD,
-    bound to the patch's files *paths*; returns `read`'s view of it."""
+    bound to the patch's files *paths*; returns `read`'s view of it. *waits*
+    is game_launch's, the seconds a look waits at least on each way."""
     # Read only by the worker that looks: it loads the picture library.
     from dazedtl import game_launch
 
@@ -132,7 +133,9 @@ def run(root, executable, paths, stopped, progress):
         progress(said)
         return stopped()
 
-    answer = game_launch.look(program, root, fresh, stopped=asked, progress=told)
+    answer = game_launch.look(
+        program, root, fresh, stopped=asked, progress=told, waits=waits
+    )
     # The record and its picture change together, once the look has
     # answered: a check stopped midway leaves the last one whole.
     if fresh.is_file():

@@ -23,7 +23,7 @@ The helper also drives the app's tasks:
 | `images` | Runs Assistant-led's Images steps, `--scan`, `--investigate`, `--translate` and `--apply`, and `--status` names the next. Images decoded from the game's archives go in a game folder named with `--scan --root`. |
 | `qa` | Text QA: `--prepare` prepares or resumes its task, whose README the assistant follows; `--apply` applies findings (`--wait` for the user's answers) as a checkpoint on RPG Maker MV/MZ and VX Ace, or elsewhere as correction receipts to inject ([units_qa](../backend/dazedtl/translation/units_qa.py)); `--undo`/`--apply-again` undo or redo one. Off RPG Maker, or with Checks only, `--check` runs text-only checks. |
 | `playtest` | The release playtest for MV/MZ: `--run` plays the game in a hidden window, `--stops FILE` adds places to visit, and `--fix` writes the fixes plugin only once a play with it breaks nothing new. |
-| `launch-check` | Starts the game as its player does and reads its window: `--step untouched` and `canary` to report to the user, `final` the finished build; nothing waits for one. `--text` names translated text to look for, `--looked` what the picture showed ([launch_gate](../backend/dazedtl/translation/launch_gate.py)). |
+| `launch-check` | Starts the game as its player does and reads its window: `--step untouched`, `canary` or `final`, the finished build; nothing waits for one. `--text` names text to look for, `--looked` what the picture showed; an unchanged step answers from its record, `--again` looks anew ([launch_gate](../backend/dazedtl/translation/launch_gate.py)). |
 
 ### Sandboxed connections
 

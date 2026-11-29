@@ -5,8 +5,10 @@ its window shows, and closes it again.
 with a sentence a person can act on.
 
 - `seen`: a window of the game was found; the answer holds its title and
-  how much of its picture is drawn, the picture is saved, and `closed` says
-  that the window or the game then went away by itself.
+  how much of its picture is drawn, the picture is saved with a small print
+  of it that `alike` compares, `took` says how many seconds after the start
+  it was taken, and `closed` says that the window or the game then went away
+  by itself.
 - `no-window`: the game started and showed no window in time.
 - `not-started`: the start itself failed, with the reason, and `cause` says
   whether the `game`'s own file or start failed or this `computer` cannot
@@ -39,9 +41,12 @@ a window that draws nothing, or only a corner, is mostly one flat colour.
 A game takes a while to reach a screen worth reading, so the window is read
 every LOOK seconds until its picture is drawn and has stood still for
 STILL looks, or SETTLE seconds have passed; the last picture is the one
-kept.
+kept. A look given how long the untouched game took on its way of looking
+(`waits`) takes no picture as the one to keep before that, within LONGEST,
+so a game still loading is not read too early.
 """
 
+import base64
 import os
 import sys
 import time
@@ -55,7 +60,7 @@ from dazedtl import system
 
 from ._model import CannotLook, NotStarted
 
-__all__ = ["BLANK", "look"]
+__all__ = ["BLANK", "alike", "look"]
 
 # How long a game has to show its first window.
 WINDOW_SECONDS = 90
@@ -86,6 +91,8 @@ BLANK = 0.2
 # Two looks show the same screen below this mean difference of grey levels,
 # which a blinking cursor stays under.
 SAME = 2.0
+# The size of the grey print two pictures are compared by.
+PRINT = (64, 36)
 
 
 # The display a look is made on.
@@ -114,22 +121,42 @@ def _same(first, second):
     return ImageStat.Stat(ImageChops.difference(first, second)).mean[0] < SAME
 
 
+def _print(small):
+    return base64.b64encode(small.tobytes()).decode("ascii")
+
+
+def alike(first, second):
+    """Whether the pictures two looks kept the prints *first* and *second*
+    of show the same screen, as a picture that stands still does."""
+    try:
+        first, second = (
+            Image.frombytes("L", PRINT, base64.b64decode(value, validate=True))
+            for value in (first, second)
+        )
+    except TypeError, ValueError:
+        return None
+    return _same(first, second)
+
+
 def look(
-    executable, root, capture, *, stopped=lambda: False, progress=None
+    executable, root, capture, *, stopped=lambda: False, progress=None, waits=None
 ) -> dict[str, Any]:
     """Starts *executable*, a program of the game in the folder *root*, and
     answers what its window showed, saving the picture as the PNG *capture*.
 
     *stopped* is asked between looks and ends the look early with
     InterruptedError, the game closed first; *progress* is told each step.
+    *waits* holds, by way of looking, the seconds the untouched game took to
+    its picture there, which a look that way waits at least.
     """
+    least = min(float((waits or {}).get(SCREEN) or 0), LONGEST_SECONDS)
     answer = _look(
-        executable, root, capture, stopped, progress or (lambda _message: None)
+        executable, root, capture, stopped, progress or (lambda _message: None), least
     )
     return {**answer, "screen": SCREEN}
 
 
-def _look(executable, root, capture, stopped, progress) -> dict[str, Any]:
+def _look(executable, root, capture, stopped, progress, least) -> dict[str, Any]:
     root = Path(os.path.realpath(root))
     executable = Path(os.path.realpath(executable))
     name = executable.name
@@ -167,7 +194,7 @@ def _look(executable, root, capture, stopped, progress) -> dict[str, Any]:
         try:
             # Whatever ends the look from here on, the game is closed first.
             progress(f"Started {name} ({how})")
-            found, picture = _watch(desktop, name, stopped, progress)
+            found, picture = _watch(desktop, name, stopped, progress, least)
         except InterruptedError:
             hurried = True
             raise
@@ -182,20 +209,22 @@ def _look(executable, root, capture, stopped, progress) -> dict[str, Any]:
         desktop.close()
 
 
-def _watch(desktop, name, stopped, progress) -> tuple[dict[str, Any], Any]:
-    """Waits for the game's window and reads it; returns the answer's
-    outcome fields and the picture to keep, if any."""
+def _watch(desktop, name, stopped, progress, least) -> tuple[dict[str, Any], Any]:
+    """Waits for the game's window and reads it, taking no picture to keep
+    before *least* seconds; returns the answer's outcome fields and the
+    picture to keep, if any."""
     started = time.monotonic()
     ever = False
     absent = None
     # The window being read, when it appeared and its looks.
     watched: dict[str, Any] | None = None
-    # The latest picture read: window, picture, share, seconds.
-    last: tuple[Any, Any, float, float] | None = None
+    # The latest picture read: window, picture, share, seconds, its print
+    # and when it was read.
+    last: tuple[Any, Any, float, float, Any, float] | None = None
 
     def seen(closed):
         assert last is not None
-        window, picture, share, seconds = last
+        window, picture, share, seconds, small, read = last
         blank = share < BLANK
         words = (
             f"mostly blank ({share:.0%} of it differs from one flat colour)"
@@ -221,7 +250,9 @@ def _watch(desktop, name, stopped, progress) -> tuple[dict[str, Any], Any]:
                 "blank": blank,
                 "width": picture.width,
                 "height": picture.height,
+                "print": _print(small),
             },
+            "took": round(read - started, 1),
             **({"closed": True} if closed else {}),
         }, picture
 
@@ -254,7 +285,7 @@ def _watch(desktop, name, stopped, progress) -> tuple[dict[str, Any], Any]:
             picture = None if window.hidden else desktop.picture(window)
             if picture is not None:
                 share = drawn(picture)
-                small = picture.convert("L").resize((64, 36), Image.Resampling.BOX)
+                small = picture.convert("L").resize(PRINT, Image.Resampling.BOX)
                 still = (
                     share >= BLANK
                     and watched["small"] is not None
@@ -262,13 +293,13 @@ def _watch(desktop, name, stopped, progress) -> tuple[dict[str, Any], Any]:
                 )
                 watched["still"] = watched["still"] + 1 if still else 0
                 watched["small"] = small
-                last = (window, picture, share, watched["since"] - started)
-                if watched["still"] >= STILL - 1:
+                last = (window, picture, share, watched["since"] - started, small, now)
+                if watched["still"] >= STILL - 1 and now - started >= least:
                     return seen("")
             waited = now - watched["since"]
             unread = not (last and last[0].key == window.key)
             if (
-                waited >= SETTLE_SECONDS
+                (waited >= SETTLE_SECONDS and now - started >= least)
                 or now - started >= LONGEST_SECONDS
                 or (window.hidden and unread and waited >= HIDDEN_SECONDS)
             ):

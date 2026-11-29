@@ -2149,6 +2149,7 @@ export type LaunchPicture = {
   blank: boolean;
   width: number;
   height: number;
+  print?: string;
 };
 
 /** What the last launch check saw (translation/launch_check): `outcome`
@@ -2170,6 +2171,7 @@ export type LaunchCheck = {
   started_at?: string;
   window?: LaunchWindow;
   picture?: LaunchPicture;
+  took?: number;
   capture?: string;
   removed?: string[];
   closed?: boolean;
@@ -2217,7 +2219,23 @@ export type LaunchSteps = {
   steps: LaunchStep[];
 };
 
-/** Where a step stands once its picture was read. */
+/** Plain facts comparing a look with the untouched game's look on the
+same way, made at `at`; with `at` null, why there is nothing to compare
+with. No status depends on them. */
+export type LaunchCompared = {
+  at: string | null;
+  facts: string[];
+};
+
+/** A look's record answering an ask that started no game: what it looked
+at is `unchanged`, or the step's looks reached their `limit`. */
+export type LaunchRecorded = {
+  at: string | null;
+  why: "unchanged" | "limit";
+};
+
+/** Where a step stands once its picture was read, or as its record
+answers an ask. */
 export type LaunchLooked = {
   step: "untouched" | "canary" | "final";
   state:
@@ -2234,13 +2252,16 @@ export type LaunchLooked = {
   where: string[];
   unread: string[];
   next: string;
+  compared?: LaunchCompared;
+  recorded?: LaunchRecorded;
 };
 
-/** The operation a launch check runs as; with `report` the last check,
-null when there is none, and the steps; with `looked` where the step
-stands. */
+/** The operation a launch check runs as, or the `record` that answers an
+ask without starting one; with `report` the last check, null when there
+is none, and the steps; with `looked` where the step stands. */
 export type LaunchCheckReply = {
   operation?: TranslationJob;
+  record?: LaunchLooked;
   check?: LaunchCheck | null;
   launch?: LaunchSteps;
   looked?: LaunchLooked;
@@ -3800,6 +3821,7 @@ export type LaunchCheckRequest = {
   step?: "untouched" | "canary" | "final";
   texts?: string[];
   looked?: string[];
+  again?: boolean;
 };
 
 export type LaunchAnswerRequest = {

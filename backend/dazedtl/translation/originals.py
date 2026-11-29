@@ -361,6 +361,34 @@ def prepared_id(workspace, project_id, root, state=None):
     return snapshot.id if snapshot else None
 
 
+# `version` by what can change it, as `_PREPARED`.
+_VERSIONS = Digests(limit=64)
+
+
+def version(root):
+    """Which version of the original game the project is at, for work that
+    must tell an official update from the game as it came, before its files
+    were recorded too: "" for the game as DazedTL found and first prepared
+    it, else the commit of the prepared record an official release's files
+    came before. A staged update not yet applied leaves it as it was. Read
+    again only once the game's records or its `original` branch move."""
+    root = Path(root)
+    key, stamp = str(root), original_files.revision(root)
+    if (cached := _VERSIONS.get(key, stamp)) is not None:
+        return cached
+    current = original_files.prepared_record(root)
+    rows = original_files.records(root)
+    found = ""
+    if current is not None:
+        before = rows[
+            : next((n for n, row in enumerate(rows) if row.commit == current.commit), 0)
+        ]
+        if any(row.kind == original_files.UPDATE for row in before):
+            found = current.commit
+    _VERSIONS.put(key, stamp, found)
+    return found
+
+
 def hold_in_original(workspace, project_id, root, state=None, stopped=lambda: False):
     """Gives the `original` branch the original of each file the translation
     branch holds that it lacks, such as the ace_json a VX Ace game's

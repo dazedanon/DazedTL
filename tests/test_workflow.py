@@ -1719,6 +1719,8 @@ class WorkflowTests(unittest.TestCase):
             ({"texts": ["Yes."]}, "Name the launch check's step"),
             ({"step": "canary", "looked": ["Yes."]}, "no picture of the canary"),
             ({"report": True, "step": "canary"}, "starts no check"),
+            ({"again": True}, "Name the launch check's step"),
+            ({"step": "canary", "looked": [], "again": True}, "starts no check"),
         ):
             with (
                 self.subTest(params=params),
@@ -1747,6 +1749,14 @@ class WorkflowTests(unittest.TestCase):
             [(row["step"], row["state"]) for row in report["launch"]["steps"]],
             [("canary", "seen"), ("final", "not-looked")],
         )
+        # Asked again while its files are unchanged, the record answers and
+        # nothing starts.
+        jobs = len(self.service.jobs.store.list(self.identity))
+        recorded = helper(step="canary")["record"]
+        self.assertEqual(
+            (recorded["state"], recorded["recorded"]["why"]), ("seen", "unchanged")
+        )
+        self.assertEqual(len(self.service.jobs.store.list(self.identity)), jobs)
         # The finished build is checked as packaging would leave it.
         with (
             patch.object(self.service.window_titles, "sync") as title,
@@ -2725,6 +2735,10 @@ class WorkflowTests(unittest.TestCase):
             self.assertIn("no simulated start", steps["1"])
             self.assertIn("launch-check --step canary", steps["3"])
             self.assertIn("title is reported and shows none of them", steps["3"])
+            # Asking again costs nothing while nothing changed.
+            self.assertIn("answers from its record", steps["1"])
+            self.assertIn("--again", steps["1"])
+            self.assertIn("at most twice", steps["1"])
             self.assertNotIn("launch check", steps["7"])
             # Nothing waits for a look (the user: "we should not block the
             # user just because it is not checked").

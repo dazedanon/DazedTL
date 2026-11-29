@@ -590,6 +590,8 @@ class LaunchCheckRequest(TypedDict):
     step: NotRequired[LaunchStepName]
     texts: NotRequired[list[str]]
     looked: NotRequired[list[str]]
+    # With step: look although the step's record would answer.
+    again: NotRequired[bool]
 
 
 class LaunchAnswerRequest(TypedDict):
