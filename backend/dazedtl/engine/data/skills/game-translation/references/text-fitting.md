@@ -1709,6 +1709,7 @@ calibrated width for the measurement it was calibrated for.
 The narrower box only helps when you measure with the font the box draws with.
 A Bakin panel can name its own font (`MenuItem.font`) and draw with it while the engine's wrap measures with the system message font: on one game that font was about twice as wide, so a line measured at 451 px drew 934 px and was cut.
 So the drawn font and a picture settle it, not the narrower box: picture the box with a long line in it, compare the line's drawn pixels with the measured ones, and fit with the font that matches.
+`screen-proof.md` has the engine itself measure every box with the font it draws with, in a copy of the game, for the screen-proof points DazedTL is adding to the working steps; run it only where a step names it.
 
 The rule does not extend to a widget that does NOT paginate. The same game's
 telop node had no measured width and called `wordWrap` without `splitByLines`,
