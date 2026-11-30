@@ -121,6 +121,9 @@ export const platformPaths = [
   // paths kept project-relative (files.py); folders a task moves
   // (start_over.py); release ZIPs; VX Ace's own tools.
   /^backend\/dazedtl\/(system|storage|stdio)\.py$/,
+  // A launch check's hidden display runs on KDE Plasma alone, which CI has
+  // not: a change here also runs tests/test_hidden_display.py with
+  // DAZEDTL_TEST_KWIN=1 on a KDE Plasma machine before it lands.
   /^backend\/dazedtl\/game_launch\//,
   /^backend\/dazedtl\/compatibility\/(checkpoint\w*|game_write|original_files|\w+_worker|images)\.py$/,
   /^backend\/dazedtl\/engine\/desktop\/backend\/(\w+_worker|\w+_environment|manual)\.py$/,

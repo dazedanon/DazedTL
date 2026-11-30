@@ -408,6 +408,7 @@ class LaunchGateTests(unittest.TestCase):
             "summary": "DazedTL cannot look at windows here: the real screen is "
             "locked, so DazedTL did not look there.",
             "screen": "real screen",
+            "dark": "locked",
         }
         saw = self.check(FINAL, {**hidden, "tried": [hidden, locked]}, ["New Game"])
         self.assertEqual(self.waits, {"hidden display": 9.0, "real screen": 6.0})
@@ -427,6 +428,17 @@ class LaunchGateTests(unittest.TestCase):
         self.assertFalse(any("print" in entry for entry in saw["tried"]))
         # A look that tried both ways counts once.
         self.assertEqual(self.record()["steps"][FINAL]["looks"], 1)
+        # While the real screen is still locked a new look would see no
+        # more, so the record answers the assistant and the second look is
+        # kept for the real screen; --again still looks.
+        for now, why in (("locked", "dark"), ("off", "dark"), ("", None)):
+            with mock.patch.object(game_launch, "dark", lambda now=now: now):
+                saw = self.asked(FINAL)
+                self.assertEqual((saw or {}).get("recorded", {}).get("why"), why)
+                if why:
+                    self.assertIn(f"the real screen is still {now}", saw["next"])
+                    self.assertEqual(saw["state"], "blank")
+                self.assertIsNone(self.asked(FINAL, again=True))
         # A window that drew on the real screen compares with the real
         # screen's untouched look alone.
         saw = self.check(FINAL, {**both, "tried": [hidden, real]})
@@ -444,6 +456,10 @@ class LaunchGateTests(unittest.TestCase):
         )
         self.assertEqual(saw["state"], "could-not-look")
         self.assertIn("each reason", saw["next"])
+
+    def test_the_records_name_for_a_hidden_display_is_game_launchs(self):
+        # launch_check keeps its own copy, so it never loads game_launch.
+        self.assertEqual(launch_check.HIDDEN, game_launch.HIDDEN)
 
     def record(self):
         return approval.opened(

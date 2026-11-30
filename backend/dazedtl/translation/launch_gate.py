@@ -47,7 +47,9 @@ which no status depends. A look that tried a hidden display and the real
 screen (game_launch) keeps what each way returned, counts as one look, and
 keeps each way's untouched look for that way alone. What a hidden display
 alone saw, a blank picture or no window, is not acted on until the real
-screen shows the same (`HIDDEN_ONLY`).
+screen shows the same (`HIDDEN_ONLY`), and while the real screen is still
+locked or off its record answers the assistant's ask, since a new look would
+see no more there and the second look is kept for the real screen.
 
 A look runs only while the project is idle and gives way to anything the user
 or the assistant starts (translation/jobs). A look that was stopped saw
@@ -359,8 +361,11 @@ def asked(workspace, project_id, source, step, texts, executable, paths, again):
     no game, else None: while what the step's look saw is unchanged, its
     record answers when a window drew and stayed in it, unless *again*
     forces a look, and whatever it holds once LOOKS looks were started.
-    *texts* named anew replace the record's, to be read in its picture anew.
-    A record from before looks were counted answers nothing."""
+    A blank picture or no window seen only on a hidden display answers too,
+    unless *again*, while the real screen is still as locked or off as kept
+    it from that look (`_held`). *texts* named anew replace the record's, to
+    be read in its picture anew. A record from before looks were counted
+    answers nothing."""
     record = deepcopy(_record(workspace, project_id))
     saved = record["steps"].get(step) or {}
     check = saved.get("check") or {}
@@ -368,8 +373,12 @@ def asked(workspace, project_id, source, step, texts, executable, paths, again):
         return None
     # The limit counts the step's looks whatever program they started.
     same = check.get("executable") == executable
-    if same and _state(step, saved, source) in DREW and not again:
+    state = _state(step, saved, source)
+    dark = _held(check, state) if same and not again else ""
+    if same and state in DREW and not again:
         why = "unchanged"
+    elif dark:
+        why = "dark"
     elif saved["looks"] >= LOOKS:
         why = "limit"
     else:
@@ -387,6 +396,14 @@ def asked(workspace, project_id, source, step, texts, executable, paths, again):
             "Look again with --again only when something the files don't show "
             f"changed, such as a game that was still loading. {reply['next']}"
         )
+    elif why == "dark":
+        said = (
+            f"DazedTL started nothing: the last look at {NAMES[step]}, made at "
+            f"{at}, saw this only on a hidden display, and the real screen is still "
+            f"{dark}, so a new look would see no more. Leave it alone, say so in "
+            "your report and go on; ask again once the real screen is on and "
+            "unlocked, and DazedTL looks there too."
+        )
     else:
         said = (
             f"DazedTL started nothing: it has started {NAMES[step]} {TIMES} "
@@ -401,6 +418,23 @@ def asked(workspace, project_id, source, step, texts, executable, paths, again):
         "next": said,
         "recorded": {"at": at, "why": why},
     }
+
+
+def _held(check, state):
+    """Why the real screen still cannot be looked at, "locked" or "off", when
+    *check* saw a blank picture or no window only on a hidden display, the
+    real screen not tried for being so; else ""."""
+    if (
+        state not in ("blank", "no-window")
+        or check.get("screen") != launch_check.HIDDEN
+    ):
+        return ""
+    if not any(entry.get("dark") for entry in check.get("tried") or []):
+        return ""
+    # Read only here: it loads the picture library.
+    from dazedtl import game_launch
+
+    return game_launch.dark()
 
 
 def look(workspace, project_id, source, step, read):
@@ -852,7 +886,8 @@ def _next(step, saved, source):
             "DazedTL saw this only on a hidden display, and the summary says why "
             "the real screen did not look: leave it alone, and don't tell the user "
             "it is the game's, until the real screen shows the same. Say so in your "
-            "report and go on; a later look tries the real screen again."
+            "report and go on; once the real screen is on and unlocked, asking again "
+            "looks there too."
         )
     if step == UNTOUCHED:
         return (

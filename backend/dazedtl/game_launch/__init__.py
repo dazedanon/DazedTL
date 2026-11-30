@@ -28,12 +28,13 @@ first (_hidden), so nothing opens on the desktop and the screen may be off or
 locked, and the real screen second, when the hidden display could not look
 or got no window that drew and stayed, and only while the real screen is on
 and unlocked (screen checks plan, section 8). `tried` lists what each way
-returned, in order, with the reason a way was not tried; the answer is the
-way whose window drew and stayed, else one whose window drew, else what the
-last way that could look returned, its summary then giving each way's.
-Elsewhere, and on Windows, the real screen is the one way, and a look
-answers as it always has. A game already running, or a start refused before
-anything ran, answers for every way at once.
+returned, in order, a real screen not tried with its state (`dark`, which
+`dark()` reads now); the answer is the way whose window drew and stayed,
+else one whose window drew, else what the last way that could look
+returned, its summary then giving each way's. Elsewhere, and on Windows, the
+real screen is the one way, and a look answers as it always has. A game
+already running, or a start refused before anything ran, answers for every
+way at once and names none.
 
 What it promises, whatever the desktop (the modules beside this one say how
 each keeps them):
@@ -73,7 +74,7 @@ from dazedtl import system
 
 from ._model import CannotLook, NotStarted
 
-__all__ = ["BLANK", "HIDDEN", "SCREEN", "alike", "look"]
+__all__ = ["BLANK", "HIDDEN", "SCREEN", "alike", "dark", "look"]
 
 # How long a game has to show its first window.
 WINDOW_SECONDS = 90
@@ -135,6 +136,12 @@ def _dark():
     from . import _linux
 
     return _linux.dark()
+
+
+def dark():
+    """Why a look here would not try the real screen now, one of DARK's
+    keys, or "": only where a hidden display comes first."""
+    return _dark() if len(_ways()) > 1 else ""
 
 
 def _desktop(root, way=SCREEN, stopped=lambda: False, progress=lambda _message: None):
@@ -204,6 +211,10 @@ def look(
         for index, way in enumerate(ways)
     }
     tried: list[dict[str, Any]] = []
+    # A worker ended by force between two ways leaves its picture behind.
+    for picture in pictures.values():
+        if picture != capture:
+            system.unlink(picture, missing_ok=True, ignore_errors=True)
     try:
         for way in ways:
             if tried:
@@ -216,6 +227,7 @@ def look(
                             "outcome": "cannot-look",
                             "summary": CANNOT + DARK[why] + ".",
                             "screen": way,
+                            "dark": why,
                         }
                     )
                     continue
@@ -230,6 +242,10 @@ def look(
                 way,
                 len(ways) > 1,
             )
+            if final and not tried and len(ways) > 1:
+                # A game already open, or a start refused before anything
+                # ran, answers for every way and was looked at on none.
+                return answer
             tried.append({**answer, "screen": way})
             if final:
                 break
@@ -276,7 +292,7 @@ def _said(entry):
     """What one way returned, as the look's summary says it: a reason that
     names its way stands as it is, anything else after the way's name."""
     said = entry["summary"].removeprefix(CANNOT)
-    if said.startswith(f"the {entry['screen']} "):
+    if said.startswith((f"the {entry['screen']} ", f"a {entry['screen']} ")):
         return said[:1].upper() + said[1:]
     return f"{entry['screen'].capitalize()}: {said}"
 

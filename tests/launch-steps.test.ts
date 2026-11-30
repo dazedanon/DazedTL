@@ -5,6 +5,7 @@ import {
   launchShown,
   launchSince,
   launchStanding,
+  launchWay,
   operating,
 } from "../app/src/features/translation/launchSteps.ts";
 
@@ -35,6 +36,23 @@ test("a step shows its look's fact, and the user's own words over any of them", 
   });
   assert.equal(launchSince(look("Blank picture")), undefined);
   assert.deepEqual(launchStanding(none), { status: "Not looked", at: null });
+});
+
+test("the row names a hidden display its fact came from, never the real screen or the user's words", () => {
+  const where = (way: string) => ["the working folder", "this computer", way];
+  const hidden = look("Blank picture", { where: where("hidden display") });
+  assert.equal(launchWay(hidden), "hidden display");
+  assert.equal(
+    launchWay(look("Blank picture", { where: where("real screen") })),
+    "",
+  );
+  assert.equal(launchWay(look("Blank picture", { where: [], answer })), "");
+  assert.equal(
+    launchWay(
+      look("Blank picture", { where: where("hidden display"), answer }),
+    ),
+    "",
+  );
 });
 
 test("Progress shows the finished build's launch check once there is one to look at, or something was seen", () => {

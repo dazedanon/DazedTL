@@ -591,8 +591,8 @@ class CannotLookTests(unittest.TestCase):
         self.assertEqual(answer["screen"], game_launch.SCREEN)
         self.assertEqual(
             answer["summary"],
-            "Hidden display: a hidden display needs kwin_wayland, which is not "
-            "installed. Real screen: dbus-send is not installed.",
+            "A hidden display needs kwin_wayland, which is not installed. Real "
+            "screen: dbus-send is not installed.",
         )
         self.assertEqual(
             [entry["screen"] for entry in answer["tried"]],
@@ -628,10 +628,11 @@ class WaysTests(unittest.TestCase):
     the real screen while it is on and unlocked (plan section 8); each way's
     own look is stood in for, with the picture it would have saved."""
 
-    def look(self, saw, dark=""):
+    def look(self, saw, dark="", left=()):
         """A look whose ways return *saw*, by way; *dark* is what the real
-        screen's state reads. Returns the answer, the ways looked at, the
-        way whose picture became the capture and the files left beside it."""
+        screen's state reads, and *left* the pictures an earlier look left.
+        Returns the answer, the ways looked at, the way whose picture became
+        the capture and the files left beside it."""
         looked, asked = [], []
 
         def one(_program, _root, capture, _stopped, _progress, least, way, named):
@@ -649,6 +650,8 @@ class WaysTests(unittest.TestCase):
 
         with TemporaryDirectory() as scratch:
             capture = Path(scratch) / "capture.new.png"
+            for name in left:
+                Image.new("RGB", (4, 4), "red").save(Path(scratch) / name)
             with (
                 mock.patch.object(game_launch, "_ways", lambda: (HIDDEN, SCREEN)),
                 mock.patch.object(game_launch, "_look", one),
@@ -723,6 +726,8 @@ class WaysTests(unittest.TestCase):
             self.assertEqual(
                 self.tried(answer), [(HIDDEN, "seen"), (SCREEN, "cannot-look")]
             )
+            # The real screen's state is kept, for a later ask to read again.
+            self.assertEqual(answer["tried"][1]["dark"], dark)
             self.assertEqual(
                 answer["summary"],
                 f"Hidden display: Blank. The real screen is {words}, so DazedTL did "
@@ -779,8 +784,7 @@ class WaysTests(unittest.TestCase):
             )
             self.assertEqual(
                 answer["summary"],
-                "Hidden display: a hidden display needs Xwayland, which is not "
-                f"installed. {real}",
+                f"A hidden display needs Xwayland, which is not installed. {real}",
             )
             # The summary gives both reasons, the hidden window's too.
             self.assertNotIn("hidden", answer)
@@ -801,14 +805,23 @@ class WaysTests(unittest.TestCase):
         )
         self.assertEqual((answer["screen"], picture), (SCREEN, SCREEN))
 
-    def test_a_game_already_running_answers_for_both_ways(self):
+    def test_a_game_already_running_answers_for_both_ways_and_names_neither(self):
         answer, ways, _picture, _left = self.look(
             {HIDDEN: way_saw("Open already.", outcome="running")}
         )
         self.assertEqual(ways, [HIDDEN])
-        self.assertEqual(
-            (answer["outcome"], answer["summary"]), ("running", "Open already.")
+        # Nothing was started on the hidden display, so it is not named.
+        self.assertEqual(answer, {"outcome": "running", "summary": "Open already."})
+
+    def test_a_picture_an_earlier_look_left_is_never_this_looks(self):
+        # A worker ended by force between the two ways leaves its picture.
+        answer, _ways, picture, left = self.look(
+            {HIDDEN: way_saw("None came.", outcome="no-window")},
+            dark="locked",
+            left=["capture.new.0.png", "capture.new.1.png"],
         )
+        self.assertEqual((answer["outcome"], answer["screen"]), ("no-window", HIDDEN))
+        self.assertEqual((picture, left), (None, []))
 
     def test_one_way_answers_as_it_always_has(self):
         with (

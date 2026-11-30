@@ -7,7 +7,9 @@ The KWin tests start private KWins of their own, one standing in for the
 desktop session and the hidden display a look starts beside it, never the
 desktop's, and run only with DAZEDTL_TEST_KWIN set, on Linux with
 kwin_wayland, Xwayland and dbus-daemon, outside a sandbox such as Claude
-Code's, which hides /dev/dri; CI's runners have no KWin.
+Code's, which hides /dev/dri; CI's runners have no KWin, so a change to
+game_launch runs them on a KDE Plasma machine before it lands (platformPaths
+in scripts/land-lock.mjs).
 """
 
 import contextlib

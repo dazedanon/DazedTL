@@ -22,6 +22,7 @@ import {
   launchNotice,
   launchSince,
   launchStanding,
+  launchWay,
   operating,
 } from "./launchSteps";
 
@@ -129,7 +130,9 @@ export function LaunchCheck({
                   /^Starting…$/,
                   "Starting the game",
                 )
-              : [status, at && when(at)].filter(Boolean).join(" · ")}
+              : [status, launchWay(step), at && when(at)]
+                  .filter(Boolean)
+                  .join(" · ")}
           </small>
           {!looking && since && (
             <small>
