@@ -4094,8 +4094,10 @@ export const scenarios = {
           });
           if (!text.includes('LAUNCH --step final --problem "<sentence>"'))
             throw new Error("The task does not say how to tell the user.");
+          // PowerShell's command on Windows quotes its words, so the command
+          // is matched by name, not by how it ends.
           const launch = /LAUNCH (?:stands )?for `([^`]+)`/.exec(text)?.[1];
-          if (!launch?.endsWith(" launch-check"))
+          if (!launch?.includes("launch-check"))
             throw new Error("The task names no launch check.");
           // A window that comes late keeps the look at work for a while.
           const { printed } = await lookingFor(
