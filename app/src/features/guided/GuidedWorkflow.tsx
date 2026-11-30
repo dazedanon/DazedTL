@@ -227,11 +227,6 @@ function Workspace(
             !(
               ["check", "release"].includes(position.step) &&
               activeOperation.action === "ace_pack"
-            ) &&
-            // Release's launch check row shows its own look.
-            !(
-              position.step === "release" &&
-              activeOperation.action === "launch_check"
             ) && (
               <div className="guided-operation frame-row">
                 <JobStatus

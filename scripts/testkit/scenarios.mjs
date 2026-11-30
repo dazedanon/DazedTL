@@ -986,20 +986,76 @@ async function launchSteps(page) {
   return (await page.call("translation_state", { project_id })).launch ?? null;
 }
 
-/** Packages the patch, whose record then says *status* of its build. */
-async function packages(page, state, status) {
+/** Packages the patch, whose record keeps nothing of a look. */
+async function packages(page, state) {
   console.log(`\n  ${(await assistant(page, state, "package")).trim()}`);
-  const kept = await packagedLaunch(page);
-  if (kept !== status)
-    throw new Error(`The patch's record says “${kept}”, not “${status}”.`);
-}
-
-/** What the packaged patch's record says was seen of its build. */
-async function packagedLaunch(page) {
   const project_id = (await page.call("workspace_snapshot")).application.project
     .id;
   const { release } = await page.call("translation_state", { project_id });
-  return release.artifacts.find((item) => item.kind === "patch").launch?.status;
+  const patch = release.artifacts.find((item) => item.kind === "patch");
+  if (!patch || "launch" in patch)
+    throw new Error(`The patch's record: ${JSON.stringify(patch)}`);
+}
+
+/**
+ * The words of the Launch check row 2.76.0 showed, its look's label and a
+ * look's statuses, none of which a screen shows now (the user, 2026-11-30:
+ * "Nothing unless a problem").
+ */
+const lookWords = [
+  "Launch check",
+  "Check now",
+  "Check again",
+  "I checked it myself",
+  "Continue without it",
+  "Tell me when it can't look",
+  "Copy task to read it",
+  "Check that the game starts",
+  "Not looked",
+  "Could not look",
+  "Started, no picture",
+  "Did not start",
+  "Blank picture",
+  "A window drew",
+  "Translation seen",
+  "Translation not shown",
+];
+
+/** Fails when the screen shows anything of a look at the game. */
+async function showsNoLook(page) {
+  const text = await page.text();
+  const shown = lookWords.find((words) => text.includes(words));
+  if (shown) throw new Error(`The screen shows “${shown}” of a look.`);
+}
+
+/** The line a problem the assistant reported shows as, above the build. */
+const problemLine = (said) => `Your assistant couldn't fix this: ${said}`;
+
+/**
+ * The assistant reports a problem with the finished build it could not fix,
+ * `said`, with the helper's launch-check, or takes it back with "".
+ */
+const reportProblem = (page, state, said) =>
+  launchStep(page, state, "final", "--problem", said);
+
+/** Waits until the screen no longer shows a problem's line. */
+const problemGone = (page) =>
+  until(
+    "the problem's line to go",
+    async () =>
+      !(await page.text()).includes("Your assistant couldn't fix this"),
+  );
+
+/** Opens "See picture" beside the problem and waits for the game's window. */
+async function seesPicture(page, state, name) {
+  await page.click("See picture");
+  await until("the picture", () =>
+    page.evaluate(
+      `!!document.querySelector(".game-problem-picture img")?.naturalWidth`,
+    ),
+  );
+  await page.shot(path.join(state.work, "logs", name));
+  await page.click("Close");
 }
 
 /** What the probes' facts say, which no screen shows. */
@@ -1042,8 +1098,11 @@ const standInGame = [
  * started the game. Returns the project's ID and, as a promise, what the
  * command prints once the look ends.
  */
-async function looking(page, state, ...args) {
-  standInWindow(state, { delay: 60 });
+const looking = (page, state, ...args) => lookingFor(60, page, state, ...args);
+
+/** `looking`, with the stand-in's window coming after `delay` seconds. */
+async function lookingFor(delay, page, state, ...args) {
+  standInWindow(state, { delay });
   const project_id = (await page.call("workspace_snapshot")).application.project
     .id;
   const [file, ...rest] = [
@@ -1119,13 +1178,14 @@ const standInWindow = (state, window) =>
  * A look where a hidden way comes first, a hidden display as on KDE Plasma's
  * Wayland session or a hidden desktop as on Windows 10 and later, with that
  * way and the real screen's state stood in for (game_launch/_model): one that
- * could look neither way tells the user each way's reason, and one made on the
- * real screen names it and says why the hidden way did not. `open` shows the
- * launch check's row, and `change` changes the build, so a look is due and the
- * user's answer ends. Elsewhere there is no hidden way, so this checks nothing.
+ * could look neither way gives the assistant each way's reason, which reaches
+ * the user only as the problem it reports, and one made on the real screen
+ * names it and says why the hidden way did not. `open` shows the screen beside
+ * the build, and `change` changes the build, so a look is due. Elsewhere
+ * there is no hidden way, so this checks nothing.
  */
 const twoWays = (open, change) => [
-  "Where a hidden way comes first, a look that could look neither way gives each way's reason, and one made on the real screen names it and says why the hidden way did not",
+  "Where a hidden way comes first, a look that could look neither way gives the assistant each way's reason, which the user sees only as its report, and one made on the real screen names it and says why the hidden way did not",
   async ({ state, restart }) => {
     const way = { linux: "hidden display", win32: "hidden desktop" }[
       process.platform
@@ -1142,19 +1202,19 @@ const twoWays = (open, change) => [
     });
     await open(page);
     change(state);
-    await page.waitText("Launch check\nNot looked");
     standInWindow(state, { title: "Two ways" });
-    await page.click("Check now");
-    await page.waitText("Launch check\nCould not look", 2 * 60_000);
-    // A user who went on without the notice asks for it again.
-    if ((await launchSteps(page))?.quiet) {
-      await page.click("More");
-      await page.click("Tell me when it can't look");
-    }
-    await page.waitText(
-      `${said} The real screen is locked, so DazedTL did not look there.`,
-    );
-    await page.waitText("I checked it myself");
+    let saw = await launchStep(page, state, "final");
+    const locked = `${said} The real screen is locked, so DazedTL did not look there.`;
+    if (saw.status !== "Could not look" || !saw.summary.includes(locked))
+      throw new Error(`Not each way's reason: ${JSON.stringify(saw)}`);
+    if (!saw.next.includes("--problem"))
+      throw new Error(`Not told how to tell the user: ${saw.next}`);
+    await showsNoLook(page);
+    // It matters for the build, so the assistant tells the user.
+    const told =
+      "DazedTL could not start the game here: the screen was locked, so nothing checked this build. Unlock it and ask me to look again.";
+    await reportProblem(page, state, told);
+    await page.waitText(problemLine(told));
     await page.shot(path.join(state.work, "logs", "launch-neither-way.png"));
     // The smallest window, which the restart below gives back its size.
     await page.resize(900, 520, {
@@ -1162,7 +1222,7 @@ const twoWays = (open, change) => [
       inspect: state.app.inspect,
     });
     await page.evaluate(
-      `[...document.querySelectorAll("strong")].find((item) => item.textContent === "Launch check")?.scrollIntoView({ block: "center" })`,
+      `[...document.querySelectorAll("strong")].find((item) => item.textContent.startsWith("Your assistant couldn"))?.scrollIntoView({ block: "center" })`,
     );
     await page.shot(
       path.join(state.work, "logs", "launch-neither-way-small.png"),
@@ -1171,16 +1231,19 @@ const twoWays = (open, change) => [
       delete state.env.DAZEDTL_TEST_SCREEN;
     });
     await open(page);
-    await page.click("Check again");
-    await page.waitText("Launch check\nA window drew", 2 * 60_000);
-    await page.click("More");
-    await page.click("Details");
-    await page.waitText(
-      `${said} Real screen: Game.exe showed a window titled “Two ways”`,
-    );
-    await page.waitText("this computer · real screen ·");
+    saw = await launchStep(page, state, "final");
+    if (
+      saw.recorded ||
+      saw.where.at(-1) !== "real screen" ||
+      !saw.summary.includes(
+        `${said} Real screen: Game.exe showed a window titled “Two ways”`,
+      )
+    )
+      throw new Error(`Not a look on the real screen: ${JSON.stringify(saw)}`);
+    await reportProblem(page, state, "");
+    await problemGone(page);
+    await showsNoLook(page);
     await page.shot(path.join(state.work, "logs", "launch-real-screen.png"));
-    await page.click("Close");
     fs.rmSync(path.join(state.game, "standin-window.json"));
     // Later runs of the app find no stand-in for its displays.
     await restart(() => {
@@ -3505,7 +3568,7 @@ export const scenarios = {
         },
       ],
       [
-        "The assistant looks at the finished build: a blank picture is the fact Progress shows, and a word in its title alone is not read",
+        "The assistant looks at the finished build: a blank picture is a fact Progress does not show, and a word in its title alone is not read",
         async ({ page, state }) => {
           const title = "Stand-in game v1.0 | TL: DazedAnon";
           const look = async (window) => {
@@ -3524,7 +3587,7 @@ export const scenarios = {
           let saw = await look({ title, picture: "blank" });
           if (saw.status !== "Blank picture")
             throw new Error(`A blank picture: ${JSON.stringify(saw)}`);
-          await page.waitText("Launch check\nBlank picture");
+          await showsNoLook(page);
           await page.shot(path.join(state.work, "logs", "launch-final.png"));
           saw = await look({ title });
           if (saw.status !== "A window drew" || saw.unread.length !== 2)
@@ -3532,21 +3595,15 @@ export const scenarios = {
           saw = await launchStep(page, state, "final", "--looked", "New Game");
           if (saw.status !== "Translation seen" || saw.unread.join() !== title)
             throw new Error(`The words read: ${JSON.stringify(saw)}`);
-          await page.waitText("Launch check\nTranslation seen");
+          await showsNoLook(page);
         },
       ],
       [
-        "The assistant packages the patch, whose record keeps what was seen of its build, said once on Progress",
+        "The assistant packages the patch, whose record and Progress say nothing of the look",
         async ({ page, state }) => {
-          console.log(
-            `\n  ${(await assistant(page, state, "package")).trim()}`,
-          );
-          const status = await packagedLaunch(page);
-          if (status !== "Translation seen")
-            throw new Error(`The patch's build: ${status}`);
+          await packages(page, state);
           await page.waitText("Patch ZIP\nDone");
-          if ((await page.text()).includes("Launch check: "))
-            throw new Error("Progress says twice what was seen of the build.");
+          await showsNoLook(page);
           await page.shot(path.join(state.work, "logs", "launch-packaged.png"));
         },
       ],
@@ -3846,7 +3903,7 @@ export const scenarios = {
   },
   "launch-checked": {
     description:
-      "An Assistant-led project whose game's program is the stand-in window (standin_game): the helper's launch-check starts it the way a double-click does on this system, reads its window's title and a drawn picture, saves the picture in the game folder and closes the game. A second check starts it again and replaces the first, and --report prints that check without starting the game. Asked twice for the untouched game, the second answer comes from the first look's record and starts nothing; --again starts it once more, and a third look does not start. A look still at work then gives way to the assistant's census and to the starting prompt, its game closed first, printing why it saw nothing, and Progress shows the build as not looked at.",
+      "An Assistant-led project whose game's program is the stand-in window (standin_game): the helper's launch-check starts it the way a double-click does on this system, reads its window's title and a drawn picture, saves the picture in the game folder and closes the game. A second check starts it again and replaces the first, and --report prints that check without starting the game. Asked twice for the untouched game, the second answer comes from the first look's record and starts nothing; --again starts it once more, and a third look does not start. A look still at work then gives way to the assistant's census and to the starting prompt, its game closed first, printing why it saw nothing, and Progress shows nothing of it at work or stopped.",
     steps: () => [
       standInGame,
       assistantLed[0],
@@ -3921,7 +3978,7 @@ export const scenarios = {
         },
       ],
       [
-        "A running look gives way to the assistant's operation and to the starting prompt, which go ahead at once, its game closed first: it prints why it saw nothing, Progress shows the build as not looked at, and Copy starting prompt is never held",
+        "A running look gives way to the assistant's operation and to the starting prompt, which go ahead at once, its game closed first: it prints why it saw nothing, Progress shows nothing of it, and Copy starting prompt is never held",
         async ({ page, state }) => {
           const final = ["--step", "final", "--text", "New Game"];
           let { project_id, printed } = await looking(page, state, ...final);
@@ -3937,9 +3994,10 @@ export const scenarios = {
           );
           await until("the census to end", async () => !(await working()));
           await openProgress(page);
-          await page.waitText("Launch check\nNot looked");
+          await page.waitText("Assistant task");
+          await showsNoLook(page);
           ({ printed } = await looking(page, state, ...final));
-          await page.waitText("Launch check\nWorking");
+          await showsNoLook(page);
           await until(
             "Copy starting prompt to be enabled while the look runs",
             () => page.locate("Copy starting prompt"),
@@ -3949,12 +4007,11 @@ export const scenarios = {
           // What copying the starting prompt runs, without the clipboard.
           await page.call("translation_prepare", { project_id });
           await gaveWay(printed);
-          await page.waitText("Launch check\nNot looked");
-          await page.click("More");
-          await page.click("Details");
-          await page.waitText("stopped before it saw anything");
+          const [stopped] = (await launchSteps(page)).steps.slice(-1);
+          if (!stopped.summary.includes("stopped before it saw anything"))
+            throw new Error(`No note of the stop: ${JSON.stringify(stopped)}`);
+          await showsNoLook(page);
           await page.shot(path.join(state.work, "logs", "look-stopped.png"));
-          await page.click("Close");
           fs.rmSync(path.join(state.game, "standin-window.json"));
         },
       ],
@@ -3962,7 +4019,7 @@ export const scenarios = {
   },
   "guided-launch-check": {
     description:
-      "A Guided project whose game's program is the stand-in window: the assistant follows the copied names & glossary task, whose first step runs the launch check its LAUNCH names on the untouched game and records what it read. Translated, Release shows the finished build's launch check as Not looked, and opening it and building a patch start no game; Check now looks at the working folder, an assistant given the task Release copies reads a named word in its picture (Translation seen), and one given Text QA's MV/MZ final check names another it does not see (Translation not shown). A hidden window then reads Started, no picture, with what the start showed and no notice; with the game already open a look could not look: the row says why with the overrides, Continue without it quiets that for the next build's look until Tell me when it can't look, and I checked it myself answers. On Linux and Windows, with a hidden way stood in that cannot start and the real screen locked, a look gives each way's reason with the overrides, and with the real screen on it looks there, Details naming the real screen and why the hidden way did not.",
+      "A Guided project whose game's program is the stand-in window: the assistant follows the copied names & glossary task, whose first step runs the launch check its LAUNCH names on the untouched game and records what it read. Translated, Release shows nothing of a look, and opening it and building a patch start no game; Text QA's task has its assistant look at the finished build, which Release does not show at work or after, read a named word in its picture (Translation seen) and name another it does not see (Translation not shown). The problem it reports and could not fix shows above the patch in its words with the picture, a build goes on beside it, and it goes once taken back or the build changes. A look that started the game and took no picture, and one that could not look with the game already open, show nothing. On Linux and Windows, with a hidden way stood in that cannot start and the real screen locked, a look gives the assistant each way's reason, which the user sees as its report, and with the real screen on it looks there, naming the real screen and why the hidden way did not.",
     steps: () => [
       open,
       ...setup,
@@ -3997,59 +4054,26 @@ export const scenarios = {
       ],
       ...translateAll,
       [
-        "Release shows the finished build's launch check as Not looked, and opening it and building a patch start no game",
+        "Release shows nothing of a look, and opening it and building a patch start no game",
         async ({ page, state }) => {
           const before = await looks(page);
           await page.click(/^5Release/);
-          await page.waitText("Launch check\nNot looked");
           await page.click(/^Patch ZIP/);
           await page.click("Review & build patch ZIP");
           await page.click("Build patch ZIP");
           await page.waitText("Last saved patch ZIP");
           await page.idle();
-          await page.waitText("Launch check\nNot looked");
+          await page.waitText("Matches the game");
+          await showsNoLook(page);
           if ((await looks(page)) !== before)
             throw new Error("Opening Release or building started the game.");
           await page.shot(
-            path.join(state.work, "logs", "release-not-looked.png"),
+            path.join(state.work, "logs", "release-all-well.png"),
           );
         },
       ],
       [
-        "Check now looks at the working folder, and the task Release copies has an assistant read the translation in its picture",
-        async ({ page, state }) => {
-          // A window that comes late keeps the look at work for a while.
-          standInWindow(state, { delay: 8 });
-          await page.click("Check now");
-          const project_id = (await page.call("workspace_snapshot")).application
-            .project.id;
-          await until("the look to start the game", async () =>
-            (await page.call("translation_state", { project_id })).jobs.some(
-              (job) =>
-                job.action === "launch_check" && job.status === "running",
-            ),
-          );
-          // The row shows the running look, once.
-          await page.waitText("Launch check\nWorking");
-          if ((await page.text()).includes("Stop operation"))
-            throw new Error("Release shows the running look twice.");
-          await page.waitText("Launch check\nA window drew", 2 * 60_000);
-          fs.rmSync(path.join(state.game, "standin-window.json"));
-          await page.shot(path.join(state.work, "logs", "release-drew.png"));
-          await page.click("More");
-          const task = await copyTask(page, state, /^Copy task to read it/);
-          const saw = finishedLook(task, "--text", "'New Game'");
-          // The user's look answers, its texts named anew to read.
-          if (saw.status !== "A window drew" || !saw.recorded)
-            throw new Error(
-              `Not answered from the record: ${JSON.stringify(saw)}`,
-            );
-          finishedLook(task, "--looked", "'New Game'");
-          await page.waitText("Launch check\nTranslation seen");
-        },
-      ],
-      [
-        "Text QA's final check has its assistant look at the finished build in the same words, and record that none of the words it named shows",
+        "Text QA's task has its assistant look at the finished build, which Release shows neither at work nor after; it reads a named word in the picture and names another it does not see",
         async ({ page, state }) => {
           await helper(page, state, "qa", "--prepare");
           const project_id = (await page.call("workspace_snapshot")).application
@@ -4058,62 +4082,92 @@ export const scenarios = {
             project_id,
             name: "qa",
           });
+          if (!text.includes('LAUNCH --step final --problem "<sentence>"'))
+            throw new Error("The task does not say how to tell the user.");
+          const launch = /LAUNCH (?:stands )?for `([^`]+)`/.exec(text)?.[1];
+          if (!launch?.endsWith(" launch-check"))
+            throw new Error("The task names no launch check.");
+          // A window that comes late keeps the look at work for a while.
+          const { printed } = await lookingFor(
+            8,
+            page,
+            state,
+            "--step",
+            "final",
+            "--text",
+            "New Game",
+          );
+          await showsNoLook(page);
+          await page.shot(path.join(state.work, "logs", "release-looking.png"));
+          const saw = await printed;
+          if (saw.status !== "A window drew")
+            throw new Error(`No window drew: ${JSON.stringify(saw)}`);
+          fs.rmSync(path.join(state.game, "standin-window.json"));
+          finishedLook(text, "--looked", "'New Game'");
+          if ((await launchSteps(page)).steps.at(-1).state !== "seen")
+            throw new Error("The word read is not recorded.");
+          await showsNoLook(page);
           finishedLook(text, "--text", "'Continue'");
           finishedLook(text, "--looked");
-          await page.waitText("Launch check\nTranslation not shown");
+          if ((await launchSteps(page)).steps.at(-1).state !== "not-shown")
+            throw new Error("The word not seen is not recorded.");
+          await showsNoLook(page);
         },
       ],
       [
-        "A look that started the game and took no picture says so and what the start showed, with no notice; one that could not look tells the user once, with its reason and the overrides; going on without it quiets that until they ask again",
+        "A problem the assistant could not fix shows above the patch in its words with the picture, a build goes on beside it, and it goes once taken back or the build changes",
         async ({ page, state }) => {
-          // A look that took no picture keeps one that drew of the same
-          // build, so the build changes first, as a game file edited outside
-          // does.
-          const rebuilt = async () => {
-            fs.appendFileSync(
-              path.join(state.game, "data/MapInfos.json"),
-              "\n",
-            );
-            await page.waitText("Launch check\nNot looked");
-          };
-          await rebuilt();
+          const said =
+            "The title screen still shows its menu in Japanese (ニューゲーム, コンティニュー): the TitleCommandWindow plugin draws it from its own parameters, which this build leaves untranslated. Translate that plugin's parameters in Plugin files, then build the patch again.";
+          await reportProblem(page, state, said);
+          await page.waitText(problemLine(said));
+          await showsNoLook(page);
+          await page.shot(path.join(state.work, "logs", "release-problem.png"));
+          await seesPicture(page, state, "release-problem-picture.png");
+          // A build goes on beside it, and leaves it: the files are as they were.
+          await page.click("Review & build patch ZIP");
+          await page.click("Replace & build patch ZIP");
+          await page.idle();
+          await page.waitText("Matches the game");
+          await page.waitText(problemLine(said));
+          await reportProblem(page, state, "");
+          await problemGone(page);
+          await reportProblem(page, state, said);
+          await page.waitText(problemLine(said));
+          fs.appendFileSync(path.join(state.game, "data/MapInfos.json"), "\n");
+          await problemGone(page);
+          await showsNoLook(page);
+        },
+      ],
+      [
+        "A look that started the game and took no picture, and one that could not look with the game already open, show nothing: the assistant is told each fact",
+        async ({ page, state }) => {
           standInWindow(state, { hidden: true });
-          await page.click("Check now");
-          await page.waitText("Launch check\nStarted, no picture", 2 * 60_000);
-          const [started] = (await launchSteps(page)).steps.slice(-1);
-          if (!started.start?.ran || !started.summary.includes("It ran for"))
-            throw new Error(`No start's facts: ${JSON.stringify(started)}`);
-          if (await page.locate("I checked it myself"))
-            throw new Error("A look that started the game raised the notice.");
-          await page.shot(
-            path.join(state.work, "logs", "release-started-no-picture.png"),
-          );
-          // A game already open is one nothing is started for.
-          await rebuilt();
+          let saw = await launchStep(page, state, "final");
+          if (
+            saw.status !== "Started, no picture" ||
+            !saw.start?.ran ||
+            !saw.summary.includes("It ran for")
+          )
+            throw new Error(`No start's facts: ${JSON.stringify(saw)}`);
+          await showsNoLook(page);
           const open = await openByHand(state);
           try {
-            await page.click("Check now");
-            await page.waitText("Launch check\nCould not look", 2 * 60_000);
-            await page.waitText("I checked it myself");
+            saw = await launchStep(page, state, "final");
+            if (
+              saw.status !== "Could not look" ||
+              !saw.next.includes("--problem")
+            )
+              throw new Error(
+                `Not a look that could not look: ${JSON.stringify(saw)}`,
+              );
+            await showsNoLook(page);
             await page.shot(
               path.join(state.work, "logs", "release-could-not-look.png"),
             );
-            await page.click("Continue without it");
-            await page.waitText("Launch check\nYou went on without it");
-            // A change ends that answer; a look at the new build that could
-            // not look then says its fact, and no more.
-            await rebuilt();
-            await page.click("Check now");
-            await page.waitText("Launch check\nCould not look", 2 * 60_000);
-            if (await page.locate("I checked it myself"))
-              throw new Error("The quieted notice showed again.");
           } finally {
             open.kill();
           }
-          await page.click("More");
-          await page.click("Tell me when it can't look");
-          await page.click("I checked it myself");
-          await page.waitText("Launch check\nYou checked it yourself");
           fs.rmSync(path.join(state.game, "standin-window.json"));
         },
       ],
@@ -4153,7 +4207,7 @@ export const scenarios = {
   },
   "assistant-launch-gate": {
     description:
-      "An Assistant-led Live API project whose game's program is the stand-in window: the untouched game draws nothing, the canary's window is hidden as behind a locked screen, which reads as a start with no picture and what the start showed, and then shows a Japanese title and picture, each reported as its fact while the estimate is approved and translates the game and Progress shows neither look; asked again with its files unchanged, the canary answers from its record until --again looks. Then the patch is packaged with no look, one that started the game and took no picture, a game that does not start, a blank picture, a window that drew and closed, and one in which no named word was read, each kept in its record, the third look at the same build starting nothing until the user's Check again, and Progress shows the fact, the user's own look and their override, which a change to the build ends. On Linux and Windows, with a hidden way stood in that cannot start and the real screen locked, a look gives each way's reason with the overrides, and with the real screen on it looks there, Details naming the real screen and why the hidden way did not.",
+      "An Assistant-led Live API project whose game's program is the stand-in window: the untouched game draws nothing, the canary's window is hidden as behind a locked screen, which reads as a start with no picture and what the start showed, and then shows a Japanese title and picture, each reported as its fact while the estimate is approved and translates the game and Progress shows neither look; asked again with its files unchanged, the canary answers from its record until --again looks. Then the patch is packaged with no look and beside a look that started the game and took no picture, a game that does not start, a blank picture, a window that drew and closed, and one in which no named word was read, each the assistant's fact that Progress never shows, the third look at the same build starting nothing until the build changes. The problem the assistant reports and could not fix shows above the patch in its words with the picture, packaging goes on beside it, and it goes once taken back or the build changes. On Linux and Windows, with a hidden way stood in that cannot start and the real screen locked, a look gives the assistant each way's reason, which the user sees as its report, and with the real screen on it looks there, naming the real screen and why the hidden way did not.",
     steps: () => [
       standInGame,
       [
@@ -4266,22 +4320,23 @@ export const scenarios = {
         },
       ],
       [
-        "The assistant writes the translation, runs QA's checks and packages the patch with no look at the build",
+        "The assistant writes the translation, runs QA's checks and packages the patch with no look at the build, of which Progress shows nothing",
         async ({ page, state }) => {
           await assistant(page, state, "write");
           await assistant(page, state, "checks-only");
-          await packages(page, state, "Not looked");
-          await page.waitText("Launch check\nNot looked");
+          await packages(page, state);
+          await page.waitText("Patch ZIP\nDone");
+          await showsNoLook(page);
           await page.shot(path.join(state.work, "logs", "launch-none.png"));
         },
       ],
       [
-        "Packaging goes ahead with each bad look at the finished build, which Progress and the patch's record show as its fact",
+        "Packaging goes ahead beside each bad look at the finished build, the assistant's fact that Progress never shows; the third look at the same build starts nothing until the build changes",
         async ({ page, state }) => {
           const texts = ["--text", "Saint DazedTL", "--text", "New Game"];
           const title = "Saint DazedTL";
           /** @type {[string, object][]} */
-          const looks = [
+          const bad = [
             ["Started, no picture", { title, hidden: true }],
             ["Did not start", { title }],
             ["Blank picture", { title, picture: "blank" }],
@@ -4291,7 +4346,11 @@ export const scenarios = {
           // A file nothing can run in the game's place.
           const program = path.join(state.game, "Game.exe");
           const standIn = fs.readFileSync(program);
-          for (const [status, window] of looks) {
+          const map = path.join(
+            contentFolder([], state.game),
+            "data/Map001.json",
+          );
+          for (const [status, window] of bad) {
             standInWindow(state, window);
             if (status === "Did not start") fs.writeFileSync(program, "GIF89a");
             let saw = await launchStep(
@@ -4304,95 +4363,54 @@ export const scenarios = {
             if (status === "Did not start") fs.writeFileSync(program, standIn);
             if (saw.recorded) {
               // Past two looks at the same build DazedTL starts none, until
-              // the user's own look starts the count again.
+              // a fix changes the build, which QA's checks then cover again.
               console.log(`\n  ${saw.next}`);
-              if (saw.recorded.why !== "limit")
+              if (saw.recorded.why !== "limit" || saw.next.includes("own look"))
                 throw new Error(`Not the limit: ${JSON.stringify(saw)}`);
-              await page.click("Check again");
-              await page.waitText(`Launch check\n${status}`);
-              saw = (await launchSteps(page)).steps.at(-1);
+              fs.appendFileSync(map, "\n");
+              await assistant(page, state, "checks-only");
+              saw = await launchStep(page, state, "final", ...texts);
             }
             console.log(`\n  ${saw.status}: ${saw.summary}`);
             if (saw.status !== status)
               throw new Error(`Not “${status}”: ${JSON.stringify(saw)}`);
-            await packages(page, state, saw.status);
-            await page.waitText(`Launch check\n${saw.status}`);
-            const name = status.toLowerCase().replace(/\W+/g, "-");
-            await page.shot(
-              path.join(state.work, "logs", `launch-${name}.png`),
-            );
+            if (status === "Started, no picture") await packages(page, state);
+            await showsNoLook(page);
           }
           const saw = await launchStep(page, state, "final", "--looked");
           if (saw.status !== "Translation not shown")
             throw new Error(`No named word read: ${JSON.stringify(saw)}`);
-          await packages(page, state, "Translation not shown");
-          await page.waitText("Launch check\nTranslation not shown");
+          await packages(page, state);
+          await page.waitText("Patch ZIP\nDone");
+          await showsNoLook(page);
           await page.shot(path.join(state.work, "logs", "launch-unseen.png"));
         },
       ],
       [
-        "The user looks again and goes on without it, then says they checked it: their words show over the fact, with who and when kept, until the build changes",
+        "The problem the assistant reports and could not fix shows above the patch in its words with the picture, packaging goes on beside it, and it goes once taken back or the build changes",
         async ({ page, state }) => {
-          await page.click("Check again");
-          await page.waitText("Launch check\nA window drew");
-          await page.click("More");
-          await page.click("Details");
-          await until("the picture", () =>
-            page.evaluate(
-              `!!document.querySelector(".launch-details img")?.naturalWidth`,
-            ),
+          const said =
+            "The game closes about two seconds after its window opens, on the hidden display and on the real screen, while the untouched game ran fine. I undid my change to the two plugins I edited and it still closes, so I could not find the cause in the build.";
+          await reportProblem(page, state, said);
+          await page.waitText(problemLine(said));
+          await showsNoLook(page);
+          await page.shot(
+            path.join(state.work, "logs", "progress-problem.png"),
           );
-          await page.shot(path.join(state.work, "logs", "launch-details.png"));
-          await page.click("Close");
-          const overridden = async (button, words, choice) => {
-            await page.click("More");
-            await page.click(button);
-            await page.waitText(`Launch check\n${words}`);
-            const { answer, state: fact } = (await launchSteps(page)).steps.at(
-              -1,
-            );
-            if (
-              fact !== "drew" ||
-              answer?.choice !== choice ||
-              answer.by !== "user" ||
-              !Date.parse(answer.at)
-            )
-              throw new Error(`The override: ${JSON.stringify(answer)}`);
-            await packages(page, state, words);
-          };
-          await overridden(
-            "Continue without it",
-            "You went on without it",
-            "without",
+          await seesPicture(page, state, "progress-problem-picture.png");
+          await packages(page, state);
+          await page.waitText("Patch ZIP\nDone");
+          await page.waitText(problemLine(said));
+          await reportProblem(page, state, "");
+          await problemGone(page);
+          await reportProblem(page, state, said);
+          await page.waitText(problemLine(said));
+          fs.appendFileSync(
+            path.join(contentFolder([], state.game), "data/Map001.json"),
+            "\n",
           );
-          await page.shot(path.join(state.work, "logs", "launch-without.png"));
-          await overridden(
-            "I checked it myself",
-            "You checked it yourself",
-            "checked",
-          );
-          await page.shot(path.join(state.work, "logs", "launch-checked.png"));
-          // A look made after it is said beside the user's words. It waits
-          // at least as long as the untouched game's blank look took.
-          await page.click("Check again");
-          await until(
-            "the later look beside the override",
-            async () =>
-              /Launch check\nYou checked it yourself[^\n]*\nA window drew ·/.test(
-                await page.text(),
-              ),
-            120_000,
-          );
-          const map = path.join(
-            contentFolder([], state.game),
-            "data/Map001.json",
-          );
-          const kept = fs.readFileSync(map);
-          fs.writeFileSync(map, Buffer.concat([kept, Buffer.from("\n")]));
-          await page.waitText("Launch check\nNot looked");
-          await page.shot(path.join(state.work, "logs", "launch-changed.png"));
-          fs.writeFileSync(map, kept);
-          await page.waitText("Launch check\nYou checked it yourself");
+          await problemGone(page);
+          await showsNoLook(page);
         },
       ],
       twoWays(openProgress, (state) =>

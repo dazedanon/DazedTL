@@ -274,7 +274,6 @@ def execute(engine, workspace, job, plan, stopped, progress=lambda _message: Non
                 paths,
                 stopped,
                 progress,
-                user=arguments.get("user") is True,
             )
         except InterruptedError:
             # A stopped look saw nothing; its operation says why it stopped.
@@ -578,7 +577,6 @@ def _execute(engine, workspace, job, plan, stopped, progress, resources):
         state["delivery"] = {
             **result,
             "kind": "patch",
-            "launch": launch_gate.packaged(workspace, job["project_id"], source),
             "probes": hook_probes.packaged(
                 workspace, job["project_id"], source, engine.runtime_paths(manifest)
             ),

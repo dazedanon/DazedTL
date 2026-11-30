@@ -465,7 +465,7 @@ def main():
         "--again",
         action="store_true",
         help="With --step: start the game although the step's record would answer, as when its picture caught a game still loading; "
-        "it counts toward the step's two looks, which a new build, changed files, an official update of the game or the user's own look start again",
+        "it counts toward the step's two looks, which a new build, changed files or an official update of the game start again",
     )
     launch_check.add_argument(
         "--looked",
@@ -474,6 +474,13 @@ def main():
         metavar="TEXT",
         help="With --step: start nothing, and record each text you read in the picture its last check saved, or none "
         "when you looked and read none",
+    )
+    launch_check.add_argument(
+        "--problem",
+        metavar="SENTENCE",
+        help="With --step final: start nothing, and tell the user of a problem with the game you could not fix, in one "
+        "plain sentence saying what is wrong and what would fix it. DazedTL shows it beside the build, blocking nothing, "
+        'until the patch\'s files change; --problem "" takes it back once it is fixed',
     )
     launch_check.add_argument(
         "--report",
@@ -664,13 +671,18 @@ def main():
                 params["title"] = args.title
             if args.command == "launch-check":
                 looked = args.looked is not None
-                if args.report and looked:
-                    parser.error("--report and --looked go one at a time")
-                if (args.report or looked) and (args.exe or args.text or args.again):
+                told = args.problem is not None
+                if sum((args.report, looked, told)) > 1:
+                    parser.error("--report, --looked and --problem go one at a time")
+                if (args.report or looked or told) and (
+                    args.exe or args.text or args.again
+                ):
                     parser.error(
-                        "--exe, --text and --again start a check, which --report "
-                        "and --looked do not"
+                        "--exe, --text and --again start a check, which --report, "
+                        "--looked and --problem do not"
                     )
+                if told and args.step != "final":
+                    parser.error("--problem goes with --step final")
                 if args.again and not args.step:
                     parser.error("--again goes with --step")
                 if args.report and args.step:
@@ -686,6 +698,7 @@ def main():
                         ("texts", args.text),
                         ("looked", args.looked),
                         ("again", args.again or None),
+                        ("problem", args.problem),
                     ):
                         if value is not None:
                             params[key] = value

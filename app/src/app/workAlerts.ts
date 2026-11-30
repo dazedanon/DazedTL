@@ -23,6 +23,7 @@ import { finalCheckOpen } from "../features/guided/qaView.ts";
 import { assistantRunState } from "../features/translation/assistantPhases.ts";
 import { displayLabels } from "../ui/displayStatus.ts";
 import { sentence } from "../ui/displayText.ts";
+import { launchLook } from "../features/translation/launchLooks.ts";
 
 /** Work that ends sooner than this ended while the user was watching. */
 export const WATCHED_MS = 10_000;
@@ -109,10 +110,10 @@ function userWork(snapshot: WorkspaceSnapshot, projectId: string): Work[] {
   const method = snapshot.application.project?.method;
   const translation =
     snapshot.translation?.projectId === projectId ? snapshot.translation : null;
-  // A look at the game that gave way to other work saw nothing, so it ended
-  // no work: it is no failure to call the user back for.
+  // A look at the game is the assistant's tool, which no screen shows, so
+  // it is no work to call the user back for, whether it ended or gave way.
   const jobs: TranslationJob[] = (translation?.jobs || []).filter(
-    (job) => !(job.action === "launch_check" && job.status === "stopped"),
+    (job) => !launchLook(job),
   );
   if (method === "len")
     return jobs

@@ -868,16 +868,6 @@ LaunchState = Literal[
 ]
 
 
-class LaunchAnswer(TypedDict):
-    """The user's override, in the app, of the finished build's status, with
-    its own words: they checked the game themselves, or go on without it."""
-
-    status: str
-    choice: Literal["checked", "without"]
-    by: Literal["user"]
-    at: str
-
-
 class LaunchStep(TypedDict):
     """One of the points of a project's work the launch check is run for
     (translation/launch_gate), and the fact its look ended in."""
@@ -893,9 +883,6 @@ class LaunchStep(TypedDict):
     # a look, and `where` for one from before its screen was kept.
     executable: str
     where: list[str]
-    # The way nobody sees that its fact came from, which the row names beside
-    # it; "" for the real screen and a look that names no way.
-    way: str
     # Whether its picture is kept, for project_launch_picture.
     picture: bool
     # The translated texts to look for, and those not read in its picture.
@@ -905,16 +892,27 @@ class LaunchStep(TypedDict):
     # it; null for a look from before they were kept, or none.
     start: LaunchStart | None
     probes: LaunchProbes | None
-    answer: LaunchAnswer | None
+
+
+class LaunchProblem(TypedDict):
+    """A problem with the finished build that the assistant reported and
+    could not fix, in its own words, while the patch's files are as they
+    were when it reported it (translation/launch_gate `report`): the one
+    thing the screens show of the launch check."""
+
+    text: str
+    at: str
+    # Whether the finished build's look kept a picture, for
+    # project_launch_picture.
+    picture: bool
 
 
 class LaunchSteps(TypedDict):
-    """The launch check's early steps that were looked at and its final one."""
+    """The launch check's early steps that were looked at and its final one,
+    for the helper, and the problem the screens show."""
 
     steps: list[LaunchStep]
-    # Whether the user went on without it, which stops the notice of a look
-    # that could not look until they ask for it again.
-    quiet: bool
+    problem: LaunchProblem | None
 
 
 class LaunchCompared(TypedDict):
@@ -963,6 +961,8 @@ class LaunchCheckReply(TypedDict):
     check: NotRequired[LaunchCheck | None]
     launch: NotRequired[LaunchSteps]
     looked: NotRequired[LaunchLooked]
+    # With `problem` given: what the screens show of it, null once taken back.
+    problem: NotRequired[LaunchProblem | None]
 
 
 class LaunchPictureFile(TypedDict):

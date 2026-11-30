@@ -1110,25 +1110,34 @@ Additional project instructions:
         texts=None,
         looked=None,
         again=False,
+        problem=None,
     ):
         """The launch check (launch_check): starts the game as its user does,
         in an operation worker, and returns that operation; *executable*
         names the program to start where the game folder leaves a choice.
         With *step* it is one of the points of the project's work it is run
         for (launch_gate), with *texts* to look for, or *looked* keeps what the
-        assistant read in the step's last picture. The assistant's ask for a
-        step whose record answers starts nothing and returns that `record`
-        (launch_gate.asked), unless *again* forces a look within the limit;
-        the user's always looks. A look asked for while another look or other
-        work runs starts nothing and stops nothing. With *report* it starts
-        nothing and returns the last check's record, None when there is none,
-        and where the steps stand."""
+        assistant read in the step's last picture, or *problem* keeps the
+        assistant's report of a problem with the finished build it could not
+        fix, "" to take it back (launch_gate.report). The assistant's ask for
+        a step whose record answers starts nothing and returns that `record`
+        (launch_gate.asked), unless *again* forces a look within the limit.
+        A look asked for while another look or other work runs starts nothing
+        and stops nothing. With *report* it starts nothing and returns the last
+        check's record, None when there is none, and where the steps stand."""
         _record, project = self.project(project_id)
         root = project.root
         if again not in (True, False):
             raise ValueError("Say whether to look again with true or false.")
         if report:
-            if executable or step or texts or looked is not None or again:
+            if (
+                executable
+                or step
+                or texts
+                or looked is not None
+                or again
+                or problem is not None
+            ):
                 raise ValueError("A report starts no check.")
             return {
                 "check": launch_check.read(root, self.launch_paths(project_id)),
@@ -1138,6 +1147,23 @@ Additional project instructions:
             raise ValueError("Choose the launch check's step.")
         if step is None and (texts or looked is not None or again):
             raise ValueError("Name the launch check's step.")
+        if problem is not None:
+            if step != launch_gate.FINAL:
+                raise ValueError(
+                    "Report a problem with the finished build, --step final."
+                )
+            if executable or texts or again or looked is not None:
+                raise ValueError("Reporting a problem starts no check.")
+            self.launch_idle(project_id)
+            return {
+                "problem": launch_gate.report(
+                    self.workspace,
+                    project_id,
+                    root,
+                    problem,
+                    self.launch_paths(project_id),
+                )
+            }
         if looked is not None:
             if executable or texts or again:
                 raise ValueError("Reading a picture starts no check.")
@@ -1158,25 +1184,20 @@ Additional project instructions:
                 else launch_gate.LOOKING
             )
         arguments = {"executable": launch_check.choose(root, executable)}
-        assistant = assistant_request.get()
         if step:
-            # The user, who looks for themselves, may check again without it.
-            if texts or assistant:
-                texts = launch_gate.named(
-                    self.workspace,
-                    project_id,
-                    step,
-                    texts,
-                    language_pair.pair(self.settings, root),
-                )
-            arguments.update(step=step, texts="\n".join(texts or ()))
-            if not assistant:
-                arguments["user"] = True
+            texts = launch_gate.named(
+                self.workspace,
+                project_id,
+                step,
+                texts,
+                language_pair.pair(self.settings, root),
+            )
+            arguments.update(step=step, texts="\n".join(texts))
         if step == launch_gate.FINAL:
             # What packaging brings up to date itself, before the check sees it.
             self.window_titles.sync(project_id)
             self.game_update.sync(project_id)
-        if step and assistant:
+        if step:
             recorded = launch_gate.asked(
                 self.workspace,
                 project_id,
@@ -1228,42 +1249,6 @@ Additional project instructions:
         """Where the launch check's steps stand (launch_gate)."""
         _record, project = self.project(project_id)
         return launch_gate.view(self.workspace, project_id, project.root)
-
-    def launch_answer(self, project_id, choice):
-        """The user's say, in the app, on the finished build's look
-        (launch_gate.answer); absent from the helper's methods."""
-        record, project = self.project(project_id)
-        if record.get("method") not in LAUNCH_METHODS:
-            raise ValueError(
-                "Only Assistant-led and Guided projects have a launch check."
-            )
-        self.launch_idle(project_id)
-        launch_gate.answer(
-            self.workspace,
-            project_id,
-            project.root,
-            choice,
-            self.launch_paths(project_id),
-        )
-        return self.launch_steps(project_id)
-
-    def launch_task(self, project_id):
-        """The task the app copies beside the finished build's status for an
-        assistant to look at it and read its words (launch_gate.task)."""
-        record, project = self.project(project_id)
-        if record.get("method") not in LAUNCH_METHODS:
-            raise ValueError(
-                "Only Assistant-led and Guided projects have a launch check."
-            )
-        return {
-            "text": task_opening(project.root, read_only=True)
-            + f"Selected game: {record['source']}\n\nThis is one task the user "
-            "copied from DazedTL. Complete only this task, report what it showed, "
-            "then stop.\n\n"
-            + launch_gate.task(
-                helper_command(self.workspace, project_id, "launch-check")
-            )
-        }
 
     def launch_picture(self, project_id, step):
         """The picture of a launch check step's last check, for Progress."""

@@ -15,7 +15,7 @@ import { sinceLabel } from "../../../assistant/assistantTasks";
 import { GameUpdatePanel } from "../../../project/GameUpdatePanel";
 import { ToolFeedbackRow } from "../../../assistant/ToolFeedback";
 import { savedTranslations } from "../../translationView";
-import { LaunchCheck } from "../../../translation/LaunchCheck";
+import { GameProblem } from "../../../translation/GameProblem";
 
 export function packageView(w: GuidedWorkspace): TaskView {
   const {
@@ -69,15 +69,11 @@ export function packageView(w: GuidedWorkspace): TaskView {
         artifact={artifact}
         build={actionKey(releaseAction)}
         unapplied={state.readiness.unapplied}
-        launch={
-          translation.launch && (
-            <LaunchCheck
+        problem={
+          translation.launch?.problem && (
+            <GameProblem
               projectId={project.id}
-              launch={translation.launch}
-              jobs={translation.jobs}
-              // Guided's own work holds the project too.
-              active={translation.active || disabled}
-              action={action}
+              problem={translation.launch.problem}
             />
           )
         }

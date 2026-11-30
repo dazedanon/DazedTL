@@ -475,13 +475,6 @@ export type PlaytestOptions = {
   editorCmd: string;
 };
 
-/** What was seen of a patch's build: its look's status, or the user's
-override, in the words its row shows, and when. */
-export type PackagedLaunch = {
-  status: string;
-  at: string | null;
-};
-
 /** What a patch's plugin was last found to answer, and when. */
 export type PackagedProbes = {
   status: string;
@@ -497,7 +490,6 @@ export type ReleaseArtifact = {
   current: boolean | null;
   size: number | null;
   saved: string | null;
-  launch?: PackagedLaunch | null;
   probes?: PackagedProbes | null;
 };
 
@@ -2301,15 +2293,6 @@ export type LaunchCheck = {
   dark?: "locked" | "off";
 };
 
-/** The user's override, in the app, of the finished build's status, with
-its own words: they checked the game themselves, or go on without it. */
-export type LaunchAnswer = {
-  status: string;
-  choice: "checked" | "without";
-  by: "user";
-  at: string;
-};
-
 /** One of the points of a project's work the launch check is run for
 (translation/launch_gate), and the fact its look ended in. */
 export type LaunchStep = {
@@ -2332,19 +2315,28 @@ export type LaunchStep = {
   checked_at: string | null;
   executable: string;
   where: string[];
-  way: string;
   picture: boolean;
   texts: string[];
   unread: string[];
   start: LaunchStart | null;
   probes: LaunchProbes | null;
-  answer: LaunchAnswer | null;
 };
 
-/** The launch check's early steps that were looked at and its final one. */
+/** A problem with the finished build that the assistant reported and
+could not fix, in its own words, while the patch's files are as they
+were when it reported it (translation/launch_gate `report`): the one
+thing the screens show of the launch check. */
+export type LaunchProblem = {
+  text: string;
+  at: string;
+  picture: boolean;
+};
+
+/** The launch check's early steps that were looked at and its final one,
+for the helper, and the problem the screens show. */
 export type LaunchSteps = {
   steps: LaunchStep[];
-  quiet: boolean;
+  problem: LaunchProblem | null;
 };
 
 /** Plain facts comparing a look with the untouched game's look on the
@@ -2397,6 +2389,7 @@ export type LaunchCheckReply = {
   check?: LaunchCheck | null;
   launch?: LaunchSteps;
   looked?: LaunchLooked;
+  problem?: LaunchProblem | null;
 };
 
 /** A launch check step's picture, as a data URL. */
@@ -3954,11 +3947,7 @@ export type LaunchCheckRequest = {
   texts?: string[];
   looked?: string[];
   again?: boolean;
-};
-
-export type LaunchAnswerRequest = {
-  project_id: string;
-  choice: "checked" | "without" | "notify";
+  problem?: string;
 };
 
 export type LaunchPictureRequest = {
@@ -4495,15 +4484,10 @@ export type RpcContract = {
     response: CheckpointChanges;
   };
   project_checkpoint: { request: CheckpointRequest; response: TranslationJob };
-  project_launch_answer: {
-    request: LaunchAnswerRequest;
-    response: LaunchSteps;
-  };
   project_launch_picture: {
     request: LaunchPictureRequest;
     response: LaunchPictureFile;
   };
-  project_launch_task: { request: ProjectRequest; response: SkillText };
   project_release_form: { request: ReleaseFormRequest; response: Saved };
   project_release_destination: {
     request: ReleaseDestinationRequest;

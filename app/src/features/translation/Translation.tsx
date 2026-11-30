@@ -40,7 +40,7 @@ import {
   latestApiRun,
 } from "./apiRun";
 import { ProgressPanel } from "./ProgressPanel";
-import { operating } from "./launchSteps";
+import { operating } from "./launchLooks";
 import { ImageManager } from "../images/ImageManager";
 import { ImageTextEditor } from "../images/ImageTextEditor";
 import { StatusIcon } from "../../ui/StatusIcon";

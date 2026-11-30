@@ -120,7 +120,8 @@ export const matrixRuns = {
   },
   "guided-launch-check": {
     windows: 73,
-    catches: "the launch check failing in Guided's setup task or Release",
+    catches:
+      "the launch check failing in Guided's setup or Text QA task, or Release showing a look or missing the assistant's problem",
   },
   "look-yields": {
     windows: 20,
@@ -128,7 +129,8 @@ export const matrixRuns = {
   },
   "assistant-launch-gate": {
     windows: 378,
-    catches: "a launch gate outcome shown or recorded wrong",
+    catches:
+      "a launch gate outcome recorded wrong, or Progress showing a look or missing the assistant's problem",
   },
   "assistant-checked": {
     windows: 45,

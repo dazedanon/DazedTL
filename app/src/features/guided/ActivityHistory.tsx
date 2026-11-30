@@ -6,6 +6,7 @@ import type {
 } from "../../api/contracts";
 import { Tabs } from "../../ui/Tabs";
 import { batchInProgress } from "./batchView";
+import { launchLook } from "../translation/launchLooks";
 import { activeRun, phaseRun } from "./translationView";
 import {
   historyDate,
@@ -61,7 +62,8 @@ export function projectActivity(
   return [
     ...operations,
     ...jobs
-      .filter((job) => job.kind === "operation")
+      // A look at the game is the assistant's tool, which no screen shows.
+      .filter((job) => job.kind === "operation" && !launchLook(job))
       .map((job) => ({
         id: job.id,
         label: job.label,

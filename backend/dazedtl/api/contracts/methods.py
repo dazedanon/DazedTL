@@ -103,7 +103,6 @@ from dazedtl.api.contracts.translation import (
     LaunchCheckReply,
     LaunchPictureFile,
     LaunchStepName,
-    LaunchSteps,
     ManualLoad,
     PreparedHandoff,
     ProjectOptions,
@@ -592,13 +591,9 @@ class LaunchCheckRequest(TypedDict):
     looked: NotRequired[list[str]]
     # With step: look although the step's record would answer.
     again: NotRequired[bool]
-
-
-class LaunchAnswerRequest(TypedDict):
-    project_id: str
-    # An override of the finished build's status, or "notify" to be told
-    # again when a look could not look.
-    choice: Literal["checked", "without", "notify"]
+    # With step final: the assistant's report of a problem with the finished
+    # build it could not fix, which the screens show; "" takes it back.
+    problem: NotRequired[str]
 
 
 class LaunchPictureRequest(TypedDict):
@@ -1072,13 +1067,10 @@ METHODS: dict[str, Method] = {
         CheckpointChangesRequest, CheckpointChanges, refresh=False
     ),
     "project_checkpoint": Method(CheckpointRequest, TranslationJob),
-    # The user's override of the finished build; the user's control only.
-    "project_launch_answer": Method(LaunchAnswerRequest, LaunchSteps),
+    # The picture of the look beside the problem the assistant reported.
     "project_launch_picture": Method(
         LaunchPictureRequest, LaunchPictureFile, refresh=False
     ),
-    # The task the user copies for an assistant to look and read the words.
-    "project_launch_task": Method(ProjectRequest, SkillText, refresh=False),
     # Assistant-led Release; the user's controls only.
     "project_release_form": Method(ReleaseFormRequest, Saved, during_close=True),
     "project_release_destination": Method(

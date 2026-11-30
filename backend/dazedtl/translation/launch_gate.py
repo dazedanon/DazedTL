@@ -13,21 +13,24 @@ for one, and a bad one refuses nothing (user, 2026-11-29). The window's title
 is reported and is none of the words the assistant named; only what it read
 in the picture is (`look`).
 
-The user may override the finished build's status with their own words
-(`answer`), which no helper command reaches. Going on without it also stops
-the notice of a look that could not look, for the project, until the user
-asks for it again (`quiet`).
+No screen shows a look or its status: they are the assistant's to judge
+(user, 2026-11-30: "the check is a tool"). The one thing a screen shows is
+a problem with the finished build that the assistant reports and could not
+fix (`report`), in its own words, beside the build, for the patch's files as
+they were when it reported it (user, 2026-11-30: "Nothing unless a
+problem"). It goes once those files change or the assistant takes it back,
+and it holds nothing back.
 
 The steps are kept in the project's records (RECORD), outside the game the
 assistant works in, and signed as an approval is (approval), so no file an
-assistant writes stands in for a look or an answer.
+assistant writes stands in for a look or a report.
 
 Each step's look stands for what it looked at (`_basis`): the untouched game
 for the version of the original game's files (originals.version), the canary
 and the final step for the patch's files as they were, by the rule a built
 ZIP stays current (release.stands), or for them as a game that rewrites some
 of them whenever it runs left them. Once that changes, the finished build's
-look and the user's answer for it stop standing; an early step's look keeps
+look and a problem reported with it stop standing; an early step's look keeps
 showing what it saw at that point of the work, but answers nothing more.
 
 A look is heavy, so it is made only when necessary (the user, 2026-11-28: "it
@@ -37,8 +40,7 @@ stayed in it, and DazedTL starts at most LOOKS looks for a step while that is
 unchanged, a forced look included. A look that could not look spends none,
 even one that started a game whose window nothing showed, as behind a locked
 screen (the coordinator's reading: a locked screen overnight must not spend
-the limit). The user's own look in the app always starts the game and starts
-the count again.
+the limit).
 
 A look that started the game and took no picture, as on a screen that showed
 nothing of its window, ends in its own status ("started") with what the start
@@ -85,13 +87,8 @@ from .files import project_path, read_evidence, read_json
 UNTOUCHED, CANARY, FINAL = STEPS = ("untouched", "canary", "final")
 RECORD = "launch-steps.json"
 VERSION = 1
-# The user's override of the finished build's status, and its words.
-ANSWERS = {
-    "checked": "You checked it yourself",
-    "without": "You went on without it",
-}
-# The user's ask to be told again when a look could not look.
-NOTIFY = "notify"
+# The longest problem the assistant reports for the screen to show.
+PROBLEM_LENGTH = 600
 # What a look says, one fact each.
 STATUS = {
     "not-looked": "Not looked",
@@ -155,7 +152,7 @@ TEXT_LENGTH = 200
 # The most looks DazedTL starts for one step while what it looks at is
 # unchanged: a look and one after a fix.
 LOOKS, TIMES = 2, "twice"
-# What starts the count of a step's looks again, besides the user's look.
+# What starts the count of a step's looks again.
 AGAIN = {
     UNTOUCHED: "An official update of the game",
     CANARY: "A change to the patch's files",
@@ -195,6 +192,22 @@ HOOK_START = (
 )
 
 
+def told(run):
+    """How an assistant tells the user of a problem with the finished build
+    that it could not fix, given the helper's launch-check command *run*:
+    the one text every look at the finished build ends with, in both
+    methods, and the only way a look reaches the user's screen."""
+    return (
+        "The user sees nothing of a look unless you tell them: for a problem with "
+        "the game you could not fix, or a look neither way could make when that "
+        f'matters for the build, run {run} --step final --problem "<sentence>" '
+        "with one plain sentence for the user saying what is wrong and what would "
+        "fix it. DazedTL shows it beside the build, and it blocks nothing, until "
+        f"the patch's files change; once it is fixed, run {run} --step final "
+        '--problem "" to take it back.'
+    )
+
+
 def first_look(run):
     """How an assistant sees the untouched game run before any other work,
     given the helper's launch-check command *run*: the one text both
@@ -225,7 +238,7 @@ def final_look(run, fix):
         "--looked with none when none is there; the window's title is reported "
         f"and shows none of them. Judge what it reports: {fix}. {HIDDEN_ONLY} "
         f"{STARTED_ONLY} {HOOK_START} Say in your report what it showed and what "
-        "you couldn't fix."
+        f"you couldn't fix. {told(run)}"
     )
 
 
@@ -233,17 +246,17 @@ def final_look(run, fix):
 FIX = "fix what is the build's and look again, and after the second look go on"
 
 
-def task(command):
-    """The task the app copies beside the finished build's status, in both
-    methods, for an assistant to look at it and read the translation's
-    words in its picture, given the helper's launch-check *command*: the
-    text of `final_look`, for an assistant that changes no game file."""
+def final_section(command):
+    """The look at the finished build that ends Guided's Text QA task on an
+    engine whose task has no final check of its own (playtest.final_check
+    has MV/MZ's), given the helper's launch-check *command*: the text of
+    `final_look`, for an assistant that changes no game file."""
     return (
-        "## Look at the finished build\n\n"
+        "\n## Look at the finished build\n\n"
         f"Below, LAUNCH stands for `{command}`. Never ask the user to play the "
         "game or look at it. DazedTL starts the game in its folder as the "
         "player's double-click does and closes it again; nothing waits for it. "
-        "Now "
+        "Once your review is saved, "
         + final_look(
             "LAUNCH",
             "this task changes no game file, so tell the user plainly what of it "
@@ -275,12 +288,10 @@ def run(
     paths,
     stopped,
     progress,
-    user=False,
 ):
     """Runs the launch check for *step* and keeps what it saw; *texts* are
     the translated texts to look for, the last ones named when empty, and
-    *paths* the patch's files. A look the *user* started starts the count
-    of the step's looks again. Returns the check with the step's status."""
+    *paths* the patch's files. Returns the check with the step's status."""
     basis = _basis(source, step, paths)
     record = deepcopy(_record(workspace, project_id))
     saved = record["steps"].setdefault(step, {})
@@ -295,23 +306,20 @@ def run(
     ran = basis if step == UNTOUCHED else _basis(source, step, paths)
     state = _seen(check)
     # A look that took no picture counts for nothing, so a locked screen
-    # overnight spends none; the user's own look starts the count again.
-    looks = 0 if user else counted + (state not in NO_PICTURE)
+    # overnight spends none.
+    looks = counted + (state not in NO_PICTURE)
     # A look that took no picture replaces none in which a window drew.
     kept = state in NO_PICTURE and earlier in DREW
     # This look ended, so an earlier look's stop is no longer the last word.
     noted = saved.pop("stopped", None)
     if kept:
-        again = user and "looks" in saved
-        if again:
-            saved["looks"] = 0
-        if again or noted:
+        if noted:
             _save(workspace, project_id, record)
     else:
         picture = _keep_picture(source, step)
         version = basis["originals"] if step == UNTOUCHED else originals.version(source)
         record["steps"][step] = {
-            **{key: saved[key] for key in ("answer", "ways") if key in saved},
+            **({"ways": saved["ways"]} if "ways" in saved else {}),
             "check": {key: check[key] for key in KEPT if key in check},
             "texts": list(texts) or saved.get("texts", []),
             "read": [],
@@ -452,9 +460,9 @@ def asked(workspace, project_id, source, step, texts, executable, paths, again):
         said = (
             f"DazedTL started nothing: it has started {NAMES[step]} {TIMES} "
             "while its files were unchanged, the most it starts, so this is the "
-            f"record of the last look, made at {at}. {AGAIN[step]}, or the "
-            "user's own look in DazedTL, starts the count again. Say in your "
-            "report what it showed and what you could not fix, and go on."
+            f"record of the last look, made at {at}. {AGAIN[step]} starts the "
+            "count again. Say in your report what it showed and what you could "
+            f"not fix, and go on.{_tell(step)}"
         )
     return {
         **reply,
@@ -515,26 +523,41 @@ def look(workspace, project_id, source, step, read):
     return _reply(step, record, source)
 
 
-def answer(workspace, project_id, source, choice, paths):
-    """Keeps the user's say on the finished build's look: their own override
-    of its status, one of ANSWERS, for the game's files *paths* as they are,
-    or with NOTIFY that they are told again when a look could not look. Going
-    on "without" it also stops that notice for the project until then."""
-    if choice not in (*ANSWERS, NOTIFY):
-        raise ValueError("Choose one of the launch check's answers.")
+def report(workspace, project_id, source, text, paths):
+    """Keeps the assistant's report of a problem with the finished build it
+    could not fix, in its own *text*, for the patch's files *paths* as they
+    are; an empty *text* takes it back. Returns what the screens show of it
+    (`_problem`), None once taken back."""
+    if not isinstance(text, str):
+        raise ValueError("Say the problem in one plain sentence.")
+    text = " ".join(text.split())
+    if len(text) > PROBLEM_LENGTH:
+        raise ValueError(f"Say the problem in at most {PROBLEM_LENGTH} characters.")
     record = deepcopy(_record(workspace, project_id))
-    if choice == NOTIFY:
-        record.pop("quiet", None)
-    else:
-        record["steps"].setdefault(FINAL, {})["answer"] = {
-            "choice": choice,
-            "by": "user",
+    if text:
+        record["problem"] = {
+            "text": text,
             "at": datetime.now(UTC).isoformat(timespec="seconds"),
             "basis": release.basis(source, paths),
         }
-        if choice == "without":
-            record["quiet"] = True
+    elif "problem" not in record:
+        return None
+    else:
+        del record["problem"]
     _save(workspace, project_id, record)
+    return _problem(record, source)
+
+
+def _problem(record, source):
+    """The problem the assistant reported with the finished build, as the
+    screens show it, while the patch's files are as they were when it
+    reported it; else None. Its picture is the finished build's look's,
+    when that look kept one of what is there now."""
+    given = record.get("problem")
+    if not given or not release.stands(given.get("basis") or {}, source):
+        return None
+    final = _view(FINAL, _final(record), source)
+    return {"text": given["text"], "at": given["at"], "picture": final["picture"]}
 
 
 def named(workspace, project_id, step, texts, pair):
@@ -563,41 +586,11 @@ def named(workspace, project_id, step, texts, pair):
     return texts
 
 
-def packaged(workspace, project_id, source):
-    """What was seen of the build a patch holds, for the patch's own record:
-    the look's fact, when it was made, and the user's override."""
-    row = _view(FINAL, _final(_record(workspace, project_id)), source)
-    return {
-        "state": row["state"],
-        "at": row["checked_at"],
-        "answer": row["answer"],
-    }
-
-
-def delivered(launch):
-    """What a patch's record says of its build, as `packaged` wrote it, in
-    the words its row shows; None for a patch packaged before there was one."""
-    if not launch:
-        return None
-    if "state" not in launch:
-        # Records from before a look was a fact: a pass needed a drawn window
-        # and may have come from its title alone, and "unseen" held anything
-        # from no look to a bad one, so it says nothing.
-        seen = launch.get("seen")
-        status = STATUS["drew"] if seen == "passed" else ANSWERS.get(seen)
-        return {"status": status, "at": launch.get("at")} if status else None
-    given = launch.get("answer")
-    return {
-        "status": ANSWERS[given["choice"]] if given else STATUS[launch["state"]],
-        "at": given["at"] if given else launch["at"],
-    }
-
-
 def view(workspace, project_id, source):
-    """Where the project's steps stand, for the app and the helper: the early
-    ones that were looked at, or whose look was stopped, and the final one,
-    and whether the user went on without the notice of a look that could
-    not look."""
+    """Where the project's steps stand, for the helper: the early ones that
+    were looked at, or whose look was stopped, and the final one; and the
+    problem the assistant reported with the finished build, the one thing
+    the screens show (`_problem`)."""
     record = _record(workspace, project_id)
 
     def shown(step):
@@ -610,7 +603,7 @@ def view(workspace, project_id, source):
             for step in STEPS
             if shown(step)
         ],
-        "quiet": record.get("quiet") is True,
+        "problem": _problem(record, source),
     }
 
 
@@ -630,8 +623,10 @@ def _path(workspace, project_id):
 
 
 def _record(workspace, project_id):
-    """The project's steps, which only a copy of it may change. A record this
-    profile didn't sign for this project holds nothing."""
+    """The project's steps and the assistant's reported problem, which only a
+    copy of it may change. A record this profile didn't sign for this
+    project holds nothing; what a record of 2.76.0 kept of the user's
+    answers and their notice is left out, as nothing reads it any more."""
     path = _path(workspace, project_id)
     nothing = {"version": VERSION, "steps": {}}
     try:
@@ -652,12 +647,23 @@ def _record(workspace, project_id):
             or "steps" not in receipt
         ):
             return nothing
+        problem = receipt.get("problem")
         return {
             **{key: receipt[key] for key in nothing},
-            **({"quiet": True} if receipt.get("quiet") is True else {}),
+            **({"problem": problem} if _reported(problem) else {}),
         }
 
     return _records.remember(str(path), info, read)
+
+
+def _reported(problem):
+    """Whether *problem* is a report `report` kept."""
+    return (
+        isinstance(problem, dict)
+        and isinstance(problem.get("text"), str)
+        and isinstance(problem.get("at"), str)
+        and isinstance(problem.get("basis"), dict)
+    )
 
 
 def _save(workspace, project_id, record):
@@ -830,18 +836,11 @@ def _compared(untouched, check, version):
     return {"at": way.get("at"), "facts": facts}
 
 
-def _answered(saved, source):
-    """Whether the user answered for the finished build as it is."""
-    given = saved.get("answer")
-    return bool(given) and bool(release.stands(given.get("basis") or {}, source))
-
-
 def _view(step, saved, source):
     outdated = _outdated(step, saved, source)
     state = _state(step, saved, source)
     # A look that says nothing of what is there now shows nothing of it.
     check = {} if state == "not-looked" else saved.get("check") or {}
-    given = saved.get("answer") if _answered(saved, source) else None
     # A later look that was stopped changed nothing, and its note says so.
     noted = (saved.get("stopped") or {}).get("summary", "")
     if noted and saved.get("check"):
@@ -866,22 +865,12 @@ def _view(step, saved, source):
         ]
         if "screen" in check
         else [],
-        # A blank picture there is read as that way's, not the build's.
-        "way": check["screen"]
-        if check.get("screen") in launch_check.HIDDEN_WAYS
-        else "",
         "picture": bool(check and saved.get("picture")),
         "texts": saved.get("texts", []),
         "unread": _unread(saved) if check else [],
         # What the start itself showed, and a runtime hook's self-test answers
         # on it; none for a look from before they were kept.
         **{key: check.get(key) for key in EVIDENCE},
-        "answer": {
-            "status": ANSWERS[given["choice"]],
-            **{key: given[key] for key in ("choice", "by", "at")},
-        }
-        if given
-        else None,
     }
 
 
@@ -904,9 +893,6 @@ def _reply(step, record, source):
 def _next(step, saved, source):
     """What the assistant does next for *step*: it judges what was seen, acts
     on what is the build's, and goes on."""
-    if step == FINAL and _answered(saved, source):
-        words = ANSWERS[saved["answer"]["choice"]]
-        return f"The user answered for this build in DazedTL, “{words}”, so go on."
     state = _state(step, saved, source)
     check = saved.get("check") or {}
     run = f"launch-check --step {step}"
@@ -917,7 +903,7 @@ def _next(step, saved, source):
         return (
             "DazedTL could not look, for the reason the summary gives for each way "
             "it tried, which says nothing about the game. Say so in your report, "
-            "with each reason, and go on."
+            f"with each reason, and go on.{_tell(step)}"
         )
     said = ""
     if state == "started":
@@ -930,14 +916,14 @@ def _next(step, saved, source):
         if (check.get("start") or {}).get("ended") != "itself":
             return (
                 f"{said} Say in your report that this is all the look saw, with "
-                "those facts, and go on."
+                f"those facts, and go on.{_tell(step)}"
             )
         # A game that closed by itself is judged as one that drew and closed.
         said += " The game closed by itself, which may be the build's. "
     if state == "seen":
         return (
             f"Recorded. {unread} was not read: judge whether that screen should "
-            "show it, and go on."
+            f"show it, and go on.{_tell(step)}"
             if unread
             else "Recorded, so go on."
         )
@@ -975,8 +961,15 @@ def _next(step, saved, source):
         f"{said}Judge what that means from the summary, any picture and what the "
         "untouched game did: the build, this computer, a launcher, a slow start, "
         "or a screen with no text. Fix what is the build's and look again; after "
-        "the second look, report what you could not fix and go on."
+        f"the second look, report what you could not fix and go on.{_tell(step)}"
     )
+
+
+def _tell(step):
+    """How the assistant tells the user of a problem it could not fix, after
+    what a look at *step* asks of it: only the finished build's reaches the
+    screen (`told`)."""
+    return " " + told("launch-check") if step == FINAL else ""
 
 
 def _real_later(step, saved):
@@ -986,8 +979,8 @@ def _real_later(step, saved):
     if saved.get("looks", 0) >= LOOKS:
         return (
             f"DazedTL has started {NAMES[step]} {TIMES} while its files were "
-            f"unchanged, so {AGAIN[step][:1].lower()}{AGAIN[step][1:]}, or the "
-            "user's own look in DazedTL, looks at the real screen too."
+            f"unchanged, so {AGAIN[step][:1].lower()}{AGAIN[step][1:]} looks at "
+            "the real screen too."
         )
     return (
         "ask again once the real screen is on and unlocked, and DazedTL looks "

@@ -698,6 +698,15 @@ class ReleaseTests(unittest.TestCase):
                 [(row["kind"], row["path"], row["current"]) for row in rows],
                 [("game", output, True), ("patch", patch_output, True)],
             )
+            # A patch 2.76.0 packaged kept what its build's look saw and the
+            # user's answer, which nothing shows any more: it lists as any.
+            state["delivery"]["launch"] = {
+                "state": "seen",
+                "at": "2026-11-30T09:00:00+00:00",
+                "answer": {"choice": "without", "by": "user", "at": "2026-11-30"},
+            }
+            self.assertEqual(releases.view("owner", game, state)["artifacts"], rows)
+            self.assertNotIn("launch", rows[1])
             # An undo, a game update or a new write outdates the patch,
             # which stays listed.
             outdate_patch(state)

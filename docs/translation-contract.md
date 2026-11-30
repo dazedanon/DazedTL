@@ -13,7 +13,7 @@ Keep DazedTL open; after it reopens, the same command reconnects and resumes sav
 - Record the engine with `identify` and a project-relative investigation report.
 - Commands that start work return a saved job ID, and `run --wait MINUTES` waits until its state changes.
 - A lost reply may follow a completed action: read the saved state, runs and the task's active request before retrying a change or a paid submission.
-- The helper can't approve spending, answer a launch check, publish plugin files or start what only the user starts, such as Start over, going back or undoing.
+- The helper can't approve spending, publish plugin files or start what only the user starts, such as Start over, going back or undoing.
 
 The helper also drives the app's tasks:
 
@@ -23,7 +23,7 @@ The helper also drives the app's tasks:
 | `images` | Runs Assistant-led's Images steps, `--scan`, `--investigate`, `--translate` and `--apply`, and `--status` names the next. Images decoded from the game's archives go in a game folder named with `--scan --root`. |
 | `qa` | Text QA: `--prepare` prepares or resumes its task, whose README the assistant follows; `--apply` applies findings (`--wait` for the user's answers) as a checkpoint on RPG Maker MV/MZ and VX Ace, or elsewhere as correction receipts to inject ([units_qa](../backend/dazedtl/translation/units_qa.py)); `--undo`/`--apply-again` undo or redo one. Off RPG Maker, or with Checks only, `--check` runs text-only checks. |
 | `playtest` | The release playtest for MV/MZ: `--run` plays the game in a hidden window, `--stops FILE` adds places to visit, and `--fix` writes the fixes plugin only once a play with it breaks nothing new. |
-| `launch-check` | Starts the game as its player does and reports its start and window: `--step untouched`, `canary` or `final`; nothing waits for one. `--text` names text to look for, `--looked` what the picture showed; an unchanged step answers from its record, `--again` looks anew ([launch_gate](../backend/dazedtl/translation/launch_gate.py)). |
+| `launch-check` | Starts the game as its player does and reports what it showed: `--step untouched`, `canary` or `final`; nothing waits for one. `--text` names text to look for, `--looked` what the picture showed; an unchanged step answers from its record, `--again` looks anew; `--problem` shows the user a build problem ([launch_gate](../backend/dazedtl/translation/launch_gate.py)). |
 
 ### Sandboxed connections
 

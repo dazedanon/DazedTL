@@ -204,22 +204,9 @@ export const api = {
       request("translation_operation", { project_id, action, arguments: args }),
     startOver: (project_id: string, keep_context: boolean) =>
       request("project_start_over", { project_id, keep_context }),
-    /** Runs the launch check of one of its steps; the user looks at what it
-     * saw, so it names no text. */
-    launchCheck: (project_id: string, step: LaunchStep["step"]) =>
-      request("translation_launch_check", { project_id, step }),
-    /** The user's override of the finished build's look, or "notify" to be
-     * told again when a look could not look. */
-    launchAnswer: (
-      project_id: string,
-      choice: "checked" | "without" | "notify",
-    ) => request("project_launch_answer", { project_id, choice }),
+    /** The picture of a look, beside the problem the assistant reported. */
     launchPicture: (project_id: string, step: LaunchStep["step"]) =>
       request("project_launch_picture", { project_id, step }),
-    /** The task the user copies for an assistant to look at the build and
-     * read the translation in its picture. */
-    launchTask: (project_id: string) =>
-      request("project_launch_task", { project_id }),
     releaseForm: (project_id: string, value: AssistantReleaseForm) =>
       request("project_release_form", { project_id, value }),
     releaseDestination: (

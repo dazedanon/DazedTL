@@ -42,8 +42,8 @@ import {
 } from "./apiRun";
 import { assistantRunState, phaseStates } from "./assistantPhases";
 import { DeclinedLines } from "./DeclinedLines";
-import { LaunchCheck } from "./LaunchCheck";
-import { launchShown } from "./launchSteps";
+import { GameProblem } from "./GameProblem";
+import { launchLook } from "./launchLooks";
 import { modeLabels } from "./OptionsPanel";
 import { OpenReleaseFolder, patchWaiting } from "./ReleaseTab";
 import { ReleaseArtifactRow } from "../guided/Release";
@@ -115,24 +115,14 @@ export function ProgressPanel({
     !untold &&
     !estimateOutdated(run) &&
     now - new Date(activity!).getTime() > QUIET_MINUTES * 60_000;
-  const launch = state.launch;
-  const shown = launch && launchShown(state, launch) ? launch : undefined;
-  const launchCheck = shown && (
-    <LaunchCheck
-      projectId={state.projectId}
-      launch={shown}
-      jobs={state.jobs}
-      active={state.active}
-      action={action}
-    />
-  );
+  const problem = state.launch?.problem;
   // Declined lines report their own estimate beside its button.
   const operation = attempt.find(
     (job) =>
       job.kind === "operation" &&
       job.action !== "start_over" &&
-      // Its panel shows it.
-      !(shown && job.action === "launch_check") &&
+      // No screen shows a look at the game.
+      !launchLook(job) &&
       !job.finishes &&
       job.id !== redo?.id &&
       ["running", "waiting"].includes(job.status),
@@ -245,14 +235,15 @@ export function ProgressPanel({
             )}
           </p>
         )}
-        {(patch || shown || feedback) && (
+        {problem && (
+          <GameProblem projectId={state.projectId} problem={problem} />
+        )}
+        {(patch || feedback) && (
           <ActionList>
             {patch && (
               <ReleaseArtifactRow
                 title="Patch ZIP"
                 artifact={patch}
-                // The row below says what was seen of the build.
-                launch={shown ? null : patch.launch}
                 // A patch that can't be compared keeps the row's own note.
                 outdatedNote={
                   patch.current === false
@@ -268,7 +259,6 @@ export function ProgressPanel({
                 }
               />
             )}
-            {launchCheck}
             {feedback}
           </ActionList>
         )}

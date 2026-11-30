@@ -115,7 +115,7 @@ test("Guided work the user may have left alerts once when it ends or waits, unle
   assert.equal(at(98, [batch("failed")]), null);
 });
 
-test("A look at the game that gave way is no failed work to call the user back for", () => {
+test("A look at the game is no work to call the user back for, however it ends", () => {
   const alerts = new WorkAlerts();
   const look = (status: string) =>
     ({
@@ -143,13 +143,27 @@ test("A look at the game that gave way is no failed work to call the user back f
     return alerts.observe(snapshot, seconds * 1000);
   };
   at(0, []);
-  at(1, [look("running")]);
-  // The user's Apply starts after a while, and the look gives way to it.
+  // The user's Apply goes ahead while a look gives way to it.
+  at(1, [look("running")], [apply("running")]);
   at(15, [look("stopped")], [apply("running")]);
   at(18, [look("stopped")], [apply("complete")]);
   assert.deepEqual(at(23, [look("stopped")], [apply("complete")])?.lines, [
     "Apply · Finished",
   ]);
+  // A look alone, as the assistant starts one in Guided, is its own however
+  // it ends.
+  for (const end of ["stopped", "complete", "failed"]) {
+    const quiet = new WorkAlerts();
+    const seen = (seconds: number, jobs: TranslationJob[]) => {
+      const snapshot = guided([], []);
+      snapshot.translation!.jobs = jobs;
+      return quiet.observe(snapshot, seconds * 1000);
+    };
+    seen(0, []);
+    seen(1, [look("running")]);
+    seen(15, [look(end)]);
+    assert.equal(seen(30, [look(end)]), null, end);
+  }
 });
 
 test("Assistant-led alerts come from the assistant, never its helper steps", () => {

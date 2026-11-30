@@ -1,6 +1,6 @@
 """The launch check's three steps: the one fact each look ends in, and the
-user's override. The look itself is stood in for; its windows are
-test_launch_check's."""
+problem with the finished build the assistant reports. The look itself is
+stood in for; its windows are test_launch_check's."""
 
 import base64
 import os
@@ -101,7 +101,7 @@ class LaunchGateTests(unittest.TestCase):
         # whether the game rewrites a patch file whenever it runs.
         self.starts, self.waits, self.rewrites = 0, None, False
 
-    def check(self, step, answer=SEEN, texts=(), read=(), user=False):
+    def check(self, step, answer=SEEN, texts=(), read=()):
         def look(_program, _root, capture, **options):
             self.waits = options.get("waits")
             if self.rewrites:
@@ -121,7 +121,6 @@ class LaunchGateTests(unittest.TestCase):
                 PATHS,
                 lambda: False,
                 lambda _message: None,
-                user=user,
             )
         if not read:
             return saw
@@ -139,14 +138,14 @@ class LaunchGateTests(unittest.TestCase):
             again,
         )
 
-    def ask(self, step, answer=SEEN, texts=(), again=False, user=False):
+    def ask(self, step, answer=SEEN, texts=(), again=False):
         """Asks for a look at *step* as the service does: the assistant's
-        ask is answered from the record where it answers, else, as the
-        user's always, a look starts, which `starts` counts."""
-        if not user and (recorded := self.asked(step, texts, again)) is not None:
+        ask is answered from the record where it answers, else a look
+        starts, which `starts` counts."""
+        if (recorded := self.asked(step, texts, again)) is not None:
             return recorded
         self.starts += 1
-        return self.check(step, answer, texts, user=user)
+        return self.check(step, answer, texts)
 
     def update_game(self):
         """Records an official update of the game, applied."""
@@ -154,14 +153,12 @@ class LaunchGateTests(unittest.TestCase):
         original_files.record(self.game, original_files.UPDATE, "1.1")
         original_files.record(self.game, original_files.PREPARED, "1.1")
 
-    def packaged(self):
-        kept = launch_gate.packaged(self.workspace, PROJECT, self.game)
-        return launch_gate.delivered(kept)["status"]
+    def final(self):
+        """The finished build's status, as the helper reads it."""
+        return self.step(FINAL)["status"]
 
-    def answer(self, choice="checked"):
-        launch_gate.answer(
-            self.workspace, PROJECT, self.game, choice, ["data/Map001.json"]
-        )
+    def report(self, text):
+        return launch_gate.report(self.workspace, PROJECT, self.game, text, PATHS)
 
     def view(self):
         return launch_gate.view(self.workspace, PROJECT, self.game)
@@ -250,7 +247,7 @@ class LaunchGateTests(unittest.TestCase):
                 self.assertIn("go on", saw["next"])
                 self.assertEqual((self.starts, saw["state"]), (2, "drew"))
                 # What starts the count again: what it looks at changing, as
-                # a new build or a game update does, and the user's own look.
+                # a new build or a game update does.
                 if step == UNTOUCHED:
                     self.update_game()
                 else:
@@ -260,14 +257,12 @@ class LaunchGateTests(unittest.TestCase):
                 self.assertEqual(
                     self.step(step)["state"], "not-looked" if step == FINAL else "drew"
                 )
-                for user in (False, True):
-                    self.ask(step, user=user)
-                    if user:
-                        self.assertNotIn("recorded", self.ask(step, again=True))
-                    self.ask(step, again=True)
-                    saw = self.ask(step, again=True)
-                    self.assertEqual(saw["recorded"]["why"], "limit")
-                self.assertEqual(self.starts, 7)
+                self.assertNotIn("recorded", self.ask(step, again=True))
+                self.assertNotIn("recorded", self.ask(step, again=True))
+                saw = self.ask(step, again=True)
+                self.assertEqual(saw["recorded"]["why"], "limit")
+                self.assertNotIn("own look", saw["next"])
+                self.assertEqual(self.starts, 4)
                 # Start over forgets what each look saw.
                 launch_gate.forget(self.workspace, PROJECT)
                 self.assertIsNone(self.asked(step))
@@ -372,12 +367,9 @@ class LaunchGateTests(unittest.TestCase):
             # A later look waits at least as long as the untouched one took.
             self.assertEqual(self.waits, {"real screen": 6.0})
             self.assertEqual(saw["compared"], {"at": untouched, "facts": facts})
-        # Answered from its record, a look says what it was compared with,
-        # and the user's override stays over its status.
+        # Answered from its record, a look says what it was compared with.
         self.check(FINAL)
-        self.answer("without")
         self.assertEqual(self.asked(FINAL)["compared"]["facts"][0], same)
-        self.assertEqual(self.packaged(), "You went on without it")
         # Another way of looking compares with none of this way's.
         hidden = self.check(CANARY, {**SEEN, "screen": "hidden display"})
         self.assertIsNone(hidden["compared"]["at"])
@@ -437,7 +429,6 @@ class LaunchGateTests(unittest.TestCase):
         self.assertEqual(self.waits, {way: 9.0, "real screen": 6.0})
         self.assertEqual(saw["state"], "blank")
         self.assertEqual(saw["where"][-1], way)
-        self.assertEqual(self.step(FINAL)["way"], way)
         self.assertEqual(
             saw["compared"]["facts"][-1],
             "Its picture is the same as the untouched game's.",
@@ -481,7 +472,6 @@ class LaunchGateTests(unittest.TestCase):
         # screen's untouched look alone.
         saw = self.check(FINAL, {**both, "tried": [hidden, real]})
         self.assertEqual(saw["where"][-1], "real screen")
-        self.assertEqual(self.step(FINAL)["way"], "")
         self.assertEqual(
             saw["compared"]["facts"][-1],
             "Its picture is the same as the untouched game's.",
@@ -589,7 +579,7 @@ class LaunchGateTests(unittest.TestCase):
             (shown["status"], shown["summary"], shown["start"], shown["probes"]),
             ("Could not look", LOCKED["summary"], None, None),
         )
-        self.assertEqual(self.packaged(), "Could not look")
+        self.assertEqual(self.final(), "Could not look")
         validation.check_response(
             "translation_launch_check", {"check": None, "launch": self.view()}
         )
@@ -601,43 +591,19 @@ class LaunchGateTests(unittest.TestCase):
         )
 
     def test_the_final_step_stands_only_for_the_files_it_saw(self):
-        self.assertEqual(self.packaged(), "Not looked")
+        self.assertEqual(self.final(), "Not looked")
         self.check(FINAL, texts=["New Game"], read=["New Game"])
-        self.assertEqual(self.packaged(), "Translation seen")
+        self.assertEqual(self.final(), "Translation seen")
         # As a game update or another correction changes them.
         self.patched.write_text('{"line": "Corrected"}', encoding="utf-8")
-        self.assertEqual(self.packaged(), "Not looked")
+        self.assertEqual(self.final(), "Not looked")
         shown = self.step(FINAL)
         self.assertEqual(
             (shown["state"], shown["summary"], shown["checked_at"], shown["picture"]),
             ("not-looked", launch_gate.CHANGED, None, False),
         )
-        # A bad look is its fact in the patch's record too.
         self.check(FINAL, BLANK)
-        self.assertEqual(self.packaged(), "Blank picture")
-        # So do both overrides; a new look at the same files keeps them.
-        for choice, words in launch_gate.ANSWERS.items():
-            self.answer(choice)
-            self.assertEqual(self.packaged(), words)
-            self.check(FINAL, SEEN)
-            self.assertEqual(self.packaged(), words)
-            self.patched.write_text(f'"{choice}"', encoding="utf-8")
-            self.assertEqual(self.packaged(), "Not looked")
-
-    def test_a_patch_packaged_before_looks_were_facts_reads_as_no_more(self):
-        at = "2026-11-29T09:00:00+00:00"
-        for seen, status in (
-            # A pass held a drawn window, but maybe its title alone.
-            ("passed", "A window drew"),
-            ("checked", "You checked it yourself"),
-            ("without", "You went on without it"),
-        ):
-            self.assertEqual(
-                launch_gate.delivered({"seen": seen, "at": at}),
-                {"status": status, "at": at},
-            )
-        self.assertIsNone(launch_gate.delivered({"seen": "unseen", "at": None}))
-        self.assertIsNone(launch_gate.delivered(None))
+        self.assertEqual(self.final(), "Blank picture")
 
     def test_records_from_before_looks_were_facts_show_one(self):
         # As dev wrote them: no cause, no `looked`, texts the title passed.
@@ -652,7 +618,6 @@ class LaunchGateTests(unittest.TestCase):
             with self.subTest(state=state, read=read):
                 launch_gate.forget(self.workspace, PROJECT)
                 self.check(FINAL, answer, texts)
-                self.answer("checked")
                 record = approval.opened(self.workspace, read_json(path))
                 saved = record["steps"][FINAL]
                 for key in ("looked", "looks", "compared"):
@@ -661,10 +626,8 @@ class LaunchGateTests(unittest.TestCase):
                 saved["read"] = read
                 write_json(path, approval.sealed(self.workspace, record))
                 shown = self.step(FINAL)
-                self.assertFalse(self.view()["quiet"])
                 # It names no screen, which it did not keep.
                 self.assertEqual((shown["state"], shown["where"]), (state, []))
-                self.assertEqual(shown["answer"]["status"], "You checked it yourself")
                 # It is looked at again rather than answered from.
                 self.assertIsNone(self.asked(FINAL))
         # The early steps kept no record of what they looked at, so a change
@@ -679,46 +642,81 @@ class LaunchGateTests(unittest.TestCase):
             self.assertEqual(self.step(step)["state"], "drew")
             self.assertIsNone(self.asked(step))
 
-    def test_the_users_override_is_the_finished_builds_alone_and_kept(self):
+    def test_a_reported_problem_shows_while_the_build_it_concerns_stands(self):
+        # The user, 2026-11-30: "Nothing unless a problem". Only the
+        # assistant's report reaches the screens, never a look's own status.
         self.assertEqual([row["step"] for row in self.view()["steps"]], [FINAL])
+        self.assertIsNone(self.view()["problem"])
         self.check(FINAL, BLANK)
-        self.assertFalse(self.view()["quiet"])
-        self.answer("without")
-        kept = self.step(FINAL)
+        self.assertIsNone(self.view()["problem"])
+        shown = self.report("  The game closes two seconds after\nits window opens. ")
         self.assertEqual(
-            (kept["answer"]["choice"], kept["answer"]["by"], kept["state"]),
-            ("without", "user", "blank"),
+            (shown["text"], shown["picture"]),
+            ("The game closes two seconds after its window opens.", True),
         )
-        self.assertRegex(kept["answer"]["at"], r"^\d{4}-\d\d-\d\dT")
-        # It stands over any status, and the user may change it.
-        self.check(FINAL, texts=["New Game"], read=["New Game"])
-        self.answer("checked")
-        # Going on without it stopped the notice of a look that could not
-        # look for the project, past the build it answered for.
-        self.patched.write_text('"rebuilt"', encoding="utf-8")
-        self.assertTrue(self.view()["quiet"])
-        self.answer(launch_gate.NOTIFY)
-        self.assertFalse(self.view()["quiet"])
-        self.patched.write_text("{}", encoding="utf-8")
-        kept = self.step(FINAL)
-        self.assertEqual(
-            (kept["state"], kept["answer"]["status"]),
-            ("seen", "You checked it yourself"),
-        )
-        with self.assertRaises(ValueError):
-            self.answer("yes")
-        self.check(CANARY, BLANK)
-        self.assertEqual(
-            [(row["step"], row["state"]) for row in self.view()["steps"]],
-            [(CANARY, "blank"), (FINAL, "seen")],
-        )
-        # Start over drops what was seen and answered.
+        self.assertRegex(shown["at"], r"^\d{4}-\d\d-\d\dT")
+        self.assertEqual(self.view()["problem"], shown)
+        # A new look at the same files keeps it.
+        self.check(FINAL, SEEN)
+        self.assertEqual(self.view()["problem"]["text"], shown["text"])
+        # Its picture is the finished build's look's, when that kept one.
         launch_gate.forget(self.workspace, PROJECT)
-        self.assertEqual([row["step"] for row in self.view()["steps"]], [FINAL])
-        self.assertEqual(self.packaged(), "Not looked")
+        self.assertIsNone(self.view()["problem"])
+        self.check(FINAL, LOCKED)
+        self.assertFalse(self.report("It never opened a window.")["picture"])
+        # The assistant takes it back, once; with nothing to take back it
+        # saves nothing.
+        self.assertIsNone(self.report(""))
+        self.assertIsNone(self.view()["problem"])
+        self.assertIsNone(self.report(" "))
+        # A change to the patch's files ends it: it described the build as it
+        # was, which only those files coming back restores.
+        self.report("The menu is still in Japanese.")
+        self.patched.write_text('"rebuilt"', encoding="utf-8")
+        self.assertIsNone(self.view()["problem"])
+        self.patched.write_text("{}", encoding="utf-8")
+        self.assertEqual(
+            self.view()["problem"]["text"], "The menu is still in Japanese."
+        )
+        for given in (None, ["x"], "x" * (launch_gate.PROBLEM_LENGTH + 1)):
+            with self.subTest(given=given), self.assertRaises(ValueError):
+                self.report(given)
+        # Start over drops what was seen and reported.
+        launch_gate.forget(self.workspace, PROJECT)
+        self.assertIsNone(self.view()["problem"])
+        self.assertEqual(self.final(), "Not looked")
 
-    def test_no_file_an_assistant_writes_stands_in_for_a_check_or_an_answer(self):
-        self.answer()
+    def test_a_record_of_2_76_with_the_users_answers_reads_as_its_looks(self):
+        # 2.76.0 kept the user's override of the finished build and whether
+        # they went on without the notice; nothing reads either any more.
+        from dazedtl.api.contracts import validation
+
+        self.check(FINAL, BLANK)
+        path = self.workspace / "translation/projects" / PROJECT / launch_gate.RECORD
+        record = approval.opened(self.workspace, read_json(path))
+        record["quiet"] = True
+        record["steps"][FINAL]["answer"] = {
+            "choice": "checked",
+            "by": "user",
+            "at": "2026-11-30T09:00:00+00:00",
+            "basis": launch_gate._basis(self.game, FINAL, PATHS),
+        }
+        write_json(path, approval.sealed(self.workspace, record))
+        view = self.view()
+        self.assertEqual(set(view), {"steps", "problem"})
+        self.assertNotIn("answer", self.step(FINAL))
+        self.assertEqual(self.final(), "Blank picture")
+        self.assertNotIn("answered", self.ask(FINAL)["next"])
+        validation.check_response(
+            "translation_launch_check", {"check": None, "launch": view}
+        )
+        # A look after it leaves the answer behind.
+        self.check(FINAL, SEEN)
+        record = approval.opened(self.workspace, read_json(path))
+        self.assertNotIn("answer", record["steps"][FINAL])
+
+    def test_no_file_an_assistant_writes_stands_in_for_a_check_or_a_report(self):
+        self.report("The title menu is still in Japanese.")
         path = self.workspace / "translation/projects" / PROJECT / launch_gate.RECORD
         signed = read_json(path)
         for forged in (
@@ -728,17 +726,20 @@ class LaunchGateTests(unittest.TestCase):
             [],
         ):
             write_json(path, forged)
-            self.assertEqual(self.packaged(), "Not looked")
+            self.assertIsNone(self.view()["problem"])
         path.write_text("{", encoding="utf-8")
-        self.assertEqual(self.packaged(), "Not looked")
+        self.assertIsNone(self.view()["problem"])
         write_json(path, signed)
-        self.assertEqual(self.packaged(), "You checked it yourself")
+        self.assertEqual(
+            self.view()["problem"]["text"], "The title menu is still in Japanese."
+        )
         # Nor one this profile signed for another project.
         other = path.parent.with_name("b" * 32)
         other.mkdir()
         write_json(other / launch_gate.RECORD, signed)
-        row = launch_gate.packaged(self.workspace, "b" * 32, self.game)
-        self.assertIsNone(row["answer"])
+        self.assertIsNone(
+            launch_gate.view(self.workspace, "b" * 32, self.game)["problem"]
+        )
         # A picture put in the place of the one a check saved is not read.
         self.check(CANARY, texts=["New Game"])
         (self.game / launch_gate.capture_path(CANARY)).write_bytes(b"another")
@@ -769,13 +770,13 @@ class LaunchGateTests(unittest.TestCase):
         self.assertEqual(self.named(CANARY, None), [])
         self.assertEqual(self.step(CANARY)["texts"], ["New Game"])
 
-    def test_the_users_own_check_says_no_more_than_that_a_window_drew(self):
+    def test_a_looks_picture_reads_as_a_data_url(self):
         saw = self.check(FINAL)
         self.assertEqual(saw["state"], "drew")
         url = launch_gate.picture(self.workspace, PROJECT, self.game, FINAL)["url"]
         self.assertTrue(url.startswith("data:image/png;base64,"))
 
-    def test_no_helper_command_answers_for_the_user(self):
+    def test_the_helper_reaches_the_launch_check_and_no_picture(self):
         from dazedtl.api.contracts import methods
 
         reached = {
@@ -785,8 +786,11 @@ class LaunchGateTests(unittest.TestCase):
             and (name.startswith("translation_") or name in AGENT_METHODS)
         }
         self.assertEqual(reached, {"translation_launch_check"})
-        self.assertNotIn("choice", methods.LaunchCheckRequest.__annotations__)
-        self.assertIn("project_launch_answer", methods.METHODS)
+        # The user's answers and the copied task went with the row.
+        self.assertEqual(
+            {name for name in methods.METHODS if name.startswith("project_launch")},
+            {"project_launch_picture"},
+        )
 
     def test_a_check_stopped_midway_changes_no_step(self):
         self.check(CANARY, titled("New Game"), ["New Game"], ["New Game"])
@@ -825,7 +829,7 @@ class LaunchGateTests(unittest.TestCase):
         self.assertIn("other work started in DazedTL", row["summary"])
         self.assertIn("was closed first", row["summary"])
         self.assertIn("says nothing about the game", row["summary"])
-        self.assertEqual(self.packaged(), "Not looked")
+        self.assertEqual(self.final(), "Not looked")
         # It is no look: the next ask starts one, which ends the note.
         self.ask(FINAL, titled("New Game"), ["New Game"])
         self.assertEqual(self.starts, 1)
@@ -844,7 +848,7 @@ class LaunchGateTests(unittest.TestCase):
         self.assertEqual(self.ask(FINAL, again=True)["recorded"]["why"], "limit")
         # A look that could not look ends the note too, and keeps the status.
         stopped(FINAL, "yielded")
-        self.check(FINAL, LOCKED, user=True)
+        self.check(FINAL, LOCKED)
         row = self.step(FINAL)
         self.assertEqual(row["status"], "A window drew")
         self.assertNotIn("stopped", row["summary"])

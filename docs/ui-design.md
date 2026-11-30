@@ -40,7 +40,8 @@ One fact, one place:
 9. Red means it failed; something the user can fix before a run, such as a missing price, is a warning that names the fix ([NN/g](https://www.nngroup.com/articles/error-message-guidelines/)).
 10. Labels earn their words: buttons start with a verb, take two to four words in sentence case, and neighbors don't repeat each other ([NN/g](https://www.nngroup.com/articles/first-2-words-a-signal-for-scanning/), [GOV.UK](https://www.gov.uk/service-manual/design/writing-for-user-interfaces)).
 11. Compared items are columns and their lines are rows; every column gets the same treatment, and a missing or failed cell says why ([NN/g](https://www.nngroup.com/articles/comparison-tables/)).
-12. Review every state, not the happy one, as below ([NN/g](https://www.nngroup.com/articles/how-to-conduct-a-heuristic-evaluation/)).
+12. A tool shows its facts to whoever uses it: a check the assistant runs, such as the launch check's look at the game, shows nothing on screen, and the screen speaks only when the assistant reports a problem it could not fix, through [GameProblem](../app/src/features/translation/GameProblem.tsx).
+13. Review every state, not the happy one, as below ([NN/g](https://www.nngroup.com/articles/how-to-conduct-a-heuristic-evaluation/)).
 
 ## Visual design
 

@@ -4,7 +4,6 @@ import { PathInput } from "../../ui/PathInput";
 import type { ReactNode } from "react";
 import type {
   GuidedForm,
-  PackagedLaunch,
   Preview,
   ReleaseArtifact,
   ReleaseDestination,
@@ -45,7 +44,7 @@ export function ReleaseContent({
   extras,
   unapplied = [],
   apply,
-  launch,
+  problem,
 }: {
   value: Options;
   /** Why the archive cannot be saved at the chosen name and folder. */
@@ -70,8 +69,9 @@ export function ReleaseContent({
   /** Saved outputs not in the game yet, which Apply puts there. */
   unapplied?: string[];
   apply?: ReactNode;
-  /** The finished build's launch check, beside the archive it belongs to. */
-  launch?: ReactNode;
+  /** The problem the assistant reported with the finished build, above the
+   * archive it concerns. */
+  problem?: ReactNode;
 }) {
   const kind = value.kind;
   return (
@@ -233,11 +233,12 @@ export function ReleaseContent({
         )}
         {extras}
       </ActionList>
-      {(artifact || launch) && (
+      {(artifact || problem) && (
         <section
           className="guided-artifact"
-          aria-label={artifact ? "Last saved archive" : "Launch check"}
+          aria-label={artifact ? "Last saved archive" : "Finished build"}
         >
+          {problem}
           <ActionList>
             {artifact && (
               <ReleaseArtifactRow
@@ -248,17 +249,12 @@ export function ReleaseContent({
                 outdatedNote={outdatedNote}
               />
             )}
-            {launch}
           </ActionList>
         </section>
       )}
     </>
   );
 }
-
-/** What was seen of the finished build a patch holds. */
-const packagedLaunch = ({ status, at }: PackagedLaunch) =>
-  `Launch check: ${status}` + (at ? ` · ${new Date(at).toLocaleString()}` : "");
 
 /**
  * A saved release ZIP: whether it is still on disk and matches the game, its
@@ -272,12 +268,9 @@ export function ReleaseArtifactRow({
   build,
   open,
   outdatedNote,
-  launch = artifact.launch,
 }: {
   title: string;
   artifact: ReleaseArtifact;
-  /** What its build's launch check saw; null where that shows elsewhere. */
-  launch?: PackagedLaunch | null;
   build?: string;
   open: ReactNode;
   outdatedNote?: ReactNode;
@@ -311,7 +304,6 @@ export function ReleaseArtifactRow({
           <small>
             <PathText path={artifact.path} />
           </small>
-          {launch && <small>{packagedLaunch(launch)}</small>}
           {artifact.available &&
             !artifact.current &&
             (outdatedNote === undefined ? (

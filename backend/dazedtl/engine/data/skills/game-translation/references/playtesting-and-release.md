@@ -44,9 +44,12 @@ What you do with it:
 - Judge the fact yourself: the build, this computer, a launcher, a slow start, or a screen with no text.
   A window may be a launcher or an error message, so the fact alone never says the game works.
 - Fix what is the build's and look again.
-  DazedTL starts the game at most twice for a step while what it looks at is unchanged, `--again` included, and after that prints the last look's record instead; a new build, changed files, an official update of the game or the user's own look in DazedTL start the count again.
+  DazedTL starts the game at most twice for a step while what it looks at is unchanged, `--again` included, and after that prints the last look's record instead; a new build, changed files or an official update of the game start the count again.
   What you could not fix or see you tell the user plainly, the untouched game's before any other work, and go on: no look holds back translation or packaging.
   Never report more than the look did.
+- The user sees nothing of a look in DazedTL unless you tell them.
+  For a problem with the finished build you could not fix, or a look neither way could make when that matters for the build, run `launch-check --step final --problem "<sentence>"` with one plain sentence for the user saying what is wrong and what would fix it.
+  DazedTL shows it beside the build, blocking nothing, until the patch's files change; once it is fixed, `--problem ""` takes it back.
 - Asking again for a step while what it looked at is unchanged starts nothing and costs nothing: a look in which a window drew and stayed answers from its record, under `recorded` with when it was made.
   Use `--again` only when something the files don't show changed, such as a picture that caught the game still loading.
 - A look runs only while nothing else does in DazedTL, and gives way to whatever you or the user start there: it is stopped, the game it started is closed, and the other work goes ahead.

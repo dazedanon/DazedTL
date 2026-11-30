@@ -98,14 +98,6 @@ class PlaytestOptions(TypedDict):
     editorCmd: str
 
 
-class PackagedLaunch(TypedDict):
-    """What was seen of a patch's build: its look's status, or the user's
-    override, in the words its row shows, and when."""
-
-    status: str
-    at: str | None
-
-
 class PackagedProbes(TypedDict):
     """What a patch's plugin was last found to answer, and when."""
 
@@ -124,10 +116,6 @@ class ReleaseArtifact(TypedDict):
     current: bool | None
     size: int | None
     saved: str | None
-    # What was seen of the finished build a patch holds
-    # (translation/launch_gate); None for a patch packaged before looks were
-    # kept, missing for any other archive.
-    launch: NotRequired[PackagedLaunch | None]
     # What its plugin's self-test answered (translation/hook_probes), for the
     # assistant; None without one, missing for any other archive.
     probes: NotRequired[PackagedProbes | None]

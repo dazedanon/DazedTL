@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import re
 import threading
 import unittest
 from pathlib import Path
@@ -93,15 +94,18 @@ class TextQATests(unittest.TestCase):
                 self.assertEqual(len(closing), 2, engine)
                 self.assertIn(f"run `{command}` and follow what it prints", closing[1])
                 self.assertEqual("## Playtest" in closing[0], engine == "MVMZ")
-                # MV/MZ's final check ends with a look at the finished build,
-                # in Assistant-led's words; Release copies it for VX Ace.
-                self.assertEqual(
-                    f"LAUNCH for `{launch}`" in closing[0], engine == "MVMZ"
+                # On every engine it ends with a look at the finished build,
+                # in Assistant-led's words, as MV/MZ's final check's last step
+                # (the user, 2026-11-30: "Yes, on every engine"), and tells
+                # the assistant how a problem it could not fix reaches the
+                # user.
+                self.assertRegex(
+                    closing[0], f"LAUNCH (stands )?for `{re.escape(launch)}`"
                 )
-                self.assertEqual(
-                    "look at the finished build: LAUNCH --step final" in closing[0],
-                    engine == "MVMZ",
+                self.assertIn(
+                    "look at the finished build: LAUNCH --step final", closing[0]
                 )
+                self.assertIn('LAUNCH --step final --problem "<sentence>"', closing[0])
 
     def test_apply_publishes_every_finding_as_one_batch(self):
         # The assistant once applied corrections with engine commands that

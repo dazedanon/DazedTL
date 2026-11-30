@@ -278,17 +278,21 @@ class GuidedContext:
             "expects": [task / "findings.json"],
         }
         # For MV/MZ the task is also the final check, with the playtest, whose
-        # report it saves last.
+        # report it saves last; on every engine it ends with the look at the
+        # finished build, as Assistant-led's does (launch_gate.final_look).
+        launch = helper_command(workspace, project_id, "launch-check")
         if native["engine"] == "MVMZ":
             text += final_check(
                 helper_command(workspace, project_id, "playtest"),
                 helper_command(workspace, project_id, "plugins"),
                 helper,
-                helper_command(workspace, project_id, "launch-check"),
+                launch,
             )
             handoff["finish"] = (
                 Path(self.guided.backend.workflows.folder(native["id"])) / POINTER
             )
+        else:
+            text += launch_gate.final_section(launch)
         # Text QA, with the final check, is a Guided translation's last
         # assistant task; Release is the user's own.
         text += tool_feedback.closing(helper_command(workspace, project_id, "feedback"))

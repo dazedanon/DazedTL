@@ -229,6 +229,7 @@ Reread the message before committing and remove anything a player who hasn't fin
 9. Re-inject before packaging, verify the payload allowlist and hashes, and test installation in a clean matching game copy.
    For a patch that carries a BepInEx plugin, first run `hook-probes`, start the game once, as a `launch-check` look does, and run `hook-probes --check` (`references/engine-unity-mono.md` Step 6): fix every line it names and check again, then go on and report plainly each line you could not fix.
    Then look at the finished build with `launch-check --step final`, judge what it reports and fix what is the build's; package it whatever the look showed, and say what it showed.
+   Tell the user of a problem you could not fix with `launch-check --step final --problem "<sentence>"`, which DazedTL shows beside the build (`references/playtesting-and-release.md`).
    Follow the lifecycle's runtime-only Git scope and keep exports of ignored records.
    Draft a forum post only when requested, using `references/forum-post.md`; publishing requires its own authorization.
 
