@@ -23,8 +23,7 @@ The helper also drives the app's tasks:
 | `images` | Runs Assistant-led's Images steps, `--scan`, `--investigate`, `--translate` and `--apply`, and `--status` names the next. Images decoded from the game's archives go in a game folder named with `--scan --root`. |
 | `qa` | Text QA: `--prepare` prepares or resumes its task, whose README the assistant follows; `--apply` applies findings (`--wait` for the user's answers) as a checkpoint on RPG Maker MV/MZ and VX Ace, or elsewhere as correction receipts to inject ([units_qa](../backend/dazedtl/translation/units_qa.py)); `--undo`/`--apply-again` undo or redo one. Off RPG Maker, or with Checks only, `--check` runs text-only checks. |
 | `playtest` | The release playtest for MV/MZ: `--run` plays the game in a hidden window, `--stops FILE` adds places to visit, and `--fix` writes the fixes plugin only once a play with it breaks nothing new. |
-| `launch-check` | Starts the game as its player does and reports what it showed: `--step untouched`, `canary` or `final`; nothing waits for one. `--text` names text to look for, `--looked` what the picture showed; an unchanged step answers from its record, `--again` looks anew; `--problem` shows the user a build problem ([launch_gate](../backend/dazedtl/translation/launch_gate.py)). |
-| `screen-proof` | Looks at a game copy on a hidden display or desktop only, never as a launch-check look ([screen_proof](../backend/dazedtl/translation/screen_proof.py)). |
+| `launch-check` | Starts the game as its player does and reports what it showed: `--step untouched`, `canary` or `final`; nothing waits for one. `--text` names text to look for, `--looked` what the picture showed; an unchanged step answers from its record, `--again` looks anew; `--problem` shows the user a build problem ([launch_gate](../backend/dazedtl/translation/launch_gate.py)). `screen-proof` looks at a game copy only on a hidden display or desktop ([screen_proof](../backend/dazedtl/translation/screen_proof.py)). |
 
 ### Sandboxed connections
 
@@ -157,6 +156,7 @@ An import writes a line only where the project's source at its ID is the file's 
 
 - Assistant-led and Manual save each import as a receipt and request of its own (`save_import` in [unit_results](../backend/dazedtl/translation/unit_results.py)), read as a run's.
 - Guided writes them into its working copies like a reply's lines (`game_line`), each text's source in `_original` on its first row, and Apply fits them; choice help and note labels aren't imported yet.
+- A spreadsheet error value, such as `#NAME?`, is skipped.
 - It ends API runs that would send its lines again, refused while a provider may still answer one (`retire` in [jobs](../backend/dazedtl/translation/jobs.py)).
 - The glossary gains, through the game-write gateway, terms no row covers.
 
