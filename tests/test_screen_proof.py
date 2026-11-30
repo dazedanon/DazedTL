@@ -642,6 +642,9 @@ class RealLookTests(unittest.TestCase):
         self.assertFalse(Path(copied["path"]).exists())
         self.assertEqual(self.listed(), before)
         # A look stopped once the game's window came leaves nothing either.
+        if where == "inside":
+            # That look's driver listed no saves, so it is stated anew.
+            screen_proof.status(self.game, saves="inside", why="It saves inside.")
         screen_proof.begin(self.workspace, PROJECT, self.game, "build", "Game.exe", [])
         came = []
         with self.assertRaises(InterruptedError):
