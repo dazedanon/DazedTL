@@ -21,14 +21,20 @@ DazedTL now starts the game itself, as its user's double-click does, and reads t
 
 Each look ends in one fact, with what was started, where, and a sentence on what its window showed:
 
-- **Could not look**: the reason is this computer, such as a screen that is off or locked, a game already open or nothing here that opens such a file.
+- **Could not look**: the reason is this computer, such as a screen that is off or locked, a game already open or nothing here that opens such a file, and nothing was started or seen of the start.
   It says nothing about the game, so never report it as the game failing.
+- **Started, no picture**: the game's program came up, and nothing showed or pictured its window, for the reason the summary gives; `start` says what the start showed, which is all this look saw.
+  Report those facts as that, and go on; like a look that could not look, it spends none of a step's two looks.
 - **Did not start**: the reason is the game's own file or its start.
 - **No window**: none came in time, or the game closed before one did.
 - **Blank picture**: the window's picture is blank or mostly blank.
 - **A window drew, then closed**: the game closed by itself, so no reading of its picture is taken.
 - **A window drew**: it drew and stayed; nobody has read the translation in it.
 - **Translation seen** and **Translation not shown**: at least one of the strings you named was read in the picture, or none was.
+
+Beside any of them, `start` gives what the start itself showed, picture or not: whether the game's program came up (`ran`), the `seconds` it ran, and how it `ended`: `asked`, it closed when DazedTL asked it to; `forced`, DazedTL ended it; or `itself`, with the exit `code` where it is known.
+The window, when one came, is in `window`, and the summary says the same in words.
+Where the patch's BepInEx plugin has a probe list written, `probes` says whether its self-test wrote answers during this start and for how many probes; `hook-probes --check` still judges them.
 
 What you do with it:
 

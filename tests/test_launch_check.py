@@ -269,6 +269,13 @@ class LookTests(Games):
         self.assertGreater(answer["picture"]["drawn"], 0.8)
         self.assertIn("生贄聖女 Stand-in", answer["summary"])
         self.assertIn("drawn", answer["summary"])
+        # What the start itself showed: the game ran until asked to close.
+        self.assertEqual(
+            (answer["start"]["ran"], answer["start"]["ended"]), (True, "asked")
+        )
+        self.assertGreater(answer["start"]["seconds"], 0)
+        self.assertNotIn("code", answer["start"])
+        self.assertIn("closed when DazedTL asked it to", answer["summary"])
         with Image.open(capture) as picture:
             self.assertEqual(picture.size, (480, 320))
         self.assertFalse(self.running(folder))
@@ -311,6 +318,12 @@ class LookTests(Games):
         self.assertEqual(answer["window"]["caption"], "Hidden stand-in")
         self.assertIn("minimized, or the screen is off or locked", answer["summary"])
         self.assertNotIn("picture", answer)
+        # It took no picture, and its start still showed the game running:
+        # the look's evidence of it, a status of its own (launch_gate).
+        self.assertEqual(
+            (answer["start"]["ran"], answer["start"]["ended"]), (True, "asked")
+        )
+        self.assertIn("closed when DazedTL asked it to", answer["summary"])
         self.assertFalse(capture.exists())
         self.assertFalse(self.running(folder))
 
@@ -357,6 +370,9 @@ class LookTests(Games):
             [path.name for path in (self.temporary / "standin-game").iterdir()],
             ["earlier"],
         )
+        # It ignored the request to close, so the look ended it.
+        self.assertEqual(answer["start"]["ended"], "forced")
+        self.assertIn("until DazedTL ended it", answer["summary"])
         self.assertFalse(self.running(folder))
 
     def test_a_game_that_closes_by_itself_leaves_nothing_behind(self):
@@ -375,6 +391,10 @@ class LookTests(Games):
         self.assertFalse(answer["picture"]["blank"])
         self.assertTrue(answer["closed"])
         self.assertIn("closed by itself", answer["summary"])
+        self.assertEqual(
+            (answer["start"]["ended"], answer["start"]["code"]), ("itself", 0)
+        )
+        self.assertIn("closed by itself, with exit code 0", answer["summary"])
 
     def test_a_start_that_fails_says_so_and_saves_nothing(self):
         folder, program = self.game(exit=3)
@@ -385,6 +405,9 @@ class LookTests(Games):
             self.assertEqual(answer["outcome"], "not-started", answer)
             self.assertIn("exit code 3", answer["summary"])
             self.assertEqual(answer["cause"], "game")
+            self.assertEqual(
+                answer["start"], {"ran": False, "ended": "itself", "code": 3}
+            )
         else:
             # On Windows the program itself ran, for a moment that a look
             # may or may not have seen.
@@ -987,6 +1010,36 @@ class WaysTests(unittest.TestCase):
             # The summary gives both reasons, the hidden window's too.
             self.assertNotIn("hidden", answer)
 
+    def test_a_start_that_took_no_picture_answers_over_a_way_that_started_nothing(
+        self,
+    ):
+        # A hidden way on which the game ran and no picture was taken said as
+        # little as a way that started nothing, and the look read "Could not
+        # look" although the game had started.
+        ran = way_saw(
+            game_launch.CANNOT + "Game.exe showed a window titled “G”, but its "
+            "picture could not be taken.",
+            outcome="cannot-look",
+            window={"caption": "G", "width": 4, "height": 4, "seconds": 1.0},
+            start={"ran": True, "seconds": 6.0, "ended": "asked"},
+        )
+        answer, ways, picture, _left = self.look({self.hidden: ran}, dark="locked")
+        self.assertEqual(ways, [self.hidden])
+        self.assertEqual(
+            (answer["outcome"], answer["screen"], picture),
+            ("cannot-look", self.hidden, None),
+        )
+        self.assertEqual(answer["start"], ran["start"])
+        self.assertEqual(
+            self.tried(answer), [(self.hidden, "cannot-look"), (SCREEN, "cannot-look")]
+        )
+        # Each way's start is kept with what it returned.
+        self.assertEqual(answer["tried"][0]["start"], ran["start"])
+        # With the real screen on and no picture there either, its own start
+        # answers, the later of the two.
+        answer, ways, _picture, _left = self.look({self.hidden: ran, SCREEN: ran})
+        self.assertEqual((ways, answer["screen"]), ([self.hidden, SCREEN], SCREEN))
+
     def test_a_window_that_drew_and_closed_tries_the_real_screen_and_answers_if_none_stays(
         self,
     ):
@@ -1073,8 +1126,57 @@ class CloseTests(unittest.TestCase):
 
         began = time.monotonic()
         with mock.patch.object(game_launch, "HURRIED_SECONDS", 0.3):
-            self.assertEqual(game_launch._close(Undying(), True), [])
+            self.assertEqual(game_launch._close(Undying(), True), ([], "forced", None))
         self.assertLess(time.monotonic() - began, 2)
+
+    def test_a_start_still_at_work_when_its_game_is_gone_is_ended_not_closed_by_itself(
+        self,
+    ):
+        # Nena through Proton's Wayland driver on a hidden display: its game
+        # process was seen once, the look gave up on its window, and the
+        # start, still bringing the game up, read "closed by itself".
+        class Starting:
+            def __init__(self):
+                self.opener = None
+
+            def game(self):
+                return set()
+
+            def ended(self):
+                return self.opener
+
+            def end(self, _keys, force=False):
+                pass
+
+            def finish(self, _hurried=False):
+                self.opener = 1
+
+            def leftovers(self):
+                return []
+
+        with mock.patch.object(game_launch, "END_SECONDS", 0.1):
+            self.assertEqual(game_launch._close(Starting()), ([], "forced", None))
+        done = Starting()
+        done.opener = 0
+        self.assertEqual(game_launch._close(done), ([], "itself", 0))
+
+        # One whose windows nothing can read is ended at once, which it did
+        # not do by itself.
+        class Unreadable(Starting):
+            def __init__(self):
+                super().__init__()
+                self.keys = {(1, 1)}
+
+            def game(self):
+                return self.keys
+
+            def windows(self, _keys):
+                raise game_launch.CannotLook("unreadable")
+
+            def end(self, _keys, force=False):
+                self.keys, self.opener = set(), 0
+
+        self.assertEqual(game_launch._close(Unreadable()), ([], "forced", None))
 
 
 class EnvironmentTests(unittest.TestCase):
@@ -1175,6 +1277,76 @@ class RecordTests(unittest.TestCase):
                     "translation_launch_check",
                     {"check": launch_check.read(self.root, self.paths)},
                 )
+
+    def test_a_looks_start_says_whether_the_hooks_self_test_answered(self):
+        # A look is a start of the game, the one the hook's self-test needs,
+        # and its report said nothing of the answers, so an assistant started
+        # the game again for them.
+        from dazedtl.translation import hook_probes
+        from dazedtl.translation.files import digest
+
+        plugin = "BepInEx/plugins/English/English.dll"
+        (self.root / plugin).parent.mkdir(parents=True)
+        (self.root / plugin).write_bytes(b"MZ")
+        listed = (
+            '{"id": "a", "unit": "u1", "text": "はい"}\n'
+            '{"id": "b", "unit": "u2", "text": "いいえ"}\n'
+        ).encode()
+        probes = self.root / hook_probes.PROBES
+        probes.parent.mkdir(parents=True)
+        probes.write_bytes(listed)
+        results = self.root / hook_probes.RESULTS
+
+        def answers(of, *ids):
+            return "\n".join(
+                [json.dumps({"probes": of}), *(json.dumps({"id": i}) for i in ids)]
+            )
+
+        def look(written=None):
+            def started(_program, _root, _capture, **_options):
+                if written is not None:
+                    results.write_text(written, encoding="utf-8")
+                return {"outcome": "no-window", "summary": "None came."}
+
+            with mock.patch.object(game_launch, "look", started):
+                return launch_check.run(
+                    self.root,
+                    "Game.exe",
+                    [*self.paths, plugin],
+                    lambda: False,
+                    lambda _message: None,
+                )
+
+        said = "The hook's self-test wrote"
+        for written, kept, words in (
+            (None, {"written": False, "answered": 0}, "no answers during this start"),
+            (
+                answers(digest(listed), "a"),
+                {"written": True, "answered": 1},
+                "answers during this start for 1 of the 2 listed probes",
+            ),
+            # Answers an earlier start wrote are not this one's.
+            (None, {"written": False, "answered": 0}, "no answers during this start"),
+            (
+                answers(digest(b"earlier"), "a", "b"),
+                {"written": True, "answered": 0, "earlier": True},
+                "answers during this start to an earlier probe list",
+            ),
+            (
+                "{",
+                {"written": True, "answered": 0, "unread": True},
+                "answers during this start that DazedTL could not read",
+            ),
+        ):
+            with self.subTest(words=words):
+                saved = look(written)
+                self.assertEqual(saved["probes"], {"listed": 2, **kept})
+                self.assertIn(f"{said} {words}.", saved["summary"])
+                self.assertEqual(
+                    launch_check.read(self.root, [*self.paths, plugin]), saved
+                )
+        # A patch no hook looks its text up for has no probes to answer.
+        self.assertNotIn("probes", self.check())
 
     def test_a_changed_patch_file_puts_the_check_out_of_date(self):
         self.check()

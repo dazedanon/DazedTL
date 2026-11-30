@@ -42,7 +42,8 @@ again after QA's apply, require the playtest to settle and report its
 problems and coverage), package (report QA done and package the patch),
 hook-probes (write a Unity game's probes, answer them as its plugin's
 self-test would and check the answers, or with --unanswered check before it
-answered, printing what the check says) or
+answered, printing what the check says, or with --staged leave the answers
+for the stand-in game to write as it starts) or
 feedback (give tool feedback as the translation's last step, for a Guided
 project too).
 Each step reports the phase it enters, as the starting prompt asks, and
@@ -835,11 +836,14 @@ class Assistant:
         self.finished("patch")
         print("Packaged:", self.operation("package")["result"]["path"])
 
-    def hook_probes(self, unanswered=False):
+    def hook_probes(self, unanswered=False, staged=""):
         """Writes the hook's probes, answers them as the plugin's coverage
         self-test does at startup and checks the answers, or with
         *unanswered* finds the answers of a game that was never started;
-        returns the reward line's probe and what the check says."""
+        returns the reward line's probe and what the check says. With
+        *staged*, a path in the game folder, the answers go there and are not
+        checked, for the stand-in game to write as it starts
+        (standin_game "copies")."""
         written = self.helper("hook-probes")
         listed = (self.game / written["probes"]).read_bytes()
         probes = [json.loads(line) for line in listed.decode("utf-8").splitlines()]
@@ -867,9 +871,11 @@ class Assistant:
                         shown = shown.replace(item, value)
             answer = {"id": probe["id"]}
             answers.append(json.dumps({**answer, "shown": shown} if shown else answer))
-        (self.game / written["results"]).write_text(
+        (self.game / (staged or written["results"])).write_text(
             "\n".join(answers) + "\n", encoding="utf-8"
         )
+        if staged:
+            return {"probe": reward["text"], "results": written["results"]}
         return {
             "probe": reward["text"],
             "check": self.helper("hook-probes", "--check"),
@@ -1409,6 +1415,11 @@ def main() -> None:
         action="store_true",
         help="hook-probes: check before the game answered",
     )
+    parser.add_argument(
+        "--staged",
+        default="",
+        help="hook-probes: write the answers to this path in the game folder, for the game to write as it starts, and check nothing",
+    )
     args = parser.parse_args()
     if args.step == "edit-images":
         # A Guided task's editing request, which needs no project helper.
@@ -1432,7 +1443,7 @@ def main() -> None:
     elif args.step == "package":
         assistant.package()
     elif args.step == "hook-probes":
-        result = assistant.hook_probes(args.unanswered)
+        result = assistant.hook_probes(args.unanswered, args.staged)
         print(json.dumps(result, ensure_ascii=False))
     elif args.step in {
         "play",

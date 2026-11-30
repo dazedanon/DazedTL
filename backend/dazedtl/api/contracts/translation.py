@@ -756,6 +756,31 @@ class LaunchPicture(TypedDict):
 LaunchOutcome = Literal["seen", "no-window", "not-started", "running", "cannot-look"]
 
 
+class LaunchStart(TypedDict):
+    """What a start itself showed, picture or not (game_launch `start`):
+    whether the game's own program came up, the seconds it ran until it
+    ended or the look began to close it, how it ended, and the exit code of
+    what the look started when it ended by itself and that is known."""
+
+    ran: bool
+    seconds: NotRequired[float]
+    ended: Literal["asked", "forced", "itself"]
+    code: NotRequired[int]
+
+
+class LaunchProbes(TypedDict):
+    """Whether a runtime hook's self-test wrote answers during a look's
+    start, and for how many of the listed probes (hook_probes `answering`);
+    `earlier` answers named another probe list, `unread` ones could not be
+    read. Only hook-probes --check judges them."""
+
+    listed: int
+    written: bool
+    answered: int
+    earlier: NotRequired[bool]
+    unread: NotRequired[bool]
+
+
 class LaunchWay(TypedDict):
     """What one way of looking returned, where a look tried a hidden way and
     the real screen (game_launch `tried`): its fields are a check's."""
@@ -773,6 +798,8 @@ class LaunchWay(TypedDict):
     removed: NotRequired[list[str]]
     closed: NotRequired[bool]
     hidden: NotRequired[bool]
+    # What its start showed, where it started something.
+    start: NotRequired[LaunchStart]
     # A real screen not tried, for being locked or off.
     dark: NotRequired[Literal["locked", "off"]]
 
@@ -811,6 +838,11 @@ class LaunchCheck(TypedDict):
     closed: NotRequired[bool]
     # A cannot-look check whose window nothing showed, as behind a locked screen.
     hidden: NotRequired[bool]
+    # What the start of the way it answers for showed; a check from before it
+    # was kept, or one that started nothing, has none.
+    start: NotRequired[LaunchStart]
+    # A runtime hook's self-test answers on this start, for a patch with one.
+    probes: NotRequired[LaunchProbes]
     # What each way returned, where a look tried two, and why the real screen
     # was not tried when that is what the check holds.
     tried: NotRequired[list[LaunchWay]]
@@ -825,6 +857,7 @@ LaunchStepName = Literal["untouched", "canary", "final"]
 LaunchState = Literal[
     "not-looked",
     "could-not-look",
+    "started",
     "did-not-start",
     "no-window",
     "blank",
@@ -868,6 +901,10 @@ class LaunchStep(TypedDict):
     # The translated texts to look for, and those not read in its picture.
     texts: list[str]
     unread: list[str]
+    # What its look's start showed and a runtime hook's self-test answers on
+    # it; null for a look from before they were kept, or none.
+    start: LaunchStart | None
+    probes: LaunchProbes | None
     answer: LaunchAnswer | None
 
 
@@ -907,6 +944,9 @@ class LaunchLooked(TypedDict):
     where: list[str]
     unread: list[str]
     next: str
+    # What the look's start showed, as its step keeps it.
+    start: NotRequired[LaunchStart]
+    probes: NotRequired[LaunchProbes]
     compared: NotRequired[LaunchCompared]
     # With `recorded`, what the record's look saw, as its summary said.
     summary: NotRequired[str]

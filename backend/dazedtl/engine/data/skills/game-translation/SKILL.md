@@ -227,7 +227,7 @@ Reread the message before committing and remove anything a player who hasn't fin
    Record which scenes ran, which fixtures were synthetic and what remains untested.
    A full playthrough or a second tester is optional unless the user requests it; do not spend days grinding routes to finish a text QA task.
 9. Re-inject before packaging, verify the payload allowlist and hashes, and test installation in a clean matching game copy.
-   For a patch that carries a BepInEx plugin, first run `hook-probes`, start the game once and run `hook-probes --check` (`references/engine-unity-mono.md` Step 6): fix every line it names and check again, then go on and report plainly each line you could not fix.
+   For a patch that carries a BepInEx plugin, first run `hook-probes`, start the game once, as a `launch-check` look does, and run `hook-probes --check` (`references/engine-unity-mono.md` Step 6): fix every line it names and check again, then go on and report plainly each line you could not fix.
    Then look at the finished build with `launch-check --step final`, judge what it reports and fix what is the build's; package it whatever the look showed, and say what it showed.
    Follow the lifecycle's runtime-only Git scope and keep exports of ignored records.
    Draft a forum post only when requested, using `references/forum-post.md`; publishing requires its own authorization.

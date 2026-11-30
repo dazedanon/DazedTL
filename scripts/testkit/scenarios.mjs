@@ -4,7 +4,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { execFile, execFileSync } from "node:child_process";
+import { execFile, execFileSync, spawn } from "node:child_process";
 import { python } from "../dependencies.mjs";
 import { Page, until } from "./cdp.mjs";
 import {
@@ -1089,6 +1089,23 @@ async function gaveWay(printed) {
   )
     throw new Error(`The look did not give way: ${JSON.stringify(saw)}`);
   return saw;
+}
+
+/**
+ * Starts the stand-in game as its player would, outside DazedTL, showing no
+ * window; returns its process once it runs, for the caller to end.
+ */
+async function openByHand(state) {
+  standInWindow(state, { window: false });
+  const game = spawn(path.join(state.game, "Game.exe"), [], {
+    stdio: "ignore",
+    env: { ...process.env, ...state.env },
+  });
+  // The stand-in maps its program as it starts, which a look reads it by.
+  await new Promise((resolve) => setTimeout(resolve, 2000));
+  if (game.exitCode !== null)
+    throw new Error(`The game ended at once: ${game.exitCode}`);
+  return game;
 }
 
 /** How the stand-in window opens from now on. */
@@ -3654,9 +3671,22 @@ export const scenarios = {
   },
   "assistant-hook-probes": {
     description:
-      "An Assistant-led project on the Unity game, its patch a BepInEx plugin: the assistant translates all the text and builds the plugin's store with the quest reward line the game fills in kept whole, as Labyrinth City Asylum's builder did. The patch is packaged with its probes not run, not answered, with a line that is not clean, with a result out of date, every line clean and a damaged result, each kept in its record and told to the assistant as its fact, which no screen shows.",
+      "An Assistant-led project on the Unity game, its patch a BepInEx plugin: the assistant translates all the text and builds the plugin's store with the quest reward line the game fills in kept whole, as Labyrinth City Asylum's builder did. The patch is packaged with its probes not run, not answered, with a line that is not clean, with a result out of date, every line clean once the stand-in game's self-test answers on a launch check's start, which the look reports, and a damaged result, each kept in its record and told to the assistant as its fact, which no screen shows.",
     game: "unity",
     steps: () => [
+      [
+        "The game's program is the stand-in window",
+        ({ state }) => {
+          run(
+            state,
+            "scripts/testkit/standin_game.py",
+            "--install",
+            state.game,
+            "--name",
+            "Fixture.exe",
+          );
+        },
+      ],
       [
         "Open the game Assistant-led, the assistant translating, without image text or GameUpdate",
         async (context) => {
@@ -3746,7 +3776,7 @@ export const scenarios = {
         },
       ],
       [
-        "Stored as a pattern, the result is out of date and the patch packages; answered again, every line is clean",
+        "Stored as a pattern, the result is out of date and the patch packages; the game's self-test answers on a launch check's start, which the look reports, and every line is clean",
         async ({ page, state }) => {
           await assistant(page, state, "write");
           await probesPackaged(
@@ -3754,9 +3784,28 @@ export const scenarios = {
             state,
             "Out of date: the text or the plugin changed",
           );
-          const { check } = JSON.parse(
-            await assistant(page, state, "hook-probes"),
+          // A look starts the game as its player does, so its self-test
+          // answers then, as on any start.
+          const staged = ".dazedtl/len-method/work/standin-answers.jsonl";
+          const { results } = JSON.parse(
+            await assistant(page, state, "hook-probes", "--staged", staged),
           );
+          standInWindow(state, { title: "Fixture", copies: [staged, results] });
+          const saw = await launchStep(
+            page,
+            state,
+            "final",
+            "--text",
+            "Welcome",
+          );
+          console.log(`\n  ${saw.status}: ${saw.summary}`);
+          const { listed, written, answered } = saw.probes ?? {};
+          if (!written || !listed || answered !== listed)
+            throw new Error(
+              `Not answered on the start: ${JSON.stringify(saw)}`,
+            );
+          fs.rmSync(path.join(state.game, "standin-window.json"));
+          const check = await helper(page, state, "hook-probes", "--check");
           if (check.unclean)
             throw new Error(`Not clean: ${JSON.stringify(check.problems)}`);
           await probesPackaged(
@@ -3913,7 +3962,7 @@ export const scenarios = {
   },
   "guided-launch-check": {
     description:
-      "A Guided project whose game's program is the stand-in window: the assistant follows the copied names & glossary task, whose first step runs the launch check its LAUNCH names on the untouched game and records what it read. Translated, Release shows the finished build's launch check as Not looked, and opening it and building a patch start no game; Check now looks at the working folder, an assistant given the task Release copies reads a named word in its picture (Translation seen), and one given Text QA's MV/MZ final check names another it does not see (Translation not shown). A hidden window then could not look: the row says why with the overrides, Continue without it quiets that for the next build's look until Tell me when it can't look, and I checked it myself answers. On Linux and Windows, with a hidden way stood in that cannot start and the real screen locked, a look gives each way's reason with the overrides, and with the real screen on it looks there, Details naming the real screen and why the hidden way did not.",
+      "A Guided project whose game's program is the stand-in window: the assistant follows the copied names & glossary task, whose first step runs the launch check its LAUNCH names on the untouched game and records what it read. Translated, Release shows the finished build's launch check as Not looked, and opening it and building a patch start no game; Check now looks at the working folder, an assistant given the task Release copies reads a named word in its picture (Translation seen), and one given Text QA's MV/MZ final check names another it does not see (Translation not shown). A hidden window then reads Started, no picture, with what the start showed and no notice; with the game already open a look could not look: the row says why with the overrides, Continue without it quiets that for the next build's look until Tell me when it can't look, and I checked it myself answers. On Linux and Windows, with a hidden way stood in that cannot start and the real screen locked, a look gives each way's reason with the overrides, and with the real screen on it looks there, Details naming the real screen and why the hidden way did not.",
     steps: () => [
       open,
       ...setup,
@@ -4015,10 +4064,11 @@ export const scenarios = {
         },
       ],
       [
-        "A look that could not look tells the user once, with its reason and the overrides; going on without it quiets that until they ask again",
+        "A look that started the game and took no picture says so and what the start showed, with no notice; one that could not look tells the user once, with its reason and the overrides; going on without it quiets that until they ask again",
         async ({ page, state }) => {
-          // A look that could not look keeps one that drew of the same build,
-          // so the build changes first, as a game file edited outside does.
+          // A look that took no picture keeps one that drew of the same
+          // build, so the build changes first, as a game file edited outside
+          // does.
           const rebuilt = async () => {
             fs.appendFileSync(
               path.join(state.game, "data/MapInfos.json"),
@@ -4029,20 +4079,37 @@ export const scenarios = {
           await rebuilt();
           standInWindow(state, { hidden: true });
           await page.click("Check now");
-          await page.waitText("Launch check\nCould not look", 2 * 60_000);
-          await page.waitText("I checked it myself");
-          await page.shot(
-            path.join(state.work, "logs", "release-could-not-look.png"),
-          );
-          await page.click("Continue without it");
-          await page.waitText("Launch check\nYou went on without it");
-          // A change ends that answer; a look at the new build that could
-          // not look then says its fact, and no more.
-          await rebuilt();
-          await page.click("Check now");
-          await page.waitText("Launch check\nCould not look", 2 * 60_000);
+          await page.waitText("Launch check\nStarted, no picture", 2 * 60_000);
+          const [started] = (await launchSteps(page)).steps.slice(-1);
+          if (!started.start?.ran || !started.summary.includes("It ran for"))
+            throw new Error(`No start's facts: ${JSON.stringify(started)}`);
           if (await page.locate("I checked it myself"))
-            throw new Error("The quieted notice showed again.");
+            throw new Error("A look that started the game raised the notice.");
+          await page.shot(
+            path.join(state.work, "logs", "release-started-no-picture.png"),
+          );
+          // A game already open is one nothing is started for.
+          await rebuilt();
+          const open = await openByHand(state);
+          try {
+            await page.click("Check now");
+            await page.waitText("Launch check\nCould not look", 2 * 60_000);
+            await page.waitText("I checked it myself");
+            await page.shot(
+              path.join(state.work, "logs", "release-could-not-look.png"),
+            );
+            await page.click("Continue without it");
+            await page.waitText("Launch check\nYou went on without it");
+            // A change ends that answer; a look at the new build that could
+            // not look then says its fact, and no more.
+            await rebuilt();
+            await page.click("Check now");
+            await page.waitText("Launch check\nCould not look", 2 * 60_000);
+            if (await page.locate("I checked it myself"))
+              throw new Error("The quieted notice showed again.");
+          } finally {
+            open.kill();
+          }
           await page.click("More");
           await page.click("Tell me when it can't look");
           await page.click("I checked it myself");
@@ -4086,7 +4153,7 @@ export const scenarios = {
   },
   "assistant-launch-gate": {
     description:
-      "An Assistant-led Live API project whose game's program is the stand-in window: the untouched game draws nothing, the canary's window is hidden as behind a locked screen and then shows a Japanese title and picture, each reported as its fact while the estimate is approved and translates the game and Progress shows neither look; asked again with its files unchanged, the canary answers from its record until --again looks. Then the patch is packaged with no look, one that could not look, a game that does not start, a blank picture, a window that drew and closed, and one in which no named word was read, each kept in its record, the third look at the same build starting nothing until the user's Check again, and Progress shows the fact, the user's own look and their override, which a change to the build ends. On Linux and Windows, with a hidden way stood in that cannot start and the real screen locked, a look gives each way's reason with the overrides, and with the real screen on it looks there, Details naming the real screen and why the hidden way did not.",
+      "An Assistant-led Live API project whose game's program is the stand-in window: the untouched game draws nothing, the canary's window is hidden as behind a locked screen, which reads as a start with no picture and what the start showed, and then shows a Japanese title and picture, each reported as its fact while the estimate is approved and translates the game and Progress shows neither look; asked again with its files unchanged, the canary answers from its record until --again looks. Then the patch is packaged with no look, one that started the game and took no picture, a game that does not start, a blank picture, a window that drew and closed, and one in which no named word was read, each kept in its record, the third look at the same build starting nothing until the user's Check again, and Progress shows the fact, the user's own look and their override, which a change to the build ends. On Linux and Windows, with a hidden way stood in that cannot start and the real screen locked, a look gives each way's reason with the overrides, and with the real screen on it looks there, Details naming the real screen and why the hidden way did not.",
     steps: () => [
       standInGame,
       [
@@ -4125,7 +4192,7 @@ export const scenarios = {
       ],
       assistantLed[1],
       [
-        "The assistant organizes all the text; nothing shows the canary's window, as behind a locked screen, and the estimate can be approved",
+        "The assistant organizes all the text; nothing shows the canary's window, as behind a locked screen, so the look reports what its start showed, and the estimate can be approved",
         async ({ page, state }) => {
           const texts = ["--text", "Saint DazedTL", "--text", "New Game"];
           standInWindow(state, { title: "聖女", hidden: true });
@@ -4134,8 +4201,15 @@ export const scenarios = {
           // Tried two ways, each one's summary says why it saw nothing.
           const unseen =
             saw.hidden || saw.tried?.every((entry) => entry.hidden);
-          if (saw.status !== "Could not look" || !unseen)
-            throw new Error(`Not a look at nothing: ${JSON.stringify(saw)}`);
+          if (
+            saw.status !== "Started, no picture" ||
+            !unseen ||
+            !saw.start?.ran ||
+            saw.window?.caption !== "聖女"
+          )
+            throw new Error(
+              `Not a start with no picture: ${JSON.stringify(saw)}`,
+            );
           await assistant(page, state, "organize", "--complete");
           await page.waitText("Approve and start Live");
         },
@@ -4208,7 +4282,7 @@ export const scenarios = {
           const title = "Saint DazedTL";
           /** @type {[string, object][]} */
           const looks = [
-            ["Could not look", { title, hidden: true }],
+            ["Started, no picture", { title, hidden: true }],
             ["Did not start", { title }],
             ["Blank picture", { title, picture: "blank" }],
             ["A window drew, then closed", { title, closes: 3 }],

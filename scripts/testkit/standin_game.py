@@ -26,6 +26,9 @@ every key optional:
 - "hands": on Windows, a desktop such as "WinSta0\\Default" the launcher
   starts the game on before it exits, as one that hands the start to a
   program already running there does.
+- "copies": [from, to], two paths inside the game folder: the game copies
+  the first to the second as it starts, as a runtime hook's self-test writes
+  its answers to DazedTL's probes (translation/hook_probes).
 
 Usage: standin_game.py PROGRAM [--player FOLDER]
        standin_game.py --install FOLDER [--name NAME]
@@ -198,6 +201,9 @@ def main():
     with open(program, "rb") as handle:
         held = mmap.mmap(handle.fileno(), 0, access=mmap.ACCESS_READ)
     kept = open(unpacked / "unpacked.bin", "rb") if unpacked else None  # noqa: SIM115
+    if settings.get("copies"):
+        source, target = (program.parent / part for part in settings["copies"])
+        shutil.copyfile(source, target)
     time.sleep(float(settings.get("delay", 0)))
     if settings.get("window", True) is False:
         time.sleep(3600)

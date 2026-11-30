@@ -10,6 +10,10 @@ nothing waits for it (user, 2026-11-29). Only `check` sets it: the record is
 kept outside the game the assistant works in and signed as an approval is
 (approval).
 
+A launch check's look starts the game as its player does, so it is a start
+the self-test answers on; the look reports whether the answers came, with
+this module's reader (`answering`), and judges nothing.
+
 A whole-string key a game fills before showing it, as Labyrinth City Asylum
 filled `報酬{0}ゴールドをもらった。` with string.Format, misses once filled
 while its unfilled lookup hits; the filled probe is what tells them apart.
@@ -134,12 +138,75 @@ def write(source, paths, held):
         "probes": PROBES,
         "lines": len(probed),
         "results": RESULTS,
-        "next": "Start the game once with the plugin installed: its self-test reads "
+        "next": "Start the game once with the plugin installed, as a launch-check "
+        "look that starts it does, its report saying whether it answered: its "
+        "self-test reads "
         + PROBES
         + " and writes what the game would show for each line to "
         + RESULTS
         + ". Then run hook-probes --check.",
     }
+
+
+def answering(source, paths):
+    """For a start of the game at *source*, as a launch check's look is one,
+    with the patch of runtime *paths*: a function that, called once the start
+    ended, returns whether the self-test wrote answers during it and for how
+    many of the listed probes, with a sentence saying so. None for a patch no
+    hook looks its text up for, or with no probe list written. It judges
+    nothing and keeps nothing: only `check` does."""
+    if not covered(paths):
+        return None
+    try:
+        listed = project_path(source, PROBES, exists=False).read_bytes()
+        results = project_path(source, RESULTS, exists=False)
+    except OSError, ValueError:
+        return None
+    ids = set()
+    for line in listed.decode("utf-8", "replace").splitlines():
+        try:
+            probe = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(probe, dict) and isinstance(probe.get("id"), str):
+            ids.add(probe["id"])
+    before = _stamp(results)
+    said = "The hook's self-test wrote"
+
+    def answered():
+        facts = {"listed": len(ids), "written": False, "answered": 0}
+        if _stamp(results) in (None, before):
+            return facts, f"{said} no answers during this start."
+        facts["written"] = True
+        try:
+            probes, answers = _answers(results.read_bytes())
+        except OSError, Unjudged:
+            return (
+                {**facts, "unread": True},
+                f"{said} answers during this start that DazedTL could not read.",
+            )
+        if probes != digest(listed):
+            return (
+                {**facts, "earlier": True},
+                f"{said} answers during this start to an earlier probe list.",
+            )
+        facts["answered"] = len(ids & set(answers))
+        return facts, (
+            f"{said} answers during this start for {facts['answered']:,} of the "
+            f"{len(ids):,} listed probes."
+        )
+
+    return answered
+
+
+def _stamp(path):
+    """What tells one writing of *path* from another, None while it is
+    missing."""
+    try:
+        info = path.stat()
+    except OSError:
+        return None
+    return (info.st_mtime_ns, info.st_size, info.st_ino)
 
 
 def check(workspace, project_id, source, paths, held, keep=""):

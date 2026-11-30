@@ -2228,6 +2228,29 @@ export type LaunchPicture = {
   height: number;
 };
 
+/** What a start itself showed, picture or not (game_launch `start`):
+whether the game's own program came up, the seconds it ran until it
+ended or the look began to close it, how it ended, and the exit code of
+what the look started when it ended by itself and that is known. */
+export type LaunchStart = {
+  ran: boolean;
+  seconds?: number;
+  ended: "asked" | "forced" | "itself";
+  code?: number;
+};
+
+/** Whether a runtime hook's self-test wrote answers during a look's
+start, and for how many of the listed probes (hook_probes `answering`);
+`earlier` answers named another probe list, `unread` ones could not be
+read. Only hook-probes --check judges them. */
+export type LaunchProbes = {
+  listed: number;
+  written: boolean;
+  answered: number;
+  earlier?: boolean;
+  unread?: boolean;
+};
+
 /** What one way of looking returned, where a look tried a hidden way and
 the real screen (game_launch `tried`): its fields are a check's. */
 export type LaunchWay = {
@@ -2244,6 +2267,7 @@ export type LaunchWay = {
   removed?: string[];
   closed?: boolean;
   hidden?: boolean;
+  start?: LaunchStart;
   dark?: "locked" | "off";
 };
 
@@ -2271,6 +2295,8 @@ export type LaunchCheck = {
   removed?: string[];
   closed?: boolean;
   hidden?: boolean;
+  start?: LaunchStart;
+  probes?: LaunchProbes;
   tried?: LaunchWay[];
   dark?: "locked" | "off";
 };
@@ -2291,6 +2317,7 @@ export type LaunchStep = {
   state:
     | "not-looked"
     | "could-not-look"
+    | "started"
     | "did-not-start"
     | "no-window"
     | "blank"
@@ -2309,6 +2336,8 @@ export type LaunchStep = {
   picture: boolean;
   texts: string[];
   unread: string[];
+  start: LaunchStart | null;
+  probes: LaunchProbes | null;
   answer: LaunchAnswer | null;
 };
 
@@ -2340,6 +2369,7 @@ export type LaunchLooked = {
   state:
     | "not-looked"
     | "could-not-look"
+    | "started"
     | "did-not-start"
     | "no-window"
     | "blank"
@@ -2351,6 +2381,8 @@ export type LaunchLooked = {
   where: string[];
   unread: string[];
   next: string;
+  start?: LaunchStart;
+  probes?: LaunchProbes;
   compared?: LaunchCompared;
   summary?: string;
   recorded?: LaunchRecorded;

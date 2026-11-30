@@ -105,6 +105,14 @@ static class StandinGame
             });
             return 0;
         }
+        object copies;
+        if (settings.TryGetValue("copies", out copies) && copies is System.Collections.IList)
+        {
+            // As a runtime hook's self-test writes its answers at the start.
+            var paths = (System.Collections.IList)copies;
+            File.Copy(
+                Path.Combine(folder, (string)paths[0]), Path.Combine(folder, (string)paths[1]), true);
+        }
         Thread.Sleep((int)(Setting(settings, "delay", 0.0) * 1000));
         if (!Setting(settings, "window", true))
         {

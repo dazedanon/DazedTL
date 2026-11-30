@@ -17,6 +17,11 @@ changes, so a check of the untouched game never passes for the translated
 one. A check that saw no window removes the earlier picture with the
 earlier record, so none is left to be taken for its own.
 
+The record keeps what the start itself showed (game_launch `start`), for
+each way it tried, and for a patch whose text a runtime hook looks up with
+a probe list written, whether the hook's self-test answered on this start
+(`probes`, hook_probes `answering`), which its summary says too.
+
 `programs` and `choose` name the program a player starts: the one given,
 else the one the last check started, else the only program at the top of
 the game folder.
@@ -29,6 +34,7 @@ from pathlib import Path
 from dazedtl import system
 from dazedtl.storage import write_json
 
+from . import hook_probes
 from .files import bound, project_path, read_json, unchanged
 
 ACTION = "launch_check"
@@ -137,9 +143,15 @@ def run(root, executable, paths, stopped, progress, waits=None):
         progress(said)
         return stopped()
 
+    # A hook's self-test answers on any start, this one too.
+    answering = hook_probes.answering(root, paths)
     answer = game_launch.look(
         program, root, fresh, stopped=asked, progress=told, waits=waits
     )
+    probes = None
+    if answering:
+        probes, said = answering()
+        answer = {**answer, "summary": f"{answer['summary']} {said}"}
     # The record and its picture change together, once the look has
     # answered: a check stopped midway leaves the last one whole.
     if fresh.is_file():
@@ -156,6 +168,7 @@ def run(root, executable, paths, stopped, progress, waits=None):
         "executable": executable,
         **answer,
         **({"tried": [entry for entry, _print in tried]} if tried else {}),
+        **({"probes": probes} if probes else {}),
         "files": files,
     }
     if capture.is_file():

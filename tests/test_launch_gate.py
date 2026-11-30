@@ -48,6 +48,13 @@ LOCKED = {
     "window": SEEN["window"],
     "hidden": True,
 }
+# The same look with the start's own evidence, which a record from before it
+# was kept lacks: the game's program came up, so the look started the game
+# and took no picture of it.
+STARTED = {
+    **LOCKED,
+    "start": {"ran": True, "seconds": 9.0, "ended": "asked"},
+}
 
 
 # A look at each outcome game_launch.look returns, with the fact it ends in.
@@ -70,7 +77,7 @@ LOOKS = {
         ),
     ],
     "running": [({"outcome": "running", "summary": "Open."}, "could-not-look")],
-    "cannot-look": [(LOCKED, "could-not-look")],
+    "cannot-look": [(LOCKED, "could-not-look"), (STARTED, "started")],
 }
 
 
@@ -190,6 +197,10 @@ class LaunchGateTests(unittest.TestCase):
                         self.assertEqual(shown["state"], state)
                         self.assertEqual(shown["summary"], answer["summary"])
                         self.assertEqual(shown["executable"], "Game.exe")
+                        # What its start showed, the same in the report and
+                        # the row; a look from before it was kept has none.
+                        self.assertEqual(shown["start"], answer.get("start"))
+                        self.assertEqual(saw.get("start"), answer.get("start"))
                         # Words are read only of a window that drew and stayed.
                         if state != "drew":
                             with self.assertRaisesRegex(
@@ -277,17 +288,22 @@ class LaunchGateTests(unittest.TestCase):
                     saw = self.ask(step, answer)
                     self.assertEqual((saw["state"], self.starts), (state, 2))
                     self.assertEqual(saw["recorded"]["why"], "limit")
-        # A look that could not start the game spends none of the two, and
-        # leaves the window that drew before it answering.
-        launch_gate.forget(self.workspace, PROJECT)
-        self.starts = 0
-        for _ in range(3):
-            self.assertEqual(self.ask(FINAL, LOCKED)["state"], "could-not-look")
-        self.ask(FINAL)
-        for answer in (LOCKED, SEEN):
-            self.assertNotIn("recorded", self.ask(FINAL, answer, again=True))
-        self.assertEqual(self.ask(FINAL, again=True)["recorded"]["why"], "limit")
-        self.assertEqual(self.starts, 6)
+        # A look that took no picture spends none of the two, whether it
+        # started the game or not, and leaves the window that drew before it
+        # answering.
+        for nothing, state in LOOKS["cannot-look"]:
+            with self.subTest(state=state):
+                launch_gate.forget(self.workspace, PROJECT)
+                self.starts = 0
+                for _ in range(3):
+                    self.assertEqual(self.ask(FINAL, nothing)["state"], state)
+                self.ask(FINAL)
+                for answer in (nothing, SEEN):
+                    self.assertNotIn("recorded", self.ask(FINAL, answer, again=True))
+                self.assertEqual(
+                    self.ask(FINAL, again=True)["recorded"]["why"], "limit"
+                )
+                self.assertEqual(self.starts, 6)
         # Nor does another program, which the record does not answer for.
         self.assertEqual(
             self.asked(FINAL, executable="Launcher.exe")["recorded"]["why"], "limit"
@@ -527,13 +543,62 @@ class LaunchGateTests(unittest.TestCase):
             self.assertTrue(self.step(step)["hidden"])
             texts = [] if step == UNTOUCHED else ["New Game"]
             read = self.check(step, texts=texts, read=["New Game"])
-            for answer in (LOCKED, {"outcome": "running", "summary": "Already open."}):
+            for answer, said in (
+                (LOCKED, "could not look"),
+                ({"outcome": "running", "summary": "Already open."}, "could not look"),
+                (STARTED, "took no picture"),
+            ):
                 saw = self.check(step, answer)
                 self.assertEqual(saw["state"], read["state"])
-                self.assertIn("could not look this time", saw["next"])
+                self.assertIn(f"{said} this time", saw["next"])
+                # The report still gives what this look's own start showed.
+                self.assertEqual(saw.get("start"), answer.get("start"))
             # One that reads a window does, whatever it shows.
             self.check(step, BLANK)
             self.assertEqual(self.step(step)["state"], "blank")
+
+    def test_a_record_from_before_the_starts_evidence_reads_as_it_did(self):
+        # dev at f3b55e58 kept no `start`: its look that took no picture reads
+        # "Could not look" with its own sentence still, through the API too.
+        from dazedtl.api.contracts import validation
+
+        check = {
+            **LOCKED,
+            "screen": "real screen",
+            "checked_at": "2026-11-30T00:00:00+00:00",
+            "executable": "Game.exe",
+        }
+        launch_gate._save(
+            self.workspace,
+            PROJECT,
+            {
+                "version": launch_gate.VERSION,
+                "steps": {
+                    FINAL: {
+                        "check": check,
+                        "texts": ["New Game"],
+                        "read": [],
+                        "basis": launch_gate._basis(self.game, FINAL, PATHS),
+                        "looks": 0,
+                    }
+                },
+            },
+        )
+        shown = self.step(FINAL)
+        self.assertEqual(
+            (shown["status"], shown["summary"], shown["start"], shown["probes"]),
+            ("Could not look", LOCKED["summary"], None, None),
+        )
+        self.assertEqual(self.packaged(), "Could not look")
+        validation.check_response(
+            "translation_launch_check", {"check": None, "launch": self.view()}
+        )
+        # A look that keeps them reads through the API as well.
+        self.check(FINAL, STARTED, ["New Game"])
+        self.assertEqual(self.step(FINAL)["status"], "Started, no picture")
+        validation.check_response(
+            "translation_launch_check", {"check": None, "launch": self.view()}
+        )
 
     def test_the_final_step_stands_only_for_the_files_it_saw(self):
         self.assertEqual(self.packaged(), "Not looked")

@@ -18,6 +18,18 @@ with a sentence a person can act on.
   nothing shows the window now, as behind a locked screen (`hidden`). This
   never means the game failed.
 
+Every answer of a way that started something also says what the start
+itself showed, picture or not (`start`, screen checks plan, section 14):
+whether the game's own program came up (`ran`), for how many `seconds`
+until it ended or the look began to close it, and how it `ended`: `asked`,
+it closed when the look asked its windows to; `forced`, the look ended it;
+or `itself`, with the `code` its start ended with where that is known, the
+exit code of the program the look started, which is the game's own where
+it runs directly or through Wine. Its `window` is kept whenever one came,
+and the summary says the start's facts in one sentence. So a look that
+took no picture, `cannot-look` with `start.ran`, still reports that the
+game came up, stayed up and opened its window.
+
 Each answer names its `screen`, the way it looked: the display of the
 session DazedTL runs in is the "real screen", whether or not that display is
 a virtual one, as a test's is; a "hidden display" (KDE Plasma) or a "hidden
@@ -32,8 +44,8 @@ that drew and stayed, and only while the real screen is on and unlocked
 (screen checks plan, section 8). `tried` lists what each way returned, in
 order, a real screen not tried with its state (`dark`, which `dark()` reads
 now); the answer is the way whose window drew and stayed, else one whose
-window drew, else what the last way that could look returned, its summary
-then giving each way's. Elsewhere the real screen is the one way, and a look
+window drew, else what the last way that could look returned, else the last
+on which the game ran, its summary then giving each way's. Elsewhere the real screen is the one way, and a look
 answers as it always has. A game already running, or a start refused before
 anything ran, answers for every way at once, its `screen` empty.
 
@@ -302,13 +314,15 @@ def _stayed(answer):
 def _answer(tried, capture, pictures):
     """The look's answer from what each way *tried* returned: the way whose
     window drew and stayed, else the last whose window drew, else the last
-    that could look, else the last; its picture becomes *capture*."""
+    that could look, else the last on which the game ran, else the last; its
+    picture becomes *capture*."""
     if len(tried) == 1 and len(pictures) == 1:
         return tried[0]
     stayed = [answer for answer in tried if _stayed(answer)]
     drew = [answer for answer in tried if _drew(answer)]
     looked = [answer for answer in tried if answer["outcome"] != "cannot-look"]
-    chosen = (stayed[:1] or drew or looked or tried)[-1]
+    ran = [answer for answer in tried if (answer.get("start") or {}).get("ran")]
+    chosen = (stayed[:1] or drew or looked or ran or tried)[-1]
     if pictures[chosen["screen"]].is_file():
         system.replace(pictures[chosen["screen"]], capture)
     else:
@@ -376,12 +390,13 @@ def _look(
             "opened": how,
             "started_at": started_at,
         }
+        ran = _Ran()
         hurried = False
         try:
             # Whatever ends the look from here on, the game is closed first.
             progress(f"Started {name} ({how})" + (f" on the {way}" if named else ""))
             try:
-                found, picture = _watch(desktop, name, stopped, progress, least)
+                found, picture = _watch(desktop, name, stopped, progress, least, ran)
             except CannotLook as error:
                 # The hidden way cannot show this game, or ended.
                 found, picture = (
@@ -392,8 +407,15 @@ def _look(
             hurried = True
             raise
         finally:
-            answer["removed"] = _close(desktop, hurried, stopped)
+            closing = time.monotonic()
+            answer["removed"], ended, code = _close(desktop, hurried, stopped)
         answer.update(found)
+        start = ran.facts(closing, ended, code)
+        answer["start"] = start
+        if ran.window and "window" not in answer:
+            answer["window"] = ran.window
+        if start["ran"]:
+            answer["summary"] += " " + _ran_for(start)
         if picture is not None:
             Path(capture).parent.mkdir(parents=True, exist_ok=True)
             picture.save(capture, "PNG")
@@ -402,12 +424,60 @@ def _look(
         desktop.close()
 
 
-def _watch(desktop, name, stopped, progress, least) -> tuple[dict[str, Any], Any]:
+class _Ran:
+    """What a start itself shows as the look watches it: when the game's own
+    program was first and last seen up, and the first window it showed."""
+
+    def __init__(self):
+        self.began = time.monotonic()
+        self.came: float | None = None
+        self.last: float | None = None
+        self.window: dict[str, Any] | None = None
+
+    def saw(self, keys, now):
+        if keys:
+            if self.came is None:
+                self.came = now
+            self.last = now
+
+    def facts(self, closing, ended, code):
+        """The start's facts, as `start` holds them, once the look closed
+        what it started at *closing*, as *ended* says, *code* the exit code
+        of a start that ended by itself."""
+        facts: dict[str, Any] = {"ran": self.came is not None}
+        if self.came is not None:
+            until = self.last if ended == "itself" else closing
+            facts["seconds"] = round(max(0.0, (until or closing) - self.came), 1)
+        facts["ended"] = ended
+        if ended == "itself" and code is not None:
+            facts["code"] = code
+        return facts
+
+
+def _seconds(seconds):
+    count = round(seconds)
+    return f"{count} second{'' if count == 1 else 's'}"
+
+
+def _ran_for(start):
+    """The sentence a way's summary gives of a start on which the game ran."""
+    long = _seconds(start["seconds"]) if round(start["seconds"]) else "under a second"
+    ran = f"It ran for {long}"
+    if start["ended"] == "asked":
+        return f"{ran} and closed when DazedTL asked it to."
+    if start["ended"] == "forced":
+        return f"{ran}, until DazedTL ended it."
+    code = start.get("code")
+    return f"{ran} and closed by itself" + (
+        f", with exit code {code}." if code is not None else "."
+    )
+
+
+def _watch(desktop, name, stopped, progress, least, ran) -> tuple[dict[str, Any], Any]:
     """Waits for the game's window and reads it, taking no picture to keep
-    before *least* seconds; returns the answer's outcome fields and the
-    picture to keep, if any."""
+    before *least* seconds, and tells *ran* what it sees of the start;
+    returns the answer's outcome fields and the picture to keep, if any."""
     started = time.monotonic()
-    ever = False
     absent = None
     # The window being read, when it appeared and its looks.
     watched: dict[str, Any] | None = None
@@ -424,19 +494,15 @@ def _watch(desktop, name, stopped, progress, least) -> tuple[dict[str, Any], Any
             if blank
             else "drawn"
         )
+        # How the game itself ended the start's sentence says (_ran_for).
         ending = (
-            " The window then closed and no other came."
-            if closed == "window"
-            else " The game then closed by itself."
-            if closed == "game"
-            else ""
+            " The window then closed and no other came." if closed == "window" else ""
         )
         return {
             "outcome": "seen",
             "summary": f"{name} showed a window titled “{window.caption}” "
-            f"of {window.width} x {window.height} pixels after {seconds:.0f} "
-            f"second{'' if round(seconds) == 1 else 's'}; its picture is "
-            f"{words}.{ending}",
+            f"of {window.width} x {window.height} pixels after "
+            f"{_seconds(seconds)}; its picture is {words}.{ending}",
             "window": _window(window, seconds),
             "picture": {
                 "drawn": share,
@@ -465,13 +531,15 @@ def _watch(desktop, name, stopped, progress, least) -> tuple[dict[str, Any], Any
         pause(0)
         now = time.monotonic()
         keys = desktop.game()
-        ever = ever or bool(keys)
+        ran.saw(keys, now)
         windows = desktop.windows(keys) if keys else []
         if windows:
             absent = None
             window = max(windows, key=lambda item: item.area)
             if watched is None or watched["key"] != window.key:
                 watched = {"key": window.key, "since": now, "still": 0, "small": None}
+                if ran.window is None:
+                    ran.window = _window(window, now - started)
                 progress(f"Found the window “{window.caption}”")
             # A hidden window is drawn nowhere, so a picture of it would
             # show a blank that is not the game's.
@@ -520,11 +588,18 @@ def _watch(desktop, name, stopped, progress, least) -> tuple[dict[str, Any], Any
         if absent is not None and now - absent >= GONE_SECONDS:
             if last:
                 return seen("game")
-            if ever:
+            if ran.window:
+                return {
+                    "outcome": "cannot-look",
+                    "summary": f"{CANNOT}{name} showed a window titled "
+                    f"“{ran.window['caption']}”, but the game closed before its "
+                    "picture was taken.",
+                }, None
+            if ran.came is not None:
+                # How and when it closed the start's sentence says.
                 return {
                     "outcome": "no-window",
-                    "summary": f"{name} closed by itself after "
-                    f"{now - started:.0f} seconds without showing a window.",
+                    "summary": f"{name} showed no window.",
                 }, None
             code, said = desktop.ended(), desktop.said()
             return {
@@ -550,7 +625,7 @@ def _watch(desktop, name, stopped, progress, least) -> tuple[dict[str, Any], Any
             return {
                 "outcome": "no-window",
                 "summary": f"{name} showed no window within {limit} seconds."
-                if ever
+                if ran.came is not None
                 else f"{name} had not started after {limit} seconds.",
             }, None
         pause(POLL_SECONDS)
@@ -567,7 +642,9 @@ def _window(window, seconds):
 
 def _close(desktop, hurried=False, stopped=lambda: False):
     """Closes the game the look started and removes what it left; returns
-    what was removed, each as its path inside the temporary folder.
+    what was removed, each as its path inside the temporary folder, how the
+    start ended (`start`'s `ended`) and, ended by itself, the exit code of
+    what the look started, None while that runs or is unknown.
     *hurried*, as after a stop, ends the game at once: the app ends a stopped
     worker a few seconds later, and a game still asked to close by itself
     would outlive it. A stop that *stopped* reports while the game is closing
@@ -598,19 +675,31 @@ def _close(desktop, hurried=False, stopped=lambda: False):
         return HURRIED_SECONDS if hurried else END_SECONDS
 
     keys = desktop.game()
+    # Nothing the look started is left to close, neither a process of the
+    # game nor what opened it: it ended by itself. What opened it still at
+    # work, as while a game is still coming up, is ended below.
+    code = None if keys else desktop.ended()
+    ended = "itself" if code is not None else "forced"
     if hurried:
         desktop.end(keys, force=True)
     else:
         try:
             windows = desktop.windows(keys) if keys else []
+            unforced = True
         except CannotLook:
             # Nothing shows them where the look started them, or one shows on
             # the real screen, where it must not stay: they end at once.
             desktop.end(keys, force=True)
-            windows = []
+            windows, unforced = [], False
         for window in windows:
             desktop.ask_close(window)
-        if keys and not wait(CLOSE_SECONDS, lambda: not desktop.game()):
+        if keys and wait(CLOSE_SECONDS, lambda: not desktop.game()):
+            if windows:
+                ended = "asked"
+            elif unforced and desktop.ended() is not None:
+                # Nothing asked it to, and nothing it started is left.
+                ended, code = "itself", desktop.ended()
+        elif keys:
             desktop.end(desktop.game(), force=hurried)
             if not wait(limit(), lambda: not desktop.game()):
                 desktop.end(desktop.game(), force=True)
@@ -636,4 +725,4 @@ def _close(desktop, hurried=False, stopped=lambda: False):
         else:
             system.unlink(path, missing_ok=True, ignore_errors=True)
         removed.append(name)
-    return removed
+    return removed, ended, code

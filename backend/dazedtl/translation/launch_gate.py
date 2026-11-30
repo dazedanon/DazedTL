@@ -40,6 +40,14 @@ screen (the coordinator's reading: a locked screen overnight must not spend
 the limit). The user's own look in the app always starts the game and starts
 the count again.
 
+A look that started the game and took no picture, as on a screen that showed
+nothing of its window, ends in its own status ("started") with what the start
+itself showed beside it (EVIDENCE), and is otherwise kept as one that could
+not look: it counts as no look, replaces none in which a window drew, and
+raises no notice. "Could not look" stays for a look that started nothing or
+saw nothing of the start. Every status carries the start's evidence where its
+look kept it; a record from before it was kept reads as it did.
+
 The untouched game's look is kept for each way of looking, stamped with the
 version of the original's files; a later look the same way waits at least as
 long as it took and adds plain facts comparing the two (`_compared`), on
@@ -88,6 +96,7 @@ NOTIFY = "notify"
 STATUS = {
     "not-looked": "Not looked",
     "could-not-look": "Could not look",
+    "started": "Started, no picture",
     "did-not-start": "Did not start",
     "no-window": "No window",
     "blank": "Blank picture",
@@ -98,6 +107,11 @@ STATUS = {
 }
 # The ones in which a window drew and stayed, so its picture can be read.
 DREW = ("drew", "seen", "not-shown")
+# The ones in which no picture was taken: nothing was started or seen of the
+# start, or the game started and nothing showed or pictured its window. A
+# look that ends in one counts as none and replaces none in which a window
+# drew.
+NO_PICTURE = ("could-not-look", "started")
 # Why a look was stopped before it saw anything.
 STOPPED = {
     "asked": "a stop was asked for in DazedTL",
@@ -130,7 +144,12 @@ KEPT = (
     "closed",
     "hidden",
     "tried",
+    "start",
+    "probes",
 )
+# What a look's start itself showed, picture or not, and whether a runtime
+# hook's self-test answered on it (launch_check): facts beside every status.
+EVIDENCE = ("start", "probes")
 TEXTS = 12
 TEXT_LENGTH = 200
 # The most looks DazedTL starts for one step while what it looks at is
@@ -158,6 +177,21 @@ HIDDEN_ONLY = (
     "or a hidden desktop alone until the real screen shows the same, and when "
     "DazedTL could look neither way, report the reason it gives for each."
 )
+# What a look that started the game and took no picture asks of an assistant,
+# in both methods' texts: the start's own facts are all it saw.
+STARTED_ONLY = (
+    "When a look started the game and took no picture, its `start` and summary "
+    "say what the start showed: whether the game's program came up, how long it "
+    "ran, its window and how it ended. Report those facts as all it saw, and go "
+    "on."
+)
+# What a look's start is to a patch whose text a runtime hook looks up, in
+# the texts that look at a build: the start its self-test answers on.
+HOOK_START = (
+    "Where the patch's runtime hook has a probe list written, a look's start is "
+    "the start its self-test answers on: `probes` says whether it answered and "
+    "for how many probes, and hook-probes --check judges the answers."
+)
 
 
 def first_look(run):
@@ -170,7 +204,8 @@ def first_look(run):
         "its window and closes it again; open the picture it saves and record the "
         "text you read in it with --looked. If it doesn't start or draw here, or "
         "DazedTL couldn't look, tell the user so plainly before any other work, "
-        f"with what it says, and go on. {HIDDEN_ONLY} A launch check reports a "
+        f"with what it says, and go on. {HIDDEN_ONLY} {STARTED_ONLY} A launch "
+        "check reports a "
         "fact, which you judge, and never say more than it: nothing it reports "
         "holds back any work."
     )
@@ -187,8 +222,9 @@ def final_look(run, fix):
         "translated text its title screen shows. Open the picture it saves, look "
         "at it, and record with --looked each of those texts you read in it, or "
         "--looked with none when none is there; the window's title is reported "
-        f"and shows none of them. Judge what it reports: {fix}. {HIDDEN_ONLY} Say "
-        "in your report what it showed and what you couldn't fix."
+        f"and shows none of them. Judge what it reports: {fix}. {HIDDEN_ONLY} "
+        f"{STARTED_ONLY} {HOOK_START} Say in your report what it showed and what "
+        "you couldn't fix."
     )
 
 
@@ -257,11 +293,11 @@ def run(
     # stands for them as it left them too.
     ran = basis if step == UNTOUCHED else _basis(source, step, paths)
     state = _seen(check)
-    # A look that could not look counts for nothing, so a locked screen
+    # A look that took no picture counts for nothing, so a locked screen
     # overnight spends none; the user's own look starts the count again.
-    looks = 0 if user else counted + (state != "could-not-look")
-    # A look that could not look replaces none in which a window drew.
-    kept = state == "could-not-look" and earlier in DREW
+    looks = 0 if user else counted + (state not in NO_PICTURE)
+    # A look that took no picture replaces none in which a window drew.
+    kept = state in NO_PICTURE and earlier in DREW
     # This look ended, so an earlier look's stop is no longer the last word.
     noted = saved.pop("stopped", None)
     if kept:
@@ -285,15 +321,16 @@ def run(
         }
         if step == UNTOUCHED:
             _keep_way(record["steps"][step], check, version)
-        elif state != "could-not-look":
+        elif state not in NO_PICTURE:
             record["steps"][step]["compared"] = _compared(
                 record["steps"].get(UNTOUCHED) or {}, check, version
             )
         _save(workspace, project_id, record)
     reply = _reply(step, record, source)
     if kept:
+        missed = "could not look" if state == "could-not-look" else "took no picture"
         reply["next"] = (
-            "DazedTL could not look this time, so the earlier look's status "
+            f"DazedTL {missed} this time, so the earlier look's status "
             f"stays. {reply['next']}"
         )
     elif ran != basis:
@@ -301,7 +338,13 @@ def run(
             "The game changed some of the patch's files as it ran, so this look "
             f"stands for them as it left them too. {reply['next']}"
         )
-    return {**_unprinted(check), **reply}
+    # What this look's start showed, whatever status stays.
+    shown = {**_unprinted(check), **reply}
+    for key in EVIDENCE:
+        shown.pop(key, None)
+        if key in check:
+            shown[key] = check[key]
+    return shown
 
 
 def _unprinted(check):
@@ -639,6 +682,10 @@ def _seen(check):
     if outcome == "not-started" and check.get("cause") != "computer":
         # A check from before the cause was kept does not say which it was.
         return "did-not-start" if check.get("cause") else "not-looked"
+    if outcome == "cannot-look" and (check.get("start") or {}).get("ran"):
+        # The game's program came up and no picture was taken; a check from
+        # before the start's evidence was kept says nothing of it.
+        return "started"
     return "could-not-look"
 
 
@@ -825,6 +872,9 @@ def _view(step, saved, source):
         "picture": bool(check and saved.get("picture")),
         "texts": saved.get("texts", []),
         "unread": _unread(saved) if check else [],
+        # What the start itself showed, and a runtime hook's self-test answers
+        # on it; none for a look from before they were kept.
+        **{key: check.get(key) for key in EVIDENCE},
         "answer": {
             "status": ANSWERS[given["choice"]],
             **{key: given[key] for key in ("choice", "by", "at")},
@@ -840,6 +890,7 @@ def _reply(step, record, source):
     row = _view(step, saved, source)
     return {
         **{key: row[key] for key in ("step", "state", "status", "where", "unread")},
+        **{key: row[key] for key in EVIDENCE if row[key]},
         **(
             {"compared": saved["compared"]}
             if row["checked_at"] and "compared" in saved
@@ -866,6 +917,14 @@ def _next(step, saved, source):
             "DazedTL could not look, for the reason the summary gives for each way "
             "it tried, which says nothing about the game. Say so in your report, "
             "with each reason, and go on."
+        )
+    if state == "started":
+        return (
+            "DazedTL started the game and took no picture of it, for the reason "
+            "the summary gives for each way it tried. Its `start` and the summary "
+            "say what the start showed: whether the game's program came up, how "
+            "long it ran, its window and how it ended. Say in your report that "
+            "this is all the look saw, with those facts, and go on."
         )
     if state == "seen":
         return (

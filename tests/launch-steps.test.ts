@@ -84,7 +84,13 @@ test("a look that could not look tells the user until they answer or go on witho
   const answered = look("Could not look", { state: "could-not-look", answer });
   assert.equal(told(answered), false);
   assert.equal(told(could, true), false);
-  // Any other fact is said on its line alone.
-  for (const state of ["drew", "blank", "did-not-start", "not-looked"])
+  // Any other fact is said on its line alone, a start with no picture too.
+  for (const state of [
+    "drew",
+    "blank",
+    "did-not-start",
+    "not-looked",
+    "started",
+  ])
     assert.equal(told(look("x", { state })), false);
 });
