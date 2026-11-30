@@ -246,23 +246,121 @@ def final_look(run, fix):
 FIX = "fix what is the build's and look again, and after the second look go on"
 
 
-def final_section(command):
-    """The look at the finished build that ends Guided's Text QA task on an
-    engine whose task has no final check of its own (playtest.final_check
-    has MV/MZ's), given the helper's launch-check *command*: the text of
-    `final_look`, for an assistant that changes no game file."""
+def final_section(command, proof):
+    """The proof and the look at the finished build that end Guided's Text
+    QA task on an engine whose task has no final check of its own
+    (playtest.final_check has MV/MZ's), given the helper's launch-check
+    *command* and screen-proof command *proof*: the screen-proof skill's
+    proof (`screen_proof`) and the text of `final_look`, for an assistant
+    that changes no game file."""
     return (
         "\n## Look at the finished build\n\n"
         f"Below, LAUNCH stands for `{command}`. Never ask the user to play the "
         "game or look at it. DazedTL starts the game in its folder as the "
         "player's double-click does and closes it again; nothing waits for it. "
-        "Once your review is saved, "
+        f"Once your review is saved, take {proof_point('prove')}, with `{proof}`, "
+        "then "
         + final_look(
             "LAUNCH",
             "this task changes no game file, so tell the user plainly what of it "
             "is the build's and which DazedTL step changes that",
         )
         + "\n"
+    )
+
+
+# The screen-proof skill's four points (screen_proof.POINTS) as a step of
+# either method names the one it takes; the skill says what each does.
+POINTS = {
+    "measure": "point 1, Measure",
+    "check": "point 2, Check",
+    "prove": "point 3, Prove",
+    "change": "point 4, Critical change",
+}
+
+
+def proof_point(point):
+    """The screen-proof skill's *point* as the step that takes it names it."""
+    return f"screen proof's {POINTS[point]}"
+
+
+# The one point that is no step of the work but follows a change to the
+# game's screens, in both methods' words.
+PROOF_CHANGE = (
+    "Whenever a hook, loader, font or layout of the game changes, take "
+    f"{proof_point('change')}, for the boxes the change touches."
+)
+
+
+def screen_proof(run, engine=None):
+    """The screen-proof skill (game-translation's references/screen-proof.md)
+    as both methods' texts give it before they name its points
+    (`proof_point`), given the helper's screen-proof command *run*: for every
+    engine in Assistant-led's starting prompt, where RPG Maker MV and MZ take
+    DazedTL's own checks instead, and for VX Ace, Guided's one engine without
+    them, in its tasks (plan section 5 of the screen proof plan). The skill
+    says when each point runs and how; this says only where it is, and that
+    a point it cannot take is a skip that holds nothing back (user,
+    2026-11-30: "we should not block the user just because it is not
+    checked")."""
+    from util.len_translation import BUNDLED_SKILL
+
+    skill = BUNDLED_SKILL / "references" / "screen-proof.md"
+    text = (
+        f'Screen proof, the skill in "{skill}", has the game\'s own engine '
+        "measure and picture its text boxes in a copy of the game that "
+        f"`{run}` makes, starts on a hidden display and deletes again. Read it "
+        "before you take its first point; it says what each point does and how "
+        "far it may go. It is a tool, not a gate: a point it cannot take is a "
+        "skip, reported with the skill's `Not looked at` sentence."
+    )
+    if engine == "ACE":
+        return text + " Its VX Ace section is an untested idea."
+    return (
+        text + " For RPG Maker MV and MZ, DazedTL's own checks take its points, "
+        "the layout check (`playtest --layout`) and the release playtest, so take "
+        "no screen proof there."
+    )
+
+
+def on_screen(engine, run):
+    """How an assistant confirms an RPG Maker game's Line widths on screen,
+    box by box, given its *engine* (MVMZ or ACE) and the helper's
+    screen-proof command *run*: the one text both setup tasks and Guided's
+    Line widths task give it (`{{ON_SCREEN}}` in project_setup.md and
+    wrap_config.md). MV and MZ keep the app's layout check
+    (playtest.layout_check); VX Ace, which it cannot play, takes the
+    screen-proof skill's first point (`screen_proof`)."""
+    if engine == "ACE":
+        how = (
+            "for VX Ace, which DazedTL's layout check cannot play, take "
+            f"{proof_point('measure')}. {screen_proof(run, engine)}"
+        )
+    else:
+        how = (
+            "run the game without changing its files (a scratch copy or its "
+            "script console can show test text), show a message whose widest "
+            "line is exactly `width` characters and fills `messageRows` rows, the "
+            "same under a face graphic at `faceWidth`, and a help or list text at "
+            "`listWidth` in each window that shows one, and capture each. When "
+            "the task gives the app's layout check command, use it: it shows and "
+            "captures these texts in the game's own windows and lists every text "
+            "box with its width. Otherwise an RPG Maker MZ game also runs in a "
+            "browser served from its folder over local HTTP. A browser view "
+            "without focus pauses the game, so set `SceneManager.isGameActive = "
+            "() => true`, wait for the title scene and "
+            "`DataManager.isDatabaseLoaded()` before `DataManager.setupNewGame()`, "
+            "then step frames with `SceneManager.updateMain()` and call "
+            "`Graphics._app.render()` before each capture."
+        )
+    return (
+        "Confirm the result on screen for each text box the game draws text in, "
+        "since one game can have several of different widths, such as a plugin's "
+        f"help window narrower than the item screen's: {how} Set each width from "
+        "the narrowest box its text goes in. Calculated geometry often differs "
+        "from what the player sees, so correct any value whose text is clipped, "
+        "squeezed or wrapped by the game, and confirm it again. When the game cannot be "
+        "seen, keep the measured values and say what was not seen."
     )
 
 

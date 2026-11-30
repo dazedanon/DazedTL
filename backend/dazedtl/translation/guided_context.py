@@ -49,6 +49,20 @@ def first_look(command):
     )
 
 
+def proof_check(command):
+    """Where Text QA's task opens for a game without DazedTL's own checks:
+    the screen-proof skill's check before the review, whose findings join
+    it, given the helper's screen-proof *command*; the task ends with its
+    proof (launch_gate.final_section)."""
+    return (
+        "## Screen proof\n\n"
+        f"{launch_gate.screen_proof(command, 'ACE')} Before the review, take "
+        f"{launch_gate.proof_point('check')}, and record what it finds in "
+        "translated lines as observations for QA's review, as the README's "
+        f"coordinator steps describe. {launch_gate.PROOF_CHANGE}\n\n"
+    )
+
+
 # The RPG Maker instructions are written for MV/MZ; VX Ace keeps its data,
 # scripts and speaker names elsewhere, and the app's slip and layout checks
 # do not read it.
@@ -62,7 +76,9 @@ so speaker names are in the message text. The code-101 `param[4]` format, AutoNa
 micro-repair below do not apply, and the speaker slip check and `--fix-headers` read only code-101
 nameplates, so report the slips you find instead.
 """
-ACE_LAYOUT = """DazedTL's layout check plays MV/MZ games only: confirm the widths on screen by running the game yourself.
+ACE_LAYOUT = f"""DazedTL's layout check plays MV/MZ games only: confirm the widths on screen as the measurement steps say.
+The Text QA task takes {launch_gate.proof_point("check")}, and {launch_gate.POINTS["prove"]}, so they run only when
+the user runs that task, which is optional.
 """
 
 
@@ -121,6 +137,10 @@ class GuidedContext:
                 },
             }
         thorough = self.guided.saved_form(project_id)["thorough_investigation"]
+        # Set up and Line widths confirm the widths on screen in one text.
+        on_screen = launch_gate.on_screen(
+            native["engine"], helper_command(workspace, project_id, "screen-proof")
+        )
         # The setup task saves the reference games' overlaps, which may add
         # DazedTL's rules to the game's .gitignore.
         with (
@@ -147,6 +167,7 @@ class GuidedContext:
                     if name == "setup"
                     else {}
                 ),
+                **({"on_screen": on_screen} if name in ("setup", "wrap") else {}),
             )
         handoff = None
         if name == "walkthrough":
@@ -292,7 +313,10 @@ class GuidedContext:
                 Path(self.guided.backend.workflows.folder(native["id"])) / POINTER
             )
         else:
-            text += launch_gate.final_section(launch)
+            # VX Ace has no checks of its own, so the screen-proof skill's
+            # points open the task and close it (launch_gate.screen_proof).
+            proof = helper_command(workspace, project_id, "screen-proof")
+            text = proof_check(proof) + text + launch_gate.final_section(launch, proof)
         # Text QA, with the final check, is a Guided translation's last
         # assistant task; Release is the user's own.
         text += tool_feedback.closing(helper_command(workspace, project_id, "feedback"))

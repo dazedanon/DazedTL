@@ -370,12 +370,13 @@ class Workflows:
         self.folder(project_id)
         return documents_save(self.projects[project_id]["source"], changes)
 
-    def skill(self, project_id, name, thorough=False, first_look=""):
+    def skill(self, project_id, name, thorough=False, first_look="", on_screen=""):
         """One clipboard task; `thorough` runs its investigation as three blind passes,
-        and setup's `first_look` is its look at the untouched game (load_project_setup)."""
+        setup's `first_look` is its look at the untouched game, and setup's and the
+        Line widths task's `on_screen` how they confirm widths on screen (load_project_setup)."""
         self.folder(project_id)
         project = self.projects[project_id]
-        from util.skills import load_project_setup, load_clipboard_skill, load_walkthrough_skill, load_rpgmaker_qa_skill, build_known_speakers_context
+        from util.skills import load_project_setup, load_clipboard_skill, load_walkthrough_skill, load_rpgmaker_qa_skill, build_known_speakers_context, with_on_screen
         if name == "setup":
             text = self.documents(project_id)["glossary"]["text"]
             from util.reference_games import setup_reference_note
@@ -390,7 +391,7 @@ class Workflows:
                         if row and (not row[2].strip() or is_unverified_nameplate(row[2])):
                             pairs.append(row[:2])
             engine = "wolf" if project["engine"] == "WOLF" else "rpgmaker"
-            return load_project_setup(engine, prepend=build_known_speakers_context(engine, pairs) + ("" if engine == "wolf" else setup_reference_note(project["source"], project["data"])), thorough=thorough, first_look=first_look)
+            return load_project_setup(engine, prepend=build_known_speakers_context(engine, pairs) + ("" if engine == "wolf" else setup_reference_note(project["source"], project["data"])), thorough=thorough, first_look=first_look, on_screen=on_screen)
         if name == "walkthrough":
             return load_walkthrough_skill(project["source"], "WOLF RPG" if project["engine"] == "WOLF" else "RPG Maker " + project["engine"])
         if name == "qa":
@@ -398,7 +399,7 @@ class Workflows:
         files = {"wolf_speakers": "wolf_speakers.md", "advanced": "risky_codes.md", "wrap": "wrap_config.md"}
         if name not in files:
             raise ValueError("Unknown workflow skill.")
-        return f"Selected game: `{project['source']}`\nData folder: `{project['data']}`\n\n" + load_clipboard_skill(files[name])
+        return f"Selected game: `{project['source']}`\nData folder: `{project['data']}`\n\n" + with_on_screen(load_clipboard_skill(files[name]), on_screen)
 
     def phase(self, project_id, phase, sync):
         folder = self.folder(project_id)

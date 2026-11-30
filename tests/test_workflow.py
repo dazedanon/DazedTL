@@ -1714,7 +1714,9 @@ class WorkflowTests(unittest.TestCase):
         # Guided's Text QA task tells its assistant the same, in the same
         # words as Assistant-led's prompt, and has nobody wait for a look.
         command = helper_command(self.profile, self.identity, "launch-check")
-        section = launch_gate.final_section(command)
+        section = launch_gate.final_section(
+            command, helper_command(self.profile, self.identity, "screen-proof")
+        )
         self.assertIn(f"LAUNCH stands for `{command}`", section)
         self.assertIn(launch_gate.told("LAUNCH"), section)
         prompt = self.service.handoff(self.identity)["handoff"]

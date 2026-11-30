@@ -305,21 +305,7 @@ geometry rather than generic RPG Maker defaults whenever project code is availab
 8. Recommend one conservative shared width and one readable font size for each category. If the
    current font should remain unchanged, say `keep current` and report its measured size. Cite the
    files/functions/plugin parameters supporting every recommendation and give a confidence level.
-9. Confirm the result on screen for each text box the game draws text in, since one game can have
-   several of different widths, such as a plugin's help window narrower than the item screen's: run
-   the game without changing its files (a scratch copy or its script console can show test text),
-   show a message whose widest line is exactly `width` characters and fills `messageRows` rows, the
-   same under a face graphic at `faceWidth`, and a help or list text at `listWidth` in each window
-   that shows one, and capture each. Set each width from the narrowest box its text goes in.
-   Calculated geometry often differs
-   from what the player sees, so correct any value whose text is clipped, squeezed or wrapped by
-   the game, and capture again. When the game cannot run or be captured, keep the measured values
-   and say what was not seen. When the task gives the app's layout check command, use it: it shows
-   and captures these texts in the game's own windows and lists every text box with its width. Otherwise an RPG Maker MZ game also runs in a
-   browser served from its folder over local HTTP. A browser view without focus pauses the game, so set
-   `SceneManager.isGameActive = () => true`, wait for the title scene and
-   `DataManager.isDatabaseLoaded()` before `DataManager.setupNewGame()`, then step frames with
-   `SceneManager.updateMain()` and call `Graphics._app.render()` before each capture.
+9. {{ON_SCREEN}}
 
 `noteWidth` covers only the note bodies DazedTL wraps: {{WRAPPED_NOTE_TAGS}}.
 DazedTL keeps the source's line breaks in every other note text and never wraps it.

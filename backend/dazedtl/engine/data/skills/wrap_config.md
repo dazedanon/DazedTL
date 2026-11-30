@@ -34,21 +34,7 @@ I need `width`, `faceWidth`, `listWidth`, and `noteWidth`, the rows a message wi
    extra row. If no readable font and wrap width satisfies both, recommend
    pagination/manual reflow or a game-side window change. Do not claim that reducing the wrap
    width fixes vertical overflow; narrower wrapping usually creates more lines.
-7. Confirm the result on screen for each text box the game draws text in, since one game can have
-   several of different widths, such as a plugin's help window narrower than the item screen's: run
-   the game without changing its files (a scratch copy or its script console can show test text),
-   show a message whose widest line is exactly `width` characters and fills `messageRows` rows, the
-   same under a face graphic at `faceWidth`, and a help or list text at `listWidth` in each window
-   that shows one, and capture each. Set each width from the narrowest box its text goes in.
-   Calculated geometry often differs
-   from what the player sees, so correct any value whose text is clipped, squeezed or wrapped by
-   the game, and capture again. When the game cannot run or be captured, keep the measured values
-   and say what was not seen. When the task gives the app's layout check command, use it: it shows
-   and captures these texts in the game's own windows and lists every text box with its width. Otherwise an RPG Maker MZ game also runs in a
-   browser served from its folder over local HTTP. A browser view without focus pauses the game, so set
-   `SceneManager.isGameActive = () => true`, wait for the title scene and
-   `DataManager.isDatabaseLoaded()` before `DataManager.setupNewGame()`, then step frames with
-   `SceneManager.updateMain()` and call `Graphics._app.render()` before each capture.
+7. {{ON_SCREEN}}
 8. Recommend a readable font for each category. Use `keep current (<N>px)` when no game-side font
    change is needed; otherwise cite the exact plugin parameter or function that would change it.
 9. `noteWidth` covers only the note bodies DazedTL wraps: {{WRAPPED_NOTE_TAGS}}.

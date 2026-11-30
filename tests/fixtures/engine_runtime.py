@@ -353,7 +353,8 @@ try:
         # One investigation pass unless the user chose three; a prompt with
         # both, or three by default, triples the assistant's usage.
         standard, thorough = (
-            load_project_setup("rpgmaker", thorough=choice) for choice in (False, True)
+            load_project_setup("rpgmaker", thorough=choice, on_screen="Confirm.")
+            for choice in (False, True)
         )
         assert "One-pass discovery" in standard and "Launch exactly" not in standard
         assert "Launch exactly three" in thorough and "One-pass" not in thorough
