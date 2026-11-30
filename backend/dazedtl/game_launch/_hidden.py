@@ -41,7 +41,6 @@ screen's state, so the test scenarios reach both ways' reports on any Linux
 desktop (`twoWays` in scripts/testkit/scenarios.mjs).
 """
 
-import fcntl
 import json
 import os
 import re
@@ -93,6 +92,9 @@ WAYLAND = (
     f"the game is set to draw through Proton's Wayland driver ({WAYLAND_DRIVER}), "
     "whose windows a hidden display cannot read"
 )
+# Linux's alone, named this way for the type check, which also runs on
+# Windows, where the socket family does not exist.
+_UNIX = getattr(socket, "AF_UNIX", 1)
 # The session's own display and bus, which the hidden display replaces.
 SESSION = ("DISPLAY", "WAYLAND_DISPLAY", "WAYLAND_SOCKET", "XAUTHORITY")
 BUS = """<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-Bus Bus Configuration 1.0//EN"
@@ -361,18 +363,30 @@ def _runtime():
 
 def _sweep(runtime):
     """Removes the folders of hidden displays whose keeper is gone, as when
-    something ended the keeper itself by force. A folder younger than a
-    display's start may be one whose keeper is still starting."""
+    something ended the keeper itself by force: a keeper at work names its
+    folder on its command line. A folder younger than a display's start may
+    be one whose keeper is still starting."""
+    old = []
     for folder in runtime.glob(PREFIX + "*"):
         try:
-            if time.time() - folder.stat().st_mtime < START_SECONDS:
-                continue
-            with open(folder / "keeper.lock", "a", encoding="ascii") as lock:
-                # A keeper at work holds it.
-                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            if time.time() - folder.stat().st_mtime >= START_SECONDS:
+                old.append(folder)
         except OSError:
             continue
-        system.remove_tree(folder, missing_ok=True, ignore_errors=True)
+    if not old:
+        return
+    commands = []
+    for entry in os.scandir("/proc"):
+        if entry.name.isdigit():
+            try:
+                with open(f"/proc/{entry.name}/cmdline", "rb") as handle:
+                    commands.append(handle.read())
+            except OSError:
+                continue
+    for folder in old:
+        named = os.fsencode(str(folder)) + b"\0"
+        if not any(named in command for command in commands):
+            system.remove_tree(folder, missing_ok=True, ignore_errors=True)
 
 
 class Display:
@@ -599,7 +613,7 @@ class Display:
 
 def _answers(number, deadline):
     """Whether the X server of display *number* answers a client."""
-    client = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    client = socket.socket(_UNIX, socket.SOCK_STREAM)
     client.settimeout(max(0.1, min(ANSWER_SECONDS, deadline - time.monotonic())))
     try:
         client.connect(f"/tmp/.X11-unix/X{number}")

@@ -278,15 +278,18 @@ class RefusalTests(unittest.TestCase):
         gone, held, young = (self.runtime / f"{_hidden.PREFIX}{name}" for name in "abc")
         for folder in (gone, held, young):
             folder.mkdir()
-            (folder / "keeper.lock").touch()
         old = time.time() - 2 * _hidden.START_SECONDS
         for folder in (gone, held):
             os.utime(folder, (old, old))
-        import fcntl
-
-        with open(held / "keeper.lock", encoding="ascii") as lock:
-            fcntl.flock(lock, fcntl.LOCK_EX)
+        # A keeper at work names its folder on its command line.
+        keeper = subprocess.Popen(
+            [sys.executable, "-c", "import time; time.sleep(30)", str(held)]
+        )
+        try:
             _hidden._sweep(self.runtime)
+        finally:
+            keeper.kill()
+            keeper.wait()
         self.assertEqual(
             sorted(path.name for path in self.runtime.iterdir()),
             [held.name, young.name],
