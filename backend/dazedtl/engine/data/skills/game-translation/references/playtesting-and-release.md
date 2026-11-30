@@ -25,6 +25,7 @@ Each look ends in one fact, with what was started, where, and a sentence on what
   It says nothing about the game, so never report it as the game failing.
 - **Started, no picture**: the game's program came up, and nothing showed or pictured its window, for the reason the summary gives; `start` says what the start showed, which is all this look saw.
   Report those facts as that, and go on; like a look that could not look, it spends none of a step's two looks.
+  A game that closed by itself before any picture is judged as one whose window drew and then closed.
 - **Did not start**: the reason is the game's own file or its start.
 - **No window**: none came in time, or the game closed before one did.
 - **Blank picture**: the window's picture is blank or mostly blank.

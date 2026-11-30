@@ -45,8 +45,8 @@ that drew and stayed, and only while the real screen is on and unlocked
 order, a real screen not tried with its state (`dark`, which `dark()` reads
 now); the answer is the way whose window drew and stayed, else one whose
 window drew, else what the last way that could look returned, else the last
-on which the game ran, its summary then giving each way's. Elsewhere the real screen is the one way, and a look
-answers as it always has. A game already running, or a start refused before
+on which the game ran, its summary then giving each way's. Elsewhere the
+real screen is the one way, and a look answers as it always has. A game already running, or a start refused before
 anything ran, answers for every way at once, its `screen` empty.
 
 What it promises, whatever the desktop (the modules beside this one say how
@@ -515,16 +515,23 @@ def _watch(desktop, name, stopped, progress, least, ran) -> tuple[dict[str, Any]
             **({"closed": True} if closed else {}),
         }, picture
 
-    def pause(seconds):
+    def pause(seconds, sample=False):
         """Waits, asking in between whether to stop: a stopped worker has
-        only a few seconds left to close the game in."""
+        only a few seconds left to close the game in. *sample* also tells
+        *ran* every POLL_SECONDS whether the game is still up, so the time
+        it ran is not cut short by a long wait between looks."""
         deadline = time.monotonic() + seconds
+        sampled = time.monotonic()
         while True:
             if stopped():
                 raise InterruptedError("The launch check ended early at your request.")
-            left = deadline - time.monotonic()
+            now = time.monotonic()
+            left = deadline - now
             if left <= 0:
                 return
+            if sample and now - sampled >= POLL_SECONDS:
+                sampled = now
+                ran.saw(desktop.game(), now)
             time.sleep(min(STOP_SECONDS, left))
 
     while True:
@@ -580,7 +587,7 @@ def _watch(desktop, name, stopped, progress, least, ran) -> tuple[dict[str, Any]
                     "window": _window(window, watched["since"] - started),
                     **({"hidden": True} if window.hidden else {}),
                 }, None
-            pause(LOOK_SECONDS)
+            pause(LOOK_SECONDS, sample=True)
             continue
         watched = None
         gone = not keys and desktop.ended() is not None
@@ -589,9 +596,11 @@ def _watch(desktop, name, stopped, progress, least, ran) -> tuple[dict[str, Any]
             if last:
                 return seen("game")
             if ran.window:
+                # No picture was taken, and the reason is the game's closing,
+                # not this computer's.
                 return {
                     "outcome": "cannot-look",
-                    "summary": f"{CANNOT}{name} showed a window titled "
+                    "summary": f"{name} showed a window titled "
                     f"“{ran.window['caption']}”, but the game closed before its "
                     "picture was taken.",
                 }, None

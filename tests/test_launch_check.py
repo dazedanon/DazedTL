@@ -385,8 +385,14 @@ class LookTests(Games):
 
     def test_a_window_that_drew_and_then_closed_says_so(self):
         folder, program = self.game(closes=1.5)
-        with mock.patch.object(game_launch, "STILL", 1000):
+        # A look waits LOOK_SECONDS between pictures; the time the game ran
+        # was cut to the last picture before it closed.
+        with (
+            mock.patch.object(game_launch, "STILL", 1000),
+            mock.patch.object(game_launch, "LOOK_SECONDS", 2.0),
+        ):
             answer, _capture = self.look(folder, program)
+        self.assertGreaterEqual(answer["start"]["seconds"], 1.2, answer)
         self.assertEqual(answer["outcome"], "seen", answer)
         self.assertFalse(answer["picture"]["blank"])
         self.assertTrue(answer["closed"])
@@ -1302,11 +1308,15 @@ class RecordTests(unittest.TestCase):
                 [json.dumps({"probes": of}), *(json.dumps({"id": i}) for i in ids)]
             )
 
-        def look(written=None):
+        def look(written=None, answer=None):
             def started(_program, _root, _capture, **_options):
                 if written is not None:
                     results.write_text(written, encoding="utf-8")
-                return {"outcome": "no-window", "summary": "None came."}
+                return answer or {
+                    "outcome": "no-window",
+                    "summary": "None came.",
+                    "start": {"ran": True, "seconds": 9.0, "ended": "forced"},
+                }
 
             with mock.patch.object(game_launch, "look", started):
                 return launch_check.run(
@@ -1345,6 +1355,15 @@ class RecordTests(unittest.TestCase):
                 self.assertEqual(
                     launch_check.read(self.root, [*self.paths, plugin]), saved
                 )
+        # A look that started nothing gave the self-test no start to answer
+        # on, so it says nothing of it.
+        for nothing in (
+            {"outcome": "running", "summary": "Open already."},
+            {"outcome": "cannot-look", "summary": "Locked."},
+        ):
+            saved = look(answer=nothing)
+            self.assertNotIn("probes", saved)
+            self.assertEqual(saved["summary"], nothing["summary"])
         # A patch no hook looks its text up for has no probes to answer.
         self.assertNotIn("probes", self.check())
 

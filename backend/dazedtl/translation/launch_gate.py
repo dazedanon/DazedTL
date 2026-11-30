@@ -183,7 +183,8 @@ STARTED_ONLY = (
     "When a look started the game and took no picture, its `start` and summary "
     "say what the start showed: whether the game's program came up, how long it "
     "ran, its window and how it ended. Report those facts as all it saw, and go "
-    "on."
+    "on; a game that closed by itself is judged as one whose window drew and "
+    "then closed."
 )
 # What a look's start is to a patch whose text a runtime hook looks up, in
 # the texts that look at a build: the start its self-test answers on.
@@ -918,14 +919,21 @@ def _next(step, saved, source):
             "it tried, which says nothing about the game. Say so in your report, "
             "with each reason, and go on."
         )
+    said = ""
     if state == "started":
-        return (
+        said = (
             "DazedTL started the game and took no picture of it, for the reason "
             "the summary gives for each way it tried. Its `start` and the summary "
             "say what the start showed: whether the game's program came up, how "
-            "long it ran, its window and how it ended. Say in your report that "
-            "this is all the look saw, with those facts, and go on."
+            "long it ran, its window and how it ended."
         )
+        if (check.get("start") or {}).get("ended") != "itself":
+            return (
+                f"{said} Say in your report that this is all the look saw, with "
+                "those facts, and go on."
+            )
+        # A game that closed by itself is judged as one that drew and closed.
+        said += " The game closed by itself, which may be the build's. "
     if state == "seen":
         return (
             f"Recorded. {unread} was not read: judge whether that screen should "
@@ -959,12 +967,12 @@ def _next(step, saved, source):
         )
     if step == UNTOUCHED:
         return (
-            "The game was like this before anything was done to it. Look at what "
-            "the summary says and any picture, tell the user plainly what you "
+            f"{said}The game was like this before anything was done to it. Look at "
+            "what the summary says and any picture, tell the user plainly what you "
             "make of it before any other work, and go on."
         )
     return (
-        "Judge what that means from the summary, any picture and what the "
+        f"{said}Judge what that means from the summary, any picture and what the "
         "untouched game did: the build, this computer, a launcher, a slow start, "
         "or a screen with no text. Fix what is the build's and look again; after "
         "the second look, report what you could not fix and go on."

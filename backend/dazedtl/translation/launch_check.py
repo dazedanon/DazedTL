@@ -149,7 +149,12 @@ def run(root, executable, paths, stopped, progress, waits=None):
         program, root, fresh, stopped=asked, progress=told, waits=waits
     )
     probes = None
-    if answering:
+    # Only a start on which the game ran is one its self-test could answer.
+    ran = any(
+        (entry.get("start") or {}).get("ran")
+        for entry in [answer, *(answer.get("tried") or [])]
+    )
+    if answering and ran:
         probes, said = answering()
         answer = {**answer, "summary": f"{answer['summary']} {said}"}
     # The record and its picture change together, once the look has
