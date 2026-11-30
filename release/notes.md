@@ -3,6 +3,7 @@
 ### Added
 
 - **Assistant-led:** your assistant now adds GameUpdate to RPG Developer Bakin games too, so players can update the patch.
+- **Assistant-led and VX Ace in Guided:** your assistant now checks, in a hidden copy of the game, that its text fits the boxes on screen.
 
 ### Changed
 
