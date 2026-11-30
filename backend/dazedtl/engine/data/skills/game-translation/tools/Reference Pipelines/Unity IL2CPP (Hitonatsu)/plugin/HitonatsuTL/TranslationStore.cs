@@ -35,10 +35,12 @@ namespace HitonatsuTL
             public string Template;       // EN template with {0},{1},...
             public string FirstLiteral;   // first literal chunk, used as a fast skip
             public int LiteralLen;        // total literal-anchor length, used to sort by specificity
+            public int[] Slots;           // Slots[g-1] = placeholder index captured by group g
         }
         private static readonly List<FormatPattern> _patterns = new List<FormatPattern>();
+        // .NET composite format: {index[,alignment][:format]}
         private static readonly Regex PlaceholderRe = new Regex(
-            @"\{\d+(?::[^{}]*)?(?:,-?\d+)?\}", RegexOptions.Compiled);
+            @"\{\d+(?:,-?\d+)?(?::[^{}]*)?\}", RegexOptions.Compiled);
 
         // captured runtime values can't contain Japanese — that's the
         // signature of a pattern over-matching. e.g. "{0}円" run against
@@ -242,26 +244,7 @@ namespace HitonatsuTL
                 }
                 if (!ok) continue;
 
-                // splice resolved captures into EN template
-                var sb = new StringBuilder(p.Template.Length + 16);
-                int idx = 0;
-                while (idx < p.Template.Length)
-                {
-                    var pm = PlaceholderRe.Match(p.Template, idx);
-                    if (!pm.Success || !pm.Groups[0].Success)
-                    {
-                        sb.Append(p.Template, idx, p.Template.Length - idx);
-                        break;
-                    }
-                    sb.Append(p.Template, idx, pm.Index - idx);
-                    int n = ExtractSlot(pm.Value);
-                    if (n >= 0 && n + 1 < resolved.Length && resolved[n + 1] != null)
-                        sb.Append(resolved[n + 1]);
-                    else
-                        sb.Append(pm.Value);
-                    idx = pm.Index + pm.Length;
-                }
-                translated = sb.ToString();
+                translated = Splice(p.Template, resolved, p.Slots);
                 if (depth == 0) _hitCache[original] = translated;
                 return true;
             }
@@ -293,6 +276,39 @@ namespace HitonatsuTL
             if (depth == 0) _missCache[original] = 0;
             translated = null;
             return false;
+        }
+
+        private static string Splice(string template, string[] resolved, int[] slots)
+        {
+            // slots[g-1] is the placeholder index the regex captured into group g,
+            // so "{1}は{0}" -> "{0} is {1}" resolves each {n} to the right capture
+            var sb = new StringBuilder(template.Length + 16);
+            int idx = 0;
+            while (idx < template.Length)
+            {
+                var pm = PlaceholderRe.Match(template, idx);
+                if (!pm.Success || !pm.Groups[0].Success)
+                {
+                    sb.Append(template, idx, template.Length - idx);
+                    break;
+                }
+                sb.Append(template, idx, pm.Index - idx);
+                int n = ExtractSlot(pm.Value);
+                int g = -1;
+                if (n >= 0 && slots != null)
+                {
+                    for (int si = 0; si < slots.Length; si++)
+                    {
+                        if (slots[si] == n) { g = si + 1; break; }
+                    }
+                }
+                if (g >= 1 && g < resolved.Length && resolved[g] != null)
+                    sb.Append(resolved[g]);
+                else
+                    sb.Append(pm.Value);
+                idx = pm.Index + pm.Length;
+            }
+            return sb.ToString();
         }
 
         /// <summary>
@@ -363,24 +379,7 @@ namespace HitonatsuTL
                     }
                     if (!ok) continue;
 
-                    // splice resolved captures into EN template
-                    int idx = 0;
-                    while (idx < p.Template.Length)
-                    {
-                        var pm = PlaceholderRe.Match(p.Template, idx);
-                        if (!pm.Success || !pm.Groups[0].Success)
-                        {
-                            sb.Append(p.Template, idx, p.Template.Length - idx);
-                            break;
-                        }
-                        sb.Append(p.Template, idx, pm.Index - idx);
-                        int n = ExtractSlot(pm.Value);
-                        if (n >= 0 && n + 1 < resolved.Length && resolved[n + 1] != null)
-                            sb.Append(resolved[n + 1]);
-                        else
-                            sb.Append(pm.Value);
-                        idx = pm.Index + pm.Length;
-                    }
+                    sb.Append(Splice(p.Template, resolved, p.Slots));
                     pos += m.Length;
                     matched = true;
                     anyTranslated = true;
@@ -421,6 +420,7 @@ namespace HitonatsuTL
             int idx = 0;
             int literalLen = 0;
             string firstLiteral = null;
+            var slots = new List<int>();
             while (idx < jpFormat.Length)
             {
                 var pm = PlaceholderRe.Match(jpFormat, idx);
@@ -444,6 +444,7 @@ namespace HitonatsuTL
                     firstLiteral = ""; // placeholder is at the start
                 }
                 sb.Append("(.*?)");
+                slots.Add(ExtractSlot(pm.Value));   // "{1}は{0}" captures groups for slots 1,0
                 idx = pm.Index + pm.Length;
             }
             // Two variants:
@@ -464,6 +465,7 @@ namespace HitonatsuTL
                 Template = enTemplate,
                 FirstLiteral = firstLiteral ?? "",
                 LiteralLen = literalLen,
+                Slots = slots.ToArray(),
             };
         }
 
