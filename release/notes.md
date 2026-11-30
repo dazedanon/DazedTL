@@ -7,3 +7,7 @@
 ### Changed
 
 - **Assistant-led:** a translated Bakin game now sets its own window menu and messages to English instead of following the system's language.
+
+### Fixed
+
+- **Assistant-led:** Unity patches no longer leave some lines with formatted numbers in Japanese, or show two values in a line swapped.
