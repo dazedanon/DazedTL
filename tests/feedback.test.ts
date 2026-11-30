@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { releaseBuild } from "../app/src/features/translation/apiRun.ts";
 import { FeedbackStore } from "../app/src/ui/feedbackStore.ts";
 import { busyBeside, jobStatusText } from "../app/src/ui/jobStatusText.ts";
 
@@ -55,4 +56,27 @@ test("a job's status beside its busy button shows only its progress", () => {
     jobStatusText(failed, { compact: true }).state,
     "Last run: failed",
   );
+});
+
+// Assistant-led's Release knew only the build its own visit started, so
+// leaving the tab while a ZIP was built and coming back showed no progress,
+// and no failure if the build then failed.
+test("Release's build reports beside its button whichever visit started it", () => {
+  const job = (id: string, action: string, status: string) => ({
+    id,
+    kind: "operation" as const,
+    action,
+    status,
+  });
+  // Newest first, as a project's state lists them.
+  const jobs = [
+    job("assistant's patch", "release_patch", "running"),
+    job("game at work", "release", "running"),
+    job("patch failed", "package", "failed"),
+    job("older game", "release", "complete"),
+  ];
+  assert.equal(releaseBuild(jobs, "game")?.id, "game at work");
+  // The user's patch build, never the patch the assistant packages itself.
+  assert.equal(releaseBuild(jobs, "patch")?.id, "patch failed");
+  assert.equal(releaseBuild(jobs.slice(0, 1), "patch"), undefined);
 });

@@ -19,6 +19,23 @@ export function attemptJobs(state: TranslationState) {
   );
 }
 
+/** Release's builds as saved operations name them (assistant_release ACTIONS). */
+const BUILDS = { game: "release", patch: "package" };
+
+/**
+ * The build of Release's ZIP of *kind* that reports beside its button, among
+ * an attempt's jobs: the newest, whichever visit to the tab started it, so
+ * its progress and a failure stay there after leaving the tab and coming
+ * back. The assistant's own patch (release_patch) is none of them.
+ */
+export const releaseBuild = <
+  Job extends Pick<TranslationJob, "kind" | "action">,
+>(
+  jobs: Job[],
+  kind: keyof typeof BUILDS,
+) =>
+  jobs.find((job) => job.kind === "operation" && job.action === BUILDS[kind]);
+
 /**
  * Whether pages show a run: an estimate nobody approved only while it can
  * still be approved, not once it was discarded or a newer one replaced it.
