@@ -122,6 +122,8 @@ GAME = "game"
 HOME = "home"
 SET_ASIDE = "set-aside"
 CAPTURE = "look.png"
+# The prefix of a look's own folder in the copy's, for its picture and home.
+RUN = "run-"
 # The driver's folder at the copy's root.
 OUTPUT = "screen-proof"
 FILES = {
@@ -166,6 +168,13 @@ COPY_SPEED = 200_000_000
 _FICLONE = 0x40049409
 PNG = b"\x89PNG\r\n\x1a\n"
 SKIP = "Not looked at: {boxes}, because {why}."
+# Why a begin or look was stopped, by the reasons a stop names
+# (launch_gate STOPPED, RunStore.stop_reason).
+STOPPED = {
+    "asked": "a stop was asked for in DazedTL",
+    "yielded": "other work started in DazedTL, and a screen proof gives way to it",
+    "closed": "DazedTL closed",
+}
 NO_BOXES = "every text box of the game (no run has listed them yet)"
 
 
@@ -355,7 +364,12 @@ def _lock(workspace, project_id, kind):
     has it. Asked only once `_way` found no link."""
     folder = _place(workspace, project_id, kind).parent
     folder.mkdir(parents=True, exist_ok=True)
-    return hold(folder / f".{kind}.lock")
+    lock = folder / f".{kind}.lock"
+    if _linked(lock) or (os.path.lexists(lock) and not lock.is_file()):
+        raise ValueError(
+            f"{lock} is not the hold screen-proof keeps, so the copy is left alone."
+        )
+    return hold(lock)
 
 
 def _remove(workspace, project_id, kind, source=None, held=False):
@@ -390,7 +404,10 @@ def _remove(workspace, project_id, kind, source=None, held=False):
             )
     if not _inside(place, base):
         return False, f"{place} is outside DazedTL's workspace, so it stays"
-    lock = None if held else _lock(workspace, project_id, kind)
+    try:
+        lock = None if held else _lock(workspace, project_id, kind)
+    except ValueError as error:
+        return False, str(error).rstrip(".")
     if not held and lock is None:
         return False, (
             f"screen-proof is using or removing {place} now, so it stays until "
@@ -465,11 +482,15 @@ def _tidy(folder):
         system.rmdir(folder, ignore_errors=True)
 
 
-def sweep(workspace):
-    """Deletes the copies a crash left, as DazedTL starts, and keeps why any
-    stayed in LEFT, which `status` shows; returns those reasons too."""
-    said = _swept(workspace)
+def sweep(workspace, before=None):
+    """Deletes the copies a crash left, as DazedTL starts, made *before* it
+    started where that is given, so none a begin made since goes, and keeps
+    why any stayed in LEFT, which `status` shows; returns those reasons
+    too."""
+    said = _swept(workspace, before)
     left = Path(workspace) / LEFT
+    if _linked(left.parent):
+        return said
     with contextlib.suppress(OSError):
         if said:
             system.write_json(left, {"at": now(), "kept": said})
@@ -478,7 +499,7 @@ def sweep(workspace):
     return said
 
 
-def _swept(workspace):
+def _swept(workspace, before):
     base = Path(workspace) / COPIES
     for path in (base.parent, base):
         if _linked(path):
@@ -496,6 +517,10 @@ def _swept(workspace):
             said.append(f"{folder} is a link, so nothing was deleted there")
             continue
         for kind in KINDS:
+            mark = _mark(folder / kind) if (folder / kind).is_dir() else None
+            made = (mark or {}).get("made")
+            if before and isinstance(made, str) and made >= before:
+                continue
             _gone, why = _remove(workspace, name, kind)
             if why:
                 said.append(why)
@@ -902,24 +927,29 @@ _ELSEWHERE = re.compile(
 
 def _outside(place, copy):
     """Whether a saves.tsv *place* is outside the copy, which it is unless
-    it provably lies inside: a path relative to the copy that never climbs
-    out of it, or an absolute one inside it, Wine's Z: drive read as the
-    root on Linux. A registry key, another drive, a variable or the home
-    is outside, as is anything this cannot tell."""
+    it provably lies inside: a path relative to the copy whose first folder
+    or file is the copy's and that never climbs out of it, or an absolute
+    one inside it, Wine's Z: drive read as the root on Linux. A registry
+    key, another drive, a URL, a variable, the home or a folder of the
+    user's named from it, such as AppData, is outside, as is anything this
+    cannot tell."""
     text = place.strip()
-    if not text or "\0" in text or _ELSEWHERE.search(text):
+    if not text or "\0" in text or _ELSEWHERE.search(text) or ":" in text[2:]:
         return True
     if os.name != "nt" and re.match(r"[zZ]:[\\/]", text):
         text = "/" + text[3:]
     if os.name != "nt":
         text = text.replace("\\", "/")
-    if re.match(r"[A-Za-z]:", text) and os.name != "nt":
+    if ":" in text and os.name != "nt":
         return True
     path = Path(text)
     if not path.is_absolute():
-        if path.anchor or ".." in re.split(r"[\\/]+", text):
+        parts = [part for part in re.split(r"[\\/]+", text) if part not in ("", ".")]
+        if path.anchor or ".." in parts or not parts:
             return True
-        path = Path(copy) / path
+        if not os.path.lexists(Path(copy) / parts[0]):
+            return True
+        path = Path(copy).joinpath(*parts)
     try:
         return not _inside(path, copy)
     except OSError, ValueError:
@@ -1046,12 +1076,13 @@ def _png(output, name):
         return False
 
 
-def _import(entry, boxes, pictures, output, target):
+def _import(entry, boxes, pictures, output, source, folder):
     """Keeps a picture only for an instance no picture of this version
     shows yet, the tightest first, within the version's PICTURES_PER_VERSION;
-    copies each kept one into *target* and drops the rest. *entry* is the
-    version's part of the record, which it changes. Returns the kept
-    pictures, the dropped ones with why, and the boxes over the cap."""
+    copies each kept one into the *folder* of the game's PICTURES, in the
+    game in *source*, and drops the rest. *entry* is the version's part of
+    the record, which it changes. Returns the kept pictures, the dropped
+    ones with why, and the boxes over the cap."""
     shown = {}
     for row in pictures:
         shown.setdefault(row["file"], []).append(row["box"])
@@ -1086,10 +1117,11 @@ def _import(entry, boxes, pictures, output, target):
             dropped.append({"file": name, "why": "it is no PNG file in the output"})
             continue
         number = len(kept_list) + 1
-        saved = Path(target) / f"{number:02d}-{name}"
+        relative = f"{folder}/{number:02d}-{name}"
+        # Through no link the game folder holds on the way (project_path).
+        saved = project_path(source, f"{PICTURES}/{relative}", exists=False)
         saved.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(Path(output) / name, saved)
-        relative = f"{PurePosixPath(Path(target).name)}/{saved.name}"
         kept_list.append({"file": relative, "boxes": named, "at": now()})
         for box in new:
             pictured[box["key"]] = relative
@@ -1259,17 +1291,23 @@ def look(
         if linked:
             raise ValueError(f"{linked}, so the copy is not looked at.")
         _empty_output(target)
-        answer = game_launch.look(
-            program,
-            target,
-            place / CAPTURE,
-            stopped=stopped,
-            progress=progress,
-            ways=game_launch.HIDDEN_WAYS,
-            until=waited,
-            home=place / HOME,
-        )
-        system.unlink(place / CAPTURE, missing_ok=True)
+        # The look's picture and the run's home go into a folder made for
+        # this look alone, so nothing put in the copy's folder beforehand,
+        # such as a link, is written through; it goes with the look.
+        run = system.new_folder(place, RUN)
+        try:
+            answer = game_launch.look(
+                program,
+                target,
+                run / CAPTURE,
+                stopped=stopped,
+                progress=progress,
+                ways=game_launch.HIDDEN_WAYS,
+                until=waited,
+                home=run / HOME,
+            )
+        finally:
+            system.remove_tree(run, missing_ok=True, ignore_errors=True)
         return _kept(source, kind, point, copy, target, answer, waited)
     finally:
         held.close()
@@ -1299,7 +1337,8 @@ def _kept(source, kind, point, copy, target, answer, waited):
             boxes,
             tables["pictures.tsv"],
             output,
-            Path(source) / PICTURES / _version_slug(version),
+            source,
+            _version_slug(version),
         )
         if tables["boxes.tsv"]:
             record["boxes"] = {
@@ -1392,8 +1431,6 @@ def _kept(source, kind, point, copy, target, answer, waited):
 def stopped(workspace, project_id, source, why, step: str | None = "look"):
     """What a stopped look or begin (*step*) says, once its copies are
     removed."""
-    from .launch_gate import STOPPED
-
     removed = {"removed": [], "kept": []}
     with contextlib.suppress(ValueError, OSError):
         removed = end(workspace, project_id, source)
@@ -1567,6 +1604,9 @@ def notes(workspace, engine, text=None):
     if not slug:
         raise ValueError("Name the engine in letters or digits.")
     path = Path(workspace) / NOTES / f"{slug}.md"
+    for part in (path.parents[1], path.parent, path):
+        if _linked(part):
+            raise ValueError(f"{part} is a link, so no notes are read or kept there.")
     if text is not None:
         if not isinstance(text, str) or len(text.encode("utf-8")) > NOTES_LIMIT:
             raise ValueError(
@@ -1595,8 +1635,12 @@ def start_over(source, archive):
     with _changing(source) as record:
         record["looks"] = {}
         record["pictured"] = {}
-    pictures = Path(source) / PICTURES
-    if pictures.is_dir() and not _linked(pictures):
+    try:
+        # Through no link the game folder holds on the way (project_path).
+        pictures = project_path(source, PICTURES, exists=False)
+    except ValueError:
+        return
+    if pictures.is_dir():
         target = Path(archive) / "screen-proof-pictures"
         target.parent.mkdir(parents=True, exist_ok=True)
         system.replace(pictures, target)

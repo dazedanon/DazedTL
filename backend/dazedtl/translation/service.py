@@ -296,7 +296,10 @@ class Translation:
         # starts (screen_proof `sweep`), beside it, since a whole copy takes
         # a while; a failure there keeps nothing back.
         threading.Thread(
-            target=self._sweep, name="screen-proof sweep", daemon=True
+            target=self._sweep,
+            args=(screen_proof.now(),),
+            name="screen-proof sweep",
+            daemon=True,
         ).start()
         self.contacts = {}
         self.contact_lock = threading.Lock()
@@ -314,9 +317,9 @@ class Translation:
         # ask for; DazedTL's own files beside them are no plugin's.
         self.plugins = Digests(limit=64)
 
-    def _sweep(self):
+    def _sweep(self, started):
         with contextlib.suppress(OSError, ValueError):
-            screen_proof.sweep(self.workspace)
+            screen_proof.sweep(self.workspace, started)
 
     def project(self, identity):
         record = self.projects.get(identity)

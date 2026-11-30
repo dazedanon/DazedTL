@@ -394,6 +394,56 @@ class RemovalTests(Proofs):
                 else:
                     screen_proof.system.remove_tree(place)
 
+    def test_a_look_writes_its_picture_home_and_hold_through_no_link(self):
+        """Links put in the copy's folder where a look keeps its picture and
+        its run's home, or where its hold is, lead into the game and the
+        user's folders: the look writes through none of them."""
+        self.apart = True
+        victim = self.game / "victim.dat"
+        victim.write_text("a file of the game", encoding="utf-8")
+        users = self.scratch / "users-home"
+        users.mkdir()
+        self.begin()
+        place = self.place()
+        (place / "look.png").symlink_to(victim)
+        (place / "look.0.png").symlink_to(victim)
+        (place / "home").symlink_to(users, target_is_directory=True)
+
+        def fake(_program, _root, capture, **options):
+            # As game_launch does: the picture, and the game's saves in the
+            # home it was given (game_launch `home`).
+            Path(capture).write_bytes(PNG)
+            saves = Path(options["home"]) / "data/Stand-in game/save01.dat"
+            saves.parent.mkdir(parents=True)
+            saves.write_text("saved", encoding="utf-8")
+            return dict(RAN)
+
+        with mock.patch.object(game_launch, "look", fake):
+            facts = screen_proof.look(
+                self.workspace, PROJECT, self.game, "build", "measure"
+            )
+        self.assertTrue(facts["started"])
+        self.assertEqual(victim.read_text(encoding="utf-8"), "a file of the game")
+        self.assertEqual(list(users.iterdir()), [])
+        # The look's own folder went with it.
+        self.assertEqual(
+            sorted(path.name for path in place.iterdir()),
+            ["game", "home", "look.0.png", "look.png", screen_proof.MARK],
+        )
+        # A hold swapped for a link into the game is left alone.
+        made = self.game / "data/made-by-lock"
+        (place.parent / ".build.lock").unlink(missing_ok=True)
+        (place.parent / ".build.lock").symlink_to(made)
+        with self.assertRaisesRegex(ValueError, "not the hold"):
+            self.look()
+        self.assertFalse(os.path.lexists(made))
+        # Nor are notes kept through a link where the workspace keeps them.
+        notes = self.workspace / screen_proof.NOTES
+        notes.symlink_to(self.game, target_is_directory=True)
+        with self.assertRaisesRegex(ValueError, "is a link"):
+            screen_proof.notes(self.workspace, "Bakin", "A draft.")
+        self.assertFalse((self.game / "bakin.md").exists())
+
     def test_a_folder_without_its_mark_stays_and_a_copy_a_crash_left_goes(self):
         self.place().mkdir(parents=True)
         (self.place() / "save.dat").write_text("someone's", encoding="utf-8")
@@ -605,6 +655,8 @@ class SavesTests(Proofs):
         self.state("outside")
         self.assertIn("stated to save outside", self.look()["said"])
         self.state("inside")
+        # The game saved in the copy's own save folder.
+        (copy / "save").mkdir()
         listed = tsv(
             screen_proof.FILES["saves.tsv"],
             [{"place": "save/file1.rpgsave", "before": "-", "after": "12:3"}],
@@ -628,6 +680,7 @@ class SavesTests(Proofs):
         """A driver inside a Windows game under Wine names its saves as
         Windows paths; any place that may lie outside the copy is outside."""
         copy = Path(self.begin()["path"])
+        (copy / "save").mkdir()
         outside = [
             "C:\\users\\steamuser\\AppData\\Roaming\\Game\\save.dat",
             "C:\\users\\steamuser\\Documents\\My Games\\Game\\config.ini",
@@ -642,6 +695,12 @@ class SavesTests(Proofs):
             "HKEY_CURRENT_USER\\Software\\Company\\Game",
             str(self.scratch / "home/.config/game/save.dat"),
             "",
+            # A URL, a key under another top key, and the user's folders
+            # named from the profile, none of them the copy's.
+            "file:///home/someone/.config/game/save.dat",
+            "Wow6432Node\\Company\\Game",
+            "AppData\\Roaming\\Game\\save.dat",
+            "Documents/My Games/Game/save.dat",
         ]
         inside = ["save/file1.rpgsave", "save\\file1.rpgsave", str(copy / "save")]
         if os.name != "nt":
