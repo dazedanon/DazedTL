@@ -49,6 +49,17 @@ on which the game ran, its summary then giving each way's. Elsewhere the
 real screen is the one way, and a look answers as it always has. A game already running, or a start refused before
 anything ran, answers for every way at once, its `screen` empty.
 
+A look may be held to some ways (`ways`), as a screen proof's copy of a game
+is to the hidden ones (translation/screen_proof): where none of them is
+offered it answers `cannot-look` and starts nothing. It may be given a
+`home`, a folder that becomes the game's home, data, settings and temporary
+folders wherever the look runs the program itself (`own_home`): a program
+of this system on Linux, any program on a hidden desktop on Windows. A
+program another application opens keeps the home and the Wine prefix that
+application gives it, which the look cannot change. And it may be told to
+end once the game writes a file (`until`) rather than once its picture
+stands still, within LONGEST.
+
 What it promises, whatever the desktop (the modules beside this one say how
 each keeps them):
 
@@ -100,6 +111,8 @@ __all__ = [
     "alike",
     "dark",
     "look",
+    "own_home",
+    "running",
 ]
 
 # How long a game has to show its first window.
@@ -187,21 +200,58 @@ def dark():
     return _dark() if len(_ways()) > 1 else ""
 
 
-def _desktop(root, way=SCREEN, stopped=lambda: False, progress=lambda _message: None):
+def running(root):
+    """Whether a program of the game in the folder *root* runs now, as a
+    look reads it before it starts one."""
+    root = Path(os.path.realpath(root))
+    if sys.platform.startswith("linux"):
+        from ._linux import running as linux
+
+        return linux(root)
+    if os.name == "nt":
+        from ._windows import Desktop
+
+        return Desktop(root).running()
+    return False
+
+
+def own_home(executable):
+    """Whether a look here runs *executable* itself, so that a `home` it is
+    given is the game's: a program of this system on Linux, which runs as
+    it is, and any program on Windows' hidden desktop; not a Windows program
+    on Linux, which the application the desktop opens it with starts in the
+    home and Wine prefix that application picks."""
+    if sys.platform.startswith("linux"):
+        from ._linux import start
+
+        try:
+            return start(Path(os.path.realpath(executable))).direct
+        except NotStarted:
+            return False
+    return os.name == "nt"
+
+
+def _desktop(
+    root, way=SCREEN, stopped=lambda: False, progress=lambda _message: None, home=None
+):
     if sys.platform.startswith("linux"):
         from ._linux import Desktop
 
         if way == HIDDEN:
             from ._hidden import Display
 
-            return Desktop(root, hidden=lambda plan: Display(plan, stopped, progress))
+            return Desktop(
+                root,
+                hidden=lambda plan: Display(plan, stopped, progress),
+                home=home,
+            )
     elif os.name == "nt":
         from ._windows import Desktop
 
-        return Desktop(root, hidden=way == DESKTOP)
+        return Desktop(root, hidden=way == DESKTOP, home=home)
     else:
         raise CannotLook("it reads game windows on Windows and Linux only")
-    return Desktop(root)
+    return Desktop(root, home=home)
 
 
 def drawn(image):
@@ -234,7 +284,16 @@ def alike(first, second):
 
 
 def look(
-    executable, root, capture, *, stopped=lambda: False, progress=None, waits=None
+    executable,
+    root,
+    capture,
+    *,
+    stopped=lambda: False,
+    progress=None,
+    waits=None,
+    ways=None,
+    until=None,
+    home=None,
 ) -> dict[str, Any]:
     """Starts *executable*, a program of the game in the folder *root*, and
     answers what its window showed, saving the picture as the PNG *capture*.
@@ -244,10 +303,21 @@ def look(
     *progress* is told each step.
     *waits* holds, by way of looking, the seconds the untouched game took to
     its picture there, which a look that way waits at least.
+    *ways*, when given, are the only ways it may look; *until*, a file, ends
+    the look once the game writes it; *home*, a folder, holds the game's
+    home where the look runs the program itself (`own_home`).
     """
     progress = progress or (lambda _message: None)
     capture = Path(capture)
-    ways = _ways()
+    allowed, ways = ways, tuple(way for way in _ways() if ways is None or way in ways)
+    if not ways:
+        return {
+            "outcome": "cannot-look",
+            "summary": f"{CANNOT}this look may use only "
+            + " or ".join(f"a {way}" for way in allowed or ())
+            + ", which this computer does not offer now, so it started nothing.",
+            "screen": "",
+        }
     # Each way keeps its picture apart until one answers for the look.
     pictures = {
         way: capture
@@ -286,6 +356,8 @@ def look(
                 least,
                 way,
                 len(ways) > 1,
+                until=Path(until) if until else None,
+                home=Path(home) if home else None,
             )
             if final and not tried and len(ways) > 1:
                 # A game already open, or a start refused before anything
@@ -345,16 +417,17 @@ def _said(entry):
 
 
 def _look(
-    executable, root, capture, stopped, progress, least, way, named
+    executable, root, capture, stopped, progress, least, way, named, *, until, home
 ) -> tuple[dict[str, Any], bool]:
     """One way's look, and whether it answers for every way, as a game
     already running or a start refused before anything ran does. *named*
-    says the way in its progress, where there are two."""
+    says the way in its progress, where there are two; *until* and *home*
+    are `look`'s."""
     root = Path(os.path.realpath(root))
     executable = Path(os.path.realpath(executable))
     name = executable.name
     try:
-        desktop = _desktop(root, way, stopped, progress)
+        desktop = _desktop(root, way, stopped, progress, home)
     except CannotLook as error:
         return {"outcome": "cannot-look", "summary": f"{CANNOT}{error}."}, False
     try:
@@ -396,7 +469,9 @@ def _look(
             # Whatever ends the look from here on, the game is closed first.
             progress(f"Started {name} ({how})" + (f" on the {way}" if named else ""))
             try:
-                found, picture = _watch(desktop, name, stopped, progress, least, ran)
+                found, picture = _watch(
+                    desktop, name, stopped, progress, least, ran, until
+                )
             except CannotLook as error:
                 # The hidden way cannot show this game, or ended.
                 found, picture = (
@@ -473,11 +548,19 @@ def _ran_for(start):
     )
 
 
-def _watch(desktop, name, stopped, progress, least, ran) -> tuple[dict[str, Any], Any]:
+def _watch(
+    desktop, name, stopped, progress, least, ran, until=None
+) -> tuple[dict[str, Any], Any]:
     """Waits for the game's window and reads it, taking no picture to keep
     before *least* seconds, and tells *ran* what it sees of the start;
-    returns the answer's outcome fields and the picture to keep, if any."""
+    returns the answer's outcome fields and the picture to keep, if any.
+    Given *until*, a file, it reads on until the game writes that file,
+    within LONGEST, however still the picture stands."""
     started = time.monotonic()
+
+    def written():
+        return until is not None and until.exists()
+
     absent = None
     # The window being read, when it appeared and its looks.
     watched: dict[str, Any] | None = None
@@ -562,12 +645,17 @@ def _watch(desktop, name, stopped, progress, least, ran) -> tuple[dict[str, Any]
                 watched["still"] = watched["still"] + 1 if still else 0
                 watched["small"] = small
                 last = (window, picture, share, watched["since"] - started, small, now)
-                if watched["still"] >= STILL - 1 and now - started >= least:
+                if (
+                    until is None
+                    and watched["still"] >= STILL - 1
+                    and now - started >= least
+                ):
                     return seen("")
             waited = now - watched["since"]
             unread = not (last and last[0].key == window.key)
             if (
-                (waited >= SETTLE_SECONDS and now - started >= least)
+                (until is None and waited >= SETTLE_SECONDS and now - started >= least)
+                or written()
                 or now - started >= LONGEST_SECONDS
                 or (window.hidden and unread and waited >= HIDDEN_SECONDS)
             ):

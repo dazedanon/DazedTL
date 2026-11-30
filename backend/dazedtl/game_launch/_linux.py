@@ -7,6 +7,12 @@ for its type, found as the freedesktop rules say (mimeapps.list, then the
 applications that claim the type), which on the user's computer may be Wine,
 or a launcher such as Faugus that picks a Proton prefix by itself.
 
+A home of a look's own (game_launch `home`) reaches only a program that runs
+as it is, as its HOME, XDG folders and TMPDIR: an application that opens a
+Windows program finds its own runner and settings through them, and Faugus
+takes its prefix from its settings, never from WINEPREFIX, so it keeps the
+user's.
+
 The game's processes. A process is the game's when it runs a file of the
 game folder: its program is inside the folder, or it has one of the
 folder's files mapped, as Wine has the .exe and the DLLs it runs. Parentage
@@ -369,14 +375,58 @@ def _names(commands, spelling):
     return False
 
 
+def _runs(root, pid):
+    """Whether the process *pid* runs a file of the game folder *root*."""
+    inside = root + "/"
+    spared = tuple(inside + name + "/" for name in SPARED)
+    try:
+        program = os.readlink(f"/proc/{pid}/exe")
+    except OSError:
+        program = ""
+    if program.startswith(inside):
+        return True
+    maps = _read(f"/proc/{pid}/maps")
+    if os.fsencode(" " + inside) not in maps:
+        return False
+    return any(
+        path.startswith(inside) and not path.startswith(spared) for path in _mapped(pid)
+    )
+
+
+def running(root):
+    """Whether a program of the game folder *root* runs now."""
+    return any(_runs(str(root), pid) for pid, _started in _table())
+
+
+def homed(variables, home):
+    """*variables* with the game's home, data, settings, state, cache and
+    temporary folders inside the folder *home*, each made where missing."""
+    folders = {
+        "HOME": "home",
+        "XDG_CONFIG_HOME": "config",
+        "XDG_DATA_HOME": "data",
+        "XDG_STATE_HOME": "state",
+        "XDG_CACHE_HOME": "cache",
+        "TMPDIR": "tmp",
+    }
+    variables = dict(variables)
+    for name, part in folders.items():
+        folder = Path(home) / part
+        folder.mkdir(parents=True, exist_ok=True)
+        variables[name] = str(folder)
+    return variables
+
+
 class Desktop:
     """This Linux desktop for one look at the game in *root*: on the
     session's own display, or on the hidden display *hidden* starts for the
-    game's start plan, as `begin` asks it to."""
+    game's start plan, as `begin` asks it to. A program it runs itself gets
+    its home in the folder *home* where one is given (game_launch `home`)."""
 
-    def __init__(self, root, hidden=None):
+    def __init__(self, root, hidden=None, home=None):
         self.root = str(root)
         self.hidden = hidden
+        self.home = home
         self.display = None
         # The session's own display, which a game started on a hidden one
         # must never reach.
@@ -419,25 +469,11 @@ class Desktop:
     # The game's processes
 
     def _runs(self, pid):
-        inside = self.root + "/"
-        spared = tuple(inside + name + "/" for name in SPARED)
-        try:
-            program = os.readlink(f"/proc/{pid}/exe")
-        except OSError:
-            program = ""
-        if program.startswith(inside):
-            return True
-        maps = _read(f"/proc/{pid}/maps")
-        if os.fsencode(" " + inside) not in maps:
-            return False
-        return any(
-            path.startswith(inside) and not path.startswith(spared)
-            for path in _mapped(pid)
-        )
+        return _runs(self.root, pid)
 
     def running(self):
         """Whether the game runs already, started by someone else."""
-        return any(self._runs(pid) for pid, _started in _table())
+        return running(self.root)
 
     def begin(self, executable):
         """Starts the game; raises NotStarted with the reason, and on a
@@ -445,6 +481,8 @@ class Desktop:
         start, before the game is started."""
         plan = start(executable)
         variables = environment()
+        if self.home and plan.direct:
+            variables = homed(variables, self.home)
         if self.hidden:
             self.display = self.hidden(plan)
             self.x11 = X11(self.display.name)

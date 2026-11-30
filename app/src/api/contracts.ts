@@ -2392,6 +2392,14 @@ export type LaunchCheckReply = {
   problem?: LaunchProblem | null;
 };
 
+/** A screen proof's step (translation/screen_proof): the operation a
+begin or look runs as, or the `answer` of a step that runs none, a look
+past its budget included, as the module's docstring describes it. */
+export type ScreenProofReply = {
+  operation?: TranslationJob;
+  answer?: Record<string, unknown>;
+};
+
 /** A launch check step's picture, as a data URL. */
 export type LaunchPictureFile = {
   url: string;
@@ -3950,6 +3958,22 @@ export type LaunchCheckRequest = {
   problem?: string;
 };
 
+export type ScreenProofRequest = {
+  project_id: string;
+  step: "begin" | "look" | "status" | "save" | "notes" | "end";
+  original?: boolean;
+  executable?: string;
+  copy?: "build" | "original";
+  point?: "measure" | "check" | "prove" | "change";
+  until?: string;
+  driver?: "works" | "skipped";
+  saves?: "inside" | "outside";
+  why?: string;
+  files?: string[];
+  engine?: string;
+  text?: string;
+};
+
 export type LaunchPictureRequest = {
   project_id: string;
   step: "untouched" | "canary" | "final";
@@ -4411,6 +4435,10 @@ export type RpcContract = {
   translation_launch_check: {
     request: LaunchCheckRequest;
     response: LaunchCheckReply;
+  };
+  translation_screen_proof: {
+    request: ScreenProofRequest;
+    response: ScreenProofReply;
   };
   translation_update_task: { request: ProjectRequest; response: UpdateTask };
   translation_release: {

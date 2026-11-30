@@ -38,6 +38,11 @@ from . import hook_probes
 from .files import bound, project_path, read_json, unchanged
 
 ACTION = "launch_check"
+# A screen proof's begin and look (screen_proof), which start or copy the
+# game as a look does: like a look, each gives way to other work and no
+# screen shows it, and it is never a launch check's look.
+SCREEN_PROOF = "screen_proof"
+LOOKS = (ACTION, SCREEN_PROOF)
 LABEL = "Check that the game starts"
 FOLDER = ".dazedtl/launch-check"
 RECORD = FOLDER + "/record.json"
@@ -63,7 +68,7 @@ NATIVE = {"", ".sh", ".x86_64", ".x86", ".appimage"}
 def unshown(jobs):
     """*jobs* as a screen shows them, without the looks: a look is the
     assistant's tool, which no screen shows (launch_gate)."""
-    return [job for job in jobs if job.get("action") != ACTION]
+    return [job for job in jobs if job.get("action") not in LOOKS]
 
 
 def programs(root):

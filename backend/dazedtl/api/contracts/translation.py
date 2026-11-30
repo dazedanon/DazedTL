@@ -965,6 +965,15 @@ class LaunchCheckReply(TypedDict):
     problem: NotRequired[LaunchProblem | None]
 
 
+class ScreenProofReply(TypedDict):
+    """A screen proof's step (translation/screen_proof): the operation a
+    begin or look runs as, or the `answer` of a step that runs none, a look
+    past its budget included, as the module's docstring describes it."""
+
+    operation: NotRequired[TranslationJob]
+    answer: NotRequired[dict[str, object]]
+
+
 class LaunchPictureFile(TypedDict):
     """A launch check step's picture, as a data URL."""
 

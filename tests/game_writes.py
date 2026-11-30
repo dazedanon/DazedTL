@@ -20,6 +20,7 @@ from pathlib import Path
 
 from dazedtl.compatibility import original_files
 from dazedtl.compatibility.game_write import unrecorded, write_game, writing
+from dazedtl.translation import screen_proof
 
 APP = str(Path(__file__).resolve().parents[1] / "backend/dazedtl") + os.sep
 ENGINE = APP + "engine" + os.sep
@@ -188,6 +189,12 @@ def _hook(event, args):
     # A release staged for a game update is a copy of the new version in the
     # workspace's translation/projects/<project>/incoming, never the game.
     if root.parent.name == "incoming" and root.parents[2].name == "projects":
+        return
+    # So is a screen proof's copy in the workspace's
+    # screen-proof/copies/<project>/<kind>/game (translation/screen_proof).
+    if root.name == screen_proof.GAME and root.parents[2].as_posix().endswith(
+        screen_proof.COPIES
+    ):
         return
     relative = path.relative_to(root).as_posix()
     if relative == ".git" or relative.startswith(".git/"):

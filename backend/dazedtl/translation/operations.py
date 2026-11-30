@@ -247,6 +247,31 @@ def execute(engine, workspace, job, plan, stopped, progress=lambda _message: Non
             arguments.get("everything") is True,
             progress,
         )
+    if plan["action"] == launch_check.SCREEN_PROOF:
+        # A screen proof writes its copies in the workspace and its record
+        # in the game's .dazedtl, neither a checkpoint.
+        from . import screen_proof
+
+        try:
+            return screen_proof.run(
+                workspace,
+                job["project_id"],
+                Path(plan["source"]),
+                plan["arguments"],
+                plan.get("paths") if isinstance(plan.get("paths"), list) else [],
+                stopped,
+                progress,
+            )
+        except InterruptedError:
+            raise launch_gate.Stopped(
+                screen_proof.stopped(
+                    workspace,
+                    job["project_id"],
+                    Path(plan["source"]),
+                    RunStore(workspace).stop_reason(job["id"]),
+                    plan["arguments"].get("step"),
+                )
+            ) from None
     if plan["action"] == launch_check.ACTION:
         # The launch check writes only its record and picture, and the
         # game whatever it writes on any run: neither is a checkpoint.
