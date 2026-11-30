@@ -26,6 +26,7 @@ import { Message } from "../../ui/Feedback";
 import { Modal } from "../../ui/Modal";
 import { PageBody } from "../../ui/PageLayout";
 import { ReleaseContent, ReleaseReview } from "../guided/Release";
+import { attemptJobs, releaseBuild } from "./apiRun";
 
 const builds = { game: "release-build:game", patch: "release-build:patch" };
 
@@ -114,9 +115,7 @@ export function ReleaseTab({
     preview: ReleasePreview;
     inspect: boolean;
   } | null>(null);
-  // The build this visit started reports beside its button.
-  const [started, setStarted] = useState<Record<string, string>>({});
-  const job = state.jobs.find((item) => item.id === started[kind]);
+  const job = releaseBuild(attemptJobs(state), kind);
   const artifact = release.artifacts.find((item) => item.kind === kind);
   const edit = (change: Partial<AssistantReleaseForm>) =>
     form.session.edit((current) => ({ ...current, ...change }));
@@ -142,13 +141,12 @@ export function ReleaseTab({
               ? patchWaiting(state)
               : "";
   const startBuild = async (preview: ReleasePreview) => {
-    const built = await api.translation.releaseBuild(
+    await api.translation.releaseBuild(
       projectId,
       kind,
       preview.plan,
       preview.sha256,
     );
-    setStarted((current) => ({ ...current, [kind]: built.id }));
     setReview(null);
   };
   // Building reads the archive's contents first: a patch is always

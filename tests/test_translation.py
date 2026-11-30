@@ -4,7 +4,9 @@ import json
 import os
 import stat
 import tempfile
+import time
 import unittest
+from contextlib import suppress
 from copy import deepcopy
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -18,7 +20,7 @@ from dazedtl.storage import WorkspaceLock, write_json
 from dazedtl.translation import jobs, organize
 from dazedtl.translation import results as result_files
 from dazedtl.translation.files import digest, project_path
-from dazedtl.translation.jobs import Jobs, RunStore, scratch
+from dazedtl.translation.jobs import Jobs, Progress, RunStore, scratch
 from dazedtl.translation.project import ProjectWorkspace, scope
 from dazedtl.translation.requests import (
     LINE_KEYS,
@@ -1135,6 +1137,57 @@ class TranslationTests(unittest.TestCase):
         process.exited = True
         jobs.reconcile()
         self.assertFalse(scratch(stopped["id"]).exists())
+
+    def test_an_operations_record_names_the_file_it_is_on_however_long_it_takes(self):
+        # A clean game ZIP's build passed thirty small files in a moment and
+        # then spent 85 seconds on a 2 GB one. Its record, saved at most once
+        # in half a second, named a small file for all that time, since the
+        # big file's message came too soon after a save and the worker said
+        # nothing more until the file was done.
+        job = self.store.create(
+            "project", {"version": 1, "kind": "operation", "source": str(self.game)}
+        )
+        progress = Progress(self.store, job, seconds=0.05)
+        self.addCleanup(progress.close)
+
+        def message():
+            return self.store.record(job["id"])["message"]
+
+        for said in (
+            "28/163 · WAVLoader.dlp",
+            "36/163 · a.dll",
+            "37/163 · data.rbpack",
+        ):
+            progress(said)
+        # The worker is inside the big file now.
+        deadline = time.monotonic() + 2
+        while message() != "37/163 · data.rbpack" and time.monotonic() < deadline:
+            time.sleep(0.01)
+        self.assertEqual(message(), "37/163 · data.rbpack")
+        # A message still waiting as the operation ends never replaces how
+        # it ended, which would leave a finished build at work on screen.
+        progress("38/163 · dxil.dll")
+        progress.close()
+        job.update(status="complete", message="Build clean game ZIP completed.")
+        self.store.save(job)
+        time.sleep(0.1)
+        self.assertEqual(
+            self.store.record(job["id"])["message"], "Build clean game ZIP completed."
+        )
+        # One error from a late save must not end the late saves, or every
+        # message that comes too soon is dropped again from then on.
+        late = Progress(self.store, job, seconds=0.05)
+        self.addCleanup(late.close)
+        late("36/163 · a.dll")
+        with patch.object(self.store, "save", side_effect=RuntimeError("odd")):
+            # On a slow machine this call may be the one that saves, and fails.
+            with suppress(RuntimeError):
+                late("37/163 · data.rbpack")
+            time.sleep(0.12)
+        deadline = time.monotonic() + 2
+        while message() != "37/163 · data.rbpack" and time.monotonic() < deadline:
+            time.sleep(0.01)
+        self.assertEqual(message(), "37/163 · data.rbpack")
 
     def look(self, manager, step="final", gives_way=True):
         """A launch check's look at work for the project, its worker stood

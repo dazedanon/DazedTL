@@ -5,7 +5,7 @@
 // js/plugins.js, values to System.json, fields to database entries
 // (`database`: file, entry ID, fields), maps to MapInfos.json, events to
 // Map001 and commands to the village chief's event there, add random
-// pictures or PNG images, start an empty Git repository, and set the stand-in provider's
+// pictures, a few of them large, or PNG images, start an empty Git repository, and set the stand-in provider's
 // mode, such as lines it refuses. makeRelease builds the developer's next
 // version of a game.
 import crypto from "node:crypto";
@@ -358,12 +358,19 @@ export function addVariant(game, name) {
     // Random bytes, which no compression shrinks, as images and audio are.
     const folder = path.join(game, "img/pictures");
     fs.mkdirSync(folder, { recursive: true });
-    const { files, megabytes } = variant.assets;
+    const { files, megabytes, large } = variant.assets;
     const size = Math.floor((megabytes * 1024 * 1024) / files);
+    // `large.files` of the pictures, spread evenly among the others, are
+    // `large.megabytes` each instead.
+    const every = large ? Math.floor(files / (large.files + 1)) : 0;
     for (let index = 0; index < files; index += 1)
       fs.writeFileSync(
         path.join(folder, `picture${String(index).padStart(5, "0")}.png`),
-        crypto.randomBytes(size),
+        crypto.randomBytes(
+          every && (index + 1) % every === 0 && index + 1 <= every * large.files
+            ? large.megabytes * 1024 * 1024
+            : size,
+        ),
       );
   }
   if (variant.images) {

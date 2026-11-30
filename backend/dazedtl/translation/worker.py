@@ -28,7 +28,7 @@ from dazedtl.storage import WorkspaceError, WorkspaceLock
 from dazedtl.translation import launch_gate, progress_report
 from dazedtl.translation.compilation import verify_compilation
 from dazedtl.translation.files import verify_evidence
-from dazedtl.translation.jobs import RunStore
+from dazedtl.translation.jobs import Progress, RunStore
 from dazedtl.translation.operations import execute, lifecycle, require_run_baseline
 from dazedtl.translation.ownership import alive
 from dazedtl.translation.project import ProjectWorkspace, scope
@@ -93,19 +93,15 @@ def run_locked(workspace, identity, store):
             if plan["kind"] == "operation":
                 if plan.get("evidence"):
                     verify_evidence(plan["source"], plan["evidence"])
-                last_update = 0.0
                 progressed = watch_action(plan["action"])
                 stopped = every(0.2, lambda: store.stopped(identity))
+                said = Progress(store, job)
 
                 def update(message):
-                    nonlocal last_update
                     progressed()
                     if stopped():
                         raise InterruptedError(stopped_note(plan["action"]))
-                    if time.monotonic() - last_update >= 0.5:
-                        job["message"] = str(message)[:1000]
-                        store.save(job)
-                        last_update = time.monotonic()
+                    said(message)
 
                 try:
                     result = execute(
@@ -119,6 +115,8 @@ def run_locked(workspace, identity, store):
                 finally:
                     # Ending also closes a stall it recorded.
                     progressed()
+                    # However it ended, that is the next thing saved.
+                    said.close()
                 # Native dataclasses can contain Paths; public records contain only JSON.
                 result = json.loads(
                     json.dumps(
