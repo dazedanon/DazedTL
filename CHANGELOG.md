@@ -3,6 +3,24 @@
 Every DazedTL release, newest first, in the [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) format.
 [release.mjs](scripts/release.mjs) writes each entry from [release/notes.md](release/notes.md).
 
+## [2.78.0] - 2026-11-30
+
+### Added
+
+- **Assistant-led:** your assistant now adds GameUpdate to RPG Developer Bakin games too, so players can update the patch.
+- **Assistant-led and VX Ace in Guided:** your assistant can now check, in a hidden copy of the game, that its text fits on screen.
+
+### Changed
+
+- **Assistant-led:** a translated Bakin game now sets its own window menu and messages to English instead of following the system's language.
+
+### Fixed
+
+- **Release:** a game that states no version no longer shows "vinitial-unversioned" in its window title.
+- **Assistant-led:** Unity patches no longer leave some lines with formatted numbers in Japanese, or show two values in a line swapped.
+- **Assistant-led:** a backslash in translated text, such as in a save path, is no longer written doubled in games not made with RPG Maker.
+- **Assistant-led:** a ZIP build's progress no longer stops on an earlier file while a large one is packed, and stays when you return to Release.
+
 ## [2.77.1] - 2026-11-30
 
 ### Fixed
@@ -1863,6 +1881,7 @@ Every DazedTL release, newest first, in the [Keep a Changelog](https://keepachan
 - The first release of DazedTL as a desktop app, installed from a ZIP with a START launcher and updated from inside the app.
 - **Guided steps** for RPG Maker MV, MZ and VX Ace games, and **Assistant-led** for any game.
 
+[2.78.0]: https://github.com/dazedanon/DazedTL/compare/v2.77.1...v2.78.0
 [2.77.1]: https://github.com/dazedanon/DazedTL/compare/v2.77.0...v2.77.1
 [2.77.0]: https://github.com/dazedanon/DazedTL/compare/v2.76.0...v2.77.0
 [2.76.0]: https://github.com/dazedanon/DazedTL/compare/v2.75.0...v2.76.0
