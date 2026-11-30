@@ -374,12 +374,12 @@ class Spy:
 
     def __init__(self, test):
         self.displays, self.game = [], set()
-        display, game = _hidden.Display, _linux.Desktop.game
+        start, game = _hidden.Display._start, _linux.Desktop.game
 
-        def started(*arguments):
-            made = display(*arguments)
-            self.displays.append(made)
-            return made
+        def started(display, *arguments):
+            # Kept also when the display's start is stopped or fails.
+            self.displays.append(display)
+            return start(display, *arguments)
 
         def found(desktop):
             keys = game(desktop)
@@ -387,7 +387,7 @@ class Spy:
             return keys
 
         for patched in (
-            mock.patch.object(_hidden, "Display", started),
+            mock.patch.object(_hidden.Display, "_start", started),
             mock.patch.object(_linux.Desktop, "game", found),
         ):
             patched.start()
@@ -631,15 +631,22 @@ class KWinTests(unittest.TestCase):
         self.assertLeftNothing()
 
     def test_a_look_that_gives_way_takes_the_hidden_display_down(self):
-        folder, program = self.game(stays=True)
-        said = []
+        # Stopped while the display starts, and once the game's window shows.
+        for moment in ("Starting a hidden display", "Found the window"):
+            with self.subTest(moment=moment):
+                folder, program = self.game(stays=True)
+                said, stops = [], []
 
-        def stopped():
-            return any("Found the window" in message for message in said)
+                def stopped(moment=moment, said=said, stops=stops):
+                    if any(moment in message for message in said):
+                        stops.append(time.monotonic())
+                    return bool(stops)
 
-        with self.assertRaises(InterruptedError):
-            self.look(folder, program, stopped=stopped, progress=said.append)
-        self.assertLeftNothing()
+                with self.assertRaises(InterruptedError):
+                    self.look(folder, program, stopped=stopped, progress=said.append)
+                # The app ends a stopped worker four seconds after asking.
+                self.assertLess(time.monotonic() - stops[0], 4)
+                self.assertLeftNothing()
 
     def test_a_look_whose_worker_is_killed_leaves_nothing_behind(self):
         # The app ends a worker by force when it does not stop in time, and

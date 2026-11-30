@@ -406,8 +406,9 @@ class Display:
         progress("Starting a hidden display")
         try:
             self._start(runtime, self.screen, stopped)
-        except BaseException:
-            self.close()
+        except BaseException as error:
+            # A stopped worker has a few seconds left: its keeper finishes.
+            self.close(hurried=isinstance(error, InterruptedError))
             raise
 
     def _wine(self, stopped):
