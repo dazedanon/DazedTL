@@ -276,7 +276,7 @@ def report(
             row["shown"] = False
             row["why"] = f"Its room and tightest line are as the check proved on {record.proven_at(found['id'])}."
             if kept.get("capture"):
-                row["capture"] = relative(record.capture(kept["capture"]), out)
+                row["capture"] = record.lend(kept["capture"], out)
         else:
             row["shown"] = True
             row["why"] = _WHY.get(found.get("why", ""), found.get("why", ""))
@@ -521,6 +521,17 @@ class Record:
         assert self.folder is not None
         return self.folder / name
 
+    def lend(self, name: str, out: Path) -> str:
+        """A copy of a capture the record keeps in the report's folder
+        *out*, relative to it, so the report keeps its captures after a
+        later check replaces the record's."""
+        source = self.capture(name)
+        copy = out / "captures" / f"proven-{name}"
+        if source.is_file() and not copy.is_file():
+            copy.parent.mkdir(parents=True, exist_ok=True)
+            system.write_bytes(copy, system.read_bytes(source))
+        return relative(copy, out)
+
     def answer(self, widths: dict[str, int], headroom: int, out: Path) -> dict[str, Any]:
         """The record's boxes as a check that started nothing reports them:
         each as proven, with its capture, relative to the report's folder
@@ -543,7 +554,7 @@ class Record:
             row["shown"] = False
             row["why"] = f"Nothing changed since the check proved it on {self.proven_at(box_id)}."
             if kept.get("capture"):
-                row["capture"] = relative(self.capture(kept["capture"]), out)
+                row["capture"] = self.lend(kept["capture"], out)
             narrower = _narrower(row, widths)
             if narrower:
                 row["narrower"] = narrower
@@ -575,9 +586,7 @@ class Record:
         kept = self.probes().get(row.get("stop", ""), {})
         if kept.get("capture"):
             row["capture"] = f"proven-{row['stop']}"
-            captures.append(
-                {"name": row["capture"], "file": relative(self.capture(kept["capture"]), out)}
-            )
+            captures.append({"name": row["capture"], "file": self.lend(kept["capture"], out)})
 
     def save(
         self,

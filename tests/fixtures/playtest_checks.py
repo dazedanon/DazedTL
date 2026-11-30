@@ -1145,6 +1145,8 @@ assert [(check["shown"], check["skipped"]) for check in checks] == [
 ], checks
 assert checks[0]["unfinished"] and not checks[1].get("answered"), checks[:2]
 assert checks[2]["answered"] and "Nothing changed" in checks[2]["boxes"][0]["why"]
-kept = (temporary / "layout-3" / checks[3]["boxes"][0]["capture"]).resolve()
-assert kept.parent == record.with_suffix("").resolve() and kept.is_file(), kept
+# A box skipped as proven keeps the record's capture, copied into its report,
+# which keeps it when a later check replaces the record's.
+kept = temporary / "layout-3" / checks[3]["boxes"][0]["capture"]
+assert kept.parent == temporary / "layout-3" / "captures" and kept.is_file(), kept
 print("ok")
