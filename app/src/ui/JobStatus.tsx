@@ -1,34 +1,24 @@
 import { Check, LoaderCircle } from "lucide-react";
 import type { TranslationJob } from "../api/contracts";
 import { ExpandableText } from "./ExpandableText";
-
-import { sentence } from "./displayText";
+import { jobStatusText } from "./jobStatusText";
 
 export function JobStatus({
   job,
   compact = false,
+  progressOnly = false,
 }: {
   job: Pick<TranslationJob, "label" | "status" | "message">;
   compact?: boolean;
+  /** With compact, beside a busy button, which already says the job is at
+   * work: only its progress shows, and nothing until it has some. */
+  progressOnly?: boolean;
 }) {
-  const active = job.status === "running" || job.status === "waiting";
-  // Older saved operations also carry generic completion wording. Keep any
-  // useful detail following it without repeating the heading and state.
-  // A job that has just started says "Starting…" until it has progress to
-  // report; beside its own "Running" that is one state said twice.
-  const message =
-    active && job.message.trim() === "Starting…" ? "" : job.message.trim();
-  const completion =
-    job.status === "complete"
-      ? [`${job.label} completed.`, `Completed: ${job.label}`].find(
-          (prefix) =>
-            message === prefix ||
-            (message.startsWith(prefix) &&
-              /^\s/.test(message.slice(prefix.length))),
-        )
-      : undefined;
-  const detail = completion ? message.slice(completion.length).trim() : message;
-  const state = job.status.replaceAll("_", " ");
+  const { active, state, detail } = jobStatusText(job, {
+    compact,
+    progressOnly,
+  });
+  if (progressOnly && !detail) return null;
 
   const stateLabel = (
     <span className="job-status-state" data-state={job.status}>
@@ -41,13 +31,13 @@ export function JobStatus({
       ) : job.status === "complete" ? (
         <Check size={15} aria-hidden="true" />
       ) : null}
-      {compact && !active ? `Last run: ${state}` : sentence(state)}
+      {state}
     </span>
   );
 
   return (
     <div
-      className={`job-status-status${compact ? " job-status-status--compact" : ""}`}
+      className={`job-status-status${compact ? " job-status-status--compact" : ""}${progressOnly ? " job-status-status--progress" : ""}`}
       role="status"
       aria-atomic="true"
     >
@@ -63,7 +53,7 @@ export function JobStatus({
             label={`${job.label} details`}
             appearance="inline"
             lines={2}
-            lead={<>{stateLabel} </>}
+            lead={state ? <>{stateLabel} </> : undefined}
           />
         </p>
       ) : (

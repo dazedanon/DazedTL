@@ -3634,16 +3634,30 @@ export const scenarios = {
             `[document.querySelector("[aria-label='Save in']").value, document.querySelector(".guided-package-fields input").value]`,
           );
           // Progress showed the assistant's patch, so each ZIP's own file
-          // says its build is done.
-          const built = (archive, kind) =>
-            until(
+          // says its build is done. While it builds, its busy button is the
+          // one sign of that, with no "Running" beside it.
+          const built = async (archive, kind) => {
+            let doubled = false;
+            await until(
               `the ${kind} ZIP`,
-              async () =>
-                fs.existsSync(path.join(folder, archive)) &&
-                !(await page.call("workspace_snapshot")).application.running &&
-                (await page.text()).includes(`Last saved ${kind} ZIP\nDone`),
+              async () => {
+                doubled ||= await page.evaluate(
+                  `!!document.querySelector(".action-bar .action-control:has(> [aria-busy]) .job-status-state")`,
+                );
+                return (
+                  fs.existsSync(path.join(folder, archive)) &&
+                  !(await page.call("workspace_snapshot")).application
+                    .running &&
+                  (await page.text()).includes(`Last saved ${kind} ZIP\nDone`)
+                );
+              },
               5 * 60_000,
             );
+            if (doubled)
+              throw new Error(
+                `The ${kind} ZIP's build showed its state beside its busy button.`,
+              );
+          };
           await page.click("Build clean game ZIP");
           await built(name, "game");
           const actors = path.join(

@@ -29,6 +29,11 @@ every key optional:
 - "copies": [from, to], two paths inside the game folder: the game copies
   the first to the second as it starts, as a runtime hook's self-test writes
   its answers to DazedTL's probes (translation/hook_probes).
+- "saves": where the game writes its save and settings as it starts (SAVES):
+  "inside" its own folder, as RPG Maker and Bakin do, or "home", the user's
+  data and settings folders, as many other engines do: on Linux
+  $XDG_DATA_HOME and $XDG_CONFIG_HOME, else ~/.local/share and ~/.config, and
+  on Windows %APPDATA% and %LOCALAPPDATA%, each in a folder named NAME.
 
 Usage: standin_game.py PROGRAM [--player FOLDER]
        standin_game.py --install FOLDER [--name NAME]
@@ -49,6 +54,12 @@ import time
 from pathlib import Path
 
 WIDTH, HEIGHT = 480, 320
+# The game's own save and settings files, which tests of a screen proof's
+# copy look for outside it (translation/screen_proof): the folder named
+# NAME and the files in it, or with "inside" these paths in the game folder.
+NAME = "Stand-in game"
+SAVES = {"save": "save01.dat", "settings": "settings.ini"}
+INSIDE = {"save": "save/save01.dat", "settings": "settings.ini"}
 BANDS = (0x1F3A5F, 0xE4572E, 0x17BEBB, 0xFFC914, 0x76B041, 0x8E5572, 0xF2F2F2, 0x2E282A)
 EXPOSE, CLIENT_MESSAGE = 12, 33
 EXPOSURE_MASK, STRUCTURE_MASK = 1 << 15, 1 << 17
@@ -129,6 +140,24 @@ def window(title, picture, stays, hidden, closes):
             return
 
 
+def save(folder, where):
+    """Writes the game's save and settings, "inside" its *folder* or in the
+    user's "home" folders, as the "saves" key says."""
+    if where == "inside":
+        paths = [Path(folder) / INSIDE[kind] for kind in ("save", "settings")]
+    else:
+        home = Path.home()
+        data = os.environ.get("XDG_DATA_HOME") or str(home / ".local/share")
+        config = os.environ.get("XDG_CONFIG_HOME") or str(home / ".config")
+        paths = [
+            Path(data) / NAME / SAVES["save"],
+            Path(config) / NAME / SAVES["settings"],
+        ]
+    for path in paths:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("stand-in game " + path.stem + "\n", encoding="utf-8")
+
+
 # Where Windows' built stand-in is kept between calls.
 BUILT = Path(tempfile.gettempdir()) / "dazedtl-standin-game"
 
@@ -204,6 +233,8 @@ def main():
     if settings.get("copies"):
         source, target = (program.parent / part for part in settings["copies"])
         shutil.copyfile(source, target)
+    if settings.get("saves"):
+        save(program.parent, settings["saves"])
     time.sleep(float(settings.get("delay", 0)))
     if settings.get("window", True) is False:
         time.sleep(3600)

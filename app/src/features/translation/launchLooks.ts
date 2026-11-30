@@ -1,13 +1,19 @@
 import type { TranslationJob } from "../../api/contracts";
 
 /**
- * Whether a job is a look at the game (translation/launch_check), which no
- * screen shows: a look is the assistant's tool, it gives way to whatever the
- * user starts, and the screens say something about the game only when the
- * assistant reports a problem it could not fix (GameProblem).
+ * The jobs that look at the game, launch_check LOOKS in the backend: a launch
+ * check's look and a screen proof's begin and look (translation/screen_proof).
+ */
+const LOOKS = new Set(["launch_check", "screen_proof"]);
+
+/**
+ * Whether a job is a look at the game, which no screen shows: a look is the
+ * assistant's tool, it gives way to whatever the user starts, and the screens
+ * say something about the game only when the assistant reports a problem it
+ * could not fix (GameProblem).
  */
 export const launchLook = (job: Pick<TranslationJob, "action">) =>
-  job.action === "launch_check";
+  LOOKS.has(job.action ?? "");
 
 /**
  * Whether an operation that changes the game is at work, which holds the

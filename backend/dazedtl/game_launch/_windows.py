@@ -641,11 +641,36 @@ class _Own:
             self.handle = None
 
 
+def homed(variables, home):
+    """*variables* with the user's profile, roaming and local application
+    data and temporary folders inside the folder *home*, each made where
+    missing. Windows keeps a program's registry, and the folders it asks
+    Windows for by name rather than by these variables, where they are."""
+    profile = Path(home) / "home"
+    folders = {
+        "USERPROFILE": profile,
+        "APPDATA": profile / "AppData" / "Roaming",
+        "LOCALAPPDATA": profile / "AppData" / "Local",
+        "TEMP": profile / "AppData" / "Local" / "Temp",
+        "TMP": profile / "AppData" / "Local" / "Temp",
+    }
+    variables = {
+        name: value for name, value in variables.items() if name.upper() not in folders
+    }
+    for name, folder in folders.items():
+        folder.mkdir(parents=True, exist_ok=True)
+        variables[name] = str(folder)
+    return variables
+
+
 class Desktop:
     """This Windows desktop for one look at the game in *root*, or with
-    *hidden* a desktop of the look's own, which `begin` makes."""
+    *hidden* a desktop of the look's own, which `begin` makes; there the
+    program gets its home in the folder *home* where one is given
+    (game_launch `home`)."""
 
-    def __init__(self, root, hidden=False):
+    def __init__(self, root, hidden=False, home=None):
+        self.home = home
         self.root = os.path.normcase(str(root)).rstrip("\\") + "\\"
         self.kernel, self.user, self.graphics, self.shell = _libraries()
         try:
@@ -780,7 +805,10 @@ class Desktop:
         self.own = _Own(self.kernel, self.user)
         self.before = self._table()
         self.started = time.time()
-        started, code = self.own.start(executable, environment())
+        variables = environment()
+        if self.home:
+            variables = homed(variables, self.home)
+        started, code = self.own.start(executable, variables)
         if started is None:
             if code in _FILE_FAULTS:
                 raise _refused(executable, code)

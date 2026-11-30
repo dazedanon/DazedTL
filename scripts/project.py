@@ -487,6 +487,68 @@ def main():
         action="store_true",
         help="Start nothing: print the last check, whether the patch's files are still the ones it saw, and where the steps stand",
     )
+    screen_proof = commands.add_parser(
+        "screen-proof",
+        help="Prove the game's screens on a copy of it, started only on a hidden display or desktop, never the game itself: "
+        "begin copies the game into DazedTL's workspace with the driver kept for it (--original: the recorded untouched game of "
+        "this version); look starts a copy for a point and keeps what its driver wrote, each unique text box pictured once and "
+        "at most 50 pictures for this version of the game; status reads the one record; save keeps a copy's driver files for "
+        "later copies; notes reads or keeps an engine's recipe draft; end deletes the copies. A look is no launch-check look, "
+        "and every refusal is a named skip, never a pass",
+    )
+    screen_proof.add_argument(
+        "action", choices=("begin", "look", "status", "save", "notes", "end")
+    )
+    screen_proof.add_argument(
+        "names",
+        nargs="*",
+        metavar="NAME",
+        help="With save: the copy's files to keep, as paths inside it; with notes: the engine",
+    )
+    screen_proof.add_argument(
+        "--original",
+        action="store_true",
+        help="With begin: copy the recorded untouched game of this version instead of the game as it is",
+    )
+    screen_proof.add_argument(
+        "--exe",
+        help="With begin: the program the game's player starts, as a path inside the game folder, where DazedTL cannot tell",
+    )
+    screen_proof.add_argument(
+        "--copy",
+        choices=("build", "original"),
+        help="With look and save: which copy (build unless named)",
+    )
+    screen_proof.add_argument(
+        "--point",
+        choices=("measure", "check", "prove", "change"),
+        help="With look: the point it is made for; a build gets measure 2, check 2, prove 6 and change 2 looks, and one "
+        "measuring look while no look has measured it",
+    )
+    screen_proof.add_argument(
+        "--until",
+        metavar="FILE",
+        help="With look: keep the game running, within 180 seconds, until the driver writes this file, a path inside the copy",
+    )
+    screen_proof.add_argument(
+        "--driver",
+        choices=("works", "skipped"),
+        help="With status: keep that the driver works for this game, or with --why that it is set aside and why",
+    )
+    screen_proof.add_argument(
+        "--saves",
+        choices=("inside", "outside"),
+        help="With status and --why: keep where the engine saves, as its section of the skill says; a copy that cannot get "
+        "a home of its own is looked at only for an engine that saves inside its folder",
+    )
+    screen_proof.add_argument("--why", help="With --driver or --saves: one sentence")
+    screen_proof.add_argument(
+        "--save",
+        type=Path,
+        dest="draft",
+        metavar="FILE",
+        help="With notes: keep this file as the engine's recipe draft on this computer",
+    )
     speakers = commands.add_parser(
         "speakers",
         help="Read speaker discovery results; --scan applies evidenced rules and runs the local parser without API calls",
@@ -702,6 +764,70 @@ def main():
                     ):
                         if value is not None:
                             params[key] = value
+            if args.command == "screen-proof":
+                action = args.action
+                allowed = {
+                    "begin": {"--original", "--exe"},
+                    "look": {"--copy", "--point", "--until"},
+                    "status": {"--driver", "--saves", "--why"},
+                    "save": {"--copy"},
+                    "notes": {"--save"},
+                    "end": set(),
+                }[action]
+                stray = [
+                    name
+                    for name, value in (
+                        ("--original", args.original),
+                        ("--exe", args.exe),
+                        ("--copy", args.copy),
+                        ("--point", args.point),
+                        ("--until", args.until),
+                        ("--driver", args.driver),
+                        ("--saves", args.saves),
+                        ("--why", args.why),
+                        ("--save", args.draft),
+                    )
+                    if value not in (None, False) and name not in allowed
+                ]
+                if stray:
+                    parser.error(
+                        f"{' and '.join(stray)} "
+                        + ("does" if len(stray) == 1 else "do")
+                        + f" not go with {action}"
+                    )
+                if action == "look" and not args.point:
+                    parser.error("look needs --point")
+                if action == "save" and not args.names:
+                    parser.error("save needs the copy's files to keep")
+                if action == "notes" and len(args.names) != 1:
+                    parser.error("notes needs the engine's name")
+                if action not in {"save", "notes"} and args.names:
+                    parser.error(f"{action} takes no names")
+                if (args.driver == "skipped" or args.saves) and not args.why:
+                    parser.error(
+                        '--driver skipped and --saves need --why "<one sentence>"'
+                    )
+                if args.why and not (args.driver or args.saves):
+                    parser.error("--why goes with --driver or --saves")
+                params["step"] = action
+                for key, value in (
+                    ("original", args.original or None),
+                    ("executable", args.exe),
+                    ("copy", args.copy),
+                    ("point", args.point),
+                    ("until", args.until),
+                    ("driver", args.driver),
+                    ("saves", args.saves),
+                    ("why", args.why),
+                ):
+                    if value is not None:
+                        params[key] = value
+                if action == "save":
+                    params["files"] = args.names
+                if action == "notes":
+                    params["engine"] = args.names[0]
+                    if args.draft is not None:
+                        params["text"] = args.draft.read_text(encoding="utf-8-sig")
             if args.command == "hook-probes" and args.keep and not args.check:
                 parser.error("--keep goes with --check")
             if args.command == "hook-probes" and args.check:
@@ -846,6 +972,12 @@ def main():
                     result = result["record"]
                 elif args.looked is not None:
                     result = result["looked"]
+            if args.command == "screen-proof":
+                result = (
+                    launched(args.workspace, args.project, result["operation"])
+                    if "operation" in result
+                    else result["answer"]
+                )
             if args.command == "run" and args.wait > 0:
                 result = wait(args.workspace, params, result, args.wait)
             if args.command == "qa" and not args.check:

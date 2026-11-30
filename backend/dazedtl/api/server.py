@@ -1113,6 +1113,7 @@ def routes(app):
         "window_title",
         "hook_probes",
         "launch_check",
+        "screen_proof",
         "update_task",
         "release",
         "compile",
