@@ -104,6 +104,10 @@ def asked(replies):
     )
 
 
+# Where the Wine prefixes the tests start are, apart from this computer's.
+PLAYER = "/home/player"
+
+
 @contextlib.contextmanager
 def wine(prefix):
     """A process named wineserver running for the Wine prefix *prefix*."""
@@ -190,10 +194,19 @@ class RefusalTests(unittest.TestCase):
         self.addCleanup(stood.stop)
         for name in (_model.HIDDEN_FAILS, _hidden.WAYLAND_DRIVER, *_hidden.CARDS):
             os.environ.pop(name, None)
+        # Only the Wine sessions a test starts count: one of this computer's
+        # own, such as a game the user plays through Faugus, would name its
+        # prefix in place of the test's, or hold every display back.
+        sessions = _hidden.wine_sessions
         for patched in (
             mock.patch.object(_hidden, "TOOLS", ()),
             mock.patch.object(_hidden, "desktop", lambda: dict(SCREEN)),
             mock.patch.object(_hidden, "WINE_SECONDS", 0.3),
+            mock.patch.object(
+                _hidden,
+                "wine_sessions",
+                lambda: [item for item in sessions() if item.startswith(PLAYER)],
+            ),
         ):
             patched.start()
             self.addCleanup(patched.stop)
@@ -216,7 +229,7 @@ class RefusalTests(unittest.TestCase):
     ):
         # umu joins a running prefix's container, with its display.
         began = time.monotonic()
-        with wine("/home/player/Faugus/default"):
+        with wine(f"{PLAYER}/Faugus/default"):
             self.assertIn("/home/player/Faugus/default", _hidden.wine_sessions())
             with self.assertRaisesRegex(
                 CannotLook, "Wine prefix /home/player/Faugus/default, and a game"
