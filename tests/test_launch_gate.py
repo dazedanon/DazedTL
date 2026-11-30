@@ -439,6 +439,20 @@ class LaunchGateTests(unittest.TestCase):
                     self.assertIn(f"the real screen is still {now}", saw["next"])
                     self.assertEqual(saw["state"], "blank")
                 self.assertIsNone(self.asked(FINAL, again=True))
+        # Once a second look spent the step's looks, the texts say which look
+        # reaches the real screen.
+        with mock.patch.object(game_launch, "dark", lambda: "locked"):
+            saw = self.check(FINAL, {**hidden, "tried": [hidden, locked]})
+            self.assertIn("a new build or any change", saw["next"])
+            saw = self.asked(FINAL)
+            self.assertEqual(saw["recorded"]["why"], "dark")
+            self.assertIn("a new build or any change", saw["next"])
+            self.assertNotIn("ask again once", saw["next"])
+        # A game already open answers for every way and names none.
+        saw = self.check(
+            CANARY, {"outcome": "running", "summary": "Open.", "screen": ""}
+        )
+        self.assertEqual(saw["where"], ["the working folder", "this computer"])
         # A window that drew on the real screen compares with the real
         # screen's untouched look alone.
         saw = self.check(FINAL, {**both, "tried": [hidden, real]})
@@ -448,7 +462,7 @@ class LaunchGateTests(unittest.TestCase):
             "Its picture is the same as the untouched game's.",
         )
         self.assertNotIn("hidden display", saw["next"])
-        self.assertEqual(self.record()["steps"][FINAL]["looks"], 2)
+        self.assertEqual(self.record()["steps"][FINAL]["looks"], 3)
         # Neither way could look: each reason is the assistant's to report.
         saw = self.check(
             CANARY,

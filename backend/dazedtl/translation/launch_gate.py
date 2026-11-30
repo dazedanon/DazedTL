@@ -401,8 +401,7 @@ def asked(workspace, project_id, source, step, texts, executable, paths, again):
             f"DazedTL started nothing: the last look at {NAMES[step]}, made at "
             f"{at}, saw this only on a hidden display, and the real screen is still "
             f"{dark}, so a new look would see no more. Leave it alone, say so in "
-            "your report and go on; ask again once the real screen is on and "
-            "unlocked, and DazedTL looks there too."
+            f"your report and go on; {_real_later(step, saved)}"
         )
     else:
         said = (
@@ -809,9 +808,14 @@ def _view(step, saved, source):
         "hidden": bool(check.get("hidden")),
         "checked_at": check.get("checked_at"),
         "executable": check.get("executable", ""),
-        # A look from before the screen was kept says nothing of it.
-        "where": ["the working folder", "this computer", check["screen"]]
-        if check.get("screen")
+        # A look from before the screen was kept says nothing of it, and one
+        # that answered for every way names none.
+        "where": [
+            "the working folder",
+            "this computer",
+            *([check["screen"]] if check["screen"] else []),
+        ]
+        if "screen" in check
         else [],
         "picture": bool(check and saved.get("picture")),
         "texts": saved.get("texts", []),
@@ -886,8 +890,7 @@ def _next(step, saved, source):
             "DazedTL saw this only on a hidden display, and the summary says why "
             "the real screen did not look: leave it alone, and don't tell the user "
             "it is the game's, until the real screen shows the same. Say so in your "
-            "report and go on; once the real screen is on and unlocked, asking again "
-            "looks there too."
+            f"report and go on; {_real_later(step, saved)}"
         )
     if step == UNTOUCHED:
         return (
@@ -900,6 +903,22 @@ def _next(step, saved, source):
         "untouched game did: the build, this computer, a launcher, a slow start, "
         "or a screen with no text. Fix what is the build's and look again; after "
         "the second look, report what you could not fix and go on."
+    )
+
+
+def _real_later(step, saved):
+    """When a look of the real screen comes, after one that saw only a
+    hidden display: at the next ask once the real screen is on and unlocked,
+    unless the step's looks are spent."""
+    if saved.get("looks", 0) >= LOOKS:
+        return (
+            f"DazedTL has started {NAMES[step]} {TIMES} while its files were "
+            f"unchanged, so {AGAIN[step][:1].lower()}{AGAIN[step][1:]}, or the "
+            "user's own look in DazedTL, looks at the real screen too."
+        )
+    return (
+        "ask again once the real screen is on and unlocked, and DazedTL looks "
+        "there too."
     )
 
 

@@ -34,7 +34,7 @@ else one whose window drew, else what the last way that could look
 returned, its summary then giving each way's. Elsewhere, and on Windows, the
 real screen is the one way, and a look answers as it always has. A game
 already running, or a start refused before anything ran, answers for every
-way at once and names none.
+way at once, its `screen` empty.
 
 What it promises, whatever the desktop (the modules beside this one say how
 each keeps them):
@@ -245,7 +245,7 @@ def look(
             if final and not tried and len(ways) > 1:
                 # A game already open, or a start refused before anything
                 # ran, answers for every way and was looked at on none.
-                return answer
+                return {**answer, "screen": ""}
             tried.append({**answer, "screen": way})
             if final:
                 break

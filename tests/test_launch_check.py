@@ -810,8 +810,10 @@ class WaysTests(unittest.TestCase):
             {HIDDEN: way_saw("Open already.", outcome="running")}
         )
         self.assertEqual(ways, [HIDDEN])
-        # Nothing was started on the hidden display, so it is not named.
-        self.assertEqual(answer, {"outcome": "running", "summary": "Open already."})
+        # Nothing was started on the hidden display, so no way is named.
+        self.assertEqual(
+            answer, {"outcome": "running", "summary": "Open already.", "screen": ""}
+        )
 
     def test_a_picture_an_earlier_look_left_is_never_this_looks(self):
         # A worker ended by force between the two ways leaves its picture.
