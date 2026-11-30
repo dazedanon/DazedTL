@@ -753,6 +753,30 @@ class LaunchPicture(TypedDict):
     height: int
 
 
+LaunchOutcome = Literal["seen", "no-window", "not-started", "running", "cannot-look"]
+
+
+class LaunchWay(TypedDict):
+    """What one way of looking returned, where a look tried a hidden way and
+    the real screen (game_launch `tried`): its fields are a check's."""
+
+    outcome: LaunchOutcome
+    summary: str
+    screen: str
+    cause: NotRequired[Literal["game", "computer"]]
+    desktop: NotRequired[str]
+    opened: NotRequired[str]
+    started_at: NotRequired[str]
+    window: NotRequired[LaunchWindow]
+    picture: NotRequired[LaunchPicture]
+    took: NotRequired[float]
+    removed: NotRequired[list[str]]
+    closed: NotRequired[bool]
+    hidden: NotRequired[bool]
+    # A real screen not tried, for being locked or off.
+    dark: NotRequired[Literal["locked", "off"]]
+
+
 class LaunchCheck(TypedDict):
     """What the last launch check saw (translation/launch_check): `outcome`
     with its sentence, how and when the game was started, the window and
@@ -762,7 +786,7 @@ class LaunchCheck(TypedDict):
     version: int
     checked_at: str
     executable: str
-    outcome: Literal["seen", "no-window", "not-started", "running", "cannot-look"]
+    outcome: LaunchOutcome
     # What kept a not-started game from starting: its own file or start, or
     # this computer, such as one where nothing opens that kind of file.
     cause: NotRequired[Literal["game", "computer"]]
@@ -787,6 +811,10 @@ class LaunchCheck(TypedDict):
     closed: NotRequired[bool]
     # A cannot-look check whose window nothing showed, as behind a locked screen.
     hidden: NotRequired[bool]
+    # What each way returned, where a look tried two, and why the real screen
+    # was not tried when that is what the check holds.
+    tried: NotRequired[list[LaunchWay]]
+    dark: NotRequired[Literal["locked", "off"]]
 
 
 LaunchStepName = Literal["untouched", "canary", "final"]

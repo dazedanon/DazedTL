@@ -1123,6 +1123,45 @@ class RecordTests(unittest.TestCase):
         self.assertEqual(saved["files"], 1)
         self.assertTrue((self.root / launch_check.CAPTURE).is_file())
 
+    def test_a_look_that_tried_two_ways_reads_as_the_api_says(self):
+        # --report after a look on a hidden way and the real screen broke the
+        # API's contract, which had neither `tried` nor a real screen's `dark`.
+        from dazedtl.api.contracts import validation
+
+        drew = {
+            "outcome": "seen",
+            "summary": "Drew.",
+            "screen": "hidden desktop",
+            "desktop": "Windows, on a desktop of its own",
+            "opened": "run directly",
+            "started_at": "2026-11-30T00:00:00+00:00",
+            "removed": [],
+            "window": {"caption": "G", "width": 4, "height": 4, "seconds": 1.0},
+            "picture": {"drawn": 0.9, "blank": False, "width": 4, "height": 4},
+            "took": 2.0,
+        }
+        locked = {
+            "outcome": "cannot-look",
+            "summary": "Locked.",
+            "screen": "real screen",
+            "dark": "locked",
+        }
+        for answer in (
+            {**drew, "tried": [drew]},
+            {**locked, "tried": [{**locked, "screen": "hidden desktop"}, locked]},
+        ):
+            with (
+                self.subTest(outcome=answer["outcome"]),
+                mock.patch.object(game_launch, "look", lambda *_a, **_o: answer),
+            ):
+                launch_check.run(
+                    self.root, "Game.exe", self.paths, lambda: False, lambda _m: None
+                )
+                validation.check_response(
+                    "translation_launch_check",
+                    {"check": launch_check.read(self.root, self.paths)},
+                )
+
     def test_a_changed_patch_file_puts_the_check_out_of_date(self):
         self.check()
         (self.root / "data/Map001.json").write_text('{"a": 1}', encoding="utf-8")

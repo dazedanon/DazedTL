@@ -2228,6 +2228,25 @@ export type LaunchPicture = {
   height: number;
 };
 
+/** What one way of looking returned, where a look tried a hidden way and
+the real screen (game_launch `tried`): its fields are a check's. */
+export type LaunchWay = {
+  outcome: "seen" | "no-window" | "not-started" | "running" | "cannot-look";
+  summary: string;
+  screen: string;
+  cause?: "game" | "computer";
+  desktop?: string;
+  opened?: string;
+  started_at?: string;
+  window?: LaunchWindow;
+  picture?: LaunchPicture;
+  took?: number;
+  removed?: string[];
+  closed?: boolean;
+  hidden?: boolean;
+  dark?: "locked" | "off";
+};
+
 /** What the last launch check saw (translation/launch_check): `outcome`
 with its sentence, how and when the game was started, the window and
 picture a `seen` check found, and whether the patch's files are still
@@ -2252,6 +2271,8 @@ export type LaunchCheck = {
   removed?: string[];
   closed?: boolean;
   hidden?: boolean;
+  tried?: LaunchWay[];
+  dark?: "locked" | "off";
 };
 
 /** The user's override, in the app, of the finished build's status, with
