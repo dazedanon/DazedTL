@@ -30,6 +30,13 @@ command line or among its open and mapped files.
 Windows. X11 windows are read through libX11, in an X11 session and for
 X11 programs on Wayland, which is what Wine and Proton games are unless set
 to draw on Wayland; KDE Plasma's own windows are read through KWin.
+
+A hidden display. On KDE Plasma's Wayland session a look may start the game
+on a hidden display of its own (_hidden) instead, in the same way and with
+the same environment but for that display's sockets and bus, and read its
+X11 windows there. While it does, a window of the game on the session's own
+display, or a game set to draw through Proton's Wayland driver, ends that
+look as one the hidden display could not make, the game closed as always.
 """
 
 import ctypes
@@ -44,6 +51,7 @@ from pathlib import Path
 
 from dazedtl import system
 
+from . import _hidden
 from ._kwin import KWin
 from ._model import CannotLook, NotStarted, Start, Window, environment
 from ._x11 import X11
@@ -362,14 +370,27 @@ def _names(commands, spelling):
 
 
 class Desktop:
-    """This Linux desktop for one look at the game in *root*."""
+    """This Linux desktop for one look at the game in *root*: on the
+    session's own display, or on the hidden display *hidden* starts for the
+    game's start plan, as `begin` asks it to."""
 
-    def __init__(self, root):
+    def __init__(self, root, hidden=None):
         self.root = str(root)
-        self.x11, self.kwin = _watchers()
-        self.name = " and ".join(
-            watcher.name for watcher in (self.x11, self.kwin) if watcher
-        )
+        self.hidden = hidden
+        self.display = None
+        # The session's own display, which a game started on a hidden one
+        # must never reach.
+        self.session = None
+        self.wayland = False
+        self.hurried = False
+        if hidden:
+            self.x11 = self.kwin = None
+            self.name = "X11 on a hidden KWin"
+        else:
+            self.x11, self.kwin = _watchers()
+            self.name = " and ".join(
+                watcher.name for watcher in (self.x11, self.kwin) if watcher
+            )
         self.before = {}
         self.started = 0.0
         self.program = ""
@@ -386,9 +407,12 @@ class Desktop:
         self.read = set()
 
     def close(self):
-        for watcher in (self.x11, self.kwin):
+        for watcher in (self.x11, self.kwin, self.session):
             if watcher:
                 watcher.close()
+        # Its X connection is closed first: the display goes with its keeper.
+        if self.display:
+            self.display.close(self.hurried)
         if self.log:
             self.log.close()
 
@@ -416,8 +440,20 @@ class Desktop:
         return any(self._runs(pid) for pid, _started in _table())
 
     def begin(self, executable):
-        """Starts the game; raises NotStarted with the reason."""
+        """Starts the game; raises NotStarted with the reason, and on a
+        hidden display CannotLook when that display is not used or cannot
+        start, before the game is started."""
         plan = start(executable)
+        variables = environment()
+        if self.hidden:
+            self.display = self.hidden(plan)
+            self.x11 = X11(self.display.name)
+            if os.environ.get("DISPLAY"):
+                try:
+                    self.session = X11()
+                except CannotLook:
+                    self.session = None
+            variables = self.display.environment(variables)
         self.program = str(executable)
         self.before = _table()
         self.started = time.time()
@@ -427,7 +463,7 @@ class Desktop:
             self.launch = system.popen(
                 plan.command,
                 cwd=plan.folder,
-                env=environment(),
+                env=variables,
                 group=True,
                 stdout=subprocess.DEVNULL,
                 stderr=self.log,
@@ -439,6 +475,8 @@ class Desktop:
                 # An opener that can't be run is no fault of the game's.
                 "game" if plan.direct else "computer",
             ) from None
+        if self.display:
+            self.display.keep(group=self.launch.pid)
         return plan.how
 
     def _helpers(self):
@@ -485,6 +523,9 @@ class Desktop:
             ):
                 found.add(key)
                 self._note(key)
+        if self.display and found - self.seen:
+            # Its keeper ends them should this look end without closing them.
+            self.display.keep(game=found - self.seen)
         self.seen |= found
         return found
 
@@ -501,6 +542,8 @@ class Desktop:
             )
             if variables.get("WINEPREFIX"):
                 self.prefixes.add(variables["WINEPREFIX"])
+            # A launcher may set Proton's Wayland driver for this game alone.
+            self.wayland = self.wayland or _hidden.wayland_driver(variables)
             self.temporary |= {
                 os.path.realpath(folder) for folder in _temporary(variables)
             }
@@ -531,6 +574,7 @@ class Desktop:
     def finish(self, hurried=False):
         """Ends what is left of the opener DazedTL started and of its
         helpers; *hurried* ends them by force without waiting."""
+        self.hurried = hurried
         if self.launch and self.launch.poll() is None:
             system.stop_tree(self.launch, force=True)
             try:
@@ -596,7 +640,19 @@ class Desktop:
     # Windows
 
     def windows(self, keys):
+        """The game's windows; on a hidden display raises CannotLook once
+        that display cannot show them."""
         pids = {pid for pid, _started in keys}
+        if self.display:
+            if not self.display.alive():
+                raise CannotLook("the hidden display ended during the look")
+            if self.wayland:
+                raise CannotLook(_hidden.WAYLAND)
+            if self.session and self.session.windows(pids):
+                raise CannotLook(
+                    "the game opened its window on the real screen instead of the "
+                    "hidden display, so DazedTL closed it"
+                )
         found = self.x11.windows(pids) if self.x11 else []
         if self.kwin:
             # KWin lists X11 programs' windows too.
@@ -610,7 +666,7 @@ class Desktop:
 
     def unseen(self):
         """Why a running game may have a window DazedTL cannot read, or ""."""
-        if self.kwin or _session() != "wayland":
+        if self.kwin or self.hidden or _session() != "wayland":
             return ""
         return (
             "on Wayland it reads the windows of X11 programs, and every "
@@ -638,6 +694,25 @@ def _session():
     return "x11" if os.environ.get("DISPLAY") else ""
 
 
+def _plasma():
+    """Whether this is KDE Plasma's Wayland session."""
+    desktop = os.environ.get("ORIGINAL_XDG_CURRENT_DESKTOP") or os.environ.get(
+        "XDG_CURRENT_DESKTOP", ""
+    )
+    return _session() == "wayland" and "KDE" in desktop.upper().split(":")
+
+
+def hidden_display():
+    """Whether a look here may start the game on a hidden display: on KDE
+    Plasma's Wayland session, where a private KWin draws as the real one."""
+    return _plasma() or _hidden.offered()
+
+
+def dark():
+    """Why the real screen cannot be looked at now, or "" (_hidden `dark`)."""
+    return _hidden.dark()
+
+
 def _watchers():
     """The ways to read windows here, X11's and KWin's; raises CannotLook
     when there is none."""
@@ -653,10 +728,7 @@ def _watchers():
             x11 = X11()
         except CannotLook as error:
             reasons.append(str(error))
-    desktop = os.environ.get("ORIGINAL_XDG_CURRENT_DESKTOP") or os.environ.get(
-        "XDG_CURRENT_DESKTOP", ""
-    )
-    if session == "wayland" and "KDE" in desktop.upper().split(":"):
+    if _plasma():
         try:
             kwin = KWin()
         except CannotLook as error:

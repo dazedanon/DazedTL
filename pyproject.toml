@@ -46,6 +46,9 @@ ignore = ["TRY004"]
 "scripts/testkit/assistant.py" = ["TID251"]
 # Stands in for a game, which runs outside DazedTL and knows nothing of it.
 "scripts/testkit/standin_game.py" = ["TID251"]
+# Keeps a hidden display apart from DazedTL's packages, with the standard
+# library alone, so it ends the display whatever became of the look.
+"backend/dazedtl/game_launch/_keeper.py" = ["TID251"]
 # A single call that must stay raw is marked `# noqa: TID251 - <reason>`.
 # scripts/platform_calls.py applies these ignores to the calls this rule cannot
 # see (Path.replace, rename, unlink and rmdir, raw reads of run records and

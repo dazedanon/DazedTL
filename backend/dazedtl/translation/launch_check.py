@@ -39,6 +39,8 @@ CAPTURE = FOLDER + "/capture.png"
 FRESH = FOLDER + "/capture.new.png"
 VERSION = 1
 OUTCOMES = ("seen", "no-window", "not-started", "running", "cannot-look")
+# game_launch's name for a look made on a hidden display, not the real screen.
+HIDDEN = "hidden display"
 OUTDATED = "The game's translated files have changed since this check; check again."
 # Programs beside a game that are not the game: installers, settings tools
 # and crash reporters.
@@ -143,21 +145,35 @@ def run(root, executable, paths, stopped, progress, waits=None):
         system.replace(fresh, capture)
     else:
         system.unlink(capture, missing_ok=True)
-    # The picture's print is for the steps' comparison alone (launch_gate).
-    picture = dict(answer.get("picture") or {})
-    printed = picture.pop("print", None)
+    # The pictures' prints are for the steps' comparison alone (launch_gate):
+    # the look's, and each way's where it tried two.
+    answer, printed = _unprinted(answer)
+    tried = [_unprinted(entry) for entry in answer.get("tried") or []]
     record = {
         "version": VERSION,
         "checked_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "executable": executable,
         **answer,
-        **({"picture": picture} if picture else {}),
+        **({"tried": [entry for entry, _print in tried]} if tried else {}),
         "files": files,
     }
     if capture.is_file():
         record["capture"] = CAPTURE
     write_json(project_path(root, RECORD, exists=False), record)
-    return {**_view(root, record, paths), **({"print": printed} if printed else {})}
+    view = _view(root, record, paths)
+    if tried:
+        view["tried"] = [
+            {**entry, **({"print": kept} if kept else {})} for entry, kept in tried
+        ]
+    return {**view, **({"print": printed} if printed else {})}
+
+
+def _unprinted(answer):
+    """*answer* without its picture's print, and the print."""
+    picture = dict(answer.get("picture") or {})
+    printed = picture.pop("print", None)
+    answer = {key: value for key, value in answer.items() if key != "picture"}
+    return {**answer, **({"picture": picture} if picture else {})}, printed
 
 
 def _saved(root):

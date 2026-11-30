@@ -383,6 +383,76 @@ class LaunchGateTests(unittest.TestCase):
             (saw["state"], self.step(UNTOUCHED)["state"]), ("drew", "drew")
         )
 
+    def test_a_look_that_tried_both_ways_compares_each_way_with_its_own(self):
+        # Plan section 8: a hidden display first, then the real screen; each
+        # way compares only with an untouched look taken the same way.
+        hidden = {
+            **BLANK,
+            "screen": "hidden display",
+            "picture": {**BLANK["picture"], "print": printed(10)},
+            "took": 9.0,
+        }
+        real = {**SEEN, "screen": "real screen"}
+        both = {**real, "summary": "Hidden display: Blank. Real screen: Drew."}
+        self.check(UNTOUCHED, {**both, "tried": [hidden, real]})
+        ways = self.record()["steps"][UNTOUCHED]["ways"]
+        self.assertEqual(set(ways), {"hidden display", "real screen"})
+        self.assertEqual(
+            (ways["hidden display"]["print"], ways["real screen"]["print"]),
+            (printed(10), printed(90)),
+        )
+        # Blank on the hidden display, the real screen locked: compared with
+        # the hidden display's own untouched look, and the report names it.
+        locked = {
+            "outcome": "cannot-look",
+            "summary": "DazedTL cannot look at windows here: the real screen is "
+            "locked, so DazedTL did not look there.",
+            "screen": "real screen",
+        }
+        saw = self.check(FINAL, {**hidden, "tried": [hidden, locked]}, ["New Game"])
+        self.assertEqual(self.waits, {"hidden display": 9.0, "real screen": 6.0})
+        self.assertEqual(saw["state"], "blank")
+        self.assertEqual(saw["where"][-1], "hidden display")
+        self.assertEqual(
+            saw["compared"]["facts"][-1],
+            "Its picture is the same as the untouched game's.",
+        )
+        self.assertIn("only on a hidden display", saw["next"])
+        self.assertIn("don't tell the user", saw["next"])
+        # The helper prints what each way returned, without the prints.
+        self.assertEqual(
+            [(entry["screen"], entry["outcome"]) for entry in saw["tried"]],
+            [("hidden display", "seen"), ("real screen", "cannot-look")],
+        )
+        self.assertFalse(any("print" in entry for entry in saw["tried"]))
+        # A look that tried both ways counts once.
+        self.assertEqual(self.record()["steps"][FINAL]["looks"], 1)
+        # A window that drew on the real screen compares with the real
+        # screen's untouched look alone.
+        saw = self.check(FINAL, {**both, "tried": [hidden, real]})
+        self.assertEqual(saw["where"][-1], "real screen")
+        self.assertEqual(
+            saw["compared"]["facts"][-1],
+            "Its picture is the same as the untouched game's.",
+        )
+        self.assertNotIn("hidden display", saw["next"])
+        self.assertEqual(self.record()["steps"][FINAL]["looks"], 2)
+        # Neither way could look: each reason is the assistant's to report.
+        saw = self.check(
+            CANARY,
+            {**locked, "tried": [{**locked, "screen": "hidden display"}, locked]},
+        )
+        self.assertEqual(saw["state"], "could-not-look")
+        self.assertIn("each reason", saw["next"])
+
+    def record(self):
+        return approval.opened(
+            self.workspace,
+            read_json(
+                self.workspace / "translation/projects" / PROJECT / launch_gate.RECORD
+            ),
+        )
+
     def test_a_named_word_shows_only_by_being_read_in_the_picture(self):
         # Sacrificial Saint Charlotte was packaged on a simulated start, and on
         # VX Ace a title read English while the game still showed Japanese.

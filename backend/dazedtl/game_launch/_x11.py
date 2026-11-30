@@ -99,6 +99,7 @@ class _Message(ctypes.Structure):
 
 
 _ERROR_HANDLER = ctypes.CFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p)
+_LOST_HANDLER = ctypes.CFUNCTYPE(None, ctypes.c_void_p, ctypes.c_void_p)
 
 
 @_ERROR_HANDLER
@@ -106,6 +107,13 @@ def _ignore(_display, _event):
     # Xlib's own handler ends the process on any error, such as a window
     # that closed between being listed and being read.
     return 0
+
+
+@_LOST_HANDLER
+def _lost(_display, _data):
+    # Xlib ends the process once the server is gone, as a hidden display
+    # that ended is; returning leaves every later call on it empty.
+    return None
 
 
 def _library():
@@ -162,23 +170,29 @@ def _library():
     for name, (result, arguments) in signatures.items():
         function = getattr(lib, name)
         function.restype, function.argtypes = result, arguments
+    # libX11 1.7 and later let a lost server leave the process running.
+    lost = getattr(lib, "XSetIOErrorExitHandler", None)
+    if lost is not None:
+        lost.restype, lost.argtypes = pointer, [pointer, _LOST_HANDLER, pointer]
     return lib
 
 
 class X11:
-    """The windows of the X display DISPLAY names."""
+    """The windows of the X display *name*, else of the one DISPLAY names."""
 
     name = "X11"
 
-    def __init__(self):
+    def __init__(self, name=None):
         self.lib = _library()
         self.lib.XSetErrorHandler(_ignore)
-        self.display = self.lib.XOpenDisplay(None)
+        self.display = self.lib.XOpenDisplay(name.encode() if name else None)
         if not self.display:
             raise CannotLook(
-                "the display " + (os.environ.get("DISPLAY") or "(none)") + " "
+                "the display " + (name or os.environ.get("DISPLAY") or "(none)") + " "
                 "cannot be reached"
             )
+        if hasattr(self.lib, "XSetIOErrorExitHandler"):
+            self.lib.XSetIOErrorExitHandler(self.display, _lost, None)
         self.root = self.lib.XDefaultRootWindow(self.display)
         unused = ctypes.c_int()
         xwayland = self.lib.XQueryExtension(

@@ -18,9 +18,22 @@ with a sentence a person can act on.
   nothing shows the window now, as behind a locked screen (`hidden`). This
   never means the game failed.
 
-Each answer names its `screen`: the display of the session DazedTL runs in,
-the only one it looks at, is the "real screen". It does not see whether that
-session's own display is a virtual one, as a test's is.
+Each answer names its `screen`, the way it looked: the display of the
+session DazedTL runs in is the "real screen", whether or not that display is
+a virtual one, as a test's is; a "hidden display" is one a look starts for
+itself, nowhere on the desktop.
+
+Two ways. On KDE Plasma's Wayland session a look tries a hidden display
+first (_hidden), so nothing opens on the desktop and the screen may be off or
+locked, and the real screen second, when the hidden display could not look
+or got no window that drew and stayed, and only while the real screen is on
+and unlocked (screen checks plan, section 8). `tried` lists what each way
+returned, in order, with the reason a way was not tried; the answer is the
+way whose window drew and stayed, else one whose window drew, else what the
+last way that could look returned, its summary then giving each way's.
+Elsewhere, and on Windows, the real screen is the one way, and a look
+answers as it always has. A game already running, or a start refused before
+anything ran, answers for every way at once.
 
 What it promises, whatever the desktop (the modules beside this one say how
 each keeps them):
@@ -60,7 +73,7 @@ from dazedtl import system
 
 from ._model import CannotLook, NotStarted
 
-__all__ = ["BLANK", "alike", "look"]
+__all__ = ["BLANK", "HIDDEN", "SCREEN", "alike", "look"]
 
 # How long a game has to show its first window.
 WINDOW_SECONDS = 90
@@ -95,13 +108,43 @@ SAME = 2.0
 PRINT = (64, 36)
 
 
-# The display a look is made on.
+# The ways a look is made, each named for the display it reads.
 SCREEN = "real screen"
+HIDDEN = "hidden display"
+# What every answer of a look that could not look starts with.
+CANNOT = "DazedTL cannot look at windows here: "
+# Why the real screen is not tried after a hidden display, by `dark`.
+DARK = {
+    "locked": "the real screen is locked, so DazedTL did not look there",
+    "off": "the real screen is off, so DazedTL did not look there",
+}
 
 
-def _desktop(root):
+def _ways():
+    """The ways to look here, in the order they are tried."""
+    if sys.platform.startswith("linux"):
+        from . import _linux
+
+        if _linux.hidden_display():
+            return (HIDDEN, SCREEN)
+    return (SCREEN,)
+
+
+def _dark():
+    """Why the real screen cannot be looked at now, one of DARK, or ""."""
+    from . import _linux
+
+    return _linux.dark()
+
+
+def _desktop(root, way=SCREEN, stopped=lambda: False, progress=lambda _message: None):
     if sys.platform.startswith("linux"):
         from ._linux import Desktop
+
+        if way == HIDDEN:
+            from ._hidden import Display
+
+            return Desktop(root, hidden=lambda plan: Display(plan, stopped, progress))
     elif os.name == "nt":
         from ._windows import Desktop
     else:
@@ -150,24 +193,107 @@ def look(
     *waits* holds, by way of looking, the seconds the untouched game took to
     its picture there, which a look that way waits at least.
     """
-    least = min(float((waits or {}).get(SCREEN) or 0), LONGEST_SECONDS)
-    answer = _look(
-        executable, root, capture, stopped, progress or (lambda _message: None), least
-    )
-    return {**answer, "screen": SCREEN}
+    progress = progress or (lambda _message: None)
+    capture = Path(capture)
+    ways = _ways()
+    # Each way keeps its picture apart until one answers for the look.
+    pictures = {
+        way: capture
+        if len(ways) == 1
+        else capture.with_name(f"{capture.stem}.{index}{capture.suffix}")
+        for index, way in enumerate(ways)
+    }
+    tried: list[dict[str, Any]] = []
+    try:
+        for way in ways:
+            if tried:
+                if _stayed(tried[-1]):
+                    break
+                why = _dark() if way == SCREEN else ""
+                if why:
+                    tried.append(
+                        {
+                            "outcome": "cannot-look",
+                            "summary": CANNOT + DARK[why] + ".",
+                            "screen": way,
+                        }
+                    )
+                    continue
+            least = min(float((waits or {}).get(way) or 0), LONGEST_SECONDS)
+            answer, final = _look(
+                executable,
+                root,
+                pictures[way],
+                stopped,
+                progress,
+                least,
+                way,
+                len(ways) > 1,
+            )
+            tried.append({**answer, "screen": way})
+            if final:
+                break
+        return _answer(tried, capture, pictures)
+    finally:
+        for picture in pictures.values():
+            if picture != capture:
+                system.unlink(picture, missing_ok=True, ignore_errors=True)
 
 
-def _look(executable, root, capture, stopped, progress, least) -> dict[str, Any]:
+def _drew(answer):
+    """Whether a way's window drew a picture that is not mostly blank."""
+    return answer["outcome"] == "seen" and not answer["picture"]["blank"]
+
+
+def _stayed(answer):
+    """Whether a way's window drew and stayed, which no other way improves."""
+    return _drew(answer) and not answer.get("closed")
+
+
+def _answer(tried, capture, pictures):
+    """The look's answer from what each way *tried* returned: the way whose
+    window drew and stayed, else the last whose window drew, else the last
+    that could look, else the last; its picture becomes *capture*."""
+    if len(tried) == 1 and len(pictures) == 1:
+        return tried[0]
+    stayed = [answer for answer in tried if _stayed(answer)]
+    drew = [answer for answer in tried if _drew(answer)]
+    looked = [answer for answer in tried if answer["outcome"] != "cannot-look"]
+    chosen = (stayed[:1] or drew or looked or tried)[-1]
+    if pictures[chosen["screen"]].is_file():
+        system.replace(pictures[chosen["screen"]], capture)
+    else:
+        system.unlink(capture, missing_ok=True)
+    answer = {**chosen, "tried": tried}
+    if len(tried) > 1:
+        answer["summary"] = " ".join(_said(entry) for entry in tried)
+        # The summary says why each way saw nothing, a hidden window too.
+        answer.pop("hidden", None)
+    return answer
+
+
+def _said(entry):
+    """What one way returned, as the look's summary says it: a reason that
+    names its way stands as it is, anything else after the way's name."""
+    said = entry["summary"].removeprefix(CANNOT)
+    if said.startswith(f"the {entry['screen']} "):
+        return said[:1].upper() + said[1:]
+    return f"{entry['screen'].capitalize()}: {said}"
+
+
+def _look(
+    executable, root, capture, stopped, progress, least, way, named
+) -> tuple[dict[str, Any], bool]:
+    """One way's look, and whether it answers for every way, as a game
+    already running or a start refused before anything ran does. *named*
+    says the way in its progress, where there are two."""
     root = Path(os.path.realpath(root))
     executable = Path(os.path.realpath(executable))
     name = executable.name
     try:
-        desktop = _desktop(root)
+        desktop = _desktop(root, way, stopped, progress)
     except CannotLook as error:
-        return {
-            "outcome": "cannot-look",
-            "summary": f"DazedTL cannot look at windows here: {error}.",
-        }
+        return {"outcome": "cannot-look", "summary": f"{CANNOT}{error}."}, False
     try:
         if desktop.running():
             return {
@@ -175,7 +301,7 @@ def _look(executable, root, capture, stopped, progress, least) -> dict[str, Any]
                 "summary": f"{root.name} is already running. Close the game, "
                 "then check again.",
                 "desktop": desktop.name,
-            }
+            }, True
         if stopped():
             # Stopped while it was still getting ready: no game is started.
             raise InterruptedError("The launch check ended before it started the game.")
@@ -188,7 +314,14 @@ def _look(executable, root, capture, stopped, progress, least) -> dict[str, Any]
                 "summary": str(error),
                 "cause": error.cause,
                 "desktop": desktop.name,
-            }
+            }, True
+        except CannotLook as error:
+            # A hidden display that is not used or did not start; no game ran.
+            return {
+                "outcome": "cannot-look",
+                "summary": f"{CANNOT}{error}.",
+                "desktop": desktop.name,
+            }, False
         answer: dict[str, Any] = {
             "desktop": desktop.name,
             "opened": how,
@@ -197,8 +330,15 @@ def _look(executable, root, capture, stopped, progress, least) -> dict[str, Any]
         hurried = False
         try:
             # Whatever ends the look from here on, the game is closed first.
-            progress(f"Started {name} ({how})")
-            found, picture = _watch(desktop, name, stopped, progress, least)
+            progress(f"Started {name} ({how})" + (f" on the {way}" if named else ""))
+            try:
+                found, picture = _watch(desktop, name, stopped, progress, least)
+            except CannotLook as error:
+                # The hidden display cannot show this game, or ended.
+                found, picture = (
+                    {"outcome": "cannot-look", "summary": f"{CANNOT}{error}."},
+                    None,
+                )
         except InterruptedError:
             hurried = True
             raise
@@ -208,7 +348,7 @@ def _look(executable, root, capture, stopped, progress, least) -> dict[str, Any]
         if picture is not None:
             Path(capture).parent.mkdir(parents=True, exist_ok=True)
             picture.save(capture, "PNG")
-        return answer
+        return answer, False
     finally:
         desktop.close()
 
@@ -311,7 +451,7 @@ def _watch(desktop, name, stopped, progress, least) -> tuple[dict[str, Any], Any
                     return seen("")
                 return {
                     "outcome": "cannot-look",
-                    "summary": f"DazedTL cannot look at windows here: {name} "
+                    "summary": f"{CANNOT}{name} "
                     f"showed a window titled “{window.caption}”, but "
                     + (
                         "nothing shows it: the window is minimized, or the "
@@ -356,7 +496,7 @@ def _watch(desktop, name, stopped, progress, least) -> tuple[dict[str, Any], Any
             if unseen:
                 return {
                     "outcome": "cannot-look",
-                    "summary": f"DazedTL cannot look at windows here: {unseen}.",
+                    "summary": f"{CANNOT}{unseen}.",
                 }, None
             return {
                 "outcome": "no-window",
@@ -412,7 +552,12 @@ def _close(desktop, hurried=False, stopped=lambda: False):
     if hurried:
         desktop.end(keys, force=True)
     else:
-        for window in desktop.windows(keys) if keys else []:
+        try:
+            windows = desktop.windows(keys) if keys else []
+        except CannotLook:
+            # Nothing shows them where the look started them; they are ended.
+            windows = []
+        for window in windows:
             desktop.ask_close(window)
         if keys and not wait(CLOSE_SECONDS, lambda: not desktop.game()):
             desktop.end(desktop.game(), force=hurried)

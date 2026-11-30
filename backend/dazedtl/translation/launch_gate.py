@@ -43,7 +43,11 @@ the count again.
 The untouched game's look is kept for each way of looking, stamped with the
 version of the original's files; a later look the same way waits at least as
 long as it took and adds plain facts comparing the two (`_compared`), on
-which no status depends.
+which no status depends. A look that tried a hidden display and the real
+screen (game_launch) keeps what each way returned, counts as one look, and
+keeps each way's untouched look for that way alone. What a hidden display
+alone saw, a blank picture or no window, is not acted on until the real
+screen shows the same (`HIDDEN_ONLY`).
 
 A look runs only while the project is idle and gives way to anything the user
 or the assistant starts (translation/jobs). A look that was stopped saw
@@ -122,6 +126,7 @@ KEPT = (
     "print",
     "closed",
     "hidden",
+    "tried",
 )
 TEXTS = 12
 TEXT_LENGTH = 200
@@ -143,6 +148,15 @@ NAMES = {
 _records = Digests(limit=64)
 
 
+# What a look's report on its way of looking asks of an assistant, in both
+# methods' texts: a look tries a hidden display first where there is one.
+HIDDEN_ONLY = (
+    "Leave a blank picture or a missing window seen only on a hidden display "
+    "alone until the real screen shows the same, and when DazedTL could look "
+    "neither way, report the reason it gives for each."
+)
+
+
 def first_look(run):
     """How an assistant sees the untouched game run before any other work,
     given the helper's launch-check command *run*: the one text both
@@ -153,8 +167,9 @@ def first_look(run):
         "its window and closes it again; open the picture it saves and record the "
         "text you read in it with --looked. If it doesn't start or draw here, or "
         "DazedTL couldn't look, tell the user so plainly before any other work, "
-        "with what it says, and go on. A launch check reports a fact, which you "
-        "judge, and never say more than it: nothing it reports holds back any work."
+        f"with what it says, and go on. {HIDDEN_ONLY} A launch check reports a "
+        "fact, which you judge, and never say more than it: nothing it reports "
+        "holds back any work."
     )
 
 
@@ -169,8 +184,8 @@ def final_look(run, fix):
         "translated text its title screen shows. Open the picture it saves, look "
         "at it, and record with --looked each of those texts you read in it, or "
         "--looked with none when none is there; the window's title is reported "
-        f"and shows none of them. Judge what it reports: {fix}. Say in your "
-        "report what it showed and what you couldn't fix."
+        f"and shows none of them. Judge what it reports: {fix}. {HIDDEN_ONLY} Say "
+        "in your report what it showed and what you couldn't fix."
     )
 
 
@@ -283,7 +298,19 @@ def run(
             "The game changed some of the patch's files as it ran, so this look "
             f"stands for them as it left them too. {reply['next']}"
         )
-    return {**{key: check[key] for key in check if key != "print"}, **reply}
+    return {**_unprinted(check), **reply}
+
+
+def _unprinted(check):
+    """*check* as the helper prints it, without the pictures' prints, which
+    are for the comparison alone."""
+    shown = {key: value for key, value in check.items() if key != "print"}
+    if "tried" in shown:
+        shown["tried"] = [
+            {key: value for key, value in entry.items() if key != "print"}
+            for entry in shown["tried"]
+        ]
+    return shown
 
 
 class Stopped(InterruptedError):
@@ -644,18 +671,19 @@ def _waits(record, step, source):
 
 
 def _keep_way(saved, check, version):
-    """Keeps the untouched game's look of a window on its way of looking,
-    stamped with the version of the original's files, for later looks that
-    way to compare with."""
-    if check.get("outcome") != "seen" or not check.get("screen"):
-        return
-    saved.setdefault("ways", {})[check["screen"]] = {
-        "originals": version,
-        "at": check.get("checked_at"),
-        "window": check.get("window") or {},
-        "took": check.get("took"),
-        "print": check.get("print"),
-    }
+    """Keeps the untouched game's look of a window on each way of looking it
+    tried, stamped with the version of the original's files, for later looks
+    that way to compare with."""
+    for entry in check.get("tried") or [check]:
+        if entry.get("outcome") != "seen" or not entry.get("screen"):
+            continue
+        saved.setdefault("ways", {})[entry["screen"]] = {
+            "originals": version,
+            "at": check.get("checked_at"),
+            "window": entry.get("window") or {},
+            "took": entry.get("took"),
+            "print": entry.get("print"),
+        }
 
 
 def _compared(untouched, check, version):
@@ -785,14 +813,16 @@ def _next(step, saved, source):
         words = ANSWERS[saved["answer"]["choice"]]
         return f"The user answered for this build in DazedTL, “{words}”, so go on."
     state = _state(step, saved, source)
+    check = saved.get("check") or {}
     run = f"launch-check --step {step}"
     unread = ", ".join(f"“{text}”" for text in _unread(saved))
     if state == "not-looked":
         return f"Nothing was seen of what is there now: run {run} again."
     if state == "could-not-look":
         return (
-            "DazedTL could not look, for the reason the summary gives, which says "
-            "nothing about the game. Say so in your report and go on."
+            "DazedTL could not look, for the reason the summary gives for each way "
+            "it tried, which says nothing about the game. Say so in your report, "
+            "with each reason, and go on."
         )
     if state == "seen":
         return (
@@ -816,6 +846,13 @@ def _next(step, saved, source):
         return (
             f"{read}, or --looked with none when none is there. The title is none "
             f"of them. Look for {unread}."
+        )
+    if state in ("blank", "no-window") and check.get("screen") == launch_check.HIDDEN:
+        return (
+            "DazedTL saw this only on a hidden display, and the summary says why "
+            "the real screen did not look: leave it alone, and don't tell the user "
+            "it is the game's, until the real screen shows the same. Say so in your "
+            "report and go on; a later look tries the real screen again."
         )
     if step == UNTOUCHED:
         return (

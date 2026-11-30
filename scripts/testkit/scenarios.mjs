@@ -962,6 +962,66 @@ const standInWindow = (state, window) =>
     JSON.stringify(window),
   );
 
+/**
+ * A look where a hidden display comes first, as on KDE Plasma's Wayland
+ * session, the hidden display and the real screen's state stood in for
+ * (game_launch/_hidden): one that could look neither way tells the user each
+ * way's reason, and one made on the real screen names it and says why the
+ * hidden display did not. `open` shows the launch check's row, and `change`
+ * changes the build, so a look is due and the user's answer ends. The hidden
+ * display is Linux's alone, so elsewhere this checks nothing.
+ */
+const twoWays = (open, change) => [
+  "Where a hidden display comes first, a look that could look neither way gives each way's reason, and one made on the real screen names it and says why the hidden display did not",
+  async ({ state, restart }) => {
+    if (process.platform !== "linux") return;
+    const reason = "the hidden display did not start: it stands in here";
+    const said = "The hidden display did not start: it stands in here.";
+    let page = await restart(() => {
+      state.env = {
+        ...state.env,
+        DAZEDTL_TEST_HIDDEN_FAILS: reason,
+        DAZEDTL_TEST_SCREEN: "locked",
+      };
+    });
+    await open(page);
+    change(state);
+    await page.waitText("Launch check\nNot looked");
+    standInWindow(state, { title: "Two ways" });
+    await page.click("Check now");
+    await page.waitText("Launch check\nCould not look", 2 * 60_000);
+    // A user who went on without the notice asks for it again.
+    if ((await launchSteps(page))?.quiet) {
+      await page.click("More");
+      await page.click("Tell me when it can't look");
+    }
+    await page.waitText(
+      `${said} The real screen is locked, so DazedTL did not look there.`,
+    );
+    await page.waitText("I checked it myself");
+    await page.shot(path.join(state.work, "logs", "launch-neither-way.png"));
+    page = await restart(() => {
+      delete state.env.DAZEDTL_TEST_SCREEN;
+    });
+    await open(page);
+    await page.click("Check again");
+    await page.waitText("Launch check\nA window drew", 2 * 60_000);
+    await page.click("More");
+    await page.click("Details");
+    await page.waitText(
+      `${said} Real screen: Game.exe showed a window titled “Two ways”`,
+    );
+    await page.waitText("this computer · real screen ·");
+    await page.shot(path.join(state.work, "logs", "launch-real-screen.png"));
+    await page.click("Close");
+    fs.rmSync(path.join(state.game, "standin-window.json"));
+    // Later runs of the app find no stand-in for its displays.
+    await restart(() => {
+      delete state.env.DAZEDTL_TEST_HIDDEN_FAILS;
+    });
+  },
+];
+
 const assistantLed = [
   [
     "Open the game Assistant-led, the assistant translating",
@@ -3703,7 +3763,7 @@ export const scenarios = {
   },
   "guided-launch-check": {
     description:
-      "A Guided project whose game's program is the stand-in window: the assistant follows the copied names & glossary task, whose first step runs the launch check its LAUNCH names on the untouched game and records what it read. Translated, Release shows the finished build's launch check as Not looked, and opening it and building a patch start no game; Check now looks at the working folder, an assistant given the task Release copies reads a named word in its picture (Translation seen), and one given Text QA's MV/MZ final check names another it does not see (Translation not shown). A hidden window then could not look: the row says why with the overrides, Continue without it quiets that for the next build's look until Tell me when it can't look, and I checked it myself answers.",
+      "A Guided project whose game's program is the stand-in window: the assistant follows the copied names & glossary task, whose first step runs the launch check its LAUNCH names on the untouched game and records what it read. Translated, Release shows the finished build's launch check as Not looked, and opening it and building a patch start no game; Check now looks at the working folder, an assistant given the task Release copies reads a named word in its picture (Translation seen), and one given Text QA's MV/MZ final check names another it does not see (Translation not shown). A hidden window then could not look: the row says why with the overrides, Continue without it quiets that for the next build's look until Tell me when it can't look, and I checked it myself answers. On Linux, with a hidden display stood in that cannot start and the real screen locked, a look gives each way's reason with the overrides, and with the real screen on it looks there, Details naming the real screen and why the hidden display did not.",
     steps: () => [
       open,
       ...setup,
@@ -3840,6 +3900,14 @@ export const scenarios = {
           fs.rmSync(path.join(state.game, "standin-window.json"));
         },
       ],
+      twoWays(
+        async (page) => {
+          await page.click("Translation");
+          await page.click(/^5Release/);
+        },
+        (state) =>
+          fs.appendFileSync(path.join(state.game, "data/MapInfos.json"), "\n"),
+      ),
     ],
   },
   "look-yields": {
@@ -3868,7 +3936,7 @@ export const scenarios = {
   },
   "assistant-launch-gate": {
     description:
-      "An Assistant-led Live API project whose game's program is the stand-in window: the untouched game draws nothing, the canary's window is hidden as behind a locked screen and then shows a Japanese title and picture, each reported as its fact while the estimate is approved and translates the game and Progress shows neither look; asked again with its files unchanged, the canary answers from its record until --again looks. Then the patch is packaged with no look, one that could not look, a game that does not start, a blank picture, a window that drew and closed, and one in which no named word was read, each kept in its record, the third look at the same build starting nothing until the user's Check again, and Progress shows the fact, the user's own look and their override, which a change to the build ends.",
+      "An Assistant-led Live API project whose game's program is the stand-in window: the untouched game draws nothing, the canary's window is hidden as behind a locked screen and then shows a Japanese title and picture, each reported as its fact while the estimate is approved and translates the game and Progress shows neither look; asked again with its files unchanged, the canary answers from its record until --again looks. Then the patch is packaged with no look, one that could not look, a game that does not start, a blank picture, a window that drew and closed, and one in which no named word was read, each kept in its record, the third look at the same build starting nothing until the user's Check again, and Progress shows the fact, the user's own look and their override, which a change to the build ends. On Linux, with a hidden display stood in that cannot start and the real screen locked, a look gives each way's reason with the overrides, and with the real screen on it looks there, Details naming the real screen and why the hidden display did not.",
     steps: () => [
       standInGame,
       [
@@ -4100,6 +4168,12 @@ export const scenarios = {
           await page.waitText("Launch check\nYou checked it yourself");
         },
       ],
+      twoWays(openProgress, (state) =>
+        fs.appendFileSync(
+          path.join(contentFolder([], state.game), "data/Map001.json"),
+          "\n",
+        ),
+      ),
     ],
   },
   "assistant-checked": {
