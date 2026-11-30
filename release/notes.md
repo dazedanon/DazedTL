@@ -3,6 +3,7 @@
 ### Added
 
 - **Assistant-led:** your assistant now adds GameUpdate to RPG Developer Bakin games too, so players can update the patch.
+- **Release:** while a ZIP build packs a large file, it now shows how much of that file is written.
 
 ### Changed
 
