@@ -69,7 +69,9 @@ export function LaunchCheck({
   const since = launchSince(step);
   const running = launchRunning(jobs);
   const starting = !!started && !jobs.some((job) => job.id === started);
-  const notice = !running && launchNotice(launch);
+  // A look starting reads as at work already, so the row keeps its shape.
+  const looking = !!running || starting;
+  const notice = !looking && launchNotice(launch);
   // Only an operation changing the game holds up an answer; a Batch waiting
   // at its provider doesn't.
   const waits = operating(jobs)
@@ -116,17 +118,20 @@ export function LaunchCheck({
       label={
         <>
           {/* A heading with no state would keep an empty icon slot. */}
-          {running ? (
+          {looking ? (
             <StatusHeading title="Launch check" state="working" />
           ) : (
             <strong>Launch check</strong>
           )}
-          <small role={running ? "status" : undefined}>
-            {running
-              ? running.message.replace(/^Starting…$/, "Starting the game")
+          <small role={looking ? "status" : undefined}>
+            {looking
+              ? (running?.message ?? "Starting…").replace(
+                  /^Starting…$/,
+                  "Starting the game",
+                )
               : [status, at && when(at)].filter(Boolean).join(" · ")}
           </small>
-          {!running && since && (
+          {!looking && since && (
             <small>
               {[since.status, since.at && when(since.at)].join(" · ")}
             </small>
@@ -143,7 +148,7 @@ export function LaunchCheck({
               </small>
             </>
           ) : (
-            !running && step.hidden && !step.answer && <small>{HIDDEN}</small>
+            !looking && step.hidden && !step.answer && <small>{HIDDEN}</small>
           )}
           {refused && <small role="alert">{refused}</small>}
           {action.key === "launch-task" && !action.busy && action.notice && (
@@ -158,16 +163,17 @@ export function LaunchCheck({
         </>
       }
     >
-      {running ? (
+      {looking ? (
         <ActionControl
-          label={running.stop_requested ? "Stopping" : "Stop"}
-          disabled={action.busy || running.stop_requested}
+          label={running?.stop_requested ? "Stopping" : "Stop"}
+          // A look is stopped once it shows as at work.
+          disabled={!running || action.busy || running.stop_requested}
           pending={action.busy && action.key === "launch-stop"}
           pendingText="Stopping…"
           error={action.key === "launch-stop" ? action.error : ""}
           onClick={() =>
             void action.run(
-              () => api.translation.stop(projectId, running.id),
+              () => api.translation.stop(projectId, running!.id),
               "",
               "launch-stop",
             )
@@ -181,7 +187,7 @@ export function LaunchCheck({
             disabledReason={
               active ? "Wait for the current work to finish." : ""
             }
-            pending={(action.busy && action.key === "launch-check") || starting}
+            pending={action.busy && action.key === "launch-check"}
             pendingText="Starting…"
             error={action.key === "launch-check" ? action.error : ""}
             feedbackKey="launch-check"
@@ -194,11 +200,19 @@ export function LaunchCheck({
               void action.run(
                 async () => {
                   await flushDrafts();
-                  const reply = await api.translation.launchCheck(
-                    projectId,
-                    step.step,
-                  );
-                  setStarted(reply.operation?.id ?? "");
+                  // No job has this ID, so the row reads as starting at once.
+                  setStarted("asked");
+                  try {
+                    const reply = await api.translation.launchCheck(
+                      projectId,
+                      step.step,
+                    );
+                    setStarted(reply.operation?.id ?? "");
+                  } catch (error) {
+                    // A refusal shows beside Check now again.
+                    setStarted("");
+                    throw error;
+                  }
                 },
                 "",
                 "launch-check",
