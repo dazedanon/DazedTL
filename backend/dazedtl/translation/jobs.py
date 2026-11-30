@@ -29,7 +29,7 @@ from pathlib import Path
 from typing import Any
 
 from dazedtl import system
-from dazedtl.diagnostics import FOLDER
+from dazedtl.diagnostics import FOLDER, worker_failure
 from dazedtl.projects import location
 from dazedtl.settings.providers import TEST_ENDPOINTS
 from dazedtl.storage import WorkspaceError, WorkspaceLock, write_bytes, write_json
@@ -722,6 +722,8 @@ class Progress:
         # The newest message no save has taken yet.
         self._waiting = None
         self._closed = False
+        # Whether a late save's unexpected error was recorded already.
+        self._odd = False
         self._change = threading.Condition()
         self._late = threading.Thread(target=self._save_late, daemon=True)
         self._late.start()
@@ -764,11 +766,14 @@ class Progress:
                     continue
                 try:
                     self._save()
-                except OSError, ValueError:
+                except Exception as exc:  # noqa: BLE001
                     # The message waits for the next save, here or with the
                     # worker's next message, which reports a record that
-                    # can't be written as it always did.
-                    pass
+                    # can't be written as it always did. No error ends the
+                    # late saves; one a save should never raise is recorded.
+                    if not isinstance(exc, OSError | ValueError) and not self._odd:
+                        self._odd = True
+                        worker_failure(exc, "progress")
 
 
 def _look(job):

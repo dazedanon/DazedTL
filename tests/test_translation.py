@@ -6,6 +6,7 @@ import stat
 import tempfile
 import time
 import unittest
+from contextlib import suppress
 from copy import deepcopy
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -1151,6 +1152,20 @@ class TranslationTests(unittest.TestCase):
         self.assertEqual(
             self.store.record(job["id"])["message"], "Build clean game ZIP completed."
         )
+        # One error from a late save must not end the late saves, or every
+        # message that comes too soon is dropped again from then on.
+        late = Progress(self.store, job, seconds=0.05)
+        self.addCleanup(late.close)
+        late("36/163 · a.dll")
+        with patch.object(self.store, "save", side_effect=RuntimeError("odd")):
+            # On a slow machine this call may be the one that saves, and fails.
+            with suppress(RuntimeError):
+                late("37/163 · data.rbpack")
+            time.sleep(0.12)
+        deadline = time.monotonic() + 2
+        while message() != "37/163 · data.rbpack" and time.monotonic() < deadline:
+            time.sleep(0.01)
+        self.assertEqual(message(), "37/163 · data.rbpack")
 
     def look(self, manager, step="final", gives_way=True):
         """A launch check's look at work for the project, its worker stood
