@@ -35,6 +35,10 @@ public sealed class BakinTranslationHook : AppDomainManager
 
         string src = Path.Combine(launchDir, "translation");
         if (!Directory.Exists(src)) return;
+        // In its own try: a copy that fails must not leave the player Japanese,
+        // and a settings.dat that cannot be written must not stop the overlay.
+        try { English(launchDir); }
+        catch (Exception e) { Fail(e.ToString()); }
 
         // Translated map names change the map file names, so the shipped map set
         // replaces the extracted one wholesale rather than merging into it.
@@ -50,7 +54,6 @@ public sealed class BakinTranslationHook : AppDomainManager
             Directory.CreateDirectory(Path.GetDirectoryName(dst));
             File.Copy(f, dst, true);
         }
-        English(launchDir);
     }
 
     // The player has its window menus and its own messages in Japanese and in
