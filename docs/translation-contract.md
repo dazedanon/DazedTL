@@ -7,7 +7,7 @@ No API credentials belong in adapter files or prompts.
 ## Project helper
 
 The assistant runs the generated command prefix with `scripts/project.py`, which talks only to the running app's authenticated loopback endpoint, never through a proxy or redirects.
-Keep DazedTL open; once reopened, the same command resumes saved state.
+Keep DazedTL open; once reopened, the command resumes saved state.
 
 - Start with `state`: it reports the portable options, Git state, whether the original game files are recorded, saved progress, drafts, frozen runs and any run that needs recovery.
 - Record the engine with `identify` and a project-relative investigation report.
@@ -23,11 +23,12 @@ The helper also drives the app's tasks:
 | `images` | Runs Assistant-led's Images steps, `--scan`, `--investigate`, `--translate` and `--apply`, and `--status` names the next. Images decoded from the game's archives go in a game folder named with `--scan --root`. |
 | `qa` | Text QA: `--prepare` prepares or resumes its task, whose README the assistant follows; `--apply` applies findings (`--wait` for the user's answers) as a checkpoint on RPG Maker MV/MZ and VX Ace, or elsewhere as correction receipts to inject ([units_qa](../backend/dazedtl/translation/units_qa.py)); `--undo`/`--apply-again` undo or redo one. Off RPG Maker, or with Checks only, `--check` runs text-only checks. |
 | `playtest` | The release playtest for MV/MZ: `--run` plays the game in a hidden window, `--stops FILE` adds places to visit, and `--fix` writes the fixes plugin only once a play with it breaks nothing new. |
-| `launch-check` | Starts the game as its player does and reports what it showed: `--step untouched`, `canary` or `final`; nothing waits for one. `--text` names text to look for, `--looked` what the picture showed; an unchanged step answers from its record, `--again` looks anew; `--problem` shows the user a build problem ([launch_gate](../backend/dazedtl/translation/launch_gate.py)). `screen-proof` looks at a game copy only on a hidden display or desktop ([screen_proof](../backend/dazedtl/translation/screen_proof.py)). |
+| `launch-check` | Starts the game as its player does and reports what it showed: `--step untouched`, `canary` or `final`; nothing waits for one. `--text` names text to look for, `--looked` what the picture showed; an unchanged step answers from its record, `--again` looks anew; `--problem` shows the user a build problem ([launch_gate](../backend/dazedtl/translation/launch_gate.py)). |
+| `screen-proof` | Starts a game copy on a hidden display or desktop only, never as a launch-check look ([screen_proof](../backend/dazedtl/translation/screen_proof.py)). |
 
 ### Sandboxed connections
 
-A network sandbox can block loopback even while DazedTL is running.
+A network sandbox can block loopback while DazedTL runs.
 The starting prompt gives the permission and recovery steps, which the helper repeats on a connection failure.
 Use the assistant's normal permission flow for the helper, and check access with read-only `state` before diagnosing an app outage.
 
@@ -89,7 +90,7 @@ Scope is mechanical: DazedTL counts the original game's Japanese text itself, fr
 ## Source plan
 
 Organize writes and compiles the plan.
-A plan written by hand compiles the same way with `compile --input`, `plan-format` prints a minimal one, and [requests.py](../backend/dazedtl/translation/requests.py) holds the validator; compile refuses a plan organize wrote, since only organize knows the lines it kept from earlier requests.
+A plan written by hand compiles the same way with `compile --input`, `plan-format` prints a minimal one, and [requests.py](../backend/dazedtl/translation/requests.py) holds the validator; compile refuses a plan organize wrote, since only organize knows what it kept from earlier requests.
 
 | Field | Contract |
 | --- | --- |
@@ -115,7 +116,7 @@ A plan written by hand compiles the same way with `compile --input`, `plan-forma
 - A correction supplies `replaces_sha256` equal to the current `result_sha256`: the previous result is archived, and review, injection and QA of the changed lines become pending.
   A line organize kept from an earlier request is corrected through the run that kept it (`reused_request` in [service](../backend/dazedtl/translation/service.py)).
 - An ordinary retry can't overwrite an accepted translation; record a source-checked `review` only after doing it, and never regenerate hashes to make stale work count as current.
-- Accepted records live under `.dazedtl/len-method/work/accepted`, with their correction history; one checked under older refusal rules is read again under the current ones.
+- Accepted records live under `.dazedtl/len-method/work/accepted`, with their correction history; one checked under older refusal rules is read again under current ones.
 - `results --run ID` writes the run's translations by line ID to `.dazedtl/len-method/work/results/ID.json`, with the cleanup and automatic lint fixes Guided gives every line, while the accepted record keeps each translation as accepted.
 - For MV/MZ, `write_rpgmaker` writes that export into the game with Guided's punctuation and spacing (`written_message` in [rpgmaker_blocks](../backend/dazedtl/engine/util/rpgmaker_blocks.py)), and refuses once the extracted lines it was organized from change.
 - The app's progress export is a derived view, never a replacement for an engine's extraction or injection data.
@@ -174,7 +175,7 @@ Every change DazedTL makes to the game is a [checkpoint](architecture.md#checkpo
 
 - The app also checkpoints the assistant's own work at each progress report and when a translation run ends, named for the phase the last report named, and `write_rpgmaker` and `rebase_rpgmaker` wait for that checkpoint.
 - Undoing a phase's checkpoint, or going back past it, reopens that phase and every later one, and a game update reopens extraction and the phases after it ([progress_report](../backend/dazedtl/translation/progress_report.py)).
-- Changes made outside DazedTL get a checkpoint of their own before the next change DazedTL makes.
+- Changes made outside DazedTL get a checkpoint of their own before DazedTL's next change.
 - Don't create full workspace copies or checkpoint ZIPs.
   DazedTL takes no new backups: `backups` lists older ones, and `restore_backup` restores one into a new folder outside the game without overwriting anything; the [user guide](user-guide.md#backups-from-before-checkpoints) covers recovery without the app.
 
