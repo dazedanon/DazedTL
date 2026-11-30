@@ -2,4 +2,4 @@
 
 ### Fixed
 
-- **Assistant-led:** Bakin dialogue is no longer cut off at the edge of its text box, as your assistant now fits it to the font the box draws with.
+- **Assistant-led:** long lines of Bakin dialogue are no longer cut off at the edge of their text box.
