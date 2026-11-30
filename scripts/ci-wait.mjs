@@ -282,9 +282,9 @@ export async function rerunFailed({
 }
 
 /**
- * Waits for the CI run of `sha`, a landing's left out, following a newer run on the same branch
- * when a later push supersedes it. Resolves `{ ok, run, failed }`. After a
- * rerun, `rerun` names the run and the attempt to wait for: that run is read
+ * Waits for the CI run of `sha`, a landing's left out, following a newer run
+ * on the same branch when a later push supersedes it. Resolves
+ * `{ ok, run, failed }`. After a rerun, `rerun` names the run and the attempt to wait for: that run is read
  * by its id, never looked up again, and its earlier attempt's result, which
  * GitHub can still give for a moment, is not taken as the answer. A landing
  * names its own run the same way.
@@ -310,6 +310,7 @@ export async function waitForCI({
   /** @type {any} */
   let run = rerun ? { id: rerun.id, status: "queued" } : null;
   let shown = "";
+  let landing = false;
   for (;;) {
     if (!done(run)) {
       const found = await read(
@@ -318,7 +319,11 @@ export async function waitForCI({
           : `repos/${repository}/actions/runs?head_sha=${sha}&per_page=50`,
       );
       if (run) run = found || run;
-      else run = ciRuns(found).find((item) => !landingRun(item)) || null;
+      else {
+        const runs = ciRuns(found);
+        run = runs.find((item) => !landingRun(item)) || null;
+        landing = runs.length > 0;
+      }
     }
     if (done(run)) {
       if (run.conclusion === "cancelled") {
@@ -350,7 +355,7 @@ export async function waitForCI({
         ok: false,
         run: null,
         failed: [],
-        reason: `CI did not start for ${sha.slice(0, 7)}.`,
+        reason: `CI did not start for ${sha.slice(0, 7)}${landing ? "; it has only a landing's run, which leaves jobs out and which land.mjs waits for itself" : ""}.`,
       };
     if (elapsed > timeout)
       return {

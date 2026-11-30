@@ -6,9 +6,9 @@
 // landingJobs names on GitHub on Windows and Linux, without holding the lock;
 // every other branch lands without waiting for CI. All of CI then runs on
 // dev: the next landing says when it is red and goes on, and the session that
-// cuts the next release answers for a run still red. Runs on Linux and macOS. A wait on the user's DazedTL or a slow landing lock is
-// told to the user on the desktop too, since agents run this in the
-// background. Each landing carries a record of its evaluation by an agent
+// cuts the next release answers for a run still red. Runs on Linux and macOS.
+// A wait on the user's DazedTL or a slow landing lock is told to the user on
+// the desktop too, since agents run this in the background. Each landing carries a record of its evaluation by an agent
 // other than its author, or of its author's checked criteria where the
 // evaluation rule (land-lock.mjs evaluationDue) calls for none, kept in the
 // shared Git directory. See "Landing" in docs/development.md.
@@ -845,9 +845,9 @@ async function dropCIBranch(
 /**
  * Has the branch at `tip`, which changes the `sensitive` paths that
  * platformSensitive marks, pass the CI jobs landingJobs names on GitHub on
- * Windows and Linux before it lands. A run that passed for it, or for the commit it merged dev onto,
- * stands; else it pushes `tip` to GitHub and starts one, and a first failure
- * gets one rerun of its failed jobs. With `follow` it waits for the outcome;
+ * Windows and Linux before it lands. A run that passed for it, or for the
+ * commit it merged dev onto, stands; else it pushes `tip` to GitHub and starts
+ * one, and a first failure gets one rerun of its failed jobs. With `follow` it waits for the outcome;
  * without, since --finish never waits long, it resolves mainBusy while CI
  * runs so the caller finishes again later. The pushed branch is deleted once
  * the outcome is known, and by a waiting landing however it ends. Resolves

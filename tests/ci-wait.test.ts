@@ -138,7 +138,7 @@ test("a landing's short run never stands for its commit's CI", async () => {
   assert.equal((await wait([short, full])).run.id, 2);
   const missing: any = await wait([short]);
   assert.equal(missing.ok, false);
-  assert.match(missing.reason, /CI did not start/);
+  assert.match(missing.reason, /CI did not start .* only a landing's run/);
 });
 
 test("dev's CI is red while a job failed in its newest run, even one still running or cancelled by a later push, until a run passes", async () => {
