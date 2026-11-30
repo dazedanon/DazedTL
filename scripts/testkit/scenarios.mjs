@@ -1257,7 +1257,7 @@ const projectShowsNoLook = [
   "The Project page shows nothing of a look either",
   async ({ page }) => {
     await page.click("Project");
-    await page.waitText("Checkpoints");
+    await page.waitText("Export/Import");
     await showsNoLook(page);
   },
 ];
