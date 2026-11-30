@@ -11,6 +11,17 @@ and the budget is `MenuItem.size.X`. `Font.DefaultScale` folds in too, so the
 effective pixel size is `Font.Size * Font.DefaultScale`. 91% of this game's text
 widgets take the default Layout font, which is `res/font/font.ttf` at 72 * 0.3333.
 
+What it measures with: a layout widget whose `MenuItem.font` names a Font (the
+`font` column of layout.tsv) is measured with that Font from fonts.tsv. A
+widget with no `MenuItem.font` is measured with a fixed `res/font/font.ttf` at
+24 px, not with the `msgDefault` / `layoutDefault` rows of fonts.tsv, so on a
+game whose defaults differ from this one's it measures the wrong font. Dialogue
+and MESSAGE text is not measured at all (`validate` reads only literal layout
+text, and `check` only `M:` keys of widgets that do not wrap), so it cannot
+catch a message panel that draws with its own font while the engine's wrap
+measures with the system message font - see `references/engine-bakin.md`,
+"Text fitting".
+
 `validate` is the gate: measure the SHIPPED Japanese against its own box. The
 author's own layout is ground truth, so a model that says the original overflows
 is a broken model, not a broken game - fix the measurement before trusting any
