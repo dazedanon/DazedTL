@@ -102,10 +102,11 @@ export const screenChanging = (changed) =>
 
 /**
  * The changed paths that make a landing platform-sensitive, so land.mjs lands
- * it only once its branch passes CI on Windows and Linux: what installs,
- * starts and updates DazedTL, the platform layer and the file and process
- * handling that broke on one system before, game updates, programs the app
- * and assistants run, and the live test, test scenarios and CI themselves.
+ * it only once its branch passes CI's landingJobs (ci-wait.mjs) on Windows
+ * and Linux: what installs, starts and updates DazedTL, the platform layer
+ * and the file and process handling that broke on one system before, game
+ * updates, programs the app and assistants run, and the live test, test
+ * scenarios and CI themselves.
  * Add a path when a change outside these breaks on one system alone.
  */
 export const platformPaths = [

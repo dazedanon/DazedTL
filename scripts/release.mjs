@@ -1,7 +1,7 @@
 // Publishes a DazedTL release from the dev branch: runs the checks, signs a
 // manifest of every file, tags it and pushes it to every mirror. A stable
-// release fast-forwards main to dev and commits there, once CI has passed for
-// that commit on GitHub, files release/notes.md under its version in
+// release fast-forwards main to dev and commits there, once every CI job has
+// passed for that commit on GitHub, files release/notes.md under its version in
 // CHANGELOG.md and publishes them as the tag's GitHub Release; a prerelease
 // such as 2.1.0-beta.1 is tagged on dev for the beta channel and leaves the
 // notes pending. It holds the landing lock
@@ -19,9 +19,13 @@ import path from "node:path";
 import crypto from "node:crypto";
 import { execFileSync, spawnSync } from "node:child_process";
 import {
+  ciRuns,
   githubReader,
   githubWriter,
   ghToken,
+  landingRun,
+  plainJob,
+  skippedJobs,
   waitForCI,
   withOneRerun,
 } from "./ci-wait.mjs";
@@ -185,36 +189,74 @@ function githubMirror() {
 }
 
 /**
- * Requires the CI workflow to have passed on GitHub for `commit`, pushing
- * dev there first when GitHub does not have it, so main only moves to commits
- * whose checks and live tests passed on Windows and Linux. A run still going
- * is waited for; a first failed attempt gets one rerun of its failed jobs,
- * and a second failure or a cancelled run stops the release.
+ * Requires every job of the CI workflow to have passed on GitHub for
+ * `commit`, pushing dev there first when GitHub does not have it there, so
+ * main only moves to commits whose checks, live tests and scenarios passed on
+ * Windows and Linux. A run still going is waited for; a first failed attempt
+ * gets one rerun of its failed jobs, and a second failure, a cancelled run or
+ * one that left a job out stops the release. A landing's run of the commit,
+ * which leaves jobs out, never counts.
  * @param {string} commit
  * @param {boolean} push
+ * @param {{
+ *   read?: (route: string) => Promise<any>,
+ *   write?: (route: string) => Promise<unknown>,
+ *   wait?: (ms: number) => Promise<unknown>,
+ *   now?: () => number,
+ *   pushDev?: () => void,
+ *   log?: (line: string) => void,
+ * }} [deps]
  */
-export async function requireCI(commit, push) {
+export async function requireCI(commit, push, deps = {}) {
   const { repository } = githubMirror();
   const short = commit.slice(0, 7);
-  const token = ghToken();
-  const read = githubReader({ token, log: console.log });
-  if (!(await read(`repos/${repository}/commits/${commit}`))) {
+  const token = deps.read ? "" : ghToken();
+  const {
+    log = console.log,
+    read = githubReader({ token, log }),
+    write = githubWriter({ token }),
+    pushDev = () => step("git", ["push", remote, "dev"]),
+    wait,
+    now,
+  } = deps;
+  // A landing whose push of dev failed leaves GitHub its commit and its run.
+  const runs = ciRuns(
+    await read(
+      `repos/${repository}/actions/runs?head_sha=${commit}&per_page=50`,
+    ),
+  );
+  if (
+    !(await read(`repos/${repository}/commits/${commit}`)) ||
+    (runs.length && runs.every(landingRun))
+  ) {
     if (!push)
       throw new Error(`Push dev to GitHub so CI can test ${short} first.`);
-    step("git", ["push", remote, "dev"]);
+    pushDev();
   }
   const result = await withOneRerun({
     wait: (rerun) =>
-      waitForCI({ sha: commit, repository, read, rerun, log: console.log }),
-    write: githubWriter({ token }),
+      waitForCI({ sha: commit, repository, read, rerun, wait, now, log }),
+    write,
     repository,
-    log: console.log,
+    log,
   });
   if (result.ok) {
-    console.log(`CI passed for ${short}.`);
+    const { run } = result;
+    if (run.head_sha !== commit)
+      throw new Error(
+        `CI was cancelled for ${short} and passed only for ${run.head_sha.slice(0, 7)} after it, so nothing was released: ${run.html_url}`,
+      );
+    const skipped = await skippedJobs(read, repository, run);
+    if (skipped.length)
+      throw new Error(
+        `CI for ${short} left out ${skipped.map(plainJob).join(", ")}, so nothing was released: ${run.html_url}`,
+      );
+    log(`CI passed for ${short}.`);
     return;
   }
-  if (!result.run) throw new Error(result.reason);
+  // CI that did not start or finish is no red build.
+  if (result.reason)
+    throw new Error(`${result.reason} ${result.run?.html_url ?? ""}`.trim());
   throw new Error(
     [
       `CI ${result.run.conclusion === "failure" ? "failed" : `ended as ${result.run.conclusion}`} for ${short}${result.failed.length ? `: ${result.failed.join(", ")}` : ""}.`,

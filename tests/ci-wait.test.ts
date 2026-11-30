@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import test from "node:test";
-import { githubReader, waitForCI } from "../scripts/ci-wait.mjs";
+import {
+  githubReader,
+  landingJobs,
+  landingRun,
+  redDev,
+  waitForCI,
+} from "../scripts/ci-wait.mjs";
 
 const run = (
   id: number,
@@ -83,4 +90,106 @@ test("after a rerun, that run is followed by id until its new attempt ends", asy
     wait: async () => {},
   });
   assert.equal(result.ok, true);
+});
+
+test("a landing waits for every CI job but the scenarios, which only a landing's branch leaves out", () => {
+  assert.deepEqual(landingJobs(), [
+    "Checks",
+    "Previous-release QA check",
+    "Live test",
+    "Upgrade test",
+  ]);
+  const text = fs
+    .readFileSync(
+      new URL("../.github/workflows/ci.yml", import.meta.url),
+      "utf8",
+    )
+    .replaceAll("\r\n", "\n");
+  // No other job can be left out of a run: a push to dev, a pull request,
+  // the weekly run and one started by hand build them all.
+  assert.deepEqual(text.match(/^ {4}if: .*$/gm), [
+    "    if: ${{ !startsWith(github.ref, 'refs/heads/land/') }}",
+  ]);
+  // Without its condition, the scenarios are a job a landing waits for.
+  assert.equal(
+    landingJobs(text.replace(/^ {4}if: .*\n/m, "")).at(-1),
+    "Scenarios",
+  );
+});
+
+test("a landing's short run never stands for its commit's CI", async () => {
+  const short = {
+    ...run(1, "completed", "success", 2000),
+    head_branch: "land/work",
+  };
+  const full = run(2, "completed", "failure", 1000);
+  assert.ok(landingRun(short) && !landingRun(full));
+  const wait = (runs: unknown[]) => {
+    let now = 0;
+    return waitForCI({
+      sha: "a".repeat(40),
+      read: async (route: string) =>
+        route.includes("head_sha") ? { workflow_runs: runs } : { jobs: [] },
+      wait: async () => void (now += 60_000),
+      now: () => now,
+    });
+  };
+  // The full run is read, whichever came last, and waited for while missing.
+  assert.equal((await wait([short, full])).run.id, 2);
+  const missing: any = await wait([short]);
+  assert.equal(missing.ok, false);
+  assert.match(missing.reason, /CI did not start .* only a landing's run/);
+});
+
+test("dev's CI is red while a job failed in its newest run, even one still running or cancelled by a later push, until a run passes", async () => {
+  const red = async (
+    runs: Array<[string, string | null]>,
+    failing: Record<number, string[]> = {},
+  ) => {
+    const listed = runs.map(([status, conclusion], index) =>
+      run(index + 1, status, conclusion, 1000 - index),
+    );
+    const found = await redDev(async (route: string) => {
+      const id = Number(/runs\/(\d+)\/jobs/.exec(route)?.[1]);
+      if (!id) return { workflow_runs: listed };
+      return {
+        jobs: [
+          { name: "Checks (ubuntu-24.04)", conclusion: "success" },
+          { name: "Live test (windows-2025)", conclusion: null },
+          { name: "Upgrade test (windows-2025)", conclusion: "cancelled" },
+          ...(failing[id] ?? []).map((name) => ({
+            name,
+            conclusion: "failure",
+          })),
+        ],
+      };
+    }, "o/r");
+    return found && [found.run.id, found.jobs];
+  };
+  const scenario = ["Scenarios moved (windows-2025)"];
+  const running: [string, null] = ["in_progress", null];
+  const done = (conclusion: string): [string, string] => [
+    "completed",
+    conclusion,
+  ];
+  assert.equal(await red([done("success"), done("failure")]), null);
+  assert.deepEqual(
+    await red([done("failure"), done("success")], { 1: scenario }),
+    [1, scenario],
+  );
+  assert.deepEqual(await red([running], { 1: scenario }), [1, scenario]);
+  assert.equal(await red([running, done("success")]), null);
+  // A later push cancelled the run that failed, or the failed run is older.
+  assert.deepEqual(
+    await red([running, done("cancelled"), done("success")], { 2: scenario }),
+    [2, scenario],
+  );
+  assert.deepEqual(await red([running, done("failure")], { 2: scenario }), [
+    2,
+    scenario,
+  ]);
+  assert.equal(await red([running, done("cancelled"), done("success")]), null);
+  // Nothing superseded it, as when a job ran out of time.
+  assert.deepEqual(await red([done("cancelled")]), [1, []]);
+  assert.deepEqual(await red([done("startup_failure")]), [1, []]);
 });

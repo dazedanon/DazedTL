@@ -2,13 +2,13 @@
 // formats it, merges dev in, runs the tests and build, fast-forwards the main
 // checkout's dev and pushes it to every mirror, deleting there the branches
 // branches.mjs says the mirrors no longer need. A branch that changes a path
-// land-lock.mjs's platformPaths marks first passes CI on GitHub on Windows and
-// Linux, without holding the lock; every other branch lands without waiting
-// for CI, which then runs on dev, and the session that cuts the next release
-// answers for a run still red. Runs on
-// Linux and macOS. A wait on the user's DazedTL or a slow landing lock is
-// told to the user on the desktop too, since agents run this in the
-// background. Each landing carries a record of its evaluation by an agent
+// land-lock.mjs's platformPaths marks first passes the CI jobs ci-wait.mjs's
+// landingJobs names on GitHub on Windows and Linux, without holding the lock;
+// every other branch lands without waiting for CI. All of CI then runs on
+// dev: the next landing says when it is red and goes on, and the session that
+// cuts the next release answers for a run still red. Runs on Linux and macOS.
+// A wait on the user's DazedTL or a slow landing lock is told to the user on
+// the desktop too, since agents run this in the background. Each landing carries a record of its evaluation by an agent
 // other than its author, or of its author's checked criteria where the
 // evaluation rule (land-lock.mjs evaluationDue) calls for none, kept in the
 // shared Git directory. See "Landing" in docs/development.md.
@@ -46,7 +46,10 @@ import {
   ghToken,
   githubReader,
   githubWriter,
+  landingJobs,
+  landingRun,
   plainJob,
+  redDev,
   rerunFailed,
   startAgain,
   unstarted,
@@ -612,28 +615,30 @@ function githubSite(atMain, main) {
   };
 }
 
-/** Warns, without stopping the landing, when dev's newest CI run failed. */
+/** Says what dev's CI last found wrong (redDev); the landing goes on. */
 async function warnRedDev(/** @type {Deps} */ { read, log }, main) {
   const site = githubSite(gitIn(main), main);
   if (!site || !read) return;
   const { repo } = site;
   try {
-    const found = await read(
-      `repos/${repo}/actions/workflows/${path.basename(workflow)}/runs?branch=dev&status=completed&per_page=10`,
-    );
-    const run = (found?.workflow_runs || []).find(
-      (/** @type {any} */ item) =>
-        !["cancelled", "skipped"].includes(item.conclusion),
-    );
-    if (!failedRun(run)) return;
-    const jobs = await failedJobs(read, repo, run);
+    const red = await redDev(read, repo);
+    if (!red) return;
+    const { run, jobs } = red;
+    const ended =
+      jobs.length || run.conclusion !== "cancelled"
+        ? "failed"
+        : "was cancelled";
     log(
-      `CI on dev failed for ${run.head_sha.slice(0, 7)}${jobs.length ? ` (${jobs.join(", ")})` : ""}: ${run.html_url}`,
+      `CI on dev ${ended} for ${run.head_sha.slice(0, 7)}${jobs.length ? ` (${jobs.map(plainJob).join("; ")})` : ""}: ${run.html_url}`,
     );
   } catch (error) {
     log(`Could not read dev's CI: ${reason(error)}`);
   }
 }
+
+/** GitHub's CI runs of landings alone, newest first. */
+const landingRuns = (/** @type {any} */ found) =>
+  ciRuns(found).filter(landingRun);
 
 /** How often, and how long, a landing looks for the CI run it started. */
 const ciStartPoll = 5000;
@@ -703,9 +708,11 @@ export const mergedByLanding = [NOTES, ...generated];
 
 /**
  * What CI on GitHub says of a branch's commits (ciCommits): "passed" when a
- * run of any of them passed; else, from the newest run of the first,
- * "running" or "failed"; else "running" while a run of a later one is; and
- * "none" when there is no run to follow, such as a cancelled one.
+ * run of any of them passed; else, from the newest landing's run of the
+ * first, "running" or "failed"; else "running" while a landing's run of a
+ * later one is; and "none" when there is no run to follow, such as a
+ * cancelled one. Any other run builds more than a landing waits for, so only
+ * its pass counts.
  * @param {(route: string) => Promise<any>} read
  * @param {string} repo
  * @param {string[]} commits
@@ -724,11 +731,12 @@ async function ciStatus(read, repo, commits) {
       (run) => run.status === "completed" && run.conclusion === "success",
     );
     if (passed) return { state: "passed", run: passed };
+    const landing = runs.filter(landingRun);
     if (index === 0) {
-      headRuns = runs;
-      newest = runs[0] ?? null;
+      headRuns = landing;
+      newest = landing[0] ?? null;
     }
-    running ??= runs.find((run) => run.status !== "completed") ?? null;
+    running ??= landing.find((run) => run.status !== "completed") ?? null;
   }
   if (newest && newest.status !== "completed")
     return { state: "running", run: newest };
@@ -779,7 +787,7 @@ async function startCI(deps, { cwd, options, site, branch }, sha, find) {
     };
   const route = `repos/${site.repo}/actions/runs?head_sha=${sha}&per_page=50`;
   const known = new Set(
-    find ? ciRuns(await read(route)).map((run) => run.id) : [],
+    find ? landingRuns(await read(route)).map((run) => run.id) : [],
   );
   // GitHub can answer 422 for a ref pushed a moment ago, so a refused
   // dispatch is sent again a few times.
@@ -797,7 +805,9 @@ async function startCI(deps, { cwd, options, site, branch }, sha, find) {
   if (!find) return { run: null };
   const since = now();
   for (;;) {
-    const run = ciRuns(await read(route)).find((item) => !known.has(item.id));
+    const run = landingRuns(await read(route)).find(
+      (item) => !known.has(item.id),
+    );
     if (run) return { run };
     if (now() - since >= ciStartLimit)
       return {
@@ -834,10 +844,10 @@ async function dropCIBranch(
 
 /**
  * Has the branch at `tip`, which changes the `sensitive` paths that
- * platformSensitive marks, pass CI on GitHub on Windows and Linux before it
- * lands. A run that passed for it, or for the commit it merged dev onto,
- * stands; else it pushes `tip` to GitHub and starts one, and a first failure
- * gets one rerun of its failed jobs. With `follow` it waits for the outcome;
+ * platformSensitive marks, pass the CI jobs landingJobs names on GitHub on
+ * Windows and Linux before it lands. A run that passed for it, or for the
+ * commit it merged dev onto, stands; else it pushes `tip` to GitHub and starts
+ * one, and a first failure gets one rerun of its failed jobs. With `follow` it waits for the outcome;
  * without, since --finish never waits long, it resolves mainBusy while CI
  * runs so the caller finishes again later. The pushed branch is deleted once
  * the outcome is known, and by a waiting landing however it ends. Resolves
@@ -891,7 +901,7 @@ async function ciOutcome(
       ? sensitive[0]
       : `${sensitive[0]} and ${sensitive.length - 1} more`;
   log(
-    `${branch} changes ${paths}, so it lands once CI passes on Windows and Linux (platformPaths in scripts/land-lock.mjs).`,
+    `${branch} changes ${paths}, so it lands once these CI jobs pass on Windows and Linux (platformPaths in scripts/land-lock.mjs): ${landingJobs().join(", ")}. CI's other jobs run on dev once it landed.`,
   );
   if (!site)
     return outcome(
@@ -989,7 +999,7 @@ async function ciOutcome(
   if (
     unstarted(run) &&
     startAgain(
-      ciRuns(
+      landingRuns(
         await read(
           `repos/${site.repo}/actions/runs?head_sha=${run.head_sha}&per_page=50`,
         ).catch(() => null),
