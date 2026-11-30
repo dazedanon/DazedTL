@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { FeedbackStore } from "../app/src/ui/feedbackStore.ts";
+import { jobStatusText } from "../app/src/ui/jobStatusText.ts";
 
 // A build's success beside its button repeated the Done its archive's
 // heading showed; the control leaves it out only while a heading for the
@@ -21,4 +22,31 @@ test("a control's success shows once, where a heading says it is done", () => {
   outdated();
   store.report("export_selected", "applied");
   assert.equal(store.saysDone("export_selected"), true);
+});
+
+// A clean game ZIP's build showed "Running" beside its own busy button, one
+// state said twice; beside a busy button only the build's progress shows.
+test("a job's status beside its busy button shows only its progress", () => {
+  const build = { label: "Build clean game ZIP", status: "running" };
+  const progress = { ...build, message: "28/163 · data/WAVLoader.dlp" };
+  assert.deepEqual(jobStatusText(progress, { compact: true }), {
+    active: true,
+    state: "Running",
+    detail: "28/163 · data/WAVLoader.dlp",
+  });
+  assert.deepEqual(
+    jobStatusText(progress, { compact: true, progressOnly: true }),
+    { active: true, state: "", detail: "28/163 · data/WAVLoader.dlp" },
+  );
+  const starting = { ...build, status: "ready", message: "Starting…" };
+  assert.equal(
+    jobStatusText(starting, { compact: true, progressOnly: true }).detail,
+    "",
+  );
+  // Once it ends, its control shows the outcome again.
+  const failed = { ...build, status: "failed", message: "Disk full" };
+  assert.equal(
+    jobStatusText(failed, { compact: true }).state,
+    "Last run: failed",
+  );
 });

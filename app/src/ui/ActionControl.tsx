@@ -8,6 +8,7 @@ import {
 import { Button } from "./Button";
 import { Feedback } from "./Feedback";
 import { JobStatus } from "./JobStatus";
+import { sentence } from "./displayText";
 import type { Job } from "../api/contracts";
 import { useFeedbackOwner, useOutcomeShown } from "./FeedbackOwners";
 
@@ -98,6 +99,8 @@ export function ActionControl({
     ) : job ? (
       <JobStatus
         compact
+        // The busy button is the one sign that the job is at work.
+        progressOnly={active}
         job={{
           label: job.label || label,
           status: job.status,
@@ -135,6 +138,13 @@ export function ActionControl({
       <div id={feedbackId} className="action-control-feedback" ref={feedback}>
         {result}
       </div>
+      {active && !pending && !inline && !error && (
+        // Screen readers still hear the state the busy button shows; out of
+        // the feedback, it leaves the feedback empty until there is progress.
+        <span className="sr-only" role="status">
+          {`${job.label || label}: ${sentence(job.status)}`}
+        </span>
+      )}
     </div>
   );
 }
