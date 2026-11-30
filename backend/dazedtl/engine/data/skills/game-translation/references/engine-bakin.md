@@ -74,6 +74,16 @@ Every patch ships both, whatever system it was made on: players use Windows, Lin
 - **The Wine hook must also declare the process DPI aware** (`SetProcessDPIAware`, before any window exists).
   In a prefix above 96 DPI Wine scales the windows of unaware processes and Bakin's OpenGL surface does not follow: the game, untranslated too, draws a 256x256 corner of a black window.
   A black capture or a corner of a picture is this, not the capture tool.
+- **Both hooks also make the player itself English.**
+  The player has its window menu bar (`ファイル(F)`, `設定(C)`: a native menu in `kmyWindowsCommon.dll`) and its own messages (the loading text, the exit prompt, the error boxes: `data\en\*.resources.dll`) in Japanese and in English, and none of that text is in the roms, so no translation reaches it.
+  It starts from the system's display language, takes `<data>\settings.dat` instead when the folder `/TMP=` names holds one, and uses English for anything that does not start with `ja` (`bakinplayer.exe`: the argument loop before `Entry.createGameWindow`, whose last argument is `text == "en"`).
+  So a translated game looks right on an English Windows and keeps a Japanese menu bar on a Japanese one and in a Wine or Proton prefix run with a Japanese locale, the usual setting for Japanese games.
+  Both hooks write `en` to `<data>\settings.dat` at every launch, whether or not a copy fails, which settles the messages everywhere and the menu bar on Windows.
+  Write the file from the hooks instead of shipping it: the player writes it again on every exit, or deletes it, so a copy in the patch changes by itself in the translator's game folder, and writing at each launch also undoes the `ja` an earlier run left.
+  Uninstalling removes it, as `canary.py uninstall` does.
+  Under Wine the file does not reach the menu bar: the player asks for the English copy with `SetThreadUILanguage`, of which Wine has only a stub, and Wine picks a resource's language by the locale the prefix started with (`user_resource_lcid` in its `ntdll/locale.c`, set once; `NtSetDefaultUILanguage` from the hook changed nothing).
+  So the Wine hook also watches for the player's window and renames the menu it is created with, in place, from the Japanese and English copies the engine's library holds; the player keeps its handle, so what it adds to the menu or removes later still lands.
+  A look's picture shows the result in its top left corner: `File  Settings`.
 - **A `.dlp` plugin in `data\` is too late**: the engine loads it on its plugin scan, after it has read the roms.
 - **A simulated start proves nothing about delivery.**
   Starting the player yourself on a temp folder you already overlaid skips the launcher and the hook, so it looks right with a hook that never runs.
@@ -83,6 +93,9 @@ Take delivery from the Artesia pipeline for either build: `BakinTLHook/` (both h
 The Miyutsure copies carry only the Windows hook.
 Before the canary, check that the game's `common.dll` still makes that `nvapi64.dll` call, with `BakinApi` or a search for the name, and that the game ships no `common.dll.config` of its own.
 The Wine hook has run in a real game only on Sacrificial Saint Charlotte, under Proton, without the removal of the unpacked maps it shares with the Windows one, which has run only on made-up files under Wine; the pair has not been tried on Windows.
+The English player was seen there too (2.7.0.4, a Japanese-locale prefix): the menu bar on screen, and all 43 labels of the game's menu in a test window.
+The Miyutsure notes record `settings.dat` on r73294; r64268 has not been checked: where `bakinplayer.exe` does not hold the string `settings.dat` the write does nothing, and the renaming needs the menu in both languages in `kmyWindowsCommon.dll` or `kmyCore.dll`.
+Nobody has looked at the menu on a Japanese Windows, where only the file is at work.
 
 ## Do not hand-write a parser
 
@@ -352,12 +365,16 @@ no scroll bars.
 | 0 | 1 | 45% | one line, **cut at `size.X` - text LOST** |
 | 0 | 0 | 42% | one line, drawn past `size.X` - collides |
 
-`LayoutStateDialogue`/`LayoutStateMessage` pass `MenuItem.size.X` and
-`useMultiLineText` into `MessageReader.ReadMessage`, which wraps using **real font
-measurement** and then `splitByLines(maxLineNum)` cuts the result into pages the
-player clicks through. **That is the MESSAGE path only** - see the bullet below,
-which is the single most important correction in this section. Main dialogue
-box: **690 x 140 px, 3 lines** on both builds measured.
+`LayoutStateDialogue`/`LayoutStateMessage` pass `MenuItem.size.X` and `useMultiLineText` into `MessageReader.ReadMessage`, which wraps by measured width and then `splitByLines(maxLineNum)` cuts the result into pages the player clicks through.
+**That is the MESSAGE path only** - see the bullet below, which is the single most important correction in this section.
+The box is the panel's layout data, not an engine constant: `[r64268]` Artesia's and `[r73294]` Miyutsure's main dialogue panels were both **690 x 140 px, 3 lines**.
+
+**The wrap may not measure with the font the panel draws with.**
+On a build that has `MenuItem.font` (the table at the top), a message panel can name its own font and draws its text with it, while `ReadMessage` wraps by the width the system message font gives.
+Where the two fonts differ, the engine decides line breaks from the wrong width.
+On Sacrificial Saint Charlotte the panel's own font was about twice as wide, so a line measured at 451 px drew 934 px on screen: the engine wrapped nothing and the line was cut at the box edge.
+That was seen on one game and one build, and r64268 has no `MenuItem.font`, so it cannot arise there.
+To tell, picture the box with a long line in it and compare the line's drawn pixels with the width you measured; where they differ, measure and fit with the font in the panel's `MenuItem.font`.
 
 - **`maxLineNum` DOES NOT BOUND A LAYOUT WIDGET.** It is read only by
   `LayoutDrawer` and consumed only by `MessageReader.ReadMessage` on the
@@ -411,21 +428,14 @@ box: **690 x 140 px, 3 lines** on both builds measured.
   slot by its row count, and take `clips` from the slot you CHOSE rather than
   from any of them. Budget per field, not per unit. Clipped items here have a median width of **96 px** - a few
   glyphs - and are where English expansion hurts first.
-- `[r73294]` Measure with the game's own font. Width is
-  `MeasureString(font at Font.Size, s).X * MenuItem.scale.X`; the base size is
-  `Font.Size * Font.DefaultScale` on the **`Font` rom resource**, and the
-  defaults are named by **`GameSettings.UseToMessageDefault` /
-  `UseToLayoutDefault`** (the per-Font `UseTo*Default` booleans are not what the
-  engine reads). Here both are `res\font\font.ttf` at 24 px effective and cover
-  91% of text widgets. Treat that product as unverified on this build: it is the
-  SYSTEM-font branch's rule (`newSystemFont(name, (uint)(size*scale))`), and a
-  `res\font\*.ttf` is a FILE font, whose branch passes the two separately as
-  `new Font(path, size, scale)` (see the two-branch note below). Nothing here
-  falsifies it because the observed `DefaultScale` is 1. Read r73294's own
-  `createFont` before trusting the product on a `Font` whose `DefaultScale` is
-  not 1. Beware `Font.Type == Installed`: those are system fonts
-  referenced by family name and are **not in the pack**, so both your
-  measurement and the player's screen depend on what they have installed.
+- `[r73294]` Measure with the game's own font.
+  Width is `MeasureString(font at Font.Size, s).X * MenuItem.scale.X`; the base size is `Font.Size * Font.DefaultScale` on the **`Font` rom resource**, and the defaults are named by **`GameSettings.UseToMessageDefault` / `UseToLayoutDefault`** (the per-Font `UseTo*Default` booleans are not what the engine reads).
+  The defaults are only what a widget gets when its `MenuItem.font` is empty: a widget that names a `Font` there draws with that one, so measure it with that `Font`'s size and scale, not a default's, while a message panel's wrap still measures with the system message font (above).
+  Here both defaults are `res\font\font.ttf` at 24 px effective and cover 91% of text widgets.
+  Treat that product as unverified on this build: it is the SYSTEM-font branch's rule (`newSystemFont(name, (uint)(size*scale))`), and a `res\font\*.ttf` is a FILE font, whose branch passes the two separately as `new Font(path, size, scale)` (see the two-branch note below).
+  Nothing here falsifies it because the observed `DefaultScale` is 1.
+  Read r73294's own `createFont` before trusting the product on a `Font` whose `DefaultScale` is not 1.
+  Beware `Font.Type == Installed`: those are system fonts referenced by family name and are **not in the pack**, so both your measurement and the player's screen depend on what they have installed.
 - **On a build with no `Font` rom resource, what is unreadable is the MEASURING
   size, not the engine's.** r64268 has no `Font` resource, no `MenuItem.font`
   and no `UseToMessageDefault`. The engine's own size is a compiled constant
@@ -606,12 +616,11 @@ Two independent checks caught it, and either alone is enough:
 The second check generalises to any engine: when a layout model accuses the
 author at scale, the model is wrong.
 
-Either way, `splitByLines` **paginates rather than clips** - it does
-`line %= lineCount` and starts a new inherited `MessageEntry` each time the index
-wraps, enqueuing every one. Nothing is discarded. The real cost of a long
-translation on the message path is pacing: extra key presses, which can
-desynchronise whatever the script does after the message. Grade it as a soft
-note with a threshold.
+Either way, `splitByLines` **paginates rather than clips** - it does `line %= lineCount` and starts a new inherited `MessageEntry` each time the index wraps, enqueuing every one.
+Nothing is discarded.
+Where the wrap measures with the font the panel draws with, which is always so on r64268, the real cost of a long translation on the message path is pacing: extra key presses, which can desynchronise whatever the script does after the message.
+Grade it as a soft note with a threshold.
+A panel that draws with its own `MenuItem.font` can still cut a line the wrap thought fitted (see "Text fitting" above).
 
 ## What a Bakin harness must DUMP and must be able to WRITE
 

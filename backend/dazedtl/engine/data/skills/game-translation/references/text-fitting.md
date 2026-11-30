@@ -1706,6 +1706,10 @@ which is exactly the orphaned tail you were repairing. So take the smaller
 candidate for the repair even when a wider one is better evidenced, and keep the
 calibrated width for the measurement it was calibrated for.
 
+The narrower box only helps when you measure with the font the box draws with.
+A Bakin panel can name its own font (`MenuItem.font`) and draw with it while the engine's wrap measures with the system message font: on one game that font was about twice as wide, so a line measured at 451 px drew 934 px and was cut.
+So the drawn font and a picture settle it, not the narrower box: picture the box with a long line in it, compare the line's drawn pixels with the measured ones, and fit with the font that matches.
+
 The rule does not extend to a widget that does NOT paginate. The same game's
 telop node had no measured width and called `wordWrap` without `splitByLines`,
 so a mis-sized repair there overflows silently instead of costing a key press.

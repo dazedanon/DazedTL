@@ -120,7 +120,9 @@ def uninstall(cfg):
     if os.path.isdir(tl):
         shutil.rmtree(tl)
         print("removed %s" % tl)
-    for fn in HOOK_FILES:
+    # settings.dat is the player's language choice, which the hooks set to
+    # English; without it the player follows the system's language again.
+    for fn in (*HOOK_FILES, "settings.dat"):
         p = os.path.join(data, fn)
         if os.path.exists(p):
             os.unlink(p)

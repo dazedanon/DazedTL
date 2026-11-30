@@ -129,13 +129,10 @@ and it names an **installed system font** (`游明朝 Demibold`) that is not in 
 pack - so the player's screen depends on what they have installed, and so does
 our measurement. `measure.py` reports every substitution rather than hiding it.
 
-**5. `ReadMessage` has no `isWordWrap` parameter.** r73294 gained one wired to
-`MenuItem.useMultiLineText`; r64268 always word-wraps the message path with
-real font metrics and PAGINATES at `maxLineNum`. So the `wrap=0` this build's
-layout data reports on the Message widget does not mean dialogue overflows, and
-the corpus agrees: **11.8% of the shipped Japanese physical lines already
-measure wider than the 690px panel**, which no author would ship if it clipped.
-Overflow costs the player a key press, never text.
+**5. `ReadMessage` has no `isWordWrap` parameter.** r73294 gained one wired to `MenuItem.useMultiLineText`; r64268 always word-wraps the message path with real font metrics and PAGINATES at `maxLineNum`.
+So the `wrap=0` this build's layout data reports on the Message widget does not mean dialogue overflows, and the corpus agrees: **11.8% of the shipped Japanese physical lines already measure wider than the 690px panel**, which no author would ship if it clipped.
+On this build overflow costs the player a key press, never text.
+That holds because r64268 has no `MenuItem.font`: on a build that has it, a panel can draw with its own font while the wrap measures with the system message font, and cut a line (`references/engine-bakin.md`, "Text fitting").
 
 **6. The window title is `GameSettings.name`, not `meta.title`.** Both hold the
 same Japanese string, so translating one and shipping the other looks exactly

@@ -327,14 +327,13 @@ MessageReader.ReadMessage(text, textDrawer, (int)MenuItem.size.X, scale,
                           isWordWrap: textPanel.IsWordWrapEnabled())
 ```
 
-and `IsWordWrapEnabled()` is just `MenuItem.useMultiLineText`. When it is on,
-`wordWrap()` breaks lines using **real font measurement**
-(`textDrawer.MeasureString(font, s) * scale`), then `splitByLines(maxLineNum)`
-cuts the result into pages that are queued and clicked through.
+and `IsWordWrapEnabled()` is just `MenuItem.useMultiLineText`.
+When it is on, `wordWrap()` breaks lines by measured width (`textDrawer.MeasureString(font, s) * scale`) with the system message font, then `splitByLines(maxLineNum)` cuts the result into pages that are queued and clicked through.
 
-So for the message path, **width and height are both soft**: nothing is clipped,
-nothing is lost, and a long translation costs the player extra clicks. The main
-dialogue box is **690 x 140 px at 3 lines**; `Telop` is 1280 x 720 at 3 lines.
+So for the message path, **width and height are both soft** as long as the panel draws with that same font: nothing is clipped, nothing is lost, and a long translation costs the player extra clicks.
+A panel that names its own `MenuItem.font` draws with it instead, and the wrap does not know: on another game of a build with `MenuItem.font`, Sacrificial Saint Charlotte, that font was about twice as wide, the engine wrapped nothing, and a line measured at 451 px drew 934 px and was cut.
+Before trusting the engine to wrap a long line, picture the box with one in it and compare the line's drawn pixels with the measured ones.
+On this game the main dialogue box is **690 x 140 px at 3 lines**; `Telop` is 1280 x 720 at 3 lines.
 
 Two consequences for the pipeline:
 
@@ -342,6 +341,7 @@ Two consequences for the pipeline:
   already word-wraps double-wraps it. Let the engine do it, and grade height as a
   soft note - "this line now costs N extra pages" - with a threshold, not a
   failure.
+  A panel that draws with its own `MenuItem.font` is the exception: its wrap still measures with the system message font, so where a picture shows the two differ, fit its lines yourself with the panel's font.
 - **Reflow is not available for the other 87%.** A single-line label cannot be
   broken, so when it does not fit there is nothing to re-flow *to*: the only
   remedy is the shortening pass. On Bakin the pipeline's fitting work is mostly

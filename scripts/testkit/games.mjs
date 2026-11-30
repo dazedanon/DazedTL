@@ -29,6 +29,8 @@ const bases = {
     "A TyranoScript game, its runtime a stand-in: data/scenario/first.ks holds a few lines of dialogue, two naming its forest and one an inn's price.",
   kirikiri:
     "A KiriKiri game, its runtime a stand-in: an unencrypted data.xp3 holds scenario/first.ks, the TyranoScript game's lines, a title screen with lettering as a BMP, a lettered menu as a TLG and a CG as a PNG.",
+  bakin:
+    "An RPG Developer Bakin game, its pack and runtime stand-ins, for the steps that only recognize the game, such as operation gameupdate after fresh.",
   unity:
     "A Unity game, its runtime a stand-in: Fixture_Data/StreamingAssets/lines.json holds its dialogue by ID, among it Labyrinth City Asylum's quest reward line, which the game fills with string.Format, and a line of punctuation alone.",
 };
@@ -488,6 +490,14 @@ export async function makeGame(names, game, change) {
       JSON.stringify(unityLines, null, 2),
     );
     fs.writeFileSync(path.join(game, "Fixture.exe"), "Fixture.exe stand-in");
+    return {};
+  }
+  if (base === "bakin") {
+    if (rest.length) throw new Error("No variant applies to the Bakin game.");
+    if (change) throw new Error("The Bakin game has no database to edit.");
+    fs.mkdirSync(path.join(game, "data"), { recursive: true });
+    for (const name of ["data/data.rbpack", "data/bakinengine.dll", "Game.exe"])
+      fs.writeFileSync(path.join(game, name), `${name} stand-in`);
     return {};
   }
   if (base === "kirikiri") {
