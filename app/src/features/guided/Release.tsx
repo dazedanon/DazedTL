@@ -239,8 +239,8 @@ export function ReleaseContent({
           aria-label={artifact ? "Last saved archive" : "Finished build"}
         >
           {problem}
-          <ActionList>
-            {artifact && (
+          {artifact && (
+            <ActionList>
               <ReleaseArtifactRow
                 title={`Last saved ${kind === "game" ? "game" : "patch"} ZIP`}
                 artifact={artifact}
@@ -248,8 +248,8 @@ export function ReleaseContent({
                 open={open}
                 outdatedNote={outdatedNote}
               />
-            )}
-          </ActionList>
+            </ActionList>
+          )}
         </section>
       )}
     </>

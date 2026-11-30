@@ -243,12 +243,12 @@ QA_OPERATIONS = {
 # The methods whose Release shows the finished build's launch check.
 LAUNCH_METHODS = ("len", "guided")
 
-# The launch check's own step, which only its launch-check command and the
-# app start (launch_check), never the helper's operation command.
+# The launch check's own step, which only its launch-check command starts
+# (launch_check), never the helper's operation command.
 LAUNCH_OPERATIONS = {
     launch_check.ACTION: (
         launch_check.LABEL,
-        {"executable", "step", "texts", "user"},
+        {"executable", "step", "texts"},
     ),
 }
 
@@ -2559,7 +2559,6 @@ If you won't translate a request, skip it and go on; it stays declined. Use the 
                 "patch_overlay",
                 "keep_context",
                 "everything",
-                "user",
             }:
                 if type(value) is not bool:
                     raise ValueError("Operation flags must be true or false.")

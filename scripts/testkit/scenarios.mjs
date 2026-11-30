@@ -1252,6 +1252,16 @@ const twoWays = (open, change) => [
   },
 ];
 
+/** The Project page's card, after the looks, names none of them. */
+const projectShowsNoLook = [
+  "The Project page shows nothing of a look either",
+  async ({ page }) => {
+    await page.click("Project");
+    await page.waitText("Checkpoints");
+    await showsNoLook(page);
+  },
+];
+
 const assistantLed = [
   [
     "Open the game Assistant-led, the assistant translating",
@@ -4179,6 +4189,7 @@ export const scenarios = {
         (state) =>
           fs.appendFileSync(path.join(state.game, "data/MapInfos.json"), "\n"),
       ),
+      projectShowsNoLook,
     ],
   },
   "look-yields": {
@@ -4419,6 +4430,7 @@ export const scenarios = {
           "\n",
         ),
       ),
+      projectShowsNoLook,
     ],
   },
   "assistant-checked": {

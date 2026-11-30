@@ -686,6 +686,25 @@ class LaunchGateTests(unittest.TestCase):
         self.assertIsNone(self.view()["problem"])
         self.assertEqual(self.final(), "Not looked")
 
+    def test_a_problem_stands_as_a_look_does_for_a_game_that_rewrites_its_files(
+        self,
+    ):
+        # Found by SC9's evaluator: the problem went with the second look of
+        # a game that rewrites a patch file whenever it runs, while the look
+        # itself still stood.
+        self.rewrites = True
+        self.starts = 1
+        self.check(FINAL, BLANK)
+        self.report("It shows a blank picture.")
+        self.starts = 2
+        self.check(FINAL, BLANK)
+        self.assertEqual(self.final(), "Blank picture")
+        self.assertEqual(self.view()["problem"]["text"], "It shows a blank picture.")
+        # A change of its own still ends both.
+        self.patched.write_text('"rebuilt"', encoding="utf-8")
+        self.assertEqual(self.final(), "Not looked")
+        self.assertIsNone(self.view()["problem"])
+
     def test_a_record_of_2_76_with_the_users_answers_reads_as_its_looks(self):
         # 2.76.0 kept the user's override of the finished build and whether
         # they went on without the notice; nothing reads either any more.

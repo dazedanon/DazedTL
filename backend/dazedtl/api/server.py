@@ -37,7 +37,7 @@ from dazedtl.settings import language_pair, preferences
 from dazedtl.settings.store import Settings
 from dazedtl.storage import WorkspaceLock
 from dazedtl.system import private_stdin
-from dazedtl.translation import derived
+from dazedtl.translation import derived, launch_check
 from dazedtl.translation.assistant_tasks import AssistantTasks
 from dazedtl.translation.exchange import Exchange
 from dazedtl.translation.files import read_json
@@ -359,7 +359,10 @@ class Application:
                 project["next_label"] = "Open translation"
                 project["engine_label"] = current["engine"]
                 project["engine"] = self.translation.engine.detect(project["source"])
-                own = [job for job in current["jobs"] if job.get("own", True)]
+                # A look at the game is the assistant's tool, which the
+                # project's card does not show.
+                seen = launch_check.unshown(current["jobs"])
+                own = [job for job in seen if job.get("own", True)]
                 # A Manual project has no assistant: its user estimates the
                 # file their own tools wrote.
                 manual = current["manual"]
@@ -464,7 +467,7 @@ class Application:
                         # app ran it: setup jobs, Guided operations or runs.
                         latest = max(
                             [
-                                *current["jobs"][:1],
+                                *seen[:1],
                                 *legacy["operations"],
                                 *(
                                     {**item, "label": "Translation run"}

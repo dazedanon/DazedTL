@@ -554,9 +554,18 @@ def _problem(record, source):
     reported it; else None. Its picture is the finished build's look's,
     when that look kept one of what is there now."""
     given = record.get("problem")
-    if not given or not release.stands(given.get("basis") or {}, source):
+    if not given:
         return None
-    final = _view(FINAL, _final(record), source)
+    saved = _final(record)
+    basis = given.get("basis") or {}
+    stands = release.stands(basis, source)
+    if not stands and basis in (saved.get("basis"), saved.get("ran")):
+        # A game that rewrites some of the patch's files whenever it runs
+        # left them so: the problem stands as the look made of them does.
+        stands = _stands(FINAL, saved, source)
+    if not stands:
+        return None
+    final = _view(FINAL, saved, source)
     return {"text": given["text"], "at": given["at"], "picture": final["picture"]}
 
 

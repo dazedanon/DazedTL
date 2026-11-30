@@ -60,6 +60,12 @@ HELPERS = re.compile(
 NATIVE = {"", ".sh", ".x86_64", ".x86", ".appimage"}
 
 
+def unshown(jobs):
+    """*jobs* as a screen shows them, without the looks: a look is the
+    assistant's tool, which no screen shows (launch_gate)."""
+    return [job for job in jobs if job.get("action") != ACTION]
+
+
 def programs(root):
     """The programs at the top of the game folder a player may start."""
     found = []
