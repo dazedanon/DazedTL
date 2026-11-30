@@ -180,6 +180,72 @@ class ReleaseTests(unittest.TestCase):
                 self.assertIsNotNone(exclusion(name))
             self.assertIsNone(exclusion("img/pictures/メニュー画面_ロゴ.png"))
 
+    def test_a_big_file_says_how_much_is_written_and_a_stop_ends_it_midway(self):
+        # A build named a big file once and then went quiet until it was
+        # written, 85 s for a 2.2 GB pack, and saw a stop only after it.
+        with (
+            TemporaryDirectory() as folder,
+            patch.multiple(
+                "dazedtl.translation.release",
+                BIG_FILE=4000,
+                _PIECE=1000,
+                _SAY_SECONDS=0,
+            ),
+        ):
+            root = Path(folder)
+            game = root / "Game"
+            deep = "data/" + "とても長いフォルダの名前/" * 3 + "pack.bin"
+            (game / deep).parent.mkdir(parents=True)
+            (game / "data/Map001.json").write_text("{}", encoding="utf-8")
+            pack = os.urandom(5000)
+            (game / "data/data.rbpack").write_bytes(pack)
+            (game / deep).write_bytes(pack)
+            output = root / "Game-game.zip"
+            log = Mock()
+            log.stopped.return_value = False
+            write_archive(game, output, inventory(game), log, folder="Game")
+            said = [call.args[0] for call in log.call_args_list]
+            # A small file says only its name; a big one how much of it is
+            # written, both numbers in its size's unit.
+            self.assertEqual(
+                said[:7],
+                ["1/3 · data/Map001.json"]
+                + [f"2/3 · data/data.rbpack · {n}.0 of 5.0 KB" for n in range(6)],
+            )
+            # A long path is cut at its start to 60 columns, a wide character
+            # taking two, never its amount or file name.
+            name = "とても長いフォルダの名前"
+            self.assertEqual(
+                said[7:],
+                [f"3/3 · …/{name}/{name}/pack.bin · {n}.0 of 5.0 KB" for n in range(6)],
+            )
+            with zipfile.ZipFile(output) as archive:
+                self.assertEqual(archive.read("Game/data/data.rbpack"), pack)
+            # A stop while a big file is written ends the build there, and the
+            # previous ZIP and the game stay as they were.
+            previous = output.read_bytes()
+            log.reset_mock()
+            log.stopped.side_effect = [False, False, False, False, True]
+            with self.assertRaises(InterruptedError):
+                build_game(
+                    game,
+                    output,
+                    game_scope(game, None),
+                    output_hash(output),
+                    log,
+                    engine="MVMZ",
+                    inputs=list,
+                )
+            self.assertEqual(
+                log.call_args_list[-1].args[0],
+                "2/3 · data/data.rbpack · 1.0 of 5.0 KB",
+            )
+            self.assertEqual(output.read_bytes(), previous)
+            self.assertEqual(
+                sorted(path.name for path in root.iterdir()), ["Game", "Game-game.zip"]
+            )
+            self.assertEqual((game / "data/data.rbpack").read_bytes(), pack)
+
     def test_patch_asset_receipts_and_explicit_fonts_bind_exact_safe_runtime_paths(
         self,
     ):

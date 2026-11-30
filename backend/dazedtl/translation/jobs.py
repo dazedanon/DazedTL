@@ -710,10 +710,10 @@ class Progress:
     The record is rewritten at most once in *seconds* however fast messages
     come, and never keeps an old one: a message that comes too soon after a
     save is saved once that time is up, unless a newer one took its place.
-    An operation says which file it starts and then says nothing until that
-    file is done, so without that later save a ZIP build that passed thirty
-    small files in a moment showed one of them for the minute it spent on
-    the big file after them.
+    An operation says which file it starts and may say nothing more until
+    that file is done, so without that later save a ZIP build that passed
+    thirty small files in a moment showed one of them for the minute it
+    spent on the big file after them.
     """
 
     def __init__(self, store, job, seconds=0.5):

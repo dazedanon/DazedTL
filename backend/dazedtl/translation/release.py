@@ -5,6 +5,7 @@ import json
 import os
 import re
 import sqlite3
+import time
 import unicodedata
 import zipfile
 from contextlib import closing
@@ -18,7 +19,14 @@ from dazedtl import system
 from dazedtl.actions import stopped_note
 from dazedtl.freshness import Basis, compare
 
-from .files import evidence, holds, project_path, read_evidence, read_json
+from .files import (
+    evidence,
+    holds,
+    project_path,
+    read_evidence,
+    read_json,
+    size,
+)
 
 _PRIVATE_DIRS = {
     ".git",
@@ -318,6 +326,74 @@ def archive_stem(name, engine):
     return "translated"
 
 
+# A file this big takes a second or more to compress, at the 25 to 50 MB a
+# second deflate writes, so while it is written its message also says how
+# much of it is, as "37/163 · data/data.rbpack · 1.2 of 2.2 GB", which keeps
+# the strip moving and the worker's stall watch fed. A smaller file is gone
+# before such an amount could be read, and says only its name.
+BIG_FILE = 50_000_000
+# How often a big file's amount is said at most, as often as an operation's
+# record is saved (jobs.Progress).
+_SAY_SECONDS = 0.5
+# A file is read and written in pieces of this size, and a stop is seen
+# between any two.
+_PIECE = 1 << 20
+# A big file's path is cut from its start to this many columns, a wide
+# character taking two, so its message fits two lines beside its button in
+# the smallest window and its amount is never what gets cut.
+_PATH_COLUMNS = 60
+
+
+def _columns(text):
+    return sum(2 if unicodedata.east_asian_width(c) in "WF" else 1 for c in text)
+
+
+def _message(step, relative, amount):
+    """What a build says of the file it writes: "<step> · <path>", and for a
+    big file " · <amount>" after its path, cut to _PATH_COLUMNS columns at
+    its start so its file name stays."""
+    if amount is None:
+        return f"{step} · {relative}"
+    kept = relative
+    if _columns(relative) > _PATH_COLUMNS:
+        kept, columns = "", 1  # the ellipsis
+        for character in reversed(relative):
+            columns += _columns(character)
+            if columns > _PATH_COLUMNS:
+                break
+            kept = character + kept
+        kept = "…" + kept
+    return f"{step} · {kept} · {amount}"
+
+
+def _pack(archive, source, relative, name, step, log, stopped):
+    """Writes the game's file *relative* into *archive* as *name*, the entry
+    ZipFile.write makes, in pieces, and logs what _message says of it as it
+    starts. A stop ends it between any two pieces, and a big file's message
+    is logged again as the amount written changes."""
+    path = project_path(source, relative)
+    info = zipfile.ZipInfo.from_file(path, name)
+    info.compress_type = archive.compression
+    info.compress_level = archive.compresslevel
+    total = info.file_size
+    amount = size(0, of=total) if total >= BIG_FILE else None
+    log(_message(step, relative, amount))
+    written, due = 0, time.monotonic() + _SAY_SECONDS
+    with system.open_read(path) as stream, archive.open(info, "w") as entry:
+        while piece := stream.read(_PIECE):
+            entry.write(piece)
+            written += len(piece)
+            if stopped():
+                raise InterruptedError(stopped_note("release"))
+            if amount and time.monotonic() >= due:
+                due = time.monotonic() + _SAY_SECONDS
+                # The same amount again would only repeat a line in Guided's log.
+                if (now := size(written, of=total)) != amount:
+                    amount = now
+                    log(_message(step, relative, amount))
+    player_permissions(archive.getinfo(name))
+
+
 def write_archive(source, target, scope, log, *, folder, stopped=None):
     if inventory(source, scope["updater_stamp"], scope["known"]) != scope:
         raise ValueError("The archive contents changed. Inspect and build again.")
@@ -330,10 +406,10 @@ def write_archive(source, target, scope, log, *, folder, stopped=None):
         for index, relative in enumerate(sorted(scope["files"]), 1):
             if stopped():
                 raise InterruptedError(stopped_note("release"))
-            log(f"{index}/{len(scope['files'])} · {relative}")
-            name = folder + "/" + relative
-            archive.write(project_path(source, relative), name)
-            player_permissions(archive.getinfo(name))
+            step = f"{index}/{len(scope['files'])}"
+            _pack(
+                archive, source, relative, folder + "/" + relative, step, log, stopped
+            )
         if scope["updater_stamp"]:
             name = folder + "/" + _UPDATER_STATE
             archive.writestr(name, scope["updater_stamp"] + "\n")

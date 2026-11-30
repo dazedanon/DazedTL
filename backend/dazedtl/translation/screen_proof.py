@@ -93,7 +93,7 @@ from dazedtl import system
 from dazedtl.storage import exclusive, hold
 
 from . import launch_check, originals
-from .files import project_path, read_json
+from .files import project_path, read_json, size
 
 # The operation a begin or look runs as, which launch_check counts as a look.
 ACTION = launch_check.SCREEN_PROOF
@@ -616,14 +616,6 @@ def _reflinks(source, folder):
         system.unlink(target, missing_ok=True, ignore_errors=True)
 
 
-def _size(count):
-    for unit in ("bytes", "KB", "MB", "GB", "TB"):
-        if count < 1000 or unit == "TB":
-            return f"{count:,.0f} {unit}" if unit == "bytes" else f"{count:.1f} {unit}"
-        count /= 1000
-    return ""
-
-
 def _room(files, source, folder):
     """How a copy of *files* is made into *folder* and what it needs: a
     reflink takes little room, a plain copy all of it; refuses where it
@@ -635,18 +627,18 @@ def _room(files, source, folder):
     needed = (total // 100 if reflink else total) + SPARE
     if needed > free:
         raise ValueError(
-            f"A copy of this game takes {_size(total)} and the disk of DazedTL's "
-            f"workspace ({folder}) has {_size(free)} free, so nothing was copied: "
+            f"A copy of this game takes {size(total)} and the disk of DazedTL's "
+            f"workspace ({folder}) has {size(free)} free, so nothing was copied: "
             "free some room there, then begin again; until then the point is "
             "skipped."
         )
     seconds = 0 if reflink else round(total / COPY_SPEED)
     return {
-        "size": _size(total),
+        "size": size(total),
         "files": len(files),
         "how": "reflink" if reflink else "copy",
-        "room": _size(total // 100 if reflink else total),
-        "free": _size(free),
+        "room": size(total // 100 if reflink else total),
+        "free": size(free),
         "seconds": seconds,
     }
 
@@ -1007,7 +999,7 @@ def _table(folder, name, faults):
         faults.append(f"{name} is not a file")
         return []
     if path.stat().st_size > TABLE_LIMIT:
-        faults.append(f"{name} is over {_size(TABLE_LIMIT)}, so it was not read")
+        faults.append(f"{name} is over {size(TABLE_LIMIT)}, so it was not read")
         return []
     try:
         lines = system.read_bytes(path).decode("utf-8-sig").splitlines()
@@ -1608,7 +1600,7 @@ def save(workspace, project_id, source, kind, names):
         total += path.stat().st_size
         if total > DRIVER_LIMIT:
             raise ValueError(
-                f"The driver's files are over {_size(DRIVER_LIMIT)}, so none were "
+                f"The driver's files are over {size(DRIVER_LIMIT)}, so none were "
                 "kept: keep only what each copy needs."
             )
     for name in names:

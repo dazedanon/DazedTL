@@ -316,3 +316,23 @@ def write_project_json(root, relative, value):
     path = project_path(root, relative, exists=False)
     write_json(path, value)
     return path
+
+
+def size(count, of=None):
+    """How many bytes *count* is, as "300.5 MB"; with *of*, how much of that
+    total it is, both in the total's unit, as "1.2 of 2.2 GB"."""
+    total, scale = count if of is None else of, 1
+    for unit in ("bytes", "KB", "MB", "GB", "TB"):
+        if total < 1000 or unit == "TB":
+            break
+        total /= 1000
+        scale *= 1000
+
+    def shown(value):
+        return f"{value:,.0f}" if unit == "bytes" else f"{value / scale:.1f}"
+
+    return (
+        f"{shown(count)} {unit}"
+        if of is None
+        else f"{shown(count)} of {shown(of)} {unit}"
+    )
