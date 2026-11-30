@@ -2,8 +2,10 @@
 // developer's desktop: a virtual KWin with Xwayland in its own session bus.
 // Several sessions may start one at a time, so the display is the one whose
 // X lock and Xwayland belong to this KWin's process group, never just a new
-// socket.
+// socket. The display keeps its own files in a folder of its own, so the
+// user's are never touched, and the app it shows keeps its environment.
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import crypto from "node:crypto";
@@ -136,7 +138,17 @@ export async function startDisplay({
       "--height",
       String(height),
     ],
-    { stdio: ["ignore", output, output], outlive },
+    {
+      stdio: ["ignore", output, output],
+      outlive,
+      // KWin, its Xwayland and their graphics library would otherwise keep
+      // output settings, session caches and shader caches in the user's own
+      // KDE and cache files.
+      folder: path.join(
+        process.env.XDG_RUNTIME_DIR || os.tmpdir(),
+        `${name}.files`,
+      ),
+    },
   );
   fs.closeSync(output);
   let exited = false;

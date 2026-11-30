@@ -11,7 +11,7 @@ import { appEnvironment, stopApp } from "../scripts/testkit/app.mjs";
 import { until } from "../scripts/testkit/cdp.mjs";
 import { ciScenarios, kitOnly, matrixRuns } from "../scripts/testkit/ci.mjs";
 import { displayName } from "../scripts/testkit/display.mjs";
-import { spawnGroup } from "../scripts/testkit/group.mjs";
+import { groupRuns, spawnGroup } from "../scripts/testkit/group.mjs";
 import { startProvider } from "../scripts/testkit/provider.mjs";
 import { scenarios } from "../scripts/testkit/scenarios.mjs";
 import {
@@ -436,6 +436,75 @@ test(
         } catch {
           // Already gone.
         }
+    }
+  },
+);
+
+test(
+  "a private display writes nothing into the home folder of whoever starts it, and its own files go when its run is killed",
+  {
+    skip:
+      process.platform !== "linux" || !process.env.DAZEDTL_TEST_KWIN
+        ? "Needs DAZEDTL_TEST_KWIN and KWin with Xwayland."
+        : false,
+  },
+  async () => {
+    // A starter with no XDG folders of its own, as most callers run, whose
+    // KWin and graphics library would otherwise keep their output settings,
+    // session cache and shader caches in its home. The starter is killed, as
+    // a run stopped by hand is, while its display runs.
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), "dazedtl-home-"));
+    const env = { ...process.env, HOME: home };
+    for (const name of [
+      "XDG_CONFIG_HOME",
+      "XDG_CACHE_HOME",
+      "XDG_STATE_HOME",
+      "XDG_DATA_HOME",
+    ])
+      delete env[name];
+    const kit = new URL("../scripts/testkit/display.mjs", import.meta.url).href;
+    const owner = spawn(
+      process.execPath,
+      [
+        "--input-type=module",
+        "-e",
+        `const { startDisplay, displayName } = await import(${JSON.stringify(kit)});
+        const name = displayName("home");
+        const { group } = await startDisplay({ name, log: ${JSON.stringify(`${home}.log`)} });
+        console.log(JSON.stringify({ name, group }));
+        setInterval(() => {}, 1000);`,
+      ],
+      { env, stdio: ["ignore", "pipe", "inherit"] },
+    );
+    let group = 0;
+    try {
+      const [line] = await once(readline.createInterface(owner.stdout), "line");
+      const started = JSON.parse(line);
+      group = started.group;
+      owner.kill("SIGKILL");
+      await until("the display to end", () => !groupRuns(group), 15_000, 100);
+      assert.deepEqual(fs.readdirSync(home, { recursive: true }), []);
+      const runtime = process.env.XDG_RUNTIME_DIR || os.tmpdir();
+      assert.deepEqual(
+        fs
+          .readdirSync(runtime, { withFileTypes: true })
+          .filter(
+            (entry) =>
+              entry.isDirectory() && entry.name.startsWith(started.name),
+          )
+          .map(({ name }) => name),
+        [],
+      );
+    } finally {
+      owner.kill("SIGKILL");
+      if (group)
+        try {
+          process.kill(-group, "SIGKILL");
+        } catch {
+          // Already gone.
+        }
+      fs.rmSync(home, { recursive: true, force: true });
+      fs.rmSync(`${home}.log`, { force: true });
     }
   },
 );

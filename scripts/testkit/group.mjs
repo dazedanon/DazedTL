@@ -56,18 +56,24 @@ export function members(group) {
  * grace, and the kernel sends it SIGTERM when this process dies (`setpriv
  * --pdeathsig`), so call this from the main thread, whose end the kernel
  * signals. Elsewhere the command runs on its own. A test of the group's own
- * ending passes a shorter `grace` so it need not wait the usual one.
+ * ending passes a shorter `grace` so it need not wait the usual one. A group
+ * given a `folder` of its own, on Linux alone, keeps its files there instead
+ * of in the home and XDG folders of whoever started it, such as the settings
+ * and shader caches a KWin writes, and the folder goes when the group ends.
  * @param {string} command
  * @param {string[]} args
- * @param {{ stdio?: import("node:child_process").StdioOptions, outlive?: boolean, grace?: number }} [options]
+ * @param {{ stdio?: import("node:child_process").StdioOptions, outlive?: boolean, grace?: number, folder?: string }} [options]
  */
 export function spawnGroup(
   command,
   args,
-  { stdio, outlive = false, grace: wait = grace } = {},
+  { stdio, outlive = false, grace: wait = grace, folder = "" } = {},
 ) {
-  if (process.platform !== "linux")
+  if (process.platform !== "linux") {
+    if (folder)
+      throw new Error("A test process group's own folder needs Linux.");
     return spawn(command, args, { detached: true, stdio });
+  }
   if (!outlive && spawnSync("which", ["setpriv"]).status !== 0)
     throw new Error(
       "A test process group needs setpriv, from util-linux, to end with what started it.",
@@ -77,6 +83,7 @@ export function spawnGroup(
     fileURLToPath(new URL("supervise.mjs", import.meta.url)),
     outlive ? "" : String(process.pid),
     String(wait),
+    folder,
     command,
     ...args,
   ];
