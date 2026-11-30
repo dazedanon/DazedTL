@@ -814,8 +814,14 @@ const launchStep = (page, state, step, ...args) =>
 function taskLaunch(task, ...args) {
   const launch = /LAUNCH (?:stands )?for `([^`]+)`/.exec(task)?.[1];
   if (!launch) throw new Error("The task names no launch check.");
+  // A task's commands are PowerShell's on Windows and sh's elsewhere
+  // (system.shell_command); `args` quote alike in both.
+  const [shell, ...options] =
+    process.platform === "win32"
+      ? ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command"]
+      : ["sh", "-c"];
   return JSON.parse(
-    execFileSync("sh", ["-c", [launch, ...args].join(" ")], {
+    execFileSync(shell, [...options, [launch, ...args].join(" ")], {
       encoding: "utf8",
       maxBuffer: 64 * 1024 * 1024,
     }),
