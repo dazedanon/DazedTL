@@ -101,7 +101,6 @@ from .result_checks import CHECK_STEP
 from .results import (
     QUOTES,
     Results,
-    exported,
     left_lines,
     review_digest,
     run_quotes,
@@ -1887,7 +1886,7 @@ Additional project instructions:
                 left = left_lines(request, value)
                 translations.update(
                     (identity, text)
-                    for identity, text in exported(request, value, quotes).items()
+                    for identity, text in saved.exported(request, value, quotes).items()
                     if identity not in left
                 )
                 missing.update(dict.fromkeys(left, "untranslated"))
@@ -2169,7 +2168,6 @@ Additional project instructions:
         it."""
         from .results import (
             _within,
-            exported_line,
             exported_translations,
             line_problems,
             translated,
@@ -2244,14 +2242,14 @@ Additional project instructions:
             value = results.get(request)
             if not value:
                 raise LookupError(next(iter(lines)))
-            shown = exported(request, value, quotes)
+            shown = results.exported(request, value, quotes)
             for identity, (expected, _text) in lines.items():
                 # The English given is the export's, or a correction saved
                 # before, which the export writes in its own form, such as
                 # straight quotes for a reviewer's curly ones.
                 if shown.get(identity) not in {
                     expected,
-                    exported_line(request, identity, expected, quotes),
+                    results.exported_line(request, identity, expected, quotes),
                 }:
                     raise LookupError(identity)
             # A line kept from an earlier request is checked under the
