@@ -8,6 +8,7 @@ import {
 import { Button } from "./Button";
 import { Feedback } from "./Feedback";
 import { JobStatus } from "./JobStatus";
+import { busyBeside } from "./jobStatusText";
 import type { Job } from "../api/contracts";
 import { useFeedbackOwner, useOutcomeShown } from "./FeedbackOwners";
 
@@ -65,7 +66,9 @@ export function ActionControl({
     !(shown && reported.status === "complete")
       ? reported
       : undefined;
-  const active = job && ["ready", "running", "waiting"].includes(job.status);
+  const { busy: active, announce } = job
+    ? busyBeside({ label: job.label || label, status: job.status })
+    : { busy: false, announce: "" };
   useFeedbackOwner(feedbackKey);
   const feedbackId = useId();
   const control = useRef<HTMLDivElement>(null);
@@ -98,6 +101,8 @@ export function ActionControl({
     ) : job ? (
       <JobStatus
         compact
+        // The busy button is the one sign that the job is at work.
+        progressOnly={active}
         job={{
           label: job.label || label,
           status: job.status,
@@ -135,6 +140,13 @@ export function ActionControl({
       <div id={feedbackId} className="action-control-feedback" ref={feedback}>
         {result}
       </div>
+      {active && !pending && !inline && !error && (
+        // Screen readers still hear the state the busy button shows; out of
+        // the feedback, it leaves the feedback empty until there is progress.
+        <span className="sr-only" role="status">
+          {announce}
+        </span>
+      )}
     </div>
   );
 }

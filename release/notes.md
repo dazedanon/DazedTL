@@ -10,5 +10,6 @@
 
 ### Fixed
 
+- **Release:** a game that states no version no longer shows "vinitial-unversioned" in its window title.
 - **Assistant-led:** Unity patches no longer leave some lines with formatted numbers in Japanese, or show two values in a line swapped.
 - **Assistant-led:** a backslash in translated text, such as in a save path, is no longer written doubled in games not made with RPG Maker.

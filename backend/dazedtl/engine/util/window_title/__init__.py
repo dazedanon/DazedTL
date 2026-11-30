@@ -45,10 +45,15 @@ _TITLE_KEY = re.compile(r'"title"\s*:\s*"(?:[^"\\]|\\.)*"')
 
 def form(title: object, version: object, translator: object) -> str:
     """The window title, or "" when there is no title or translator name.
-    " v<version>" is left out while no version is registered."""
+    " v<version>" is left out while no version is registered, or the one
+    registered says the game states none."""
+    from util.version_update.git_workflow import is_unversioned
+
     def clean(value):
         return " ".join(value.split()) if isinstance(value, str) else ""
 
+    if is_unversioned(version):
+        version = None
     title, version, translator = clean(title), clean(version), clean(translator)
     if not title or not translator:
         return ""
