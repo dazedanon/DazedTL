@@ -8,7 +8,9 @@ import type {
 import { flushDrafts } from "../../state/leaveGuards";
 import type { useAction } from "../../state/useAction";
 import { useRead } from "../../state/useRead";
+import { Check } from "lucide-react";
 import { ActionControl } from "../../ui/ActionControl";
+import { FadingNote } from "../../ui/FadingNote";
 import { ActionRow } from "../../ui/ActionList";
 import { Button } from "../../ui/Button";
 import { DialogBody, DialogHeader } from "../../ui/Dialog";
@@ -24,6 +26,9 @@ import {
 } from "./launchSteps";
 
 const when = (at: string) => new Date(at).toLocaleString();
+/** Why a look that started the game saw nothing, as a locked screen does. */
+const HIDDEN =
+  "Nothing showed the window: it was minimized, or the screen was off or locked.";
 
 /** The check that is running now, started here or by the assistant. */
 export const launchRunning = (jobs: TranslationJob[]) =>
@@ -57,10 +62,13 @@ export function LaunchCheck({
   action: ReturnType<typeof useAction>;
 }) {
   const [details, setDetails] = useState(false);
+  // The look a click started, until the project's jobs show it at work.
+  const [started, setStarted] = useState("");
   const step = launchFinal(launch);
   const { status, at } = launchStanding(step);
   const since = launchSince(step);
   const running = launchRunning(jobs);
+  const starting = !!started && !jobs.some((job) => job.id === started);
   const notice = !running && launchNotice(launch);
   // Only an operation changing the game holds up an answer; a Batch waiting
   // at its provider doesn't.
@@ -125,7 +133,7 @@ export function LaunchCheck({
           )}
           {notice ? (
             <>
-              {step.summary && <small>{step.summary}</small>}
+              <small>{step.hidden ? HIDDEN : step.summary}</small>
               <small>
                 <span className="launch-choices">
                   {override("checked", "I checked it myself")}
@@ -135,16 +143,18 @@ export function LaunchCheck({
               </small>
             </>
           ) : (
-            !running &&
-            step.hidden &&
-            !step.answer && (
-              <small>
-                Nothing showed the window: it was minimized, or the screen was
-                off or locked.
-              </small>
-            )
+            !running && step.hidden && !step.answer && <small>{HIDDEN}</small>
           )}
           {refused && <small role="alert">{refused}</small>}
+          {action.key === "launch-task" && !action.busy && action.notice && (
+            // A new copy clears the notice first, so its note mounts afresh.
+            <small>
+              <FadingNote className="feedback" onGone={action.clear}>
+                <Check size={15} className="feedback-mark" />
+                {action.notice}
+              </FadingNote>
+            </small>
+          )}
         </>
       }
     >
@@ -171,7 +181,7 @@ export function LaunchCheck({
             disabledReason={
               active ? "Wait for the current work to finish." : ""
             }
-            pending={action.busy && action.key === "launch-check"}
+            pending={(action.busy && action.key === "launch-check") || starting}
             pendingText="Starting…"
             error={action.key === "launch-check" ? action.error : ""}
             feedbackKey="launch-check"
@@ -184,7 +194,11 @@ export function LaunchCheck({
               void action.run(
                 async () => {
                   await flushDrafts();
-                  await api.translation.launchCheck(projectId, step.step);
+                  const reply = await api.translation.launchCheck(
+                    projectId,
+                    step.step,
+                  );
+                  setStarted(reply.operation?.id ?? "");
                 },
                 "",
                 "launch-check",

@@ -3753,8 +3753,23 @@ export const scenarios = {
       [
         "Check now looks at the working folder, and the task Release copies has an assistant read the translation in its picture",
         async ({ page, state }) => {
+          // A window that comes late keeps the look at work for a while.
+          standInWindow(state, { delay: 8 });
           await page.click("Check now");
+          const project_id = (await page.call("workspace_snapshot")).application
+            .project.id;
+          await until("the look to start the game", async () =>
+            (await page.call("translation_state", { project_id })).jobs.some(
+              (job) =>
+                job.action === "launch_check" && job.status === "running",
+            ),
+          );
+          // The row shows the running look, once.
+          await page.waitText("Launch check\nWorking");
+          if ((await page.text()).includes("Stop operation"))
+            throw new Error("Release shows the running look twice.");
           await page.waitText("Launch check\nA window drew", 2 * 60_000);
+          fs.rmSync(path.join(state.game, "standin-window.json"));
           await page.shot(path.join(state.work, "logs", "release-drew.png"));
           await page.click("More");
           const task = await copyTask(page, state, /^Copy task to read it/);
