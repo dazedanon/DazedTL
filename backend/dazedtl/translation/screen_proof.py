@@ -784,8 +784,13 @@ def _proof(rows, copy):
 
 
 def _unescape(value):
+    """The driver's text with its escapes read: \\t, \\n and \\\\; any other
+    backslash stays as it is, as in a Windows path its driver did not
+    escape."""
     return re.sub(
-        r"\\(.)", lambda found: {"t": "\t", "n": "\n"}.get(found[1], found[1]), value
+        r"\\([tn\\])",
+        lambda found: {"t": "\t", "n": "\n"}.get(found[1], found[1]),
+        value,
     )
 
 

@@ -43,11 +43,18 @@ RAN = {
 
 
 def tsv(columns, rows):
-    """A driver's file of *rows*, each a dict of *columns*."""
+    """A driver's file of *rows*, each a dict of *columns*, its text escaped
+    as the driver's contract says."""
+
+    def escaped(text):
+        return text.replace("\\", "\\\\").replace("\t", "\\t").replace("\n", "\\n")
+
     return (
         "\t".join(columns)
         + "\n"
-        + "".join("\t".join(row[column] for column in columns) + "\n" for row in rows)
+        + "".join(
+            "\t".join(escaped(row[column]) for column in columns) + "\n" for row in rows
+        )
     )
 
 
@@ -74,7 +81,9 @@ class Proofs(unittest.TestCase):
         (self.game / "data/Big.bin").write_bytes(bytes(4096))
         self.apart = False
         for patched in (
-            mock.patch.object(game_launch, "own_home", lambda _program: self.apart),
+            # Whether a look keeps the copy's saves in a home of its own,
+            # which game_launch and the system decide (`_apart`).
+            mock.patch.object(screen_proof, "_apart", lambda _program: self.apart),
             mock.patch.object(game_launch, "running", lambda _root: False),
         ):
             patched.start()
