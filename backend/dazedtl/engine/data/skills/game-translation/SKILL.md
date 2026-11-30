@@ -70,7 +70,7 @@ For RPG Maker, use the same preparation steps as Workflow before translation: ru
 Then `operation git_setup` records the prepared untranslated baseline.
 `setup.md` loads Workflow's RPG Maker speaker, glossary, wrapping and investigation instructions for these games.
 For Ace, the operation first converts Data with RV2JSON and formats its JSON export (`data_path` if not in `ace_json`), leaving native Marshal files intact.
-Other engines keep their own preparation route; for WOLF, Unity and TyranoScript, `operation gameupdate` installs GameUpdate so players can update the patch, or takes it out when the options leave it out ([project-lifecycle.md](references/project-lifecycle.md)).
+Other engines keep their own preparation route; for WOLF, Unity, TyranoScript, KiriKiri and Bakin, `operation gameupdate` installs GameUpdate so players can update the patch, or takes it out when the options leave it out ([project-lifecycle.md](references/project-lifecycle.md)).
 Existing updater configuration, README and ignore rules are preserved on reinstall.
 The project's Options choose which tools go into the game: GameUpdate (on by default, saved as `install_gameupdate`), and for MV/MZ Forge (on, `install_forge`) and TL Inspector (off, `install_tl_inspector`).
 `operation rpgmaker_prepare` installs the chosen ones through Workflow's bundled installers and saved playtest settings and takes out the others, and running it again on a prepared game applies a changed choice.
