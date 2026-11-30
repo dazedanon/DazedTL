@@ -18,8 +18,9 @@ One record per box keeps what was proven (`Record`). Asked again while the
 game's files, the widths and its language are as the record has them, the
 check starts nothing and answers from it; otherwise it measures the boxes
 again and shows only those that are new, whose room or font changed, or
-that show a tighter line than the one proven (`due` in page.js), and says
-why it skipped each other one. The user, 2026-11-28: "it needs to be
+whose tightest line changed (`due` in page.js), and says why it skipped
+each other one. A check that stopped before every screen keeps what it
+proved and answers no later ask. The user, 2026-11-28: "it needs to be
 efficiently used as we don't want to bottleneck screenchecking every little
 thing".
 """
