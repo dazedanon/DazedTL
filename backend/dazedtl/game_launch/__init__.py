@@ -604,7 +604,9 @@ def _close(desktop, hurried=False, stopped=lambda: False):
         try:
             windows = desktop.windows(keys) if keys else []
         except CannotLook:
-            # Nothing shows them where the look started them; they are ended.
+            # Nothing shows them where the look started them, or one shows on
+            # the real screen, where it must not stay: they end at once.
+            desktop.end(keys, force=True)
             windows = []
         for window in windows:
             desktop.ask_close(window)

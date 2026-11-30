@@ -13,6 +13,7 @@ import contextlib
 import importlib.util
 import json
 import os
+import signal
 import subprocess
 import sys
 import threading
@@ -528,9 +529,11 @@ class OwnDesktopTests(Games):
         # a crash ends it any moment; a game left would run where nobody sees.
         folder, program = self.game(stays=True)
         script = f"""
-import json, sys
+import json, os, sys
 sys.path.insert(0, {str(Path(game_launch.__file__).parents[2])!r})
 from dazedtl import game_launch
+# A virtual environment's python.exe runs the look in a process of its own.
+print(json.dumps(os.getpid()), flush=True)
 game_launch.look({str(program)!r}, {str(folder)!r}, {str(folder / "c.png")!r},
     progress=lambda message: print(json.dumps(message), flush=True))
 """
@@ -540,17 +543,24 @@ game_launch.look({str(program)!r}, {str(folder)!r}, {str(folder / "c.png")!r},
             text=True,
             encoding="utf-8",
         )
+        looking = 0
         try:
             for line in worker.stdout or ():
-                if "Found the window" in json.loads(line):
+                said = json.loads(line)
+                looking = looking or said
+                if "Found the window" in str(said):
                     break
             self.assertTrue(self.running(folder))
+            self.assertTrue(desktops(f"{_windows.PREFIX}{looking}-"))
         finally:
+            if looking:
+                with contextlib.suppress(OSError):
+                    os.kill(looking, signal.SIGTERM)
             worker.kill()
             worker.wait()
             if worker.stdout:
                 worker.stdout.close()
-        self.assertLeftNothing(folder, worker.pid)
+        self.assertLeftNothing(folder, looking)
 
     def test_a_file_from_the_internet_is_left_to_the_real_desktop(self):
         # A double-click may stop it at SmartScreen, which nobody would see.
@@ -565,10 +575,14 @@ game_launch.look({str(program)!r}, {str(folder)!r}, {str(folder / "c.png")!r},
         self.assertFalse(capture.exists())
 
     def test_a_game_that_opens_on_the_real_desktop_ends_the_look_there(self):
-        # A launcher that hands the start to a program on the real desktop.
+        # A launcher that hands the start to a program on the real desktop;
+        # its window there stayed until a close it was never asked for timed
+        # out.
         folder, program = self.game(title="Handed", hands="WinSta0\\Default")
-        with self.own():
+        began = time.monotonic()
+        with self.own(), mock.patch.object(game_launch, "CLOSE_SECONDS", 30):
             answer, capture = self.look(folder, program)
+        self.assertLess(time.monotonic() - began, 20)
         self.assertEqual(answer["outcome"], "cannot-look", answer)
         self.assertIn("opened its window on the real desktop", answer["summary"])
         self.assertFalse(capture.exists())
