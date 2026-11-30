@@ -46,6 +46,7 @@ import os
 import re
 import select
 import shutil
+import signal
 import socket
 import struct
 import subprocess
@@ -358,35 +359,65 @@ def _runtime():
         raise CannotLook(
             "a hidden display needs the session's runtime folder (XDG_RUNTIME_DIR)"
         )
-    return Path(runtime)
+    return Path(os.path.realpath(runtime))
 
 
 def _sweep(runtime):
     """Removes the folders of hidden displays whose keeper is gone, as when
-    something ended the keeper itself by force: a keeper at work names its
-    folder on its command line. A folder younger than a display's start may
-    be one whose keeper is still starting."""
-    old = []
+    something ended the keeper itself by force, and ends what such a display
+    left running, its KWin's X lock and socket included: its bus names the
+    folder on its command line, and its KWin and Xwayland share the bus's
+    process group, the keeper's. A keeper at
+    work holds its folder's lock; a folder younger than a display's start
+    may be one whose keeper has yet to take it."""
+    if os.name == "nt":
+        # Linux's alone, which also keeps Windows' type check out of it.
+        return
+    import fcntl
+
+    gone = []
     for folder in runtime.glob(PREFIX + "*"):
         try:
-            if time.time() - folder.stat().st_mtime >= START_SECONDS:
-                old.append(folder)
+            if time.time() - folder.stat().st_mtime < START_SECONDS:
+                continue
+            with open(folder / "keeper.lock", "a", encoding="ascii") as lock:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError:
             continue
-    if not old:
+        gone.append(os.fsencode(str(folder)) + b"/")
+    if not gone:
         return
-    commands = []
+    groups, members = set(), []
     for entry in os.scandir("/proc"):
-        if entry.name.isdigit():
-            try:
-                with open(f"/proc/{entry.name}/cmdline", "rb") as handle:
-                    commands.append(handle.read())
-            except OSError:
-                continue
-    for folder in old:
-        named = os.fsencode(str(folder)) + b"\0"
-        if not any(named in command for command in commands):
-            system.remove_tree(folder, missing_ok=True, ignore_errors=True)
+        if not entry.name.isdigit():
+            continue
+        try:
+            with open(f"/proc/{entry.name}/stat", "rb") as handle:
+                stat = handle.read()
+            with open(f"/proc/{entry.name}/cmdline", "rb") as handle:
+                command = handle.read()
+            group = int(stat[stat.rindex(b")") + 2 :].split()[2])
+        except OSError, ValueError, IndexError:
+            continue
+        members.append((int(entry.name), group))
+        if any(folder in command for folder in gone):
+            groups.add(group)
+    ended = {str(pid) for pid, group in members if group in groups}
+    for pid in ended:
+        try:
+            os.kill(int(pid), signal.SIGKILL)
+        except OSError:
+            continue
+    # A KWin ended by force leaves its X lock and socket, which name it.
+    for name in os.listdir("/tmp"):
+        number = re.fullmatch(r"\.X(\d+)-lock", name)
+        if number and _read("/tmp", name) in ended:
+            for path in (f"/tmp/.X11-unix/X{number.group(1)}", f"/tmp/{name}"):
+                system.unlink(Path(path), missing_ok=True, ignore_errors=True)
+    for folder in gone:
+        system.remove_tree(
+            os.fsdecode(folder[:-1]), missing_ok=True, ignore_errors=True
+        )
 
 
 class Display:

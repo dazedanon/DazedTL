@@ -2,11 +2,12 @@
 started it, and ends everything the look started there.
 
 Run as `python -I _keeper.py FOLDER COMMAND...` at the head of a process
-group of its own (system.popen with group=True), which names FOLDER on its
-command line while it runs (_hidden `_sweep`). It starts the display's
-session bus from FOLDER/bus.conf and COMMAND, the compositor, in its group, and says on one line of standard
-output where they are: {"bus": address, "compositor": pid}, or {"error":
-why}. It then reads standard input, where the look names what it started
+group of its own (system.popen with group=True). It holds FOLDER/keeper.lock
+while it runs, so a later look tells a folder whose keeper is gone from one
+in use (_hidden `_sweep`), starts the display's session bus from
+FOLDER/bus.conf and COMMAND, the compositor, in its group, and says on one
+line of standard output where they are: {"bus": address, "compositor":
+pid}, or {"error": why}. It then reads standard input, where the look names what it started
 on the display, one JSON object a line: {"group": the process group of the
 game's opener} and {"game": [[pid, start time], ...]}, the game's processes
 as game_launch's Linux desktop keys them.
@@ -24,6 +25,7 @@ It uses the standard library only, since it runs apart from DazedTL's
 packages, so its few file and process calls are the raw ones.
 """
 
+import fcntl
 import json
 import os
 import shutil
@@ -44,6 +46,9 @@ if sys.platform == "win32":
 
 def main():
     folder, command = sys.argv[1], sys.argv[2:]
+    # Held until this process ends, whatever ends it.
+    lock = open(os.path.join(folder, "keeper.lock"), "a", encoding="ascii")  # noqa: SIM115
+    fcntl.flock(lock, fcntl.LOCK_EX)
     started = []
     named = {"groups": set(), "game": set()}
     for number in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):

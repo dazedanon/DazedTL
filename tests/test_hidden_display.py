@@ -281,15 +281,16 @@ class RefusalTests(unittest.TestCase):
         old = time.time() - 2 * _hidden.START_SECONDS
         for folder in (gone, held):
             os.utime(folder, (old, old))
-        # A keeper at work names its folder on its command line.
-        keeper = subprocess.Popen(
-            [sys.executable, "-c", "import time; time.sleep(30)", str(held)]
-        )
-        try:
-            _hidden._sweep(self.runtime)
-        finally:
-            keeper.kill()
-            keeper.wait()
+        # A keeper at work holds its folder's lock, whatever the folder is
+        # called where the sweep reads it.
+        import fcntl
+
+        link = self.runtime.parent / f"{self.runtime.name}-link"
+        link.symlink_to(self.runtime)
+        self.addCleanup(link.unlink)
+        with open(held / "keeper.lock", "a", encoding="ascii") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            _hidden._sweep(link)
         self.assertEqual(
             sorted(path.name for path in self.runtime.iterdir()),
             [held.name, young.name],
@@ -652,6 +653,30 @@ class KWinTests(unittest.TestCase):
                 # The app ends a stopped worker four seconds after asking.
                 self.assertLess(time.monotonic() - stops[0], 4)
                 self.assertLeftNothing()
+
+    def test_a_display_whose_keeper_was_ended_by_force_is_swept_whole(self):
+        # Nothing ends a display whose keeper itself was killed but the next
+        # look's sweep, which never takes one whose keeper is at work.
+        plan = Start(["opener"], str(self.scratch), "opened", True)
+        display = _hidden.Display(plan, lambda: False, lambda _message: None)
+        folder = display.folder
+        assert display.keeper is not None and folder is not None
+        try:
+            old = time.time() - 2 * _hidden.START_SECONDS
+            os.utime(folder, (old, old))
+            _hidden._sweep(folder.parent)
+            self.assertTrue(display.alive())
+            os.kill(display.keeper.pid, signal.SIGKILL)
+            display.keeper.wait()
+            _hidden._sweep(folder.parent)
+            deadline = time.monotonic() + 5
+            while alive(display.compositor) and time.monotonic() < deadline:
+                time.sleep(0.1)
+            self.assertFalse(alive(display.compositor))
+            self.assertFalse(folder.exists())
+        finally:
+            display.close(hurried=True)
+        self.assertLeftNothing()
 
     def test_a_look_whose_worker_is_killed_leaves_nothing_behind(self):
         # The app ends a worker by force when it does not stop in time, and
