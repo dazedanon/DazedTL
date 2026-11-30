@@ -28,6 +28,7 @@ from util.len_translation import LenProject
 from util.paths import runtime_data_profile
 from util.rpgmaker_plugin_registry import plugin_entries
 from util.translation_update_check.installer import is_game_plugin
+from util.version_update.git_workflow import UNVERSIONED
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -64,6 +65,11 @@ class WindowTitleTests(unittest.TestCase):
             "Asylum v1.0.9 | TL: Dazed Anon",
         )
         self.assertEqual(form("Asylum", None, "DazedAnon"), "Asylum | TL: DazedAnon")
+        # The label recorded for a game that states no version names none.
+        self.assertEqual(
+            form("Sacrificial Saint Charlotte", UNVERSIONED, "DazedAnon"),
+            "Sacrificial Saint Charlotte | TL: DazedAnon",
+        )
         self.assertEqual(form("Asylum", "1.0", ""), "")
         self.assertEqual(form("", "1.0", "DazedAnon"), "")
         self.assertEqual(
