@@ -29,6 +29,7 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import os
 import re
 from datetime import UTC, datetime
 from pathlib import Path
@@ -38,6 +39,7 @@ from util import rpgmaker_blocks as blocks
 from util import rpgmaker_rewrap as rewrap
 from util import system
 from util.freshness import Basis, compare
+from util.game_settings import MIN_WRAP_WIDTH
 from util.rpgmaker_screens import choice_sets
 
 # The record's version: raise it when the same game would prove other boxes.
@@ -224,6 +226,16 @@ def _widest(found: list[tuple[int, dict]]) -> list[dict]:
     return kept
 
 
+def relative(path: Path, out: Path) -> str:
+    """A capture's file relative to the report's folder *out*, which the
+    helper reads it against, so a moved workspace keeps it."""
+    try:
+        return Path(os.path.relpath(path, out)).as_posix()
+    except ValueError:
+        # Another drive, on Windows.
+        return str(path)
+
+
 def characters(pixels: int | float | None, sample: int | float | None, cells: int) -> int | None:
     """Pixels as the characters Line widths count, at the width the box's
     font draws its sample prose, *cells* long."""
@@ -239,14 +251,18 @@ def report(
     record: Record,
     headroom: int,
     files: dict[str, Path],
+    out: Path,
+    probes: Iterable[dict[str, Any]] = (),
 ) -> dict[str, Any]:
-    """Each box with its facts and capture file, the budget of each Line
-    widths entry the game has text for, and the boxes shown again and
-    skipped. *widths* are the ones the boxes' text is fitted to, the ones
-    asked about over the game's saved ones, and *files* this check's
-    captures by name."""
+    """Each box with its facts and capture file, relative to the report's
+    folder *out*, the budget of each Line widths entry the game has text
+    for, the boxes shown again and skipped, and, when a stop of the survey
+    did not finish, what it left unseen (`unfinished`), so its record
+    answers no later ask. *widths* are the ones the boxes' text is fitted
+    to, the ones asked about over the game's saved ones, *files* this
+    check's captures by name, and *probes* its probes, as `run.layout_fit`
+    measures them."""
     proven = record.boxes()
-    when = record.finished_at()
     rows: list[dict[str, Any]] = []
     reached = {stop["id"]: stop for stop in runtime.get("stops", [])}
     for found in runtime.get("boxes", []):
@@ -257,20 +273,21 @@ def report(
         if not found.get("shown"):
             kept = proven.get(found["id"], {})
             row["shown"] = False
-            row["why"] = f"Its room and tightest line are as the check proved on {when}."
+            row["why"] = f"Its room and tightest line are as the check proved on {record.proven_at(found['id'])}."
             if kept.get("capture"):
-                row["capture"] = record.capture(kept["capture"])
+                row["capture"] = relative(record.capture(kept["capture"]), out)
         else:
             row["shown"] = True
             row["why"] = _WHY.get(found.get("why", ""), found.get("why", ""))
             if found.get("capture") in files:
-                row["capture"] = str(files[found["capture"]])
+                row["capture"] = relative(files[found["capture"]], out)
         narrower = _narrower(row, widths)
         if narrower:
             row["narrower"] = narrower
         rows.append(row)
     names = {row["id"] for row in rows}
-    # Screens that stopped the game, and stops the check did not reach.
+    unfinished = []
+    # Screens that stopped the game, and stops the check did not finish.
     for stop in STOPS:
         held = reached.get(stop["id"]) or {}
         crash = next(
@@ -281,26 +298,45 @@ def report(
             if scene not in names:
                 rows.append({"id": scene, "scene": scene, "seen": False, "why": crash})
                 names.add(scene)
-        if held.get("status") != "done" and not runtime.get("unavailable"):
-            for box_id, kept in proven.items():
-                if box_id not in names and _stop_of(box_id) == stop["id"]:
-                    rows.append({"id": box_id, "scene": box_id.split("/")[0], "seen": False, "why": f"{stop['title']}: {held.get('note') or crash}"})
-                    names.add(box_id)
-    found_ids = {row["id"] for row in rows}
+        if held.get("status") == "done" or runtime.get("unavailable"):
+            continue
+        why = f"{stop['title']}: {held.get('note') or crash}"
+        unfinished.append(why)
+        # What it did not reach is unknown: it lists none of it.
+        rows.append({
+            "id": stop["id"],
+            "scene": "",
+            "seen": False,
+            "why": f"{why} The boxes it did not reach are not listed, and the budgets "
+            "count only the boxes above.",
+        })
+        for box_id in proven:
+            if box_id not in names and _stop_of(box_id) == stop["id"]:
+                rows.append({"id": box_id, "scene": box_id.split("/")[0], "seen": False, "why": why})
+                names.add(box_id)
+    names = {row["id"] for row in rows}
     for box_id in proven:
-        if box_id not in found_ids and not runtime.get("unavailable"):
+        if box_id not in names and not runtime.get("unavailable"):
             rows.append({
                 "id": box_id,
                 "scene": box_id.split("/")[0],
                 "seen": False,
-                "why": f"The check found it on {when}, and not this time.",
+                "why": f"The check found it on {record.proven_at(box_id)}, and not this time.",
             })
     _expected(rows, plan)
+    found = budgets(
+        rows,
+        plan.get("areas", []),
+        headroom,
+        runtime.get("unavailable") or " ".join(unfinished) or None,
+        {PROBES[row["stop"]]: row["suggested"] for row in probes if row.get("stop") in PROBES and "suggested" in row},
+    )
     return {
         "boxes": rows,
-        "budgets": budgets(rows, plan.get("areas", []), headroom, runtime.get("unavailable")),
+        "budgets": found,
         "shown": sum(bool(row.get("shown")) for row in rows),
         "skipped": sum(row.get("shown") is False for row in rows),
+        **({"unfinished": " ".join(unfinished)} if unfinished else {}),
     }
 
 
@@ -309,6 +345,13 @@ _WHY = {
     "room": "Its room changed since the record proved it.",
     "font": "Its font changed since the record proved it.",
     "tighter line": "It shows a tighter line than the one the record proved.",
+    "line": "Its tightest line changed since the record proved it.",
+}
+# The box each of the check's probes shows its prose in.
+PROBES = {
+    "layout-width": "Scene_Map/Window_Message/width",
+    "layout-faceWidth": "Scene_Map/Window_Message/faceWidth",
+    "layout-listWidth": "Scene_Item/Window_Help/listWidth",
 }
 
 
@@ -371,11 +414,18 @@ def _expected(rows: list[dict[str, Any]], plan: dict[str, Any]) -> None:
 
 
 def budgets(
-    rows: list[dict[str, Any]], areas: Iterable[str], headroom: int, unavailable: str | None = None
+    rows: list[dict[str, Any]],
+    areas: Iterable[str],
+    headroom: int,
+    partial: str | None = None,
+    probes: dict[str, int] | None = None,
 ) -> dict[str, dict[str, Any]]:
     """For each Line widths entry the game has text for, the narrowest box
     whose text is fitted to it and the most characters that keep the
-    check's headroom spare there; or why no box showed it."""
+    check's headroom spare there; or why no box showed it. *partial* says
+    why the check saw only some boxes; *probes* are the `suggested` widths
+    of the probes by the box each shows its prose in, which counts the room
+    within the window's padding, so a probe's own box takes the smaller."""
     found = {}
     for area in areas:
         held = [
@@ -385,16 +435,31 @@ def budgets(
         if not held:
             found[area] = {
                 "seen": False,
-                "why": unavailable or "No box the check reached draws text fitted to it.",
+                "why": partial or "No box the check reached draws text fitted to it.",
             }
             continue
         narrowest = min(held, key=lambda row: row["characters"])
-        found[area] = {
+        suggested = min(
+            narrowest["characters"] - headroom,
+            (probes or {}).get(narrowest["id"], narrowest["characters"]),
+        )
+        budget = {
             "box": narrowest["id"],
             "characters": narrowest["characters"],
-            "suggested": narrowest["characters"] - headroom,
+            "suggested": suggested,
             "boxes": len(held),
         }
+        notes = []
+        if suggested < MIN_WRAP_WIDTH:
+            notes.append(
+                f"Line widths start at {MIN_WRAP_WIDTH} characters, more than this box keeps "
+                "with the headroom spare."
+            )
+        if partial:
+            notes.append(f"The check did not finish: {partial}")
+        if notes:
+            budget["note"] = " ".join(notes)
+        found[area] = budget
     return found
 
 
@@ -426,8 +491,13 @@ class Record:
     def finished_at(self) -> str:
         return self.saved.get("finished_at", "")
 
+    def proven_at(self, box_id: str) -> str:
+        """When the record proved a box."""
+        return self.boxes().get(box_id, {}).get("proven_at") or self.finished_at()
+
     def stands(self, current: Basis) -> bool:
-        """Whether the record proves the game as *current* finds it."""
+        """Whether the record proves the game as *current* finds it: one
+        whose check did not finish proves nothing about what it missed."""
         saved = Basis.read(self.saved.get("basis"))
         return bool(self.saved.get("boxes")) and saved is not None and compare(saved, current) is None
 
@@ -445,72 +515,101 @@ class Record:
             },
         }
 
-    def capture(self, name: str) -> str:
+    def capture(self, name: str) -> Path:
         """A capture the record keeps, as a file path."""
         assert self.folder is not None
-        return str(self.folder / name)
+        return self.folder / name
 
-    def answer(self, widths: dict[str, int], headroom: int) -> dict[str, Any]:
+    def answer(self, widths: dict[str, int], headroom: int, out: Path) -> dict[str, Any]:
         """The record's boxes as a check that started nothing reports them:
-        each as proven, with its capture, and the ones not seen then."""
-        when = self.finished_at()
+        each as proven, with its capture, relative to the report's folder
+        *out*, the ones not seen then, and what the check found past its
+        windows' edges and could not show."""
+        unseen = self.saved.get("unseen") or []
+        # A box the last check did not find is no longer listed as proven.
+        held = {
+            box_id: kept
+            for box_id, kept in self.boxes().items()
+            if box_id not in {row["id"] for row in unseen}
+        }
         rows = []
-        for box_id, kept in self.boxes().items():
+        for box_id, kept in held.items():
             row = {"id": box_id} | {
                 key: kept[key]
-                for key in ("scene", "window", "area", "room", "characters", "font", "line")
+                for key in ("scene", "window", "area", "plugin", "room", "characters", "font", "lines", "line")
                 if key in kept
             }
             row["shown"] = False
-            row["why"] = f"Nothing changed since the check proved it on {when}."
+            row["why"] = f"Nothing changed since the check proved it on {self.proven_at(box_id)}."
             if kept.get("capture"):
-                row["capture"] = self.capture(kept["capture"])
+                row["capture"] = relative(self.capture(kept["capture"]), out)
             narrower = _narrower(row, widths)
             if narrower:
                 row["narrower"] = narrower
             rows.append(row)
-        rows += self.saved.get("unseen") or []
+        rows += unseen
         return {
             "boxes": rows,
-            "budgets": budgets(rows, self.saved.get("areas") or [], headroom),
+            "budgets": budgets(
+                rows,
+                self.saved.get("areas") or [],
+                headroom,
+                probes={
+                    PROBES[key]: probe["suggested"]
+                    for key, probe in self.probes().items()
+                    if key in PROBES and "suggested" in probe
+                },
+            ),
             "shown": 0,
-            "skipped": len(self.boxes()),
-            "answered": when,
+            "skipped": len(held),
+            "answered": self.finished_at(),
+            "overflow": self.saved.get("overflow") or [],
+            "missing": self.saved.get("missing") or [],
         }
 
-    def held_probe(self, row: dict[str, Any], captures: list[dict[str, Any]]) -> None:
+    def held_probe(self, row: dict[str, Any], captures: list[dict[str, Any]], out: Path) -> None:
         """Gives a probe the record proved as it measures now the record's
-        capture, by a name *captures* lists."""
+        capture, by a name *captures* lists, relative to the report's
+        folder *out*."""
         kept = self.probes().get(row.get("stop", ""), {})
         if kept.get("capture"):
             row["capture"] = f"proven-{row['stop']}"
-            captures.append({"name": row["capture"], "file": self.capture(kept["capture"])})
+            captures.append(
+                {"name": row["capture"], "file": relative(self.capture(kept["capture"]), out)}
+            )
 
     def save(
         self,
         current: Basis,
-        rows: list[dict[str, Any]],
+        result: dict[str, Any],
         probes: list[dict[str, Any]],
         files: dict[str, Path],
-        fallback: dict[str, Any],
         areas: list[str],
+        out: Path,
     ) -> None:
-        """Keeps what this check proved: each box and probe it showed with a
-        copy of its capture, the earlier proof of each one it skipped, and
-        the boxes it could not see, which an answer from the record repeats."""
+        """Keeps what a check reported in *result*, the layout report of
+        the folder *out*: each box and probe it showed, with a copy of its
+        capture, the earlier proof of each one it skipped, and the boxes it
+        could not see and what ran past its windows' edges, which an answer
+        from the record repeats. A check that did not finish keeps what it
+        proved and answers no later ask."""
         if not self.path or self.folder is None:
             return
         self.folder.mkdir(parents=True, exist_ok=True)
         boxes, kept_probes = dict(self.boxes()), dict(self.probes())
         now = datetime.now(UTC).isoformat(timespec="seconds")
+        rows = result["boxes"]
         for row in rows:
             if not row.get("shown"):
                 continue
             boxes[row["id"]] = {
                 key: row[key]
-                for key in ("room", "characters", "font", "area", "scene", "window", "line", "sample")
+                for key in ("room", "characters", "font", "area", "scene", "window", "plugin", "lines", "line")
                 if key in row
-            } | {"proven_at": now, "capture": self._keep(row.get("capture"))}
+            } | {
+                "proven_at": now,
+                "capture": self._keep(out / row["capture"] if row.get("capture") else None),
+            }
         for probe in probes:
             kept = kept_probes.get(probe["stop"], {})
             shot = files.get(probe.get("capture") or "")
@@ -519,13 +618,15 @@ class Record:
             } | {"capture": self._keep(shot) if shot else kept.get("capture")}
         self.saved = {
             "version": VERSION,
-            "basis": current.record(),
+            "basis": None if result.get("unfinished") else current.record(),
             "finished_at": now,
             "boxes": boxes,
             "probes": kept_probes,
-            "fallback": fallback,
+            "fallback": result.get("fallback") or {},
             "areas": areas,
             "unseen": [row for row in rows if row.get("seen") is False],
+            "overflow": result.get("overflow") or [],
+            "missing": result.get("missing") or [],
         }
         system.write_json(self.path, self.saved)
         # Captures no box or probe holds any more.
@@ -537,7 +638,7 @@ class Record:
     def _keep(self, capture: str | Path | None) -> str | None:
         """A copy of a capture of this check in the record's folder, by its
         name there."""
-        source = Path(capture) if capture else None
+        source = Path(os.path.normpath(capture)) if capture else None
         if not source or not source.is_file() or self.folder is None:
             return None
         if source.parent == self.folder:

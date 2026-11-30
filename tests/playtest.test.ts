@@ -424,6 +424,7 @@ test("a text box keeps its own room and tightest line, shown again only once it 
     fitted: {
       "abittermedicine.": "noteWidth",
       "averybittermedicine.": "noteWidth",
+      "apill.": "noteWidth",
       "itworks.": "noteWidth",
     },
   };
@@ -492,18 +493,36 @@ test("a text box keeps its own room and tightest line, shown again only once it 
     (found["Scene_Item/Window_Help"].line as { spare: number }).spare,
     -50,
   );
-  // Asked again, only a box with a tighter line is captured again.
-  const proven = Object.fromEntries(
-    Object.entries(found).map(([id, box]) => [
-      id,
-      { room: box.room, font: box.font, line: box.line },
-    ]),
-  );
-  const again = survey("A very bitter medicine.", proven);
-  await again.playtest.boxes.close();
-  const shown = Object.values(boxes(again)).filter((box) => box.shown);
-  assert.deepEqual(
-    shown.map((box) => [box.id, box.why, !!box.capture]),
-    [["Scene_Item/Window_Base/noteWidth", "tighter line", true]],
-  );
+  // Asked again, only a box whose tightest line changed is captured again:
+  // a tighter one, then a fix's looser one, whose capture the record's
+  // would not show, then a tighter one again.
+  const proven: Record<string, unknown> = {};
+  const prove = (run: Record<string, Record<string, unknown>>) => {
+    for (const [id, box] of Object.entries(run))
+      if (box.shown)
+        proven[id] = { room: box.room, font: box.font, line: box.line };
+  };
+  prove(found);
+  const shownAgain: unknown[][] = [];
+  for (const note of [
+    "A very bitter medicine.",
+    "A pill.",
+    "A bitter medicine.",
+  ]) {
+    const again = survey(note, proven);
+    await again.playtest.boxes.close();
+    const run = boxes(again);
+    prove(run);
+    shownAgain.push(
+      Object.values(run)
+        .filter((box) => box.shown)
+        .map((box) => [box.id, box.why, !!box.capture]),
+    );
+  }
+  const note = "Scene_Item/Window_Base/noteWidth";
+  assert.deepEqual(shownAgain, [
+    [[note, "tighter line", true]],
+    [[note, "line", true]],
+    [[note, "tighter line", true]],
+  ]);
 });

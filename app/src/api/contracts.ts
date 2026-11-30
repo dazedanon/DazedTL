@@ -1169,6 +1169,8 @@ export type LayoutBudget = {
   suggested?: number;
   /** Boxes fitted to the entry the check saw. */
   boxes?: number;
+  /** A width below the smallest Line width, or a check that stopped early. */
+  note?: string;
   seen?: boolean;
   why?: string;
 };
@@ -1193,6 +1195,8 @@ export type LayoutCheck = {
   skipped?: number;
   /** When the record it answered from was made; it started nothing. */
   answered?: string;
+  /** Why the check stopped before it reached every screen. */
+  unfinished?: string;
 };
 
 export type PlaytestFixCheck = {

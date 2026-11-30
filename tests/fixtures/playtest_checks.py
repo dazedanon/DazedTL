@@ -1017,7 +1017,8 @@ found = text_boxes.report(
     {"listWidth": 70, "noteWidth": 75},
     text_boxes.Record(None),
     3,
-    {"001-box": Path("/check/001-box.jpg")},
+    {"001-box": Path("/check/captures/001-box.jpg")},
+    Path("/check"),
 )
 rows = {row["id"]: row for row in found["boxes"]}
 assert found["budgets"]["listWidth"] == {
@@ -1037,9 +1038,8 @@ assert {
     "Scene_Codex/Window_CodexHelp/listWidth": {"characters": 31, "width": 70},
     "Scene_Options/Window_Options": {"room": 232, "pixels": 247},
 }, narrower
-assert rows["Scene_Item/Window_Help/listWidth"]["capture"] == str(
-    Path("/check/001-box.jpg")
-)
+# Kept relative to the report, as a moved workspace keeps it.
+assert rows["Scene_Item/Window_Help/listWidth"]["capture"] == "captures/001-box.jpg"
 unseen = {key: row["why"] for key, row in rows.items() if row.get("seen") is False}
 assert unseen == {
     "Scene_Battle": "No troop.",
@@ -1047,6 +1047,40 @@ assert unseen == {
     "Scene_Map/names": "The game's messages name speakers, and the check found no "
     "name box that shows them.",
 }, unseen
+# A probe of a budget's own box counts the room inside the window's padding,
+# so its smaller suggestion is the budget's; one below the smallest Line
+# width says so.
+held = [{**rows["Scene_Item/Window_Help/listWidth"], "characters": 19}]
+assert (
+    text_boxes.budgets(
+        held, ["listWidth"], 3, probes={"Scene_Item/Window_Help/listWidth": 15}
+    )["listWidth"]["suggested"]
+    == 15
+)
+assert "start at 20" in text_boxes.budgets(held, ["listWidth"], 3)["listWidth"]["note"]
+# A survey the time cap stopped, after the item screen: it says so, lists no
+# box past it as fitting, and its record answers no later ask.
+stopped = {
+    **runtime,
+    "stops": [
+        {"id": "boxes-map", "status": "done"},
+        {
+            "id": "boxes-screens",
+            "status": "failed",
+            "note": "The playtest ran out of time.",
+        },
+    ],
+    "crashes": [],
+}
+cut = text_boxes.report(
+    stopped, plan, {"listWidth": 70}, text_boxes.Record(None), 3, {}, Path("/check")
+)
+assert cut["unfinished"] and "ran out of time" in cut["budgets"]["listWidth"]["note"], (
+    cut
+)
+assert any(
+    row["id"] == "boxes-screens" and row["seen"] is False for row in cut["boxes"]
+), cut["boxes"]
 
 # Asked again with nothing changed, the check opens no box; once the game
 # changes, it plays again with the record's proof, which the window compares
@@ -1063,7 +1097,16 @@ def fake_tour(data, out, stops, minutes, log, stopped, standard, boxes):
         box = {**box, "shown": False}
         del box["capture"]
     return {
-        "stops": [{"id": stop["id"], "status": "done"} for stop in stops],
+        # The first play runs out of time on the screens.
+        "stops": [
+            {
+                "id": stop["id"],
+                "status": "failed"
+                if len(plays) == 1 and stop["id"] == "boxes-screens"
+                else "done",
+            }
+            for stop in stops
+        ],
         "layout": [],
         "boxes": [box],
         "captures": [{"name": "001-box", "file": "captures/001-box.jpg"}],
@@ -1084,22 +1127,24 @@ try:
             lambda _: None,
             record=record,
         )
-        for number in range(2)
+        for number in range(3)
     ]
     write(data / "Items.json", [None, entry(1, name="Potion", description="Heals.")])
     checks.append(
-        layout(game, data, temporary / "layout-2", asked, lambda _: None, record=record)
+        layout(game, data, temporary / "layout-3", asked, lambda _: None, record=record)
     )
 finally:
     playtest_run.tour = real_tour
-assert len(plays) == 2 and plays[0] == {}, plays
+assert len(plays) == 3 and plays[0] == {}, plays
 assert plays[1]["Scene_Item/Window_Help/listWidth"]["room"] == 774, plays
 assert [(check["shown"], check["skipped"]) for check in checks] == [
     (1, 0),
     (0, 1),
     (0, 1),
+    (0, 1),
 ], checks
-assert checks[1]["answered"] and "Nothing changed" in checks[1]["boxes"][0]["why"]
-kept = checks[2]["boxes"][0]["capture"]
-assert Path(kept).parent == record.with_suffix("") and Path(kept).is_file(), kept
+assert checks[0]["unfinished"] and not checks[1].get("answered"), checks[:2]
+assert checks[2]["answered"] and "Nothing changed" in checks[2]["boxes"][0]["why"]
+kept = (temporary / "layout-3" / checks[3]["boxes"][0]["capture"]).resolve()
+assert kept.parent == record.with_suffix("").resolve() and kept.is_file(), kept
 print("ok")

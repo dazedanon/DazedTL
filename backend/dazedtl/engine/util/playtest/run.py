@@ -758,17 +758,15 @@ def layout(
             for row in proven.probes().values()
         ]
         for row in probes:
-            proven.held_probe(row, captures)
+            proven.held_probe(row, captures, target)
         result = {
             "schema": LAYOUT_SCHEMA,
             "widths": widths,
             "headroom": LAYOUT_HEADROOM,
             "probes": probes,
             "fallback": proven.saved.get("fallback") or {},
-            "missing": [],
-            "overflow": [],
             "captures": captures,
-            **proven.answer(fitted, LAYOUT_HEADROOM),
+            **proven.answer(fitted, LAYOUT_HEADROOM, target),
         }
         (target / "layout.json").write_text(
             json.dumps(result, ensure_ascii=False, indent=1), encoding="utf-8"
@@ -816,7 +814,7 @@ def layout(
     # A probe the record proved as it measured now keeps its capture.
     for row in measured:
         if row.get("shown") is False:
-            proven.held_probe(row, captures)
+            proven.held_probe(row, captures, target)
     drawn = next((row for row in measured if row.get("glyphs") and row["widest"] > 0), None)
     for glyph in fallback.get("glyphs", []):
         pixels = drawn["glyphs"].get(glyph["character"]) if drawn else None
@@ -845,10 +843,13 @@ def layout(
         "captures": captures,
         **({"unavailable": runtime["unavailable"]} if "unavailable" in runtime else {}),
     }
-    found = boxes.report(runtime, box_plan, fitted, proven, LAYOUT_HEADROOM, files)
-    result.update(found)
+    result.update(
+        boxes.report(
+            runtime, box_plan, fitted, proven, LAYOUT_HEADROOM, files, target, measured
+        )
+    )
     if "unavailable" not in runtime:
-        proven.save(current, found["boxes"], measured, files, fallback, box_plan["areas"])
+        proven.save(current, result, measured, files, box_plan["areas"], target)
     (target / "layout.json").write_text(
         json.dumps(result, ensure_ascii=False, indent=1), encoding="utf-8"
     )

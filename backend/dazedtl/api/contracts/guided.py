@@ -864,6 +864,11 @@ class LayoutBudget(TypedDict):
         Annotated[int, "The most characters that keep the headroom spare there."]
     ]
     boxes: NotRequired[Annotated[int, "Boxes fitted to the entry the check saw."]]
+    note: NotRequired[
+        Annotated[
+            str, "A width below the smallest Line width, or a check that stopped early."
+        ]
+    ]
     seen: NotRequired[bool]
     why: NotRequired[str]
 
@@ -888,6 +893,9 @@ class LayoutCheck(TypedDict):
     ]
     answered: NotRequired[
         Annotated[str, "When the record it answered from was made; it started nothing."]
+    ]
+    unfinished: NotRequired[
+        Annotated[str, "Why the check stopped before it reached every screen."]
     ]
 
 

@@ -11,6 +11,7 @@ of their own.
 
 from __future__ import annotations
 
+import os
 from collections import Counter
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -73,10 +74,12 @@ its `room` in pixels and `characters`, its tightest translated `line` with the `
 look at the captures. Set each width from the narrowest box whose text is fitted to it, never the widest:
 `layout.budgets` names that box for each width, with the `suggested` width that keeps the headroom there, and a
 box's `narrower` says it holds less than the width its text was fitted to, or than its widest line. Save widths
-whose probes fit, checking a `suggested` width again. A box with `seen` false is one nothing could show, with
-why: say in {record} which stayed not seen, and check those you can yourself. Asked again while nothing changed,
+whose probes fit, checking a `suggested` width again; Line widths start at 20 characters, so for a budget below
+that save 20 and name its box in {record} as too narrow for fitted text. A box with `seen` false is one nothing
+could show, with why: say in {record} which stayed not seen, and check those you can yourself; `layout.unfinished`
+says a check stopped before it reached every screen, so ask it again. Asked again while nothing changed,
 the check starts nothing and answers from its record; after a change it shows only the boxes whose width changed
-or that hold a tighter line, and says why it skipped each other. The check reports facts and never a verdict, and
+or whose tightest line changed, and says why it skipped each other. The check reports facts and never a verdict, and
 nothing waits for it: you judge them. `layout.fallback` lists the characters of the game's text its font lacks,
 with how often each appears, how many characters the fitter counts it as (`counted`) and how wide the game drew it
 (`drawn`); keep more spare for one drawn wider than counted, and name them in {record}."""
@@ -327,6 +330,11 @@ class Playtest:
         result: dict[str, Any] = {"operation": operation} if operation else {}
         if saved:
             files = {capture["name"]: capture["file"] for capture in saved["captures"]}
+
+            def located(file):
+                # Captures are kept relative to the report's folder.
+                return os.path.normpath(Path(saved["folder"]) / file)
+
             result.update(
                 finished_at=saved["finished_at"],
                 widths=saved["widths"],
@@ -351,11 +359,7 @@ class Playtest:
                             if key in probe
                         },
                         **(
-                            {
-                                "capture": str(
-                                    Path(saved["folder"]) / files[probe["capture"]]
-                                )
-                            }
+                            {"capture": located(files[probe["capture"]])}
                             if probe.get("capture") in files
                             else {}
                         ),
@@ -363,21 +367,32 @@ class Playtest:
                     for probe in saved["probes"]
                 ],
                 missing=saved["missing"],
-                # A check an earlier release saved has none of these; its
-                # boxes name their capture files themselves.
+                # A check an earlier release saved has none of these.
                 **{
                     key: saved[key]
                     for key in (
                         "headroom",
                         "fallback",
-                        "boxes",
                         "budgets",
                         "shown",
                         "skipped",
                         "answered",
+                        "unfinished",
                     )
                     if key in saved
                 },
+                **(
+                    {
+                        "boxes": [
+                            {**box, "capture": located(box["capture"])}
+                            if box.get("capture")
+                            else box
+                            for box in saved["boxes"]
+                        ]
+                    }
+                    if "boxes" in saved
+                    else {}
+                ),
                 **(
                     {"unavailable": saved["unavailable"]}
                     if saved.get("unavailable")

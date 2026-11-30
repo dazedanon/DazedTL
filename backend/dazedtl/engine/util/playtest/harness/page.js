@@ -662,6 +662,7 @@
     owners: new WeakMap(),
     ordinals: new WeakMap(),
     counts: new WeakMap(),
+    origins: new WeakMap(),
     // The line each text a window lays out is on, and the text it lays out.
     lines: new WeakMap(),
     current: new WeakMap(),
@@ -695,8 +696,8 @@
     return found;
   }
 
-  /** Notes a window's contents and its place among the windows of its
-   * class its screen made. */
+  /** Notes a window's contents, its place among the windows of its class
+   * its screen made, and the plugin it comes from. */
   function own(window_) {
     if (window_.contents) boxes.owners.set(window_.contents, window_);
     if (boxes.ordinals.has(window_) || !scene()) return;
@@ -705,6 +706,37 @@
     const name = window_.constructor.name;
     boxes.ordinals.set(window_, counts.get(name) || 0);
     counts.set(name, (counts.get(name) || 0) + 1);
+    const plugin = origin();
+    if (plugin) boxes.origins.set(window_, plugin);
+  }
+
+  /** The calls that led here, deeper than an error's own stack keeps, as a
+   * window's making runs through this page's hooks first. */
+  function deepStack() {
+    const limit = Error.stackTraceLimit;
+    Error.stackTraceLimit = 40;
+    try {
+      return String(new Error().stack);
+    } finally {
+      Error.stackTraceLimit = limit;
+    }
+  }
+
+  /** The plugin a window being made comes from: the first plugin in the
+   * calls that construct it, as its class's or a plugin's change to it;
+   * none for an engine window a plugin only opens or draws in. */
+  function origin() {
+    for (const line of deepStack().split("\n").slice(1)) {
+      const file = /\/(js\/[^\s?#)]+\.js)/.exec(line);
+      // This page's own calls name no game file.
+      if (!file) continue;
+      const called = /^\s*at (new \S+|\S+)/.exec(line)?.[1] || "";
+      // Only the calls that make the window: its constructor and the
+      // initialize and createContents it runs.
+      if (!/^new |\.(initialize|createContents)$/.test(called)) return null;
+      if (file[1].startsWith("js/plugins/")) return decodeURIComponent(file[1]);
+    }
+    return null;
   }
 
   /** A box's name: its screen, its window, the second of a class on one
@@ -775,6 +807,7 @@
         owner: window_,
         lines: 0,
         widest: -Infinity,
+        plugin: boxes.origins.get(window_) || drawnBy(window_.constructor.name),
       };
       boxes.found.set(id, box);
     }
@@ -802,7 +835,6 @@
           (room - width === box.line.spare && (box.show || !boxes.context))))
     )
       return;
-    const drew = source(new Error().stack);
     Object.assign(box, {
       room,
       kind,
@@ -814,7 +846,19 @@
       late: boxes.opened,
       capture: null,
     });
-    if (drew && drew.file.startsWith("js/plugins/")) box.plugin = drew.file;
+  }
+
+  /** The plugin whose code of a window's own class drew what it draws now,
+   * as one that redraws an engine window's rows; not one that only passes
+   * every window's drawing on. */
+  function drawnBy(name) {
+    for (const line of deepStack().split("\n").slice(1)) {
+      const file = /\/(js\/plugins\/[^\s?#)]+\.js)/.exec(line);
+      const called = /^\s*at (\S+)/.exec(line)?.[1] || "";
+      if (file && called.startsWith(`${name}.`))
+        return decodeURIComponent(file[1]);
+    }
+    return null;
   }
 
   /** A text a window draws in one call, such as a list's row or a label,
@@ -951,13 +995,17 @@
   }
 
   /** Why a box is shown again, or "" when the record proved it as it is:
-   * new, its room or font changed, or a line tighter than the one proven. */
+   * new, its room or font changed, a line tighter than the one proven, or
+   * another tightest line, as after a fix, whose capture the record's
+   * would not show. */
   function due(box, proven) {
     if (!proven) return "new";
     if (proven.room !== box.room) return "room";
     if (proven.font !== (box.font || []).join(" ")) return "font";
-    if (box.line && (!proven.line || box.line.spare < proven.line.spare))
-      return "tighter line";
+    const line = box.line || null;
+    const was = proven.line || null;
+    if (line && (!was || line.spare < was.spare)) return "tighter line";
+    if (line?.text !== was?.text || line?.spare !== was?.spare) return "line";
     return "";
   }
 
