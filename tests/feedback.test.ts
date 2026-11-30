@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { FeedbackStore } from "../app/src/ui/feedbackStore.ts";
-import { jobStatusText } from "../app/src/ui/jobStatusText.ts";
+import { busyBeside, jobStatusText } from "../app/src/ui/jobStatusText.ts";
 
 // A build's success beside its button repeated the Done its archive's
 // heading showed; the control leaves it out only while a heading for the
@@ -43,6 +43,12 @@ test("a job's status beside its busy button shows only its progress", () => {
     jobStatusText(starting, { compact: true, progressOnly: true }).detail,
     "",
   );
+  // Its button stays busy from the moment it is queued, and a screen reader
+  // hears it running rather than "Ready".
+  assert.deepEqual(busyBeside(starting), {
+    busy: true,
+    announce: "Build clean game ZIP: Running",
+  });
   // Once it ends, its control shows the outcome again.
   const failed = { ...build, status: "failed", message: "Disk full" };
   assert.equal(

@@ -1133,6 +1133,10 @@ pre {
   font-size: var(--font-small);
   line-height: 1.5;
 }
+/* Progress beside a busy button reads as pending feedback does. */
+.job-status-status--progress {
+  color: var(--color-muted);
+}
 .job-status-spinner,
 .ui-button-spinner {
   animation: job-status-spin 1s linear infinite;

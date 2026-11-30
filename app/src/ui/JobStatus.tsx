@@ -37,7 +37,7 @@ export function JobStatus({
 
   return (
     <div
-      className={`job-status-status${compact ? " job-status-status--compact" : ""}`}
+      className={`job-status-status${compact ? " job-status-status--compact" : ""}${progressOnly ? " job-status-status--progress" : ""}`}
       role="status"
       aria-atomic="true"
     >

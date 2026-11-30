@@ -1,6 +1,22 @@
 import { sentence } from "./displayText.ts";
 
 /**
+ * Beside a control, a job queued or at work keeps its button busy, and the
+ * busy button is the one sign of it on screen: `busy`, and what a screen
+ * reader hears in its place, `announce` ("Running" for a job just queued,
+ * whose "Ready" would read as finished).
+ */
+export function busyBeside(job: { label: string; status: string }) {
+  const busy = ["ready", "running", "waiting"].includes(job.status);
+  return {
+    busy,
+    announce: busy
+      ? `${job.label}: ${job.status === "waiting" ? "Waiting" : "Running"}`
+      : "",
+  };
+}
+
+/**
  * The words a job's status shows: `state` names its state, "" where nothing
  * should, and `detail` is its message without what the state already says;
  * `active` while the job is at work.
