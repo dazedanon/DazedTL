@@ -13,7 +13,8 @@ dated folder: the assistant's work, the playtest's fixes, its tool feedback
 and files the original lacks. Nothing is deleted. Save games, the project's options,
 settings, the assistant notes (AGENTS.md) and Image Manager work stay, and
 the glossary and the other guidance documents stay unless the user lets them
-go.
+go. A screen proof's budgets start again and its pictures move aside, while
+its driver stays (screen_proof `start_over`).
 """
 
 import re
@@ -29,7 +30,7 @@ from util.paths import is_project_file
 from dazedtl import system
 from dazedtl.foreign_work import ARCHIVE
 
-from . import originals, tool_feedback
+from . import originals, screen_proof, tool_feedback
 from .files import project_path
 from .project import WORK
 
@@ -202,6 +203,9 @@ def run(
             feedback = project_path(root, name, exists=False)
             if feedback.is_file():
                 _move(feedback, archive / Path(name).name)
+        # A new translation gets the whole screen proof budget again, and
+        # keeps the driver this game's proofs built (screen_proof).
+        screen_proof.start_over(root, archive)
     # Every checkpoint is taken out, so the records of what each feature
     # applied follow, as an undo's do, and nothing reads as in the game.
     checkpoint = game.checkpoint if game is not None else None

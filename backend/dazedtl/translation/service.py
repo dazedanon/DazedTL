@@ -1,5 +1,6 @@
 """One project service shared by the Electron UI and the external agent helper."""
 
+import contextlib
 import json
 import re
 import threading
@@ -48,6 +49,7 @@ from . import (
     progress_report,
     repricing,
     run_compiler,
+    screen_proof,
     skill_users,
     tool_feedback,
     unit_results,
@@ -250,6 +252,12 @@ LAUNCH_OPERATIONS = {
         launch_check.LABEL,
         {"executable", "step", "texts"},
     ),
+    # A screen proof's begin and look, which only its screen-proof command
+    # starts (screen_proof).
+    launch_check.SCREEN_PROOF: (
+        screen_proof.LABEL,
+        {"step", "kind", "executable", "point", "until"},
+    ),
 }
 
 # The Image Manager's progress as Len image records, which the app writes.
@@ -284,6 +292,10 @@ class Translation:
         self.settings = settings
         self.engine = engine
         self.jobs = jobs or Jobs(workspace, settings.adapter.allow_providers)
+        # What screen proofs a crash left in the workspace goes as DazedTL
+        # starts (screen_proof `sweep`); a failure there keeps nothing back.
+        with contextlib.suppress(OSError, ValueError):
+            screen_proof.sweep(self.workspace)
         self.contacts = {}
         self.contact_lock = threading.Lock()
         # The API server installs handlers for the retained legacy run actions.
@@ -1230,6 +1242,92 @@ Additional project instructions:
         project may write it; no run does, and a look gives way first."""
         if self.jobs.running(project_id, "operation"):
             raise ValueError("Wait for this project's current operation to finish.")
+
+    def screen_proof(
+        self,
+        project_id,
+        step,
+        original=False,
+        executable=None,
+        copy=None,
+        point=None,
+        until=None,
+        driver=None,
+        saves=None,
+        why=None,
+        files=None,
+        engine=None,
+        text=None,
+    ):
+        """A screen proof (screen_proof) by its *step*: `begin` copies the
+        game, the *original* when asked, and `look` starts the *copy* for a
+        *point*, each in an operation of the look kind, which gives way to
+        any other work, and no screen shows; `end` deletes the copies once a
+        look at work has given way; `status` reads the record and keeps the
+        *driver*'s state or where the engine *saves*, with *why*; `save`
+        keeps the copy's driver *files*; `notes` reads an *engine*'s recipe
+        draft, or keeps *text* as it. A look past its budget starts nothing
+        and returns its named skip as the `answer`."""
+        _record, project = self.project(project_id)
+        root = project.root
+        if type(original) is not bool:
+            raise ValueError("Say whether to copy the original with true or false.")
+        kind = copy or ("original" if original else "build")
+        if step == "status":
+            return {
+                "answer": screen_proof.status(root, driver=driver, saves=saves, why=why)
+            }
+        if step == "save":
+            if not isinstance(files, list) or not all(
+                isinstance(name, str) for name in files
+            ):
+                raise ValueError("Name the copy's files to keep.")
+            return {
+                "answer": screen_proof.save(
+                    self.workspace, project_id, root, kind, files
+                )
+            }
+        if step == "notes":
+            return {"answer": screen_proof.notes(self.workspace, engine, text)}
+        if step == "end":
+            # A look at work gives way first, closing the game it started.
+            self.jobs.running(project_id)
+            return {"answer": screen_proof.end(self.workspace, project_id, root)}
+        if step not in ("begin", "look"):
+            raise ValueError("Choose begin, look, status, save, notes or end.")
+        if kind not in screen_proof.KINDS:
+            raise ValueError("Name the copy: build or original.")
+        arguments = {"step": step, "kind": kind}
+        if step == "look":
+            skipped = screen_proof.refusal(
+                self.workspace, project_id, root, kind, point, until
+            )
+            if skipped:
+                return {"answer": skipped}
+            # refusal took only one of LOOKS.
+            arguments["point"] = str(point)
+            if until:
+                arguments["until"] = until
+        elif executable is not None:
+            if not isinstance(executable, str):
+                raise ValueError("Name the program as a path inside the game folder.")
+            arguments["executable"] = executable
+        if self.jobs.busy(project_id, looks=True) or self.settings.adapter.running():
+            # Like a launch check, it stops nothing and waits for nothing.
+            raise ValueError(
+                "DazedTL started nothing: other work or another look runs in this "
+                "project now, and a screen proof starts only while nothing else "
+                "does. Ask again once it has ended; until then the point is skipped."
+            )
+        return {
+            "operation": self._operation(
+                project_id,
+                launch_check.SCREEN_PROOF,
+                arguments,
+                LAUNCH_OPERATIONS[launch_check.SCREEN_PROOF],
+                {"paths": self.launch_paths(project_id)},
+            )
+        }
 
     def launch_paths(self, project_id):
         """The patch's files, which a launch check stands for: a Guided

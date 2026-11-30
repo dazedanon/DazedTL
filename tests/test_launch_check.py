@@ -858,7 +858,9 @@ class WaysTests(unittest.TestCase):
         the capture and the files left beside it."""
         looked, asked = [], []
 
-        def one(_program, _root, capture, _stopped, _progress, least, way, named):
+        def one(
+            _program, _root, capture, _stopped, _progress, least, way, named, **_given
+        ):
             looked.append((way, least, named))
             answer = dict(saw[way])
             if answer.get("outcome") == "seen":
@@ -1085,6 +1087,48 @@ class WaysTests(unittest.TestCase):
         )
         self.assertEqual((picture, left), (None, []))
 
+    def test_a_look_held_to_hidden_ways_never_tries_the_real_screen(self):
+        """A screen proof's look (translation/screen_proof): a blank hidden
+        way ends it, and where no hidden way is offered it starts nothing."""
+        looked = []
+
+        def one(
+            _program,
+            _root,
+            _capture,
+            _stopped,
+            _progress,
+            _least,
+            way,
+            _named,
+            **_given,
+        ):
+            if way == SCREEN:
+                raise AssertionError("The real screen was tried.")
+            looked.append(way)
+            return way_saw("Blank.", 0.03), False
+
+        for offered, ways in (((self.hidden, SCREEN), [self.hidden]), ((SCREEN,), [])):
+            with (
+                self.subTest(offered=offered),
+                TemporaryDirectory() as scratch,
+                mock.patch.object(
+                    game_launch, "_ways", lambda offered=offered: offered
+                ),
+                mock.patch.object(game_launch, "_look", one),
+            ):
+                looked.clear()
+                answer = game_launch.look(
+                    Path(scratch) / "Game.exe",
+                    scratch,
+                    Path(scratch) / "c.png",
+                    ways=game_launch.HIDDEN_WAYS,
+                )
+            self.assertEqual(looked, ways)
+            if not ways:
+                self.assertEqual(answer["outcome"], "cannot-look")
+                self.assertIn("started nothing", answer["summary"])
+
     def test_one_way_answers_as_it_always_has(self):
         with (
             TemporaryDirectory() as scratch,
@@ -1092,7 +1136,10 @@ class WaysTests(unittest.TestCase):
             mock.patch.object(
                 game_launch,
                 "_look",
-                lambda *_args: (way_saw("None came.", outcome="no-window"), False),
+                lambda *_args, **_given: (
+                    way_saw("None came.", outcome="no-window"),
+                    False,
+                ),
             ),
         ):
             answer = game_launch.look(

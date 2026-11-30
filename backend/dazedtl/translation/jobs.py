@@ -4,7 +4,8 @@
 two questions. Whoever is about to start or change something asks `running`;
 whoever only watches, as a screen or work nobody asked for does, asks `busy`.
 
-A launch check's look (launch_check) is work of its own kind: it never holds
+A launch check's look (launch_check), and a screen proof's begin and look
+(screen_proof), are work of their own kind: such a look never holds
 a project against anything the user or the assistant starts (the user,
 2026-11-29: "we should not block the user just because it is not checked").
 `running` stops it first, waits until its worker has closed the game it
@@ -701,8 +702,9 @@ class RunStore:
 
 
 def _look(job):
-    """Whether *job* is a launch check's look."""
-    return job["kind"] == "operation" and job.get("action") == launch_check.ACTION
+    """Whether *job* is a look at the game: a launch check's, or a screen
+    proof's begin or look (launch_check LOOKS)."""
+    return job["kind"] == "operation" and job.get("action") in launch_check.LOOKS
 
 
 class Jobs:
@@ -852,7 +854,18 @@ class Jobs:
 
         try:
             plan = self.store.plan(self.store.folder(job["id"]), job)
-            kept = said((plan.get("arguments") or {}).get("step"))
+            if plan.get("action") == launch_check.SCREEN_PROOF:
+                from . import screen_proof
+
+                # Its copies go too, once its worker is gone.
+                kept = screen_proof.stopped(
+                    self.store.workspace,
+                    job["project_id"],
+                    location.registered(self.store.workspace, job["project_id"]),
+                    why,
+                )
+            else:
+                kept = said((plan.get("arguments") or {}).get("step"))
         except ValueError, OSError:
             # Its plan or its step's record can't be read or written: the
             # look still ends, with no note beside its step.
@@ -953,7 +966,7 @@ class Jobs:
         # worker keeps the session's whole environment, display, bus and
         # temporary folder included. It sends nothing to a provider, and
         # hands the game no key or token (game_launch `environment`).
-        desktop = plan.get("action") == launch_check.ACTION
+        desktop = plan.get("action") in launch_check.LOOKS
         environment = (
             dict(os.environ)
             if desktop

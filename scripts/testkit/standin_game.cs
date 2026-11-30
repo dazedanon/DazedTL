@@ -74,6 +74,24 @@ static class StandinGame
         return (T)Convert.ChangeType(value, typeof(T));
     }
 
+    // Writes the game's save and settings "inside" its folder or in the
+    // user's "home" folders, named as standin_game.py's NAME, SAVES and INSIDE.
+    static void Save(string folder, string where)
+    {
+        string[] paths = where == "inside"
+            ? new[] { Path.Combine(folder, "save", "save01.dat"), Path.Combine(folder, "settings.ini") }
+            : new[]
+            {
+                Path.Combine(Environment.GetEnvironmentVariable("APPDATA"), "Stand-in game", "save01.dat"),
+                Path.Combine(Environment.GetEnvironmentVariable("LOCALAPPDATA"), "Stand-in game", "settings.ini"),
+            };
+        foreach (string path in paths)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            File.WriteAllText(path, "stand-in game " + Path.GetFileNameWithoutExtension(path) + "\n");
+        }
+    }
+
     [STAThread]
     static int Main(string[] arguments)
     {
@@ -113,6 +131,8 @@ static class StandinGame
             File.Copy(
                 Path.Combine(folder, (string)paths[0]), Path.Combine(folder, (string)paths[1]), true);
         }
+        string saves = Setting(settings, "saves", "");
+        if (saves != "") Save(folder, saves);
         Thread.Sleep((int)(Setting(settings, "delay", 0.0) * 1000));
         if (!Setting(settings, "window", true))
         {

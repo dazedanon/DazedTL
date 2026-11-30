@@ -110,6 +110,7 @@ from dazedtl.api.contracts.translation import (
     ReleasePreview,
     RequestPreview,
     RunRequestState,
+    ScreenProofReply,
     TranslationFileExport,
     TranslationFileImport,
     TranslationJob,
@@ -596,6 +597,29 @@ class LaunchCheckRequest(TypedDict):
     problem: NotRequired[str]
 
 
+class ScreenProofRequest(TypedDict):
+    project_id: str
+    step: Literal["begin", "look", "status", "save", "notes", "end"]
+    # With begin: the untouched game of the current version, and the program
+    # to start where the game folder leaves a choice.
+    original: NotRequired[bool]
+    executable: NotRequired[str]
+    # With look and save: which copy; with look, the point it is made for
+    # and a file in the copy whose writing ends it.
+    copy: NotRequired[Literal["build", "original"]]
+    point: NotRequired[Literal["measure", "check", "prove", "change"]]
+    until: NotRequired[str]
+    # With status: the driver's state or where the engine saves, and why.
+    driver: NotRequired[Literal["works", "skipped"]]
+    saves: NotRequired[Literal["inside", "outside"]]
+    why: NotRequired[str]
+    # With save: the copy's files to keep for the next copies.
+    files: NotRequired[list[str]]
+    # With notes: the engine, and the draft to keep for it.
+    engine: NotRequired[str]
+    text: NotRequired[str]
+
+
 class LaunchPictureRequest(TypedDict):
     project_id: str
     step: LaunchStepName
@@ -1023,6 +1047,10 @@ METHODS: dict[str, Method] = {
     "translation_hook_probes": Method(HookProbesRequest, HookProbes, refresh=False),
     "translation_launch_check": Method(
         LaunchCheckRequest, LaunchCheckReply, refresh=False
+    ),
+    # Copies of the game an assistant's driver proves on a hidden display.
+    "translation_screen_proof": Method(
+        ScreenProofRequest, ScreenProofReply, refresh=False
     ),
     # The assistant's task for the text an applied update brought in.
     "translation_update_task": Method(ProjectRequest, UpdateTask, refresh=False),
