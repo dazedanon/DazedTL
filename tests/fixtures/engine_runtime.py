@@ -42,6 +42,8 @@ sys.addaudithook(no_external_engine)
 from dazedtl.api.server import Application
 from dazedtl.compatibility.runtime import ENGINE_ROOT
 
+from tests import budget_share
+
 game = temporary / "game"
 game.mkdir()
 original = json.dumps(
@@ -370,7 +372,7 @@ try:
         )
     controller = manual.controller(job["id"])
     # Half the suite's budget (scripts/test.mjs) for the worker to exit.
-    controller.worker.join(float(os.environ.get("DAZEDTL_TEST_BUDGET") or 10) / 2)
+    controller.worker.join(budget_share(0.5))
     result = manual.jobs[job["id"]]
     assert result["status"] == "complete", (
         result["status"],

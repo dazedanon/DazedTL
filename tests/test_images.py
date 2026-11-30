@@ -31,6 +31,7 @@ from dazedtl.translation.files import digest, read_json
 from dazedtl.translation.operations import lifecycle_path
 from PIL import Image
 
+from tests import budget_share
 from tests.fixtures import old_backup
 from tests.game_writes import game_write
 from tests.test_image_families import TEXTS, backdrop, letter
@@ -39,7 +40,7 @@ from tests.test_image_families import png as rgba_png
 # Background scans finish in milliseconds, but a slow Windows CI runner took
 # over two seconds; like the probes, a stuck scan still fails within the
 # suite's budget (scripts/test.mjs).
-SCAN_SECONDS = float(os.environ.get("DAZEDTL_TEST_BUDGET") or 10) * 0.8
+SCAN_SECONDS = budget_share(0.8)
 RENDERER = ".dazedtl/image_translation_resources/scripts/render.py"
 # Settings as Images reads them: a game without a recorded pair translates
 # Japanese into their target.
@@ -53,10 +54,10 @@ def wait_until(finished, failure):
     SCAN_SECONDS. The polls back off to 50 ms: each read of the Image
     Manager's state costs a Windows runner tens of milliseconds, so a tight
     loop spent the CPU and the lock the scan it waited on needed."""
-    deadline = time.monotonic() + SCAN_SECONDS
+    deadline = None if SCAN_SECONDS is None else time.monotonic() + SCAN_SECONDS
     delay = 0.001
     while not finished():
-        if time.monotonic() > deadline:
+        if deadline is not None and time.monotonic() > deadline:
             raise AssertionError(failure)
         time.sleep(delay)
         delay = min(delay * 2, 0.05)

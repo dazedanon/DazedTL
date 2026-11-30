@@ -4,7 +4,9 @@ import { spawn } from "node:child_process";
 import { root, runtime, requireNode } from "./dependencies.mjs";
 
 // One deadline covers discovery, both runtimes, fixtures, and teardown. CI's
-// slower runners set their own in DAZEDTL_TEST_BUDGET, in seconds.
+// slower runners set their own in DAZEDTL_TEST_BUDGET, in seconds. This is
+// the budget's one definition: run() hands it on, and the tests take their
+// shares of it with budget_share (tests/__init__.py).
 const budget = Number(process.env.DAZEDTL_TEST_BUDGET || 15) * 1000;
 const elapsed = () => process.uptime() * 1000;
 requireNode();
@@ -28,6 +30,7 @@ function run(command, args, quiet) {
     env: {
       ...process.env,
       NODE_OPTIONS: "",
+      DAZEDTL_TEST_BUDGET: String(budget / 1000),
       // Python prints where it waits just before this deadline stops it.
       DAZEDTL_TEST_DEADLINE: String(deadline),
     },
