@@ -4,7 +4,7 @@ import os
 import stat
 import time
 from collections import Counter
-from functools import partial
+from functools import cached_property, partial
 from pathlib import Path
 
 from dazedtl import system
@@ -31,7 +31,9 @@ HISTORY = WORK + "/work/accepted-history/"
 # only a line whose translation differs from its old one written by these
 # rules is new. Escaping a slash before a name (escaped_orphan_backslashes)
 # keeps version 3, so a line of a version 3 export it changes is new and is
-# written into the game again, which shows nothing of that name until then.
+# written into the game again, which shows nothing of that name until then;
+# so does keeping that escape to games whose text reads backslash codes
+# (Results.codes), so a game of another engine gets its single slash back.
 EXPORT_VERSION = 3
 # The progress export: an index of parts, each the units of PART_REQUESTS
 # requests, then the units organize left out with an earlier translation, so
@@ -134,24 +136,6 @@ def _requests(plan):
     for fingerprint, entry in reused.get("requests", {}).items():
         found.setdefault(fingerprint, indexed(fingerprint, entry))
     return found
-
-
-def _rewritten(requests, quotes, units):
-    """_content of export rows written by older rules (EXPORT_VERSION), each
-    translation written again by these rules (exported_line), so a row
-    changes only when its saved translation did."""
-    rows = []
-    for row in units:
-        request = requests.get(row.get("request_sha256"))
-        if "translation" in row and request and row["source_id"] in request["sources"]:
-            row = {
-                **row,
-                "translation": exported_line(
-                    request, row["source_id"], row["translation"], quotes
-                ),
-            }
-        rows.append(row)
-    return _content(rows)
 
 
 def _refusal(request, translations):
@@ -371,15 +355,17 @@ def run_quotes(plan):
     return plan.get(QUOTES, True)
 
 
-def game_line(source, text, target, quotes=True, protected=()):
+def game_line(source, text, target, quotes=True, protected=(), codes=True):
     """A translation *text* of *source* into *target* as the game gets it: as
     Guided writes every line of a reply (util/target_text `translated_line`),
     corner brackets as quotes when *quotes*, *protected* tokens kept as they
-    are, then with a slash its source holds before text no code names
-    escaped, as Guided restores it (util/runtime_text
+    are, then, in a game whose text reads backslash codes (*codes*, as
+    Results.codes decides), with a slash its source holds before text no
+    code names escaped, as Guided restores it (util/runtime_text
     `escaped_orphan_backslashes`), then with the automatic lint fixes Guided
-    gives a new translation (rpgmaker_qa_lint `normalize`). A line given
-    back as its source stays as it is, as Guided keeps such a line."""
+    gives a new translation (rpgmaker_qa_lint `normalize`), which read no
+    code and fit every engine's text. A line given back as its source stays
+    as it is, as Guided keeps such a line."""
     from util.rpgmaker_qa_lint import normalize
     from util.runtime_text import escaped_orphan_backslashes
     from util.target_text import translated_line
@@ -387,19 +373,9 @@ def game_line(source, text, target, quotes=True, protected=()):
     if text == source:
         return text
     line = translated_line(text, target, quotes, protected)
-    return normalize(source, escaped_orphan_backslashes(source, line), target)
-
-
-def exported_line(request, identity, text, quotes=True):
-    """A line's saved translation as the game gets it (game_line), the
-    line's protected tokens kept as they are."""
-    return game_line(
-        request["sources"][identity],
-        text,
-        target_language(request["context"]),
-        quotes,
-        protected_tokens(request, identity),
-    )
+    if codes:
+        line = escaped_orphan_backslashes(source, line)
+    return normalize(source, line, target)
 
 
 def unsent_line(source, target, quotes=True):
@@ -411,15 +387,6 @@ def unsent_line(source, target, quotes=True):
     from util.target_text import ROWS, unsent_text
 
     return unsent_text(source, target, ROWS, quotes)
-
-
-def exported(request, value, quotes=True):
-    """A saved result's translations as the game gets them (exported_line).
-    The receipt keeps what was accepted."""
-    return {
-        identity: exported_line(request, identity, text, quotes)
-        for identity, text in value["translations"].items()
-    }
 
 
 def holds_refusal(request, value):
@@ -491,6 +458,57 @@ def _within(request, previous, translations, lines):
 class Results:
     def __init__(self, source):
         self.source = Path(source)
+
+    @cached_property
+    def codes(self):
+        """Whether the game's text reads backslash codes, which only RPG
+        Maker's does among the engines DazedTL recognizes
+        (util/project_preparation `rpgmaker_layout`), so a slash its lines
+        hold before other text is written as that engine reads it."""
+        from util.project_preparation import rpgmaker_layout
+
+        return rpgmaker_layout(self.source) is not None
+
+    def exported_line(self, request, identity, text, quotes=True):
+        """A line's saved translation as this game gets it (game_line), the
+        line's protected tokens kept as they are."""
+        return game_line(
+            request["sources"][identity],
+            text,
+            target_language(request["context"]),
+            quotes,
+            protected_tokens(request, identity),
+            self.codes,
+        )
+
+    def exported(self, request, value, quotes=True):
+        """A saved result's translations as this game gets them
+        (exported_line). The receipt keeps what was accepted."""
+        return {
+            identity: self.exported_line(request, identity, text, quotes)
+            for identity, text in value["translations"].items()
+        }
+
+    def _rewritten(self, requests, quotes, units):
+        """_content of export rows written by older rules (EXPORT_VERSION),
+        each translation written again by these rules (exported_line), so a
+        row changes only when its saved translation did."""
+        rows = []
+        for row in units:
+            request = requests.get(row.get("request_sha256"))
+            if (
+                "translation" in row
+                and request
+                and row["source_id"] in request["sources"]
+            ):
+                row = {
+                    **row,
+                    "translation": self.exported_line(
+                        request, row["source_id"], row["translation"], quotes
+                    ),
+                }
+            rows.append(row)
+        return _content(rows)
 
     def relative(self, request):
         fingerprint = request["fingerprint"]
@@ -762,7 +780,7 @@ class Results:
             value = self.get(request, path) if path else self.get(request)
         if not value:
             return None, {}, set()
-        return value, exported(request, value, quotes), left_lines(request, value)
+        return value, self.exported(request, value, quotes), left_lines(request, value)
 
     def units(self, requests, listing, quotes=True):
         """The export rows of requests, each with its saved result; a line
@@ -861,7 +879,9 @@ class Results:
             and isinstance(previous_index, dict)
             and previous_index.get("version", 1) != EXPORT_VERSION
         )
-        counted = partial(_rewritten, _requests(plan), quotes) if older else _content
+        counted = (
+            partial(self._rewritten, _requests(plan), quotes) if older else _content
+        )
         # Each part's inputs, which fix its rows, ending with the signature of
         # a result file they read, and how its rows are built.
         groups: list[tuple[tuple[tuple, ...], partial[list]]] = [

@@ -343,7 +343,12 @@ class TranslationTests(unittest.TestCase):
         # Assistant-led exported curly apostrophes, 「」, 。 and stray っ that
         # Guided's reply cleanup writes as ', ", . and nothing, and a slash
         # before a name, which MV/MZ read as an unknown code once translated,
-        # where Guided writes it escaped.
+        # where Guided writes it escaped. The game is MV/MZ, whose text reads
+        # backslash codes, so its export is pinned byte for byte.
+        (self.game / "data").mkdir()
+        (self.game / "data/System.json").write_text("{}", "utf-8")
+        (self.game / "js").mkdir()
+        (self.game / "js/plugins.js").write_text("var $plugins = [];", "utf-8")
         sources = {
             "apostrophe": "大丈夫だよ。",
             "quote": "「待って！」と彼女は言った。",
@@ -430,6 +435,23 @@ class TranslationTests(unittest.TestCase):
         index.write_text(json.dumps(document), "utf-8")
         result_files._PARTS.clear()
         self.assertTrue(exported()[1])
+
+    def test_results_export_keeps_a_slash_where_the_game_reads_no_codes(self):
+        # A Unity readme's save path, C:\Users\ユーザー名\AppData, was
+        # exported as C:\Users\\Username\AppData: the slash RPG Maker needs
+        # doubled before text no code names was doubled on every engine.
+        source = "セーブ先: C:\\Users\\ユーザー名\\AppData"
+        accepted = "Save path: C:\\Users\\Username\\AppData"
+        row = logical_request(
+            {"id": "readme", "sources": {"path": source}}, {"user": ""}
+        )
+        results = Results(self.game)
+        results.accept(row, {"path": accepted}, {})
+        relative, _changed = results.export({"requests": [row], "complete": True})
+        index = json.loads(project_path(self.game, relative).read_text("utf-8"))
+        part = json.loads(project_path(self.game, index["parts"][0]).read_text("utf-8"))
+        self.assertEqual(part["units"][0]["translation"], accepted)
+        self.assertEqual(results.exported(row, results.get(row)), {"path": accepted})
 
     def test_a_manual_run_says_why_a_request_was_not_saved_and_what_to_do(self):
         # A Manual run whose reply broke a line's max_lines ended Blocked

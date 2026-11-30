@@ -297,8 +297,9 @@ class Lines:
         export writes it for its line (results.exported_line), as its apply
         saves it, so the page shows what the game gets: a reviewer's curly
         apostrophe reads as the export writes it."""
-        from .results import exported_line
+        from .results import Results
 
+        results = Results(self.root)
         found = exchange.assistant_run(self.store, self.project_id, self.jobs)
         if found is None:
             return document
@@ -317,7 +318,9 @@ class Lines:
                 "constraints": {line["id"]: line["constraints"]},
                 "context": {"target_language": organized["target"]},
             }
-            return exported_line(request, line["id"], value, organized["quotes"])
+            return results.exported_line(
+                request, line["id"], value, organized["quotes"]
+            )
 
         document = {**document}
         findings = []
