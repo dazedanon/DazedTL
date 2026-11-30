@@ -1,0 +1,8 @@
+{
+  "description": "240 small pictures with three 100 MB ones among them, as a game that ships most of its data in a few big packs: a step that goes file by file passes dozens of files in a moment, then spends seconds on one.",
+  "assets": {
+    "files": 240,
+    "megabytes": 12,
+    "large": { "files": 3, "megabytes": 100 }
+  }
+}

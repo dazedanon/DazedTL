@@ -20,6 +20,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import uuid
 from collections.abc import Callable
@@ -699,6 +700,75 @@ class RunStore:
             raise ValueError(
                 "An unreadable saved run must be recovered before submitting more work."
             )
+
+
+class Progress:
+    """What an operation says it is doing, kept in its record for the screens
+    that show it: call it with each message, and `close` it before saving
+    how the operation ended.
+
+    The record is rewritten at most once in *seconds* however fast messages
+    come, and never keeps an old one: a message that comes too soon after a
+    save is saved once that time is up, unless a newer one took its place.
+    An operation says which file it starts and then says nothing until that
+    file is done, so without that later save a ZIP build that passed thirty
+    small files in a moment showed one of them for the minute it spent on
+    the big file after them.
+    """
+
+    def __init__(self, store, job, seconds=0.5):
+        self._store, self._job, self._seconds = store, job, seconds
+        self._saved = -seconds
+        # The newest message no save has taken yet.
+        self._waiting = None
+        self._closed = False
+        self._change = threading.Condition()
+        self._late = threading.Thread(target=self._save_late, daemon=True)
+        self._late.start()
+
+    def __call__(self, message):
+        with self._change:
+            if self._closed:
+                return
+            self._waiting = str(message)[:1000]
+            if time.monotonic() - self._saved >= self._seconds:
+                self._save()
+            else:
+                self._change.notify()
+
+    def close(self):
+        """Ends the saving, dropping a message still waiting: nothing is
+        saved from here on, so the record keeps what its worker saves next."""
+        with self._change:
+            self._closed = True
+            self._change.notify()
+        self._late.join()
+
+    def _save(self):
+        try:
+            self._job["message"] = self._waiting
+            self._store.save(self._job)
+            self._waiting = None
+        finally:
+            self._saved = time.monotonic()
+
+    def _save_late(self):
+        with self._change:
+            while not self._closed:
+                if self._waiting is None:
+                    self._change.wait()
+                    continue
+                wait = self._saved + self._seconds - time.monotonic()
+                if wait > 0:
+                    self._change.wait(wait)
+                    continue
+                try:
+                    self._save()
+                except OSError, ValueError:
+                    # The message waits for the next save, here or with the
+                    # worker's next message, which reports a record that
+                    # can't be written as it always did.
+                    pass
 
 
 def _look(job):
