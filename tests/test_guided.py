@@ -38,6 +38,7 @@ from dazedtl.translation.release import packing_state
 from dazedtl.translation.repricing import current_rules
 from pydantic import TypeAdapter
 
+from tests import budget_share
 from tests.engine import engine_module, replaced_modules
 from tests.fonts import truetype
 from tests.game_writes import game_write
@@ -4677,7 +4678,7 @@ class GuidedTests(unittest.TestCase):
             self.assertEqual(sorted(counting), sorted(phases))
             store = derived.store(self.folder)
             for process in list(store.processes):
-                process.wait(timeout=8)
+                process.wait(timeout=budget_share(0.8))
             # The follower saves what its reader sent once it ends.
             deadline = time.monotonic() + 2
             while store.reading and time.monotonic() < deadline:
