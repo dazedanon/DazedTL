@@ -42,7 +42,7 @@ import {
 } from "./apiRun";
 import { assistantRunState, phaseStates } from "./assistantPhases";
 import { DeclinedLines } from "./DeclinedLines";
-import { LaunchCheck, launchRunning } from "./LaunchCheck";
+import { LaunchCheck } from "./LaunchCheck";
 import { launchShown } from "./launchSteps";
 import { modeLabels } from "./OptionsPanel";
 import { OpenReleaseFolder, patchWaiting } from "./ReleaseTab";
@@ -119,9 +119,10 @@ export function ProgressPanel({
   const shown = launch && launchShown(state, launch) ? launch : undefined;
   const launchCheck = shown && (
     <LaunchCheck
-      state={state}
+      projectId={state.projectId}
       launch={shown}
-      running={launchRunning(attempt)}
+      jobs={state.jobs}
+      active={state.active}
       action={action}
     />
   );

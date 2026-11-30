@@ -32,8 +32,8 @@ if TYPE_CHECKING:
 
 # The tasks whose assistant only reports findings, which DazedTL checks and
 # applies itself, so they change no game file: event text sources, line
-# widths, Text QA and the look at the finished build.
-FINDINGS_ONLY = frozenset({"advanced", "wrap", "qa", "launch"})
+# widths and Text QA.
+FINDINGS_ONLY = frozenset({"advanced", "wrap", "qa"})
 
 
 def first_look(command):
@@ -46,27 +46,6 @@ def first_look(command):
         f"untouched game run: {launch_gate.first_look('LAUNCH')} Asking LAUNCH "
         "again while the game's files are unchanged starts nothing and answers "
         "from its record. Say in your report what it showed."
-    )
-
-
-def finished_look(command):
-    """The task Release copies for a look at the finished build where Text
-    QA's final check does not take it: the same text as that check and
-    Assistant-led's starting prompt (launch_gate.final_look), given the
-    helper's launch-check *command*. Its assistant changes no game file."""
-    return (
-        "## Look at the finished build\n\n"
-        f"Below, LAUNCH stands for `{command}`. Never ask the user to play the "
-        "game or look at it. DazedTL starts the game in its folder as the "
-        "player's double-click does and closes it again; nothing waits for it. "
-        "Now "
-        + launch_gate.final_look(
-            "LAUNCH",
-            "this task changes no game file, so tell the user plainly what of it "
-            "is the build's and which DazedTL task changes that, such as "
-            "Translate, Plugin files or Text QA",
-        )
-        + "\n"
     )
 
 
@@ -121,7 +100,6 @@ class GuidedContext:
             "wrap",
             "walkthrough",
             "qa",
-            "launch",
         }:
             raise ValueError("Choose a task-specific helper.")
         root = Path(native["source"])
@@ -129,11 +107,6 @@ class GuidedContext:
         workspace = self.guided.translation.workspace
         if name == "qa":
             return self.qa_task(project_id, native)
-        if name == "launch":
-            return {
-                "text": f"Selected game: {project['source']}\n\nThis is one user-requested Guided Workflow task: {name}. Complete only this task, report what it showed, then stop.\n\n"
-                + finished_look(helper_command(workspace, project_id, "launch-check"))
-            }
         if name == "advanced":
             request = self.guided.event_text.request(project_id, native)
             command = helper_command(

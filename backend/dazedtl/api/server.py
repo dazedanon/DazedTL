@@ -1178,7 +1178,7 @@ def routes(app):
     )
     # Absent from the helper's methods too: only the user answers for a
     # launch check.
-    for name in ("answer", "picture"):
+    for name in ("answer", "picture", "task"):
         methods["project_launch_" + name] = (
             getattr(app.translation, "launch_" + name),
             lambda value, _params: value,

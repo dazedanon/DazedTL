@@ -807,6 +807,36 @@ async function launchCheck(page, state, ...args) {
 const launchStep = (page, state, step, ...args) =>
   launchCheck(page, state, "--step", step, ...args);
 
+/**
+ * Runs the launch check a copied task names as LAUNCH with `args`, as an
+ * assistant's shell runs what the task names, and returns what it prints.
+ */
+function taskLaunch(task, ...args) {
+  const launch = /LAUNCH (?:stands )?for `([^`]+)`/.exec(task)?.[1];
+  if (!launch) throw new Error("The task names no launch check.");
+  return JSON.parse(
+    execFileSync("sh", ["-c", [launch, ...args].join(" ")], {
+      encoding: "utf8",
+      maxBuffer: 64 * 1024 * 1024,
+    }),
+  );
+}
+
+/** The look at the finished build a copied task asks for, with `args`. */
+function finishedLook(task, ...args) {
+  if (!task.includes("look at the finished build: LAUNCH --step final"))
+    throw new Error("The task has no look at the finished build.");
+  return taskLaunch(task, "--step", "final", ...args);
+}
+
+/** How many looks the open project's launch check started. */
+async function looks(page) {
+  const project_id = (await page.call("workspace_snapshot")).application.project
+    .id;
+  const { jobs } = await page.call("translation_state", { project_id });
+  return jobs.filter((job) => job.action === "launch_check").length;
+}
+
 /** The open project's launch check steps, null before DazedTL had them. */
 async function launchSteps(page) {
   const project_id = (await page.call("workspace_snapshot")).application.project
@@ -3667,7 +3697,7 @@ export const scenarios = {
   },
   "guided-launch-check": {
     description:
-      "A Guided project whose game's program is the stand-in window: the assistant follows the copied names & glossary task, whose first step runs the launch check its LAUNCH names on the untouched game, reads the picture it saved and records what it read, and the untouched look is recorded.",
+      "A Guided project whose game's program is the stand-in window: the assistant follows the copied names & glossary task, whose first step runs the launch check its LAUNCH names on the untouched game and records what it read. Translated, Release shows the finished build's launch check as Not looked, and opening it and building a patch start no game; Check now looks at the working folder, an assistant given the task Release copies reads a named word in its picture (Translation seen), and one given Text QA's MV/MZ final check names another it does not see (Translation not shown). A hidden window then could not look: the row says why with the overrides, Continue without it quiets that for the next build's look until Tell me when it can't look, and I checked it myself answers.",
     steps: () => [
       open,
       ...setup,
@@ -3681,17 +3711,9 @@ export const scenarios = {
             state,
             "Copy names & glossary task",
           );
-          const launch = /LAUNCH stands for `([^`]+)`/.exec(task)?.[1];
-          if (!launch || !task.includes("LAUNCH --step untouched"))
+          if (!task.includes("LAUNCH --step untouched"))
             throw new Error("The setup task has no first look to take.");
-          // As an assistant's shell runs what the task names.
-          const shell = (...args) =>
-            JSON.parse(
-              execFileSync("sh", ["-c", [launch, ...args].join(" ")], {
-                encoding: "utf8",
-                maxBuffer: 64 * 1024 * 1024,
-              }),
-            );
+          const shell = (...args) => taskLaunch(task, ...args);
           const saw = shell("--step", "untouched");
           console.log(`\n  ${saw.status}: ${saw.summary}`);
           if (saw.status !== "A window drew")
@@ -3706,6 +3728,95 @@ export const scenarios = {
             throw new Error(
               `The untouched look is not recorded: ${JSON.stringify(untouched)}`,
             );
+        },
+      ],
+      ...translateAll,
+      [
+        "Release shows the finished build's launch check as Not looked, and opening it and building a patch start no game",
+        async ({ page, state }) => {
+          const before = await looks(page);
+          await page.click(/^5Release/);
+          await page.waitText("Launch check\nNot looked");
+          await page.click(/^Patch ZIP/);
+          await page.click("Review & build patch ZIP");
+          await page.click("Build patch ZIP");
+          await page.waitText("Last saved patch ZIP");
+          await page.idle();
+          await page.waitText("Launch check\nNot looked");
+          if ((await looks(page)) !== before)
+            throw new Error("Opening Release or building started the game.");
+          await page.shot(
+            path.join(state.work, "logs", "release-not-looked.png"),
+          );
+        },
+      ],
+      [
+        "Check now looks at the working folder, and the task Release copies has an assistant read the translation in its picture",
+        async ({ page, state }) => {
+          await page.click("Check now");
+          await page.waitText("Launch check\nA window drew", 2 * 60_000);
+          await page.shot(path.join(state.work, "logs", "release-drew.png"));
+          await page.click("More");
+          const task = await copyTask(page, state, /^Copy task to read it/);
+          const saw = finishedLook(task, "--text", "'New Game'");
+          // The user's look answers, its texts named anew to read.
+          if (saw.status !== "A window drew" || !saw.recorded)
+            throw new Error(
+              `Not answered from the record: ${JSON.stringify(saw)}`,
+            );
+          finishedLook(task, "--looked", "'New Game'");
+          await page.waitText("Launch check\nTranslation seen");
+        },
+      ],
+      [
+        "Text QA's final check has its assistant look at the finished build in the same words, and record that none of the words it named shows",
+        async ({ page, state }) => {
+          await helper(page, state, "qa", "--prepare");
+          const project_id = (await page.call("workspace_snapshot")).application
+            .project.id;
+          const { text } = await page.call("guided_skill", {
+            project_id,
+            name: "qa",
+          });
+          finishedLook(text, "--text", "'Continue'");
+          finishedLook(text, "--looked");
+          await page.waitText("Launch check\nTranslation not shown");
+        },
+      ],
+      [
+        "A look that could not look tells the user once, with its reason and the overrides; going on without it quiets that until they ask again",
+        async ({ page, state }) => {
+          // A look that could not look keeps one that drew of the same build,
+          // so the build changes first, as a game file edited outside does.
+          const rebuilt = async () => {
+            fs.appendFileSync(
+              path.join(state.game, "data/MapInfos.json"),
+              "\n",
+            );
+            await page.waitText("Launch check\nNot looked");
+          };
+          await rebuilt();
+          standInWindow(state, { hidden: true });
+          await page.click("Check now");
+          await page.waitText("Launch check\nCould not look", 2 * 60_000);
+          await page.waitText("I checked it myself");
+          await page.shot(
+            path.join(state.work, "logs", "release-could-not-look.png"),
+          );
+          await page.click("Continue without it");
+          await page.waitText("Launch check\nYou went on without it");
+          // A change ends that answer; a look at the new build that could
+          // not look then says its fact, and no more.
+          await rebuilt();
+          await page.click("Check now");
+          await page.waitText("Launch check\nCould not look", 2 * 60_000);
+          if (await page.locate("I checked it myself"))
+            throw new Error("The quieted notice showed again.");
+          await page.click("More");
+          await page.click("Tell me when it can't look");
+          await page.click("I checked it myself");
+          await page.waitText("Launch check\nYou checked it yourself");
+          fs.rmSync(path.join(state.game, "standin-window.json"));
         },
       ],
     ],

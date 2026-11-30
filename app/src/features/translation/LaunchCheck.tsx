@@ -4,19 +4,20 @@ import type {
   LaunchStep,
   LaunchSteps,
   TranslationJob,
-  TranslationState,
 } from "../../api/contracts";
 import { flushDrafts } from "../../state/leaveGuards";
 import type { useAction } from "../../state/useAction";
 import { useRead } from "../../state/useRead";
 import { ActionControl } from "../../ui/ActionControl";
 import { ActionRow } from "../../ui/ActionList";
+import { Button } from "../../ui/Button";
 import { DialogBody, DialogHeader } from "../../ui/Dialog";
-import { Menu, MenuItem } from "../../ui/Menu";
+import { Menu, MenuItem, MenuSeparator } from "../../ui/Menu";
 import { Modal } from "../../ui/Modal";
 import { StatusHeading } from "../../ui/StatusMark";
 import {
   launchFinal,
+  launchNotice,
   launchSince,
   launchStanding,
   operating,
@@ -33,49 +34,85 @@ export const launchRunning = (jobs: TranslationJob[]) =>
   );
 
 /**
- * The launch check on Progress, beside the patch: the fact DazedTL's look at
- * the finished build ended in, a look of the user's own, and their override.
+ * The finished build's launch check beside the build it belongs to, on
+ * Assistant-led's Progress and Guided's Release alike: the fact DazedTL's
+ * look ended in, a look of the user's own, the task that has an assistant
+ * read the translation in its picture, and the user's override. A look that
+ * could not look says why and offers the overrides in the row itself, until
+ * the user goes on without it.
  */
 export function LaunchCheck({
-  state,
+  projectId,
   launch,
-  running,
+  jobs,
+  active,
   action,
 }: {
-  state: TranslationState;
+  projectId: string;
   launch: LaunchSteps;
-  running: TranslationJob | undefined;
+  /** The project's jobs, which a running look is one of. */
+  jobs: TranslationJob[];
+  /** Whether other work holds the project, which a new look waits for. */
+  active: boolean;
   action: ReturnType<typeof useAction>;
 }) {
   const [details, setDetails] = useState(false);
   const step = launchFinal(launch);
   const { status, at } = launchStanding(step);
   const since = launchSince(step);
+  const running = launchRunning(jobs);
+  const notice = !running && launchNotice(launch);
   // Only an operation changing the game holds up an answer; a Batch waiting
   // at its provider doesn't.
-  const waits = operating(state.jobs)
+  const waits = operating(jobs)
     ? "Wait for the current work to finish."
     : undefined;
-  const projectId = state.projectId;
   // A check that could not run reports beside its button until the next one.
-  const last = state.jobs.find((job) => job.action === "launch_check");
+  const last = jobs.find((job) => job.action === "launch_check");
   const refused =
-    ["launch-checked", "launch-without"].includes(action.key) && action.error;
-  const answer = (choice: "checked" | "without") =>
+    [
+      "launch-checked",
+      "launch-without",
+      "launch-notify",
+      "launch-task",
+    ].includes(action.key) && action.error;
+  const answer = (choice: "checked" | "without" | "notify") =>
     void action.run(
       () => api.translation.launchAnswer(projectId, choice),
       "",
       "launch-" + choice,
+    );
+  const override = (choice: "checked" | "without", label: string) =>
+    notice ? (
+      <Button
+        variant="link"
+        disabled={action.busy || !!waits}
+        title={waits}
+        onClick={() => answer(choice)}
+      >
+        {label}
+      </Button>
+    ) : (
+      <MenuItem
+        current={step.answer?.choice === choice}
+        disabled={action.busy || !!waits}
+        description={waits}
+        onSelect={() => answer(choice)}
+      >
+        {label}
+      </MenuItem>
     );
   return (
     <ActionRow
       name="Launch check"
       label={
         <>
-          <StatusHeading
-            title="Launch check"
-            state={running ? "working" : undefined}
-          />
+          {/* A heading with no state would keep an empty icon slot. */}
+          {running ? (
+            <StatusHeading title="Launch check" state="working" />
+          ) : (
+            <strong>Launch check</strong>
+          )}
           <small role={running ? "status" : undefined}>
             {running
               ? running.message.replace(/^Starting…$/, "Starting the game")
@@ -86,11 +123,26 @@ export function LaunchCheck({
               {[since.status, since.at && when(since.at)].join(" · ")}
             </small>
           )}
-          {!running && step.hidden && !step.answer && (
-            <small>
-              Nothing showed the window: it was minimized, or the screen was off
-              or locked.
-            </small>
+          {notice ? (
+            <>
+              {step.summary && <small>{step.summary}</small>}
+              <small>
+                <span className="launch-choices">
+                  {override("checked", "I checked it myself")}
+                  <span aria-hidden="true">·</span>
+                  {override("without", "Continue without it")}
+                </span>
+              </small>
+            </>
+          ) : (
+            !running &&
+            step.hidden &&
+            !step.answer && (
+              <small>
+                Nothing showed the window: it was minimized, or the screen was
+                off or locked.
+              </small>
+            )
           )}
           {refused && <small role="alert">{refused}</small>}
         </>
@@ -115,9 +167,9 @@ export function LaunchCheck({
         <>
           <ActionControl
             label={step.checked_at ? "Check again" : "Check now"}
-            disabled={action.busy || state.active}
+            disabled={action.busy || active}
             disabledReason={
-              state.active ? "Wait for the current work to finish." : ""
+              active ? "Wait for the current work to finish." : ""
             }
             pending={action.busy && action.key === "launch-check"}
             pendingText="Starting…"
@@ -139,27 +191,41 @@ export function LaunchCheck({
               )
             }
           />
-          <Menu trigger="More" label="Launch check">
-            {step.summary && (
-              <MenuItem onSelect={() => setDetails(true)}>Details</MenuItem>
-            )}
-            <MenuItem
-              current={step.answer?.choice === "checked"}
-              disabled={action.busy || !!waits}
-              description={waits}
-              onSelect={() => answer("checked")}
-            >
-              I checked it myself
-            </MenuItem>
-            <MenuItem
-              current={step.answer?.choice === "without"}
-              disabled={action.busy || !!waits}
-              description={waits}
-              onSelect={() => answer("without")}
-            >
-              Continue without it
-            </MenuItem>
-          </Menu>
+          {!notice && (
+            <Menu trigger="More" label="Launch check">
+              {step.summary && (
+                <MenuItem onSelect={() => setDetails(true)}>Details</MenuItem>
+              )}
+              <MenuItem
+                disabled={action.busy}
+                description="Your assistant reads the translation in its picture"
+                onSelect={() =>
+                  void action.run(
+                    async () =>
+                      window.dazedtl.copyText(
+                        (await api.translation.launchTask(projectId)).text,
+                      ),
+                    "Task copied. Paste it into your assistant.",
+                    "launch-task",
+                  )
+                }
+              >
+                Copy task to read it
+              </MenuItem>
+              <MenuSeparator />
+              {override("checked", "I checked it myself")}
+              {override("without", "Continue without it")}
+              {launch.quiet && (
+                <MenuItem
+                  disabled={action.busy || !!waits}
+                  description={waits}
+                  onSelect={() => answer("notify")}
+                >
+                  Tell me when it can&apos;t look
+                </MenuItem>
+              )}
+            </Menu>
+          )}
         </>
       )}
       {details && (

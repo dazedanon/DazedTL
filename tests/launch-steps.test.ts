@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  launchNotice,
   launchShown,
   launchSince,
   launchStanding,
@@ -61,4 +62,18 @@ test("a running look holds neither the starting prompt nor an answer, and hides 
   assert.equal(operating([job("package", "stopped")]), false);
   // A Batch waiting at its provider holds neither.
   assert.equal(operating([job("", "waiting", "translation")]), false);
+});
+
+test("a look that could not look tells the user until they answer or go on without it", () => {
+  const could = look("Could not look", { state: "could-not-look" });
+  const told = (row: never, quiet = false) =>
+    launchNotice({ steps: [row], quiet } as never);
+  assert.equal(told(could), true);
+  // Their answer for this build, or going on without it for the project.
+  const answered = look("Could not look", { state: "could-not-look", answer });
+  assert.equal(told(answered), false);
+  assert.equal(told(could, true), false);
+  // Any other fact is said on its line alone.
+  for (const state of ["drew", "blank", "did-not-start", "not-looked"])
+    assert.equal(told(look("x", { state })), false);
 });

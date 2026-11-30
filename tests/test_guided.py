@@ -2986,7 +2986,7 @@ class GuidedTests(unittest.TestCase):
         }
         return report
 
-    def test_guided_tasks_look_at_the_game_in_assistant_leds_words(self):
+    def test_guided_setup_looks_at_the_game_in_assistant_leds_words(self):
         # No Guided task could call the launch check, so nothing saw a Guided
         # game start before its patch was released.
         command = helper_command(
@@ -2996,12 +2996,6 @@ class GuidedTests(unittest.TestCase):
         self.speaker_report()
         self.assertIn(named, self.first_look)
         self.assertIn(launch_gate.first_look("LAUNCH"), self.first_look)
-        text = self.guided.skill(self.identity, "launch")["text"]
-        self.assertIn(named, text)
-        self.assertIn("look at the finished build: LAUNCH --step final", text)
-        self.assertIn("tell the user plainly what of it is the build's", text)
-        # Its assistant reads and reports; it changes no game file.
-        self.assertIn("This task changes no game file", text)
 
     def test_speaker_findings_require_current_complete_evidence_and_never_start_paid_work(
         self,

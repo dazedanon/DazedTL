@@ -1247,6 +1247,24 @@ Additional project instructions:
         )
         return self.launch_steps(project_id)
 
+    def launch_task(self, project_id):
+        """The task the app copies beside the finished build's status for an
+        assistant to look at it and read its words (launch_gate.task)."""
+        record, project = self.project(project_id)
+        if record.get("method") not in LAUNCH_METHODS:
+            raise ValueError(
+                "Only Assistant-led and Guided projects have a launch check."
+            )
+        return {
+            "text": task_opening(project.root, read_only=True)
+            + f"Selected game: {record['source']}\n\nThis is one task the user "
+            "copied from DazedTL. Complete only this task, report what it showed, "
+            "then stop.\n\n"
+            + launch_gate.task(
+                helper_command(self.workspace, project_id, "launch-check")
+            )
+        }
+
     def launch_picture(self, project_id, step):
         """The picture of a launch check step's last check, for Progress."""
         _record, project = self.project(project_id)

@@ -45,6 +45,7 @@ export function ReleaseContent({
   extras,
   unapplied = [],
   apply,
+  launch,
 }: {
   value: Options;
   /** Why the archive cannot be saved at the chosen name and folder. */
@@ -69,6 +70,8 @@ export function ReleaseContent({
   /** Saved outputs not in the game yet, which Apply puts there. */
   unapplied?: string[];
   apply?: ReactNode;
+  /** The finished build's launch check, beside the archive it belongs to. */
+  launch?: ReactNode;
 }) {
   const kind = value.kind;
   return (
@@ -230,16 +233,22 @@ export function ReleaseContent({
         )}
         {extras}
       </ActionList>
-      {artifact && (
-        <section className="guided-artifact" aria-label="Last saved archive">
+      {(artifact || launch) && (
+        <section
+          className="guided-artifact"
+          aria-label={artifact ? "Last saved archive" : "Launch check"}
+        >
           <ActionList>
-            <ReleaseArtifactRow
-              title={`Last saved ${kind === "game" ? "game" : "patch"} ZIP`}
-              artifact={artifact}
-              build={build}
-              open={open}
-              outdatedNote={outdatedNote}
-            />
+            {artifact && (
+              <ReleaseArtifactRow
+                title={`Last saved ${kind === "game" ? "game" : "patch"} ZIP`}
+                artifact={artifact}
+                build={build}
+                open={open}
+                outdatedNote={outdatedNote}
+              />
+            )}
+            {launch}
           </ActionList>
         </section>
       )}

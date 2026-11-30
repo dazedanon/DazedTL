@@ -152,8 +152,8 @@ TL Inspector stays on your computer and never goes into the translation you rele
 ### 5. Release
 
 **Release** builds a ZIP for players: a clean game ZIP with the whole translated game, or a patch ZIP with only the changed files.
-Apply your translations first, and save the ZIP outside the game folder.
-If the game changes afterwards, the ZIP reads **Outdated**; build it again.
+Apply your translations first, save the ZIP outside the game folder, and build again once it reads **Outdated**.
+**Launch check** beside it says what DazedTL saw when the game last started; **Check now** looks.
 **Player walkthrough** copies an optional task for your assistant to write a walkthrough for players.
 To let players update from your repository, see [Publishing with GameUpdate](#publishing-with-gameupdate).
 
@@ -175,7 +175,7 @@ Your assistant translates the whole game from one starting prompt.
    It needs access to the game folder and the DazedTL folder.
 4. Keep DazedTL open.
    **Progress** shows each phase and anything that needs you.
-   DazedTL opens and closes the game to see it run, if the screen is on and unlocked; **Launch check** shows what it saw.
+   **Launch check** shows what DazedTL saw when it started the game.
    In the API modes, approve your assistant's estimate there; it can't spend anything until you do.
 5. Use **Release** to build a clean game ZIP or save the patch, even before your assistant finishes: the patch's review lists what's left.
 

@@ -178,6 +178,26 @@ def final_look(run, fix):
 FIX = "fix what is the build's and look again, and after the second look go on"
 
 
+def task(command):
+    """The task the app copies beside the finished build's status, in both
+    methods, for an assistant to look at it and read the translation's
+    words in its picture, given the helper's launch-check *command*: the
+    text of `final_look`, for an assistant that changes no game file."""
+    return (
+        "## Look at the finished build\n\n"
+        f"Below, LAUNCH stands for `{command}`. Never ask the user to play the "
+        "game or look at it. DazedTL starts the game in its folder as the "
+        "player's double-click does and closes it again; nothing waits for it. "
+        "Now "
+        + final_look(
+            "LAUNCH",
+            "this task changes no game file, so tell the user plainly what of it "
+            "is the build's and which DazedTL step changes that",
+        )
+        + "\n"
+    )
+
+
 def capture_path(step):
     """Where a step's picture is kept in the game folder, beside the last
     check's."""

@@ -4372,6 +4372,7 @@ export type RpcContract = {
     request: LaunchPictureRequest;
     response: LaunchPictureFile;
   };
+  project_launch_task: { request: ProjectRequest; response: SkillText };
   project_release_form: { request: ReleaseFormRequest; response: Saved };
   project_release_destination: {
     request: ReleaseDestinationRequest;

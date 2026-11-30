@@ -216,6 +216,10 @@ export const api = {
     ) => request("project_launch_answer", { project_id, choice }),
     launchPicture: (project_id: string, step: LaunchStep["step"]) =>
       request("project_launch_picture", { project_id, step }),
+    /** The task the user copies for an assistant to look at the build and
+     * read the translation in its picture. */
+    launchTask: (project_id: string) =>
+      request("project_launch_task", { project_id }),
     releaseForm: (project_id: string, value: AssistantReleaseForm) =>
       request("project_release_form", { project_id, value }),
     releaseDestination: (

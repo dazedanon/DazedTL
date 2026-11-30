@@ -406,6 +406,13 @@
   font-size: var(--font-control);
   line-height: 1.5;
 }
+/* A look that could not look offers the overrides on its own line. */
+.launch-choices {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--space-2);
+}
 /* The launch check's details: the game's window as it was seen. */
 .launch-details img {
   display: block;

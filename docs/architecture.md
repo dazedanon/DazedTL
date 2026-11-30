@@ -343,6 +343,8 @@ A rule that shapes translated text, such as the prompt and its context, output c
 Assistant-led brings each such rule that needs no engine parser to its other engines too.
 Features and workflow follow the methods the same way: a feature or step added to one, such as a Context document, a review view or a Release option, reaches the other wherever it fits cleanly and helps there, in the same change or as a queued follow-up, and a change that leaves the other method out says why.
 The launch check's steps, with their records, statuses and the user's override, are the [launch gate](../backend/dazedtl/translation/launch_gate.py)'s alone: each look ends in one fact, which the assistant judges and nothing waits for, and records what it looked at, so an ask while that is unchanged is answered from the record and a step starts at most two games until it changes; Manual is left out, since its user translates and tests the game themselves.
+Both methods look at the same points in the same words, which the launch gate holds: Assistant-led's prompt, and Guided's setup task, Text QA's final check and the task the status copies.
+The finished build's status shows once, beside the build, through one [component](../app/src/features/translation/LaunchCheck.tsx): on Progress in Assistant-led, and on Release in Guided, whose look stands for the files its patch holds.
 
 Assistant-led runs:
 

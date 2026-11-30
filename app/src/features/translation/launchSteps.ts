@@ -62,3 +62,14 @@ export function launchShown(
     !!final.answer
   );
 }
+
+/**
+ * Whether the row tells the user that the last look could not look, with
+ * its reason and the overrides: until they answer for this build, or go on
+ * without it, which quiets the notice for the project until they ask for it
+ * again.
+ */
+export const launchNotice = (launch: LaunchSteps) => {
+  const step = launchFinal(launch);
+  return step.state === "could-not-look" && !step.answer && !launch.quiet;
+};

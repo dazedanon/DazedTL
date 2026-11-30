@@ -1077,6 +1077,8 @@ METHODS: dict[str, Method] = {
     "project_launch_picture": Method(
         LaunchPictureRequest, LaunchPictureFile, refresh=False
     ),
+    # The task the user copies for an assistant to look and read the words.
+    "project_launch_task": Method(ProjectRequest, SkillText, refresh=False),
     # Assistant-led Release; the user's controls only.
     "project_release_form": Method(ReleaseFormRequest, Saved, during_close=True),
     "project_release_destination": Method(

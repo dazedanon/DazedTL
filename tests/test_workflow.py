@@ -1685,6 +1685,8 @@ class WorkflowTests(unittest.TestCase):
             self.assertIsNone(self.service.state(self.identity)["launch"])
             with self.assertRaisesRegex(ValueError, "Assistant-led and Guided"):
                 self.service.launch_answer(self.identity, "checked")
+            with self.assertRaisesRegex(ValueError, "Assistant-led and Guided"):
+                self.service.launch_task(self.identity)
         # Guided's Release reads the same record, statuses and answers.
         self.projects.choose_method(self.identity, "guided")
         self.service.guided_patch = lambda _project_id, _source: ["source.json"]
@@ -1700,7 +1702,19 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(
             steps["steps"][-1]["answer"]["status"], "You checked it yourself"
         )
-        self.projects.choose_method(self.identity, "len")
+        # The task the user copies beside it, which both methods share, has
+        # the assistant look and read the words as the prompts' own text says.
+        command = helper_command(self.profile, self.identity, "launch-check")
+        for method in ("guided", "len"):
+            self.projects.choose_method(self.identity, method)
+            task = self.service.launch_task(self.identity)
+            check_response("project_launch_task", task)
+            self.assertIn(f"LAUNCH stands for `{command}`", task["text"])
+            self.assertIn(
+                launch_gate.final_look("LAUNCH", "x").split(" Judge")[0], task["text"]
+            )
+            self.assertIn("This task changes no game file", task["text"])
+            self.waits_for_no_look(task["text"])
         # Another game's Guided Batch, which can wait for hours, holds up no
         # answer; an operation of this project, which may write the record, does.
         with patch.object(self.settings.adapter, "running", lambda: True):
