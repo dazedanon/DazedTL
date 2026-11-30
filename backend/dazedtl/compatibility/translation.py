@@ -80,14 +80,15 @@ def provider_errors(function):
 # patch laid out as the game updates it, such as Unity's replaced assets or
 # BepInEx plugin, a TyranoScript game's resources/app or rebuilt app.asar,
 # WOLF's loose Data files or packed Data/*.wolf and the patch xp3 a KiriKiri
-# game loads over its own archives, except what gameupdate_refusal names.
-# Other engines' layouts were not checked.
-GAMEUPDATE_ENGINES = ("WOLF", "Unity", "TyranoScript", "KiriKiri")
+# game loads over its own archives, except what gameupdate_refusal names. A
+# Bakin patch is loose files under data/translation, and the hook DLLs and
+# configs in data that lay them over the game's unpacked pack, all at the
+# game's own paths. Other engines' layouts were not checked.
+GAMEUPDATE_ENGINES = ("WOLF", "Unity", "TyranoScript", "KiriKiri", "Bakin")
 
 
 def gameupdate_engine_names(conjunction):
-    """GAMEUPDATE_ENGINES as prose, such as "WOLF, Unity, TyranoScript or
-    KiriKiri"."""
+    """GAMEUPDATE_ENGINES as prose, such as "WOLF, Unity or Bakin"."""
     *rest, last = GAMEUPDATE_ENGINES
     return f"{', '.join(rest)} {conjunction} {last}"
 
@@ -212,6 +213,9 @@ class TranslationEngine:
         # last, so a stray archive never renames a game recognized above.
         if any(path.is_file() for path in root.glob("*.xp3", case_sensitive=False)):
             return "KiriKiri"
+        # RPG Developer Bakin packs the whole game into one file.
+        if (root / "data/data.rbpack").is_file():
+            return "Bakin"
         return UNRECOGNIZED
 
     def documents(self, source):
