@@ -2,7 +2,8 @@
 // tests/fixtures plus variants laid over it, each adding what one kind of
 // bug needs. A variant is a folder in tests/fixtures/game-variants whose
 // files are copied over the game; its variant.json may add plugins to
-// js/plugins.js, values to System.json, maps to MapInfos.json, events to
+// js/plugins.js, values to System.json, fields to database entries
+// (`database`: file, entry ID, fields), maps to MapInfos.json, events to
 // Map001 and commands to the village chief's event there, add random
 // pictures or PNG images, start an empty Git repository, and set the stand-in provider's
 // mode, such as lines it refuses. makeRelease builds the developer's next
@@ -321,6 +322,16 @@ export function addVariant(game, name) {
       JSON.stringify({ ...readJson(file), ...variant.system }),
     );
   }
+  if (variant.database) {
+    // Fields of database entries, by file and entry ID, such as a note.
+    for (const [name, entries] of Object.entries(variant.database)) {
+      const file = path.join(game, "data", name);
+      const rows = readJson(file);
+      for (const [id, fields] of Object.entries(entries))
+        Object.assign(rows[Number(id)], fields);
+      fs.writeFileSync(file, JSON.stringify(rows));
+    }
+  }
   if (variant.events) {
     // New events on Map001, numbered after its own.
     const file = path.join(game, "data/Map001.json");
@@ -545,8 +556,9 @@ export async function makeGame(names, game, change) {
       path.join(game, "package.json"),
       JSON.stringify({ ...manifest, name: "", main: "www/index.html" }),
     );
+    // A playable game has no MZ project file left.
     for (const name of ["package.json", "game.rmmzproject"])
-      fs.rmSync(path.join(www, name));
+      fs.rmSync(path.join(www, name), { force: true });
     return mode;
   }
   fs.cpSync(path.join(fixtures, "mz-game"), game, { recursive: true });

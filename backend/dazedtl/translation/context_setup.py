@@ -395,9 +395,9 @@ Those values are schema examples, not measurements.{current} `messageRows` is th
 shows before the game starts a new window. Use only measured values with source evidence, confirmed
 on screen as the measurement steps describe, and say in `reason` what the captures showed or what
 could not be seen; otherwise save the report with `layout` null and report the unresolved geometry.
-{layout_check(capture, target, "`reason`")} Note windows and
-plugin windows still need your own check; measure `noteWidth` on the window that draws the note tags
-the layout analysis names, not on other note text.
+{layout_check(capture, target, "`reason`")} Where no box showed
+the note tags the layout analysis names, measure `noteWidth` yourself on the window that draws them, not on
+other note text.
 The app automatically saves verified widths as the project’s character limits; the user does not
 need to accept them in Layout. Read `{command}` to confirm `layoutApplication` is `applied`.
 If it shows `layoutRejected`, fix what it names and save the report again.

@@ -1109,7 +1109,72 @@ export type LayoutFallback = {
   more?: number;
 };
 
-/** English shown at given widths in the game's own windows. */
+export type LayoutLine = {
+  text: string;
+  /** Pixels the line takes. */
+  pixels: number;
+  /** Pixels the box leaves after it; below 0 it is cut or squeezed. */
+  spare: number;
+  /** The same in characters. */
+  spareCharacters?: number | null;
+};
+
+export type LayoutNarrower = {
+  note: string;
+  /** Characters the box holds. */
+  characters?: number;
+  /** The Line width its text is fitted to. */
+  width?: number;
+  /** Pixels the box gives its widest line. */
+  room?: number;
+  /** Pixels that line takes. */
+  pixels?: number;
+};
+
+/** A text box the game draws text in: a window of a screen, apart for
+each Line widths entry its text is fitted to. */
+export type LayoutBox = {
+  id: string;
+  scene: string;
+  window?: string;
+  /** The Line widths entry its text is fitted to. */
+  area?: string;
+  /** The plugin whose code drew its tightest line. */
+  plugin?: string;
+  /** Pixels it gives a line. */
+  room?: number;
+  /** Characters it holds, as Line widths count them. */
+  characters?: number | null;
+  font?: string;
+  /** Lines it drew. */
+  lines?: number;
+  /** Its tightest translated line. */
+  line?: LayoutLine | null;
+  narrower?: LayoutNarrower;
+  /** False for a box nothing could show. */
+  seen?: boolean;
+  /** Shown and captured anew by this check. */
+  shown?: boolean;
+  /** Why it was shown, skipped or not seen. */
+  why?: string;
+  /** The capture's file. */
+  capture?: string;
+};
+
+/** The narrowest box whose text is fitted to one Line widths entry. */
+export type LayoutBudget = {
+  box?: string;
+  characters?: number;
+  /** The most characters that keep the headroom spare there. */
+  suggested?: number;
+  /** Boxes fitted to the entry the check saw. */
+  boxes?: number;
+  seen?: boolean;
+  why?: string;
+};
+
+/** English shown at given widths in the game's own windows, and every
+text box the game draws text in. */
 export type LayoutCheck = {
   operation?: PlaytestOperation;
   finished_at?: string;
@@ -1120,6 +1185,14 @@ export type LayoutCheck = {
   fallback?: LayoutFallback;
   missing?: Record<string, string>[];
   unavailable?: string;
+  boxes?: LayoutBox[];
+  budgets?: Record<string, LayoutBudget>;
+  /** Boxes this check showed and captured anew. */
+  shown?: number;
+  /** Boxes it measured or answered as the record proved them. */
+  skipped?: number;
+  /** When the record it answered from was made; it started nothing. */
+  answered?: string;
 };
 
 export type PlaytestFixCheck = {

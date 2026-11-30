@@ -1,0 +1,11 @@
+{
+  "description": "BrokenScreen, a plugin screen that stops the game as it opens: the playtest and the layout check go on without it and say so.",
+  "plugins": [
+    {
+      "name": "BrokenScreen",
+      "status": true,
+      "description": "壊れた画面",
+      "parameters": {}
+    }
+  ]
+}

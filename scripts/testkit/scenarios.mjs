@@ -1,6 +1,7 @@
 // The ready-made scenarios scripts/scenario.mjs builds. Each names its steps
 // as a user takes them; a scenario that continues another starts with its
 // steps.
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { execFile, execFileSync } from "node:child_process";
@@ -251,6 +252,141 @@ const playtest = [
       );
     for (const stop of report.coverage?.stops || [])
       console.log(`  stop ${stop.id}: ${stop.status} ${stop.note || ""}`);
+  },
+];
+
+/** The layout check of the open project at `widths`, through the project
+ * helper, as an assistant runs it. */
+async function layoutCheck(page, state, widths) {
+  const file = path.join(state.work, "widths.json");
+  fs.writeFileSync(file, JSON.stringify(widths));
+  const { layout } = await helper(
+    page,
+    state,
+    "playtest",
+    "--layout",
+    file,
+    "--wait",
+    "10",
+  );
+  if (layout?.operation?.status !== "complete" || !layout.boxes)
+    throw new Error(
+      `The layout check did not finish: ${JSON.stringify(layout)}`,
+    );
+  return layout;
+}
+
+// The widths the assistant's measurement suggests before the check.
+const askedWidths = {
+  width: 55,
+  faceWidth: 50,
+  listWidth: 70,
+  noteWidth: 70,
+  messageRows: 4,
+};
+
+const textBoxes = [
+  "The layout check finds every text box, a plugin's narrower help window as the budget of listWidth, and asked again shows only the box that changed",
+  async ({ page, state }) => {
+    const first = await layoutCheck(page, state, askedWidths);
+    const boxes = Object.fromEntries(first.boxes.map((box) => [box.id, box]));
+    for (const box of first.boxes)
+      console.log(
+        `\n  ${box.id}: ${box.seen === false ? `not seen, ${box.why}` : `${box.room} px, ${box.characters} characters, ${JSON.stringify(box.line?.text ?? null)}${box.narrower ? `; ${box.narrower.note}` : ""}`}`,
+      );
+    console.log(`\n  Budgets: ${JSON.stringify(first.budgets)}`);
+    const codex = "Scene_Codex/Window_CodexHelp/listWidth";
+    for (const id of [
+      "Scene_Map/Window_Message/width",
+      "Scene_Map/Window_NameBox",
+      "Scene_Map/Window_ChoiceList",
+      "Scene_Item/Window_Help/listWidth",
+      codex,
+      "Scene_Codex/Window_CodexNote/noteWidth",
+      "Scene_Menu/Window_MenuCommand",
+    ])
+      if (!boxes[id]?.capture || !fs.existsSync(boxes[id].capture))
+        throw new Error(`No capture of ${id}: ${JSON.stringify(boxes[id])}`);
+    if (first.budgets.listWidth?.box !== codex || !boxes[codex].narrower)
+      throw new Error(`The narrow help window is no budget: ${first.budgets}`);
+    const again = await layoutCheck(page, state, askedWidths);
+    if (!again.answered || again.shown)
+      throw new Error(`Asked again, it opened boxes: ${again.shown}`);
+    // A plugin narrows one window, as an update of it may.
+    const plugin = path.join(
+      contentFolder(state.variants, state.game),
+      "js/plugins/Codex.js",
+    );
+    fs.writeFileSync(
+      plugin,
+      fs
+        .readFileSync(plugin, "utf8")
+        .replace("Graphics.boxWidth / 2", "Graphics.boxWidth / 3"),
+    );
+    const narrowed = await layoutCheck(page, state, askedWidths);
+    const shown = narrowed.boxes
+      .filter((box) => box.shown)
+      .map((box) => box.id);
+    if (shown.join() !== codex)
+      throw new Error(`It showed ${shown.join(", ")}, not only ${codex}.`);
+  },
+];
+
+const guidedWidths = [
+  "The assistant of Guided's Line widths task sets each width from the narrowest box the layout check found",
+  async ({ page, state }) => {
+    const project_id = (await page.call("workspace_snapshot")).application
+      .project.id;
+    const { text } = await page.call("guided_skill", {
+      project_id,
+      name: "wrap",
+    });
+    // The report's identity fields, as the task shows them.
+    const report = JSON.parse(/```json\n([\s\S]*?)\n```/.exec(text)[1]);
+    const { budgets, boxes } = await layoutCheck(page, state, askedWidths);
+    const widths = { ...askedWidths };
+    for (const [area, budget] of Object.entries(budgets))
+      if (budget.suggested) widths[area] = Math.max(20, budget.suggested);
+    widths.faceWidth = Math.min(widths.faceWidth, widths.width);
+    const cited = path
+      .relative(
+        state.game,
+        path.join(
+          contentFolder(state.variants, state.game),
+          "js/plugins/Codex.js",
+        ),
+      )
+      .replaceAll("\\", "/");
+    report.layout = {
+      widths,
+      reason: `From the narrowest box of each width; not seen: ${boxes
+        .filter((box) => box.seen === false)
+        .map((box) => box.id)
+        .join(", ")}.`,
+      evidence: [
+        {
+          file: cited,
+          sha256: crypto
+            .createHash("sha256")
+            .update(fs.readFileSync(path.join(state.game, cited)))
+            .digest("hex"),
+          location: "Window_CodexHelp, half the screen wide",
+        },
+      ],
+    };
+    fs.writeFileSync(
+      path.join(state.game, ".dazedtl/guided/context-findings.json"),
+      JSON.stringify(report),
+    );
+    // The app saves them as the project's widths by itself.
+    await until("the measured widths to be saved", async () => {
+      const saved = (await page.call("workspace_snapshot")).guided.preferences
+        .values.widths;
+      return Object.entries(widths).every(
+        ([key, value]) => saved[key] === value,
+      );
+    });
+    console.log(`\n  Saved widths: ${JSON.stringify(widths)}`);
   },
 ];
 
@@ -4286,8 +4422,37 @@ export const scenarios = {
   },
   playtested: {
     description:
-      "Translated and applied, then played by the release playtest, which prints what it found.",
-    game: "choice-help+hud+playable",
-    steps: () => [open, ...setup, ...translateAll, playtest],
+      "Translated and applied, then played by the release playtest, which prints what it found; the layout check then finds every text box, a plugin's help window half the screen wide as listWidth's budget, and asked again with nothing changed opens none, then after the plugin narrows that window shows only it; and the assistant of the Line widths task sets each width from the narrowest box.",
+    game: "choice-help+hud+text-boxes+playable",
+    steps: () => [
+      open,
+      ...setup,
+      ...translateAll,
+      playtest,
+      textBoxes,
+      guidedWidths,
+    ],
+  },
+  "assistant-widths": {
+    description:
+      "An Assistant-led project on a game with text boxes of its own, set up by the assistant, which runs the layout check and saves each Line width from the narrowest box whose text is fitted to it.",
+    game: "text-boxes+playable",
+    steps: () => [
+      ...assistantLed.slice(0, 2),
+      [
+        "The assistant sets each Line width from the narrowest text box the layout check found",
+        async ({ page, state }) => {
+          const found = JSON.parse(await assistant(page, state, "widths"));
+          console.log(`\n  ${JSON.stringify(found)}`);
+          if (
+            found.budgets.listWidth?.box !==
+            "Scene_Codex/Window_CodexHelp/listWidth"
+          )
+            throw new Error(
+              "The narrow help window is not listWidth's budget.",
+            );
+        },
+      ],
+    ],
   },
 };

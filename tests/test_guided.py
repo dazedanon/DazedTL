@@ -2997,6 +2997,21 @@ class GuidedTests(unittest.TestCase):
         self.assertIn(named, self.first_look)
         self.assertIn(launch_gate.first_look("LAUNCH"), self.first_look)
 
+    def test_both_width_tasks_check_every_text_box_in_assistant_leds_words(self):
+        # The layout check showed three text boxes, so the widths both tasks
+        # set missed a game's narrower ones; both read every box by the text
+        # Assistant-led's fitting step gives (playtest.layout_check).
+        from dazedtl.translation.playtest import layout_check
+
+        playtest = helper_command(self.translation.workspace, self.identity, "playtest")
+        self.speaker_report()
+        self.backend.workflows.skill = lambda *_, **__: "Investigate this game."
+        for name in ("setup", "wrap"):
+            self.assertIn(
+                layout_check(playtest, "English", "`reason`"),
+                self.guided.skill(self.identity, name)["text"],
+            )
+
     def test_speaker_findings_require_current_complete_evidence_and_never_start_paid_work(
         self,
     ):

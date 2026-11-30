@@ -30,6 +30,8 @@ launch((run) => {
     scenes: [],
     captures: [],
     layout: [],
+    // The layout check's text boxes by name, each as its screen last sent it.
+    boxes: [],
     messages: { shown: 0, choices: 0, sources: {} },
     battle: 0,
     crashes: [],
@@ -38,9 +40,11 @@ launch((run) => {
   let current = -1;
   // Errors already recorded, across reloads of the page.
   const recorded = new Set();
-  // Where the next window starts, and the screens that stopped the game.
+  // Where the next window starts, the screens that stopped the game, and the
+  // screens whose text boxes are in.
   let from = 0;
   const skip = [];
+  const surveyed = [];
 
   function take(type, value) {
     if (["error", "japanese", "overflow"].includes(type)) {
@@ -102,6 +106,11 @@ launch((run) => {
       if (!report.help.includes(entry)) report.help.push(entry);
     }
     else if (type === "layout") report.layout.push(value);
+    else if (type === "box") {
+      const at = report.boxes.findIndex((box) => box.id === value.id);
+      if (at < 0) report.boxes.push(value);
+      else report.boxes[at] = value;
+    } else if (type === "surveyed") surveyed.push(value.scene);
     else if (type === "scene") report.scenes.push(value);
     else if (type === "message") {
       report.messages.shown++;
@@ -125,16 +134,18 @@ launch((run) => {
 
   return {
     page: path.join(__dirname, "page.js"),
-    plan: () => ({ ...plan, from, skip }),
+    plan: () => ({ ...plan, from, skip, surveyed }),
     take,
     resized(size) {
       report.resolution = size;
     },
     trace: "window.__playtest && window.__playtest.debug()",
     recover(note, step) {
-      // The screens stop goes on without a screen that stopped the game.
+      // The stops that open screens one by one go on without a screen that
+      // stopped the game.
       const screen =
-        report.stops[current]?.id === "screens" && step.startsWith("screen ")
+        ["screens", "boxes-screens"].includes(report.stops[current]?.id) &&
+        step.startsWith("screen ")
           ? step.slice(7)
           : "";
       if (screen) {

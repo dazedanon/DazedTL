@@ -16,12 +16,15 @@ const page = fs.readFileSync(
 function game(
   globals: Record<string, unknown> = {},
   blocks: Record<string, unknown> = {},
+  boxes: Record<string, unknown> = {},
 ) {
   const listeners: Record<string, ((event: unknown) => void)[]> = {};
   let frame = 0;
-  // Glyphs of 26-pixel text reach 6 pixels below their baseline.
+  // Glyphs of 26-pixel text reach 6 pixels below their baseline; each
+  // character takes 10 pixels.
   class Bitmap {
     height = 72;
+    fontFace = "GameFont";
     fontSize = 26;
     outlineWidth = 3;
     context = {
@@ -32,7 +35,10 @@ function game(
     _makeFontNameText() {
       return "26px GameFont";
     }
-    drawText(_text: string) {}
+    measureTextWidth(text: string) {
+      return String(text).length * 10;
+    }
+    drawText(..._values: unknown[]) {}
   }
   class Sprite {
     visible = true;
@@ -50,6 +56,15 @@ function game(
   class Window_Base {
     contents = new Bitmap();
     lines: string[] = [];
+    constructor() {
+      this.initialize();
+    }
+    initialize() {
+      this.createContents();
+    }
+    createContents() {
+      this.contents = new Bitmap();
+    }
     contentsWidth() {
       return 400;
     }
@@ -57,32 +72,44 @@ function game(
       return 72;
     }
     // Draws each line 36 pixels below the last, as MZ does once it reads
-    // the line's end.
-    drawTextEx(text: string, x: number, y: number) {
+    // the line's end, within the `width` MZ may give it.
+    drawTextEx(text: string, x: number, y: number, width = 0) {
       const state = {
         x,
         y,
+        startX: x,
+        width,
         height: 36,
         drawing: true,
         text,
         index: 0,
         buffer: "",
       };
-      for (const line of text.split("\n")) {
+      const lines = text.split("\n");
+      lines.forEach((line, at) => {
+        this.processCharacter(state);
         this.contents.drawText(line);
         state.buffer = line;
         state.x = x + line.length * 10;
         state.index += line.length + 1;
         this.flushTextState(state);
+        if (at < lines.length - 1) this.processNewLine(state);
         state.buffer = "";
         state.y += 36;
-      }
+      });
+    }
+    textSizeEx(text: string) {
+      return {
+        width: Math.max(...text.split("\n").map((line) => line.length * 10)),
+      };
     }
     convertEscapeCharacters(text: string) {
       return text;
     }
+    resetFontSettings() {}
     flushTextState(_state: object) {}
-    processNewLine() {}
+    processCharacter(_state: object) {}
+    processNewLine(_state: object) {}
   }
   class Window_Selectable extends Window_Base {}
   class Window_Help extends Window_Base {
@@ -144,6 +171,7 @@ function game(
         stops: [],
         blocks,
         source: { pattern: "[ぁ-ゔァ-ヴ一-龠々〆〤]", placeholders: true },
+        boxes,
       }),
       send: (type: string, value: Record<string, unknown>) =>
         sent.push({ type, value: structuredClone(value) }),
@@ -191,7 +219,10 @@ function game(
   context.window = context;
   vm.runInNewContext(page, context);
   for (const listener of listeners.load) listener({});
-  const playtest = context.__playtest as { look(): Promise<void> };
+  const playtest = context.__playtest as {
+    look(): Promise<void>;
+    boxes: { open(): void; close(): Promise<void> };
+  };
   /** A window the player sees. */
   const show = <T extends Window_Base>(window_: T) => {
     scene.children.push(new Sprite(window_.contents));
@@ -206,6 +237,8 @@ function game(
     message,
     show,
     Window_Base,
+    Window_Selectable,
+    Window_Help,
     Window_Message,
     Window_ChoiceList,
   };
@@ -375,5 +408,102 @@ test("the playtest names the event command whose text a window draws", async () 
       .filter((event) => event.type === "japanese" && event.value.glyph)
       .map((event) => event.value.data?.pointer),
     [`/events/1/pages/0/list/5`, `/events/1/pages/0/list/1`],
+  );
+});
+
+test("a text box keeps its own room and tightest line, shown again only once it changed", async () => {
+  // The layout check showed three text boxes, and a box narrower than the
+  // width its text was fitted to, such as a plugin's, went unseen.
+  const plan = {
+    // The prose each box's room is counted in, as util/playtest/boxes
+    // plans it, and the game's fitted lines by their words.
+    sample: {
+      "": { lines: ["x".repeat(100)] },
+      noteWidth: { lines: ["x".repeat(40)] },
+    },
+    fitted: {
+      "abittermedicine.": "noteWidth",
+      "averybittermedicine.": "noteWidth",
+      "itworks.": "noteWidth",
+    },
+  };
+  function survey(note: string, proven = {}) {
+    const run = game({}, {}, { ...plan, proven });
+    run.playtest.boxes.open();
+    // The item screen's help, whose text MV lets run to its contents' edge.
+    const help = run.show(new run.Window_Help());
+    help.setItem({ id: 1, description: "Restores 50 HP to one ally." });
+    // A plugin's note window, which MZ gives 200 of its 400 pixels.
+    run.show(new run.Window_Base()).drawTextEx(`${note}\nIt works.`, 8, 0, 200);
+    // A list's row squeezed into its slot, and one never translated.
+    const list = run.show(new run.Window_Selectable());
+    list.contents.drawText("Village Chief Hildegard", 0, 0, 180);
+    list.contents.drawText("ポーション", 0, 36, 180);
+    return { ...run, help };
+  }
+  const boxes = (run: ReturnType<typeof game>) =>
+    Object.fromEntries(
+      run.sent
+        .filter((event) => event.type === "box")
+        .map((event) => [event.value.id as string, event.value]),
+    );
+  const first = survey("A bitter medicine.");
+  // Text past a window's edge: the playtest's overflow and the box name
+  // the same window, at the same width.
+  first.help.setText("y".repeat(45));
+  await first.playtest.look();
+  await first.playtest.boxes.close();
+  const found = boxes(first);
+  const pick = (box: Record<string, unknown>) => [
+    box.area ?? null,
+    box.room,
+    box.line,
+    box.sample,
+    box.shown,
+  ];
+  assert.deepEqual(pick(found["Scene_Item/Window_Help/listWidth"]), [
+    "listWidth",
+    400,
+    { text: "Restores 50 HP to one ally.", pixels: 270, spare: 130 },
+    1000,
+    true,
+  ]);
+  assert.deepEqual(pick(found["Scene_Item/Window_Base/noteWidth"]), [
+    "noteWidth",
+    200,
+    { text: "A bitter medicine.", pixels: 180, spare: 20 },
+    400,
+    true,
+  ]);
+  // The tightest translated row, never the Japanese one.
+  assert.deepEqual(pick(found["Scene_Item/Window_Selectable"]), [
+    null,
+    180,
+    { text: "Village Chief Hildegard", pixels: 230, spare: -50 },
+    1000,
+    true,
+  ]);
+  const overflow = first.sent.find((event) => event.type === "overflow");
+  assert.deepEqual(
+    [overflow?.value.window, overflow?.value.width],
+    ["Window_Help", found["Scene_Item/Window_Help"].room],
+  );
+  assert.equal(
+    (found["Scene_Item/Window_Help"].line as { spare: number }).spare,
+    -50,
+  );
+  // Asked again, only a box with a tighter line is captured again.
+  const proven = Object.fromEntries(
+    Object.entries(found).map(([id, box]) => [
+      id,
+      { room: box.room, font: box.font, line: box.line },
+    ]),
+  );
+  const again = survey("A very bitter medicine.", proven);
+  await again.playtest.boxes.close();
+  const shown = Object.values(boxes(again)).filter((box) => box.shown);
+  assert.deepEqual(
+    shown.map((box) => [box.id, box.why, !!box.capture]),
+    [["Scene_Item/Window_Base/noteWidth", "tighter line", true]],
   );
 });

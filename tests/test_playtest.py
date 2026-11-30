@@ -92,6 +92,23 @@ class PlaytestTests(unittest.TestCase):
             self.assertTrue(status["settled"])
             self.assertIn("yourself with correction receipts", status["next"])
 
+    def test_the_layout_check_plays_mv_and_mz_alone(self):
+        # VX Ace and every other engine have no hidden window that plays
+        # them: the check is not offered there, and no box of theirs reads
+        # as proven.
+        for engine in ("ACE", "WOLF"):
+            helper = Playtest(
+                SimpleNamespace(
+                    projects=SimpleNamespace(get=lambda _id: {"backend_id": "n"}),
+                    record=lambda _id, engine=engine: ({}, {"engine": engine}),
+                ),
+                SimpleNamespace(),
+            )
+            with self.assertRaisesRegex(ValueError, "MV and MZ"):
+                helper.run("p", "layout", widths={"width": 50})
+            with self.assertRaisesRegex(ValueError, "MV and MZ"):
+                helper.run("p", "status")
+
     def test_the_final_check_settles_only_on_a_current_quiet_play(self):
         crash = {"kind": "crash", "fix": "game"}
         cases = {

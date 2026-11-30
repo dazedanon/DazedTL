@@ -171,8 +171,14 @@ export const matrixRuns = {
     catches: "the Manual method failing to load, translate, write or import",
   },
   playtested: {
-    windows: 54,
-    catches: "the release playtest failing to play a game",
+    windows: 176,
+    catches:
+      "the release playtest failing to play a game, or the layout check missing a text box or opening boxes nothing changed",
+  },
+  "assistant-widths": {
+    windows: 70,
+    catches:
+      "an Assistant-led assistant unable to set Line widths from the layout check's narrowest boxes",
   },
 };
 

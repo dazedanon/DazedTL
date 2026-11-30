@@ -173,11 +173,11 @@ jobs:
         # lists, with about 1.5 times its seconds on Linux until CI has timed
         # it; when the groups drift about a minute apart, pack them again.
         scenarios:
-          - qa-done --game ace assistant-launch-gate
-          - images images-revised images-released images-kirikiri assistant-written launch-checked paged
-          - lmstudio-plamo update-stopped released-mv moved-relabeled assistant-released assistant-updated assistant-reorganized manual
-          - released-ace qa-done moved assistant-led assistant-hook-probes batch-waiting batch-queued repriced shared
-          - released qa-voice images-archived assistant-checks-only look-yields assistant-checked upgraded playtested guided-launch-check
+          - assistant-launch-gate guided-launch-check
+          - images images-revised images-released images-kirikiri assistant-written launch-checked assistant-widths
+          - lmstudio-plamo update-stopped released-mv moved-relabeled assistant-released assistant-updated assistant-reorganized manual paged
+          - released-ace qa-done moved assistant-led assistant-hook-probes batch-waiting batch-queued repriced shared qa-done --game ace
+          - released qa-voice images-archived assistant-checks-only look-yields assistant-checked upgraded playtested
     steps:
       - run: git config --global core.autocrlf false
       - uses: actions/checkout@v7

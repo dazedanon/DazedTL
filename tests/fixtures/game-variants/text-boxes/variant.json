@@ -1,0 +1,24 @@
+{
+  "description": "Text boxes of a game's own for the layout check: NameBox shows a message's speaker in a name box as wide as the name, as MZ does, and Codex adds a screen whose help window is half the screen wide, narrower than the item screen's, beside a window that draws the potion's <infowindow:...> note.",
+  "plugins": [
+    {
+      "name": "NameBox",
+      "status": true,
+      "description": "名前ウィンドウ",
+      "parameters": {}
+    },
+    {
+      "name": "Codex",
+      "status": true,
+      "description": "図鑑",
+      "parameters": {}
+    }
+  ],
+  "database": {
+    "Items.json": {
+      "1": {
+        "note": "<infowindow:村の薬屋が作る薬。\n苦いが、よく効く。>"
+      }
+    }
+  }
+}

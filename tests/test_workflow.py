@@ -50,6 +50,7 @@ from dazedtl.translation.operations import (
     require_baseline,
     take_census,
 )
+from dazedtl.translation.playtest import layout_check
 from dazedtl.translation.project import DEFAULTS, WORK, ProjectWorkspace, scope
 from dazedtl.translation.release import current
 from dazedtl.translation.requests import (
@@ -3048,6 +3049,11 @@ class WorkflowTests(unittest.TestCase):
         for update in (None, "1.1"):
             text = prompt(update)
             steps = dict(re.findall(r"^(\d+)\. (.+)$", text, re.MULTILINE))
+            # The fitting step reads every text box by Guided's own text.
+            fitting = " ".join(
+                layout_check("playtest", "English", "status.md").splitlines()
+            )
+            self.assertTrue(any(fitting in step for step in steps.values()))
             self.assertIn("launch-check --step untouched", steps["1"])
             self.assertIn("plainly before any other work", steps["1"])
             self.assertIn("no simulated start", steps["1"])

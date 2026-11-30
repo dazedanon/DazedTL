@@ -27,7 +27,9 @@ Guided project too, editing each image's working copy and reviewing it, or
 reporting an error for each ID given with --error),
 checkpoint, the operation assistants started before the app checkpointed
 their work ran, play (run the release playtest and wait for it, printing
-where it stands), untranslated (translate the text Text QA counts as never
+where it stands), widths (run the layout check and save each Line width
+from the narrowest text box whose text is fitted to it, printing the
+budgets, the widths saved and the boxes not seen), untranslated (translate the text Text QA counts as never
 translated through the extraction and injection steps, play the game and
 prepare QA again, as qa's next step says, printing those locations and QA's status then),
 check (for a TyranoScript game, run qa --check, correct two of its hits through
@@ -622,6 +624,52 @@ class Assistant:
             encoding="utf-8",
         )
         self.helper("progress", "--input", path.relative_to(self.game).as_posix())
+
+    def widths(self):
+        """Measures the game's text boxes with the layout check and saves
+        each Line width from the narrowest box whose text is fitted to it,
+        as the starting prompt's fitting step says; returns the boxes it
+        found, their budgets, the widths saved and the boxes not seen, which
+        an assistant names in status.md."""
+        from util.game_settings import load_game_wrap_widths
+
+        asked = {
+            "width": 55,
+            "faceWidth": 50,
+            "listWidth": 70,
+            "noteWidth": 70,
+            "messageRows": 4,
+        }
+        path = self.work / "widths.json"
+        path.write_text(json.dumps(asked), encoding="utf-8")
+        layout = (
+            self.helper("playtest", "--layout", str(path), "--wait", "10").get("layout")
+            or {}
+        )
+        if (layout.get("operation") or {}).get("status") != "complete":
+            raise SystemExit(f"The layout check did not finish: {layout}")
+        widths = dict(asked)
+        for area, budget in layout["budgets"].items():
+            if budget.get("suggested"):
+                widths[area] = max(20, budget["suggested"])
+        widths["faceWidth"] = min(widths["faceWidth"], widths["width"])
+        path.write_text(json.dumps(widths), encoding="utf-8")
+        self.operation(
+            "line_widths", {"widths": path.relative_to(self.game).as_posix()}
+        )
+        saved = load_game_wrap_widths(self.game)
+        if saved != widths:
+            raise SystemExit(f"Saved {saved}, not the narrowest boxes' {widths}.")
+        return {
+            "boxes": len(layout["boxes"]),
+            "budgets": layout["budgets"],
+            "saved": saved,
+            "unseen": [
+                f"{box['id']}: {box['why']}"
+                for box in layout["boxes"]
+                if box.get("seen") is False
+            ],
+        }
 
     def play(self):
         """Runs the release playtest and waits for it, as the QA step says
@@ -1333,6 +1381,7 @@ def main() -> None:
             "edit-images",
             "checkpoint",
             "play",
+            "widths",
             "untranslated",
             "check",
             "checks-only",
@@ -1387,6 +1436,7 @@ def main() -> None:
         print(json.dumps(result, ensure_ascii=False))
     elif args.step in {
         "play",
+        "widths",
         "untranslated",
         "check",
         "checks-only",

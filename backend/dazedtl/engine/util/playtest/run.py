@@ -19,7 +19,13 @@ from typing import Any, Callable, Iterable
 from util import languages, rpgmaker_blocks, rpgmaker_fonts, rpgmaker_window
 from util.dazedwrap import breaks_characters, cells
 from util.original_values import Originals
-from util.game_settings import game_source_language, game_target_language
+from util.game_settings import (
+    default_wrap_widths,
+    game_source_language,
+    game_target_language,
+    game_wrap_widths,
+)
+from util.playtest import boxes
 from util.playtest.checks import GROUP_TEXT_LIMIT, HELP_ROWS, reading, static_checks
 from util.rpgmaker_markers import comment_markers, data_plugins
 from util.rpgmaker_qa_preflight import pointer
@@ -130,10 +136,12 @@ def tour(
     stopped: Callable[[], bool] = lambda: False,
     standard: bool = True,
     overlay: dict[str, Path] | None = None,
+    boxes: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Plays the game; the runtime part of the report, or why it could not.
     Without the standard tour it only starts a game for `stops`. *overlay*
-    serves files, by path under the game's web folder, in place of its own."""
+    serves files, by path under the game's web folder, in place of its own,
+    and *boxes* is the layout check's plan of text boxes (util.playtest.boxes)."""
     try:
         web = rpgmaker_window.web_root(data)
     except rpgmaker_window.WindowUnavailable as missing:
@@ -148,6 +156,7 @@ def tour(
         "battle": BATTLE_SECONDS,
         "battlebacks": battlebacks(web),
         "source": reading(),
+        **({"boxes": boxes} if boxes else {}),
     }
     titles = {stop["id"]: stop["title"] for stop in plan["stops"]}
 
@@ -585,7 +594,7 @@ def observations(report: dict[str, Any]) -> list[dict[str, Any]]:
     return [found for problem in report["problems"] if (found := observation(problem))]
 
 
-LAYOUT_WIDTHS = ("width", "faceWidth", "listWidth", "messageRows")
+LAYOUT_WIDTHS = ("width", "faceWidth", "listWidth", "noteWidth", "messageRows")
 
 
 def read_widths(value: Any) -> dict[str, int]:
@@ -717,19 +726,54 @@ def layout(
     widths: dict[str, int],
     log: Callable[[str], None] = print,
     stopped: Callable[[], bool] = lambda: False,
+    record: str | Path | None = None,
 ) -> dict[str, Any]:
     """Shows prose in the game's target language at each width in the game's
-    own windows, measures it and captures each; writes layout.json to `out`
-    and changes no game file.
+    own windows, measures it and captures each, then finds every text box
+    the game draws text in, each with its own width and its tightest
+    translated line (util.playtest.boxes); writes layout.json to `out` and
+    changes no game file.
 
-    It plays only the title, New Game and the opening, and keeps its own
-    reports apart from the playtest's. It confirms a setup task's measured
-    widths on screen where that task had improvised a browser session, and
-    lists the characters of the game's text its font lacks, as wide as its
-    message window draws them."""
+    It plays only the title, New Game and the opening, then opens the game's
+    screens, and keeps its own reports apart from the playtest's. It
+    confirms a setup task's measured widths on screen, and lists the
+    characters of the game's text its font lacks, as wide as its message
+    window draws them. *record* keeps what it proved of each box: asked
+    again while nothing it proved from changed, it starts nothing and
+    answers from it, and otherwise shows only the boxes that changed."""
     data = Path(data_root).expanduser().resolve()
     target = Path(out).expanduser().resolve()
     target.mkdir(parents=True, exist_ok=True)
+    language = game_target_language(game_root)
+    proven = boxes.Record(record)
+    current = boxes.basis(data, widths, language)
+    # The widths the game's text is fitted to: the ones asked about, over
+    # its saved ones.
+    fitted = {**_saved_widths(game_root), **widths}
+    if proven.stands(current):
+        log("Nothing changed since the last layout check; it opened no box")
+        captures: list[dict[str, Any]] = []
+        probes = [
+            {key: value for key, value in row.items() if key != "capture"}
+            for row in proven.probes().values()
+        ]
+        for row in probes:
+            proven.held_probe(row, captures)
+        result = {
+            "schema": LAYOUT_SCHEMA,
+            "widths": widths,
+            "headroom": LAYOUT_HEADROOM,
+            "probes": probes,
+            "fallback": proven.saved.get("fallback") or {},
+            "missing": [],
+            "overflow": [],
+            "captures": captures,
+            **proven.answer(fitted, LAYOUT_HEADROOM),
+        }
+        (target / "layout.json").write_text(
+            json.dumps(result, ensure_ascii=False, indent=1), encoding="utf-8"
+        )
+        return result
     log("Reading the game's font")
     try:
         fallback = rpgmaker_fonts.fallback_glyphs(data, _source(game_root))
@@ -740,11 +784,39 @@ def layout(
         data,
         widths,
         [glyph["character"] for glyph in fallback.get("glyphs", [])],
-        game_target_language(game_root),
+        language,
     )
-    runtime = tour(data, target, probes, LAYOUT_MINUTES, log, stopped, standard=False)
+    source = _source(game_root)
+    with languages.reading(source, language) if source else nullcontext():
+        box_plan = boxes.plan(
+            data,
+            language,
+            int(fitted.get("messageRows") or 4),
+            boxes.samples(
+                fitted, lambda cells, count: layout_lines(cells, count, language)
+            ),
+            proven,
+        )
+        runtime = tour(
+            data,
+            target,
+            probes + [dict(stop) for stop in boxes.STOPS],
+            LAYOUT_MINUTES,
+            log,
+            stopped,
+            standard=False,
+            boxes={key: value for key, value in box_plan.items() if key != "areas"},
+        )
     reached = {stop["id"]: stop for stop in runtime.get("stops", [])}
     measured = [layout_fit(row) for row in runtime.get("layout", [])]
+    files = {
+        capture["name"]: target / capture["file"] for capture in runtime.get("captures", [])
+    }
+    captures = list(runtime.get("captures", []))
+    # A probe the record proved as it measured now keeps its capture.
+    for row in measured:
+        if row.get("shown") is False:
+            proven.held_probe(row, captures)
     drawn = next((row for row in measured if row.get("glyphs") and row["widest"] > 0), None)
     for glyph in fallback.get("glyphs", []):
         pixels = drawn["glyphs"].get(glyph["character"]) if drawn else None
@@ -770,13 +842,26 @@ def layout(
             if probe["title"] not in {row.get("title") for row in measured}
         ],
         "overflow": runtime.get("overflow", []),
-        "captures": runtime.get("captures", []),
+        "captures": captures,
         **({"unavailable": runtime["unavailable"]} if "unavailable" in runtime else {}),
     }
+    found = boxes.report(runtime, box_plan, fitted, proven, LAYOUT_HEADROOM, files)
+    result.update(found)
+    if "unavailable" not in runtime:
+        proven.save(current, found["boxes"], measured, files, fallback, box_plan["areas"])
     (target / "layout.json").write_text(
         json.dumps(result, ensure_ascii=False, indent=1), encoding="utf-8"
     )
     return result
+
+
+def _saved_widths(game_root: str | Path) -> dict[str, int]:
+    """The Line widths the game's text is fitted to: its saved ones, or its
+    engine's stock ones when its settings can't be read."""
+    try:
+        return game_wrap_widths(game_root)
+    except (OSError, ValueError):
+        return default_wrap_widths(None)
 
 
 def _source(game_root: str | Path) -> str | None:

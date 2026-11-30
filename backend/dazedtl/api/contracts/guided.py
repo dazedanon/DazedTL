@@ -815,8 +815,62 @@ class LayoutFallback(TypedDict):
     more: NotRequired[Annotated[int, "Lacking characters past the listed ones."]]
 
 
+class LayoutLine(TypedDict):
+    text: str
+    pixels: Annotated[int, "Pixels the line takes."]
+    spare: Annotated[
+        int, "Pixels the box leaves after it; below 0 it is cut or squeezed."
+    ]
+    spareCharacters: NotRequired[Annotated[int | None, "The same in characters."]]
+
+
+class LayoutNarrower(TypedDict):
+    note: str
+    characters: NotRequired[Annotated[int, "Characters the box holds."]]
+    width: NotRequired[Annotated[int, "The Line width its text is fitted to."]]
+    room: NotRequired[Annotated[int, "Pixels the box gives its widest line."]]
+    pixels: NotRequired[Annotated[int, "Pixels that line takes."]]
+
+
+class LayoutBox(TypedDict):
+    """A text box the game draws text in: a window of a screen, apart for
+    each Line widths entry its text is fitted to."""
+
+    id: str
+    scene: str
+    window: NotRequired[str]
+    area: NotRequired[Annotated[str, "The Line widths entry its text is fitted to."]]
+    plugin: NotRequired[Annotated[str, "The plugin whose code drew its tightest line."]]
+    room: NotRequired[Annotated[int, "Pixels it gives a line."]]
+    characters: NotRequired[
+        Annotated[int | None, "Characters it holds, as Line widths count them."]
+    ]
+    font: NotRequired[str]
+    lines: NotRequired[Annotated[int, "Lines it drew."]]
+    line: NotRequired[Annotated[LayoutLine | None, "Its tightest translated line."]]
+    narrower: NotRequired[LayoutNarrower]
+    seen: NotRequired[Annotated[bool, "False for a box nothing could show."]]
+    shown: NotRequired[Annotated[bool, "Shown and captured anew by this check."]]
+    why: NotRequired[Annotated[str, "Why it was shown, skipped or not seen."]]
+    capture: NotRequired[Annotated[str, "The capture's file."]]
+
+
+class LayoutBudget(TypedDict):
+    """The narrowest box whose text is fitted to one Line widths entry."""
+
+    box: NotRequired[str]
+    characters: NotRequired[int]
+    suggested: NotRequired[
+        Annotated[int, "The most characters that keep the headroom spare there."]
+    ]
+    boxes: NotRequired[Annotated[int, "Boxes fitted to the entry the check saw."]]
+    seen: NotRequired[bool]
+    why: NotRequired[str]
+
+
 class LayoutCheck(TypedDict):
-    """English shown at given widths in the game's own windows."""
+    """English shown at given widths in the game's own windows, and every
+    text box the game draws text in."""
 
     operation: NotRequired[PlaytestOperation]
     finished_at: NotRequired[str]
@@ -826,6 +880,15 @@ class LayoutCheck(TypedDict):
     fallback: NotRequired[LayoutFallback]
     missing: NotRequired[list[dict[str, str]]]
     unavailable: NotRequired[str]
+    boxes: NotRequired[list[LayoutBox]]
+    budgets: NotRequired[dict[str, LayoutBudget]]
+    shown: NotRequired[Annotated[int, "Boxes this check showed and captured anew."]]
+    skipped: NotRequired[
+        Annotated[int, "Boxes it measured or answered as the record proved them."]
+    ]
+    answered: NotRequired[
+        Annotated[str, "When the record it answered from was made; it started nothing."]
+    ]
 
 
 class PlaytestFixCheck(TypedDict):

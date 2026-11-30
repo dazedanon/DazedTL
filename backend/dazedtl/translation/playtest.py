@@ -52,20 +52,33 @@ def game_fixes(playtest, kept):
 
 def layout_check(playtest, target, record):
     """How the assistant confirms Line widths for an RPG Maker MV/MZ game
-    with the layout check and reads its result, in both methods' prompts:
+    with the layout check, box by box, and reads its result: the one text
+    Guided's two width tasks and Assistant-led's fitting step give it.
     `playtest` is the helper's playtest command, `target` the language the
     check shows and `record` where the assistant names the glyphs its font
-    lacks."""
-    return f"""For an RPG Maker MV/MZ game the app confirms them itself: write the candidate widths, such as
-{{"width": 55, "faceWidth": 50, "listWidth": 70, "messageRows": 4}}, to a JSON file and run
-`{playtest} --layout FILE --wait 10`. It shows {target} exactly that wide in the game's message window
+    lacks and the boxes the check could not show. The check reports facts
+    and the assistant judges them; nothing waits for it
+    (util/playtest/boxes)."""
+    return f"""For an RPG Maker MV/MZ game the app confirms them itself, box by box: write the candidate widths, such as
+{{"width": 55, "faceWidth": 50, "listWidth": 70, "noteWidth": 70, "messageRows": 4}}, to a JSON file and run
+`{playtest} --layout FILE --wait 10`. In a hidden window it shows {target} exactly that wide in the game's message window
 with and without a face and in its help window, and `layout.probes` gives each one's widest line,
-the room the window gives it, its rows and its capture file; look at the captures. A probe `fits`
+the room the window gives it, its rows and its capture file. A probe `fits`
 only with `layout.headroom` characters spare after its widest line, as fonts and fallback glyphs
 draw differently on other computers; `spare` and `spareCharacters` give the margin and `suggested`
-the most characters that keep it. Save widths whose probes fit, checking a `suggested` width again.
-`layout.fallback` lists the characters of the game's text its font lacks, with how often each
-appears, how many characters the fitter counts it as (`counted`) and how wide the game drew it
+the most characters that keep it. Then it opens the game's screens, and `layout.boxes` lists every text box the
+game draws text in, since one game can have several of different widths: dialogue with and without a face, names,
+choices, descriptions, menus, lists and the windows plugins add, each with where it is (`scene`, `window`, `plugin`),
+its `room` in pixels and `characters`, its tightest translated `line` with the `spare` it leaves, and its `capture`;
+look at the captures. Set each width from the narrowest box whose text is fitted to it, never the widest:
+`layout.budgets` names that box for each width, with the `suggested` width that keeps the headroom there, and a
+box's `narrower` says it holds less than the width its text was fitted to, or than its widest line. Save widths
+whose probes fit, checking a `suggested` width again. A box with `seen` false is one nothing could show, with
+why: say in {record} which stayed not seen, and check those you can yourself. Asked again while nothing changed,
+the check starts nothing and answers from its record; after a change it shows only the boxes whose width changed
+or that hold a tighter line, and says why it skipped each other. The check reports facts and never a verdict, and
+nothing waits for it: you judge them. `layout.fallback` lists the characters of the game's text its font lacks,
+with how often each appears, how many characters the fitter counts it as (`counted`) and how wide the game drew it
 (`drawn`); keep more spare for one drawn wider than counted, and name them in {record}."""
 
 
@@ -350,8 +363,21 @@ class Playtest:
                     for probe in saved["probes"]
                 ],
                 missing=saved["missing"],
-                # A check an earlier release saved has neither.
-                **{key: saved[key] for key in ("headroom", "fallback") if key in saved},
+                # A check an earlier release saved has none of these; its
+                # boxes name their capture files themselves.
+                **{
+                    key: saved[key]
+                    for key in (
+                        "headroom",
+                        "fallback",
+                        "boxes",
+                        "budgets",
+                        "shown",
+                        "skipped",
+                        "answered",
+                    )
+                    if key in saved
+                },
                 **(
                     {"unavailable": saved["unavailable"]}
                     if saved.get("unavailable")

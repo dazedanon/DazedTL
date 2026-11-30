@@ -354,8 +354,10 @@ def main():
         type=Path,
         metavar="WIDTHS",
         help="Show English at the widths in a JSON file, such as "
-        '{"width": 55, "faceWidth": 50, "listWidth": 70, "messageRows": 4}, in the '
-        "game's message and help windows, and capture each; it keeps its own report",
+        '{"width": 55, "faceWidth": 50, "listWidth": 70, "noteWidth": 70, "messageRows": 4}, '
+        "in the game's message and help windows, then find every text box the game draws "
+        "text in, each with its own width, and capture each; asked again while nothing "
+        "changed it starts nothing, and it keeps its own report",
     )
     playtest.add_argument(
         "--stops",

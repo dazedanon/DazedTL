@@ -1,0 +1,11 @@
+{
+  "description": "With text-boxes: NarrowNameBox fixes the name box at 120 pixels, too narrow for a translated speaker's name.",
+  "plugins": [
+    {
+      "name": "NarrowNameBox",
+      "status": true,
+      "description": "名前ウィンドウの幅",
+      "parameters": {}
+    }
+  ]
+}

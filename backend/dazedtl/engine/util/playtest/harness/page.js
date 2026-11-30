@@ -67,6 +67,8 @@
     backdrop: null,
     // Game updates a frame: the tour plays text and battles faster.
     speed: 1,
+    // Text the tour measures, which the game never shows.
+    measuring: false,
   };
   const send = (type, value) => bridge.send(type, value);
   /** Names what the tour does now, which a crash or hang interrupts. */
@@ -462,6 +464,7 @@
 
   /** Source text or a placeholder glyph the game draws, once per screen. */
   function drawn(text, bitmap) {
+    if (state.measuring) return;
     if (typeof text !== "string" && typeof text !== "number") return;
     text = String(text);
     const language = sourceReading();
@@ -522,7 +525,12 @@
 
   /** Text that runs past its window's contents. */
   function overflow(window_, textState, edge) {
-    if (!window_.contents || /NameBox/.test(window_.constructor.name)) return;
+    if (
+      state.measuring ||
+      !window_.contents ||
+      /NameBox/.test(window_.constructor.name)
+    )
+      return;
     const text = window_._playtestText || textState.text || "";
     const key =
       "overflow " +
@@ -621,6 +629,751 @@
       overflow(this, textState, "bottom");
   }
 
+  // ---------------------------------------------------------------- boxes
+
+  // The layout check's text boxes (util/playtest/boxes.py): each window a
+  // screen draws text in, apart for each Line widths entry its text is
+  // fitted to. A box keeps the room its window gives a line, its tightest
+  // translated line and how to show that line again for its capture.
+  const BOX_CAPTURES = 160;
+  // The rows of one list the survey shows, which bounds a huge database.
+  const ROW_LIMIT = 1000;
+  // The screens the survey opens before the ones plugins add; the title
+  // comes last, since a game's own title may not lead back.
+  const BOX_SCENES = [
+    "Scene_Menu",
+    "Scene_Item",
+    "Scene_Skill",
+    "Scene_Equip",
+    "Scene_Status",
+    "Scene_Options",
+    "Scene_Save",
+    "Scene_GameEnd",
+    "Scene_Shop",
+    "Scene_Battle",
+  ];
+  const boxes = {
+    // Whether what windows of `scene` draw is recorded.
+    on: false,
+    scene: "",
+    found: new Map(),
+    // Each window's contents, and its place among the windows of its class
+    // its screen made, which names it across runs.
+    owners: new WeakMap(),
+    ordinals: new WeakMap(),
+    counts: new WeakMap(),
+    // The line each text a window lays out is on, and the text it lays out.
+    lines: new WeakMap(),
+    current: new WeakMap(),
+    // Shows again what draws now, for its capture.
+    context: null,
+    // Inside text a window lays out itself, whose characters are its lines.
+    depth: 0,
+    // Each message the survey shows, which captures the lines it showed.
+    show: 0,
+    // Whether the screen's first capture was taken.
+    opened: false,
+    captures: 0,
+    fitted: null,
+  };
+
+  const isMessage = (window_) =>
+    !!window.Window_Message && window_ instanceof Window_Message;
+  // Text without its escape codes, its spacing evened out.
+  const bare = (text) =>
+    String(text)
+      .replace(/[\x1b\\](?:[A-Za-z]+(?:\[[^\]]*\])?|.)/g, "")
+      .replace(/\s+/g, " ")
+      .trim();
+
+  /** Every window the scene shows, wherever it sits in the scene's tree. */
+  function windows(root, found = []) {
+    for (const child of (root && root.children) || []) {
+      if (window.Window && child instanceof Window) found.push(child);
+      windows(child, found);
+    }
+    return found;
+  }
+
+  /** Notes a window's contents and its place among the windows of its
+   * class its screen made. */
+  function own(window_) {
+    if (window_.contents) boxes.owners.set(window_.contents, window_);
+    if (boxes.ordinals.has(window_) || !scene()) return;
+    const counts = boxes.counts.get(scene()) || new Map();
+    boxes.counts.set(scene(), counts);
+    const name = window_.constructor.name;
+    boxes.ordinals.set(window_, counts.get(name) || 0);
+    counts.set(name, (counts.get(name) || 0) + 1);
+  }
+
+  /** A box's name: its screen, its window, the second of a class on one
+   * screen numbered, and the Line widths entry its text is fitted to. */
+  function boxId(window_, area) {
+    const ordinal = boxes.ordinals.get(window_) || 0;
+    return [
+      boxes.scene,
+      window_.constructor.name + (ordinal ? `#${ordinal + 1}` : ""),
+      area,
+    ]
+      .filter(Boolean)
+      .join("/");
+  }
+
+  /** Whether a line reads as translated: letters, and no source text. */
+  function translatedLine(text) {
+    const shown = bare(text);
+    return (
+      shown.replace(/\s/g, "").length >= 2 &&
+      /\p{L}/u.test(shown) &&
+      !sourceReading().source.test(shown)
+    );
+  }
+
+  /** The Line widths entry a line is fitted to (util/rpgmaker_rewrap's
+   * Box.area): a message's by its face, a help window's description, and
+   * the game's other fitted text by its words; none for text DazedTL never
+   * fits, such as a name or a menu's command. */
+  function areaOf(window_, line) {
+    if (isMessage(window_))
+      return $gameMessage.faceName() ? "faceWidth" : "width";
+    const help = state.help;
+    if (
+      help &&
+      help.window === window_ &&
+      help.source &&
+      fromDescription(line, help)
+    )
+      return "listWidth";
+    boxes.fitted ||= new Map(
+      Object.entries((bridge.plan().boxes || {}).fitted || {}),
+    );
+    return boxes.fitted.get(squash(line)) || null;
+  }
+
+  /** The room a window gives a line it starts at `start`: the width it
+   * gives the line (MZ), else up to its contents' right edge, where the
+   * line is cut. MV draws a line a character at a time, a pixel or two
+   * wider than a window it sized to the line, as its name box, measures
+   * the line, so its padding holds them. */
+  function roomOf(window_, start, width) {
+    const contents = window_.contentsWidth();
+    return Math.floor(width > 0 ? Math.min(width, contents - start) : contents - start);
+  }
+
+  /** Counts a line a window drew and keeps its tightest translated line,
+   * with what shows it again and the plugin whose code drew it. */
+  function keep(window_, area, text, width, room, kind, font = null) {
+    const id = boxId(window_, area);
+    let box = boxes.found.get(id);
+    if (!box) {
+      box = {
+        id,
+        scene: boxes.scene,
+        window: window_.constructor.name,
+        ...(area && { area }),
+        owner: window_,
+        lines: 0,
+        widest: -Infinity,
+      };
+      boxes.found.set(id, box);
+    }
+    box.lines++;
+    const translated = translatedLine(text);
+    // Until a translated line shows, its widest line, shown again for its
+    // capture as a translated one is.
+    if (!box.line && width > box.widest)
+      Object.assign(box, {
+        widest: width,
+        room,
+        kind,
+        font,
+        show: boxes.context,
+        shown: boxes.show,
+        late: boxes.opened,
+        capture: null,
+      });
+    // A line as tight as the kept one replaces it when only it can be shown
+    // again, as a list's row draws first while its screen is set up.
+    if (
+      !translated ||
+      (box.line &&
+        (room - width > box.line.spare ||
+          (room - width === box.line.spare && (box.show || !boxes.context))))
+    )
+      return;
+    const drew = source(new Error().stack);
+    Object.assign(box, {
+      room,
+      kind,
+      font,
+      line: { text: clip(bare(text)), pixels: width, spare: room - width },
+      show: boxes.context,
+      shown: boxes.show,
+      // Drawn after the screen's first capture, which may not show it.
+      late: boxes.opened,
+      capture: null,
+    });
+    if (drew && drew.file.startsWith("js/plugins/")) box.plugin = drew.file;
+  }
+
+  /** A text a window draws in one call, such as a list's row or a label,
+   * in the room the call gives it. */
+  function label(bitmap, [text, x, , maxWidth]) {
+    const window_ = boxes.owners.get(bitmap);
+    if (!window_ || state.measuring || sceneName() !== boxes.scene) return;
+    const shown = String(text ?? "");
+    if (!/\S/.test(shown)) return;
+    const limit = window_.contentsWidth() - (Number(x) || 0);
+    keep(
+      window_,
+      null,
+      shown,
+      Math.ceil(bitmap.measureTextWidth(shown)),
+      Math.floor(maxWidth > 0 && maxWidth < limit ? maxWidth : limit),
+      "label",
+      [bitmap.fontFace, bitmap.fontSize],
+    );
+  }
+
+  /** Follows a window laying out text from its first character. */
+  function follow(window_, textState) {
+    if (
+      boxes.lines.has(textState) ||
+      textState.drawing === false ||
+      window_._playtestMeasuring ||
+      state.measuring
+    )
+      return;
+    boxes.lines.set(textState, {
+      start: textState.startX ?? textState.left ?? textState.x ?? 0,
+      from: textState.index || 0,
+      width: textState.width,
+    });
+    boxes.current.set(window_, textState);
+  }
+
+  /** The line a window's text is on, as a new line starts or it ends. */
+  function endLine(window_, textState) {
+    const line = textState && boxes.lines.get(textState);
+    if (!line || sceneName() !== boxes.scene) return;
+    const text = String(textState.text || "");
+    const at = text.indexOf("\n", line.from);
+    const segment = text.slice(line.from, at < 0 ? text.length : at);
+    line.from = at < 0 ? text.length : at + 1;
+    if (!bare(segment)) return;
+    keep(
+      window_,
+      areaOf(window_, segment),
+      segment,
+      Math.ceil(textState.x - line.start),
+      roomOf(window_, line.start, line.width),
+      "text",
+    );
+  }
+
+  /** Keeps a bitmap's font and colors while `run` measures with it. */
+  function keepFont(bitmap, run) {
+    const fields = [
+      "fontFace",
+      "fontSize",
+      "fontBold",
+      "fontItalic",
+      "textColor",
+      "outlineColor",
+      "outlineWidth",
+    ];
+    const saved = fields.map((field) => bitmap[field]);
+    try {
+      return run();
+    } finally {
+      fields.forEach((field, at) => (bitmap[field] = saved[at]));
+    }
+  }
+
+  /** How wide a window draws a line, its codes as the window draws them:
+   * MZ measures it, MV draws it below its contents. */
+  function lineWidth(window_, text) {
+    state.measuring = true;
+    try {
+      return keepFont(window_.contents, () =>
+        Math.ceil(
+          window_.textSizeEx
+            ? window_.textSizeEx(text).width
+            : window_.drawTextEx(text, 0, window_.contents.height),
+        ),
+      );
+    } finally {
+      state.measuring = false;
+    }
+  }
+
+  /** About how wide a line draws in a window's own font, without laying it
+   * out: picking what to show runs no message code, such as a pause. */
+  function plainWidth(window_, text) {
+    let shown = String(text || "");
+    try {
+      shown = window_.convertEscapeCharacters(shown);
+    } catch {
+      // A plugin's escape code that fails here is measured as written.
+    }
+    const icons = (shown.match(/\x1bI\[\d+\]/gi) || []).length;
+    return keepFont(window_.contents, () => {
+      window_.resetFontSettings();
+      return (
+        window_.contents.measureTextWidth(bare(shown)) +
+        icons * ((window.ImageManager && ImageManager.iconWidth) || 32)
+      );
+    });
+  }
+
+  /** The widest of the layout check's prose lines in a box's font, as long
+   * as the box's Line widths entry, which turns its room into the
+   * characters that entry counts. */
+  function sampleWidth(box) {
+    const samples = (bridge.plan().boxes || {}).sample || {};
+    const lines = (samples[box.area || ""] || samples[""] || {}).lines || [];
+    const window_ = box.owner;
+    const contents = window_.contents;
+    if (box.kind === "label" && box.font)
+      return keepFont(contents, () => {
+        [contents.fontFace, contents.fontSize] = box.font;
+        return Math.max(
+          0,
+          ...lines.map((line) => Math.ceil(contents.measureTextWidth(line))),
+        );
+      });
+    keepFont(contents, () => {
+      window_.resetFontSettings();
+      box.font = [contents.fontFace, contents.fontSize];
+    });
+    return Math.max(0, ...lines.map((line) => lineWidth(window_, line)));
+  }
+
+  /** Why a box is shown again, or "" when the record proved it as it is:
+   * new, its room or font changed, or a line tighter than the one proven. */
+  function due(box, proven) {
+    if (!proven) return "new";
+    if (proven.room !== box.room) return "room";
+    if (proven.font !== (box.font || []).join(" ")) return "font";
+    if (box.line && (!proven.line || box.line.spare < proven.line.spare))
+      return "tighter line";
+    return "";
+  }
+
+  /** One capture of the box survey, of `bitmap` or the screen now. */
+  function boxShot(bitmap) {
+    if (boxes.captures >= BOX_CAPTURES) return null;
+    try {
+      const data = (bitmap || SceneManager.snap()).canvas.toDataURL(
+        "image/jpeg",
+        0.82,
+      );
+      const name = `${String(++boxes.captures).padStart(3, "0")}-box`;
+      send("capture", { name, stop: state.stop, scene: sceneName(), data });
+      return name;
+    } catch {
+      return null;
+    }
+  }
+
+  const provenBoxes = () => (bridge.plan().boxes || {}).proven || {};
+
+  /** Captures the boxes whose tightest line the message on screen shows,
+   * while it shows, when they are due. */
+  function captureShown() {
+    const proven = provenBoxes();
+    const showing = [...boxes.found.values()].filter(
+      (box) => box.shown === boxes.show && !box.sent,
+    );
+    for (const box of showing) box.sample = sampleWidth(box);
+    if (!showing.some((box) => due(box, proven[box.id]))) return;
+    const capture = boxShot();
+    for (const box of showing) box.capture = capture;
+  }
+
+  /** Captures each due box of a screen whose tightest line has no capture
+   * yet: the screen shown again as it drew the line, the screen now, or as
+   * it opened. A screen whose state does not last, as a battle's turn,
+   * captures each part while it holds. */
+  async function captureDue(name, opened) {
+    const proven = provenBoxes();
+    let still = null;
+    for (const box of boxes.found.values()) {
+      if (box.scene !== name || box.sent || box.capture) continue;
+      try {
+        box.sample = sampleWidth(box);
+      } catch {
+        box.sample = 0;
+      }
+      if (!due(box, proven[box.id])) continue;
+      if (box.show)
+        try {
+          box.show();
+          await frames(3);
+          await steady();
+          box.capture = boxShot();
+        } catch {
+          // The box is sent without a capture.
+        }
+      else if (box.late) {
+        await steady();
+        box.capture = boxShot();
+      } else box.capture = still ||= boxShot(opened);
+    }
+  }
+
+  /** Waits while a window of the screen opens or closes, whose text a
+   * capture would not show yet. */
+  const steady = () =>
+    until(
+      () =>
+        !windows(scene()).some((window_) => window_._opening || window_._closing),
+      2,
+    );
+
+  /** Sends what a screen's boxes hold, each due one with a capture of its
+   * tightest line, as `captureDue` or a message the survey showed took. */
+  async function finish(name, opened) {
+    await captureDue(name, opened);
+    const proven = provenBoxes();
+    for (const box of boxes.found.values()) {
+      if (box.scene !== name || box.sent) continue;
+      box.sent = true;
+      const why = due(box, proven[box.id]);
+      const capture = box.capture;
+      send("box", {
+        id: box.id,
+        scene: box.scene,
+        window: box.window,
+        ...(box.area && { area: box.area }),
+        ...(box.plugin && { plugin: box.plugin }),
+        room: box.room,
+        sample: box.sample,
+        font: (box.font || []).join(" "),
+        lines: box.lines,
+        ...(box.line && { line: box.line }),
+        shown: !!why,
+        ...(why && { why }),
+        ...(why && capture && { capture }),
+      });
+    }
+  }
+
+  /** A box, or a screen of boxes, the survey could not show, with why. */
+  function unseen(id, why) {
+    send("box", { id, scene: id.split("/")[0], seen: false, why });
+  }
+
+  /** Shows each row of a list in turn, with its help, as the survey reads
+   * them; `ready` sets the screen up for the list first, as its category. */
+  function rowsNow(list, ready = () => {}) {
+    if (!list || !list.maxItems) return;
+    const count = Math.min(list.maxItems(), ROW_LIMIT);
+    for (let index = 0; index < count; index++) {
+      const show = () => {
+        ready();
+        list.select(index);
+        // MZ scrolls a list to its cursor only when asked, drawing the rows
+        // it scrolls to.
+        if (list.ensureCursorVisible) list.ensureCursorVisible(false);
+        if (list._helpWindow && list.updateHelp) list.updateHelp();
+      };
+      boxes.context = show;
+      try {
+        show();
+      } catch {
+        // A row a plugin can't show stays unseen.
+      }
+    }
+    boxes.context = null;
+  }
+
+  /** The rows of each list a screen shows, the way the player reaches
+   * them: the engine's own screens by their categories, others as open. */
+  const surveyors = {
+    Scene_Item(current) {
+      const categories = current._categoryWindow;
+      const list = current._itemWindow;
+      for (let at = 0; categories && at < categories.maxItems(); at++) {
+        const ready = () => {
+          categories.select(at);
+          list.setCategory(categories.currentSymbol());
+        };
+        ready();
+        rowsNow(list, ready);
+      }
+    },
+    Scene_Skill(current) {
+      const types = current._skillTypeWindow;
+      const list = current._itemWindow;
+      for (let at = 0; types && at < types.maxItems(); at++) {
+        const ready = () => {
+          types.select(at);
+          list.setStypeId(types.currentExt());
+        };
+        ready();
+        rowsNow(list, ready);
+      }
+    },
+    Scene_Equip(current) {
+      const slots = current._slotWindow;
+      const list = current._itemWindow;
+      rowsNow(slots);
+      for (let at = 0; slots && at < slots.maxItems(); at++) {
+        const ready = () => {
+          slots.select(at);
+          list.setSlotId(at);
+          list.show();
+        };
+        ready();
+        rowsNow(list, ready);
+      }
+    },
+    Scene_Shop(current) {
+      const ready = () => {
+        if (!current._buyWindow.visible) current.commandBuy();
+      };
+      ready();
+      rowsNow(current._buyWindow, ready);
+    },
+  };
+
+  /** The rows of every list a screen shows open. */
+  function surveyRows(current) {
+    for (const window_ of windows(current))
+      if (
+        window.Window_Selectable &&
+        window_ instanceof Window_Selectable &&
+        window_.visible &&
+        window_.isOpen()
+      )
+        rowsNow(window_);
+  }
+
+  /** The battle's text boxes at its commands: the party's and an actor's,
+   * and the skill and item lists with their help. */
+  async function surveyBattle(config) {
+    const troop = firstTroop();
+    if (!troop) return unseen("Scene_Battle", "The game has no troop with enemies.");
+    if (!$gameParty.members().length && $dataActors[1]) $gameParty.addActor(1);
+    backdrop(config);
+    startBattle(troop.id);
+    try {
+      if (!(await until(() => isScene("Scene_Battle"), 20)))
+        return unseen("Scene_Battle", "The battle did not start.");
+      const current = scene();
+      const asks = () =>
+        current._partyCommandWindow.active || current._actorCommandWindow.active;
+      // Its start messages, as "A slime appeared!", wait for OK.
+      for (let wait = 0; wait < 40 && !asks() && !state.crashed; wait++)
+        if ($gameMessage.isBusy()) await press("ok");
+        else await frames(15);
+      if (!asks())
+        return unseen("Scene_Battle", "The battle did not ask for commands.");
+      await frames(10);
+      const opened = SceneManager.snap();
+      boxes.opened = true;
+      // Each part is captured while it holds: the turn moves on.
+      rowsNow(current._partyCommandWindow);
+      await captureDue("Scene_Battle", opened);
+      if (current._partyCommandWindow.active) {
+        current.commandFight();
+        await until(() => current._actorCommandWindow.active, 10);
+        await frames(4);
+      }
+      const actor = current._actorCommandWindow;
+      rowsNow(actor);
+      await captureDue("Scene_Battle", opened);
+      for (const [symbol, list, open, close] of [
+        ["skill", current._skillWindow, "commandSkill", "onSkillCancel"],
+        ["item", current._itemWindow, "commandItem", "onItemCancel"],
+      ]) {
+        const at = actor.findSymbol(symbol);
+        if (at < 0 || !list) continue;
+        const ready = () => {
+          if (list.visible) return;
+          actor.select(at);
+          current[open]();
+        };
+        ready();
+        rowsNow(list, ready);
+        await captureDue("Scene_Battle", opened);
+        current[close]();
+      }
+      await finish("Scene_Battle", opened);
+    } finally {
+      state.backdrop = null;
+      if (isScene("Scene_Battle") && !state.crashed) {
+        BattleManager.abort();
+        await until(() => !isScene("Scene_Battle"), 15);
+      }
+    }
+  }
+
+  /** Opens one screen with every list's rows shown in turn and sends its
+   * boxes; a screen that would not open is a box unseen. */
+  async function survey(name, config) {
+    const stop = state.stop;
+    // A screen that stops the game keeps its name, so the tour goes on
+    // without it (harness/main.cjs `recover`).
+    doing(`screen ${name}`);
+    boxes.on = true;
+    boxes.opened = false;
+    boxes.scene = name;
+    try {
+      if (name === "Scene_Battle") return await surveyBattle(config);
+      if (typeof window[name] !== "function")
+        return unseen(name, `The game has no ${name}.`);
+      SceneManager.push(window[name]);
+      if (name === "Scene_Shop") SceneManager.prepareNextScene(goods(), false);
+      if (!(await until(() => isScene(name), 10)))
+        return unseen(
+          name,
+          `${name} did not open; the game showed ${sceneName() || "nothing"}.`,
+        );
+      await settle();
+      const opened = SceneManager.snap();
+      boxes.opened = true;
+      try {
+        (surveyors[name] || surveyRows)(scene());
+      } catch (problem) {
+        unseen(`${name}/rows`, `Its lists could not be shown: ${problem.message}`);
+      }
+      boxes.context = null;
+      await finish(name, opened);
+    } finally {
+      boxes.on = false;
+      boxes.context = null;
+      // A screen that stopped the game keeps its name for the restart.
+      if (!state.crashed) {
+        doing(stop);
+        await back();
+      }
+    }
+  }
+
+  /** Back to the map the survey opened a screen from, the way it came. */
+  async function back() {
+    if (isScene("Scene_Map")) return;
+    if (!SceneManager.isSceneChanging() && SceneManager._stack.length)
+      SceneManager.pop();
+    if (await until(() => isScene("Scene_Map"), 5)) await settle();
+    else await leave("Scene_Map");
+  }
+
+  /** Shows a message the survey sets up and captures the boxes whose
+   * tightest line it shows, then closes it. */
+  async function present(setup, ready, close = () => {}) {
+    const message = scene()._messageWindow;
+    if (!message) return false;
+    await until(
+      () =>
+        !$gameMessage.isBusy() &&
+        !$gameMap.isEventRunning() &&
+        message.isClosed(),
+      20,
+    );
+    boxes.show++;
+    setup();
+    const shown = await fast(() => until(ready, 20));
+    if (shown) {
+      await frames(4);
+      captureShown();
+    }
+    close();
+    message.pause = false;
+    message.terminateMessage();
+    await until(() => !$gameMessage.isBusy() && message.isClosed(), 5);
+    return shown;
+  }
+
+  /** Whether the message window finished drawing its text. */
+  const messageDrawn = () => {
+    const message = scene()._messageWindow;
+    return message.isOpen() && !message._textState && message.pause;
+  };
+
+  /** The candidate whose `texts` draw widest in `window_`, by its
+   * translated texts: before a game is translated, by its source text, so
+   * its box still shows. */
+  function widest(candidates, window_, texts) {
+    const translated = candidates.filter((candidate) =>
+      texts(candidate).some(translatedLine),
+    );
+    let best = null;
+    let most = -1;
+    for (const candidate of translated.length ? translated : candidates) {
+      const shown = texts(candidate).filter((text) =>
+        translated.length ? translatedLine(text) : bare(text),
+      );
+      const width = Math.max(-1, ...shown.map((text) => plainWidth(window_, text)));
+      if (width > most) [best, most] = [candidate, width];
+    }
+    return best;
+  }
+
+  /** The message whose widest translated row draws widest, as its Show Text
+   * shows it: beside its face for `faceWidth`. */
+  async function showMessage(candidates) {
+    const message = scene()._messageWindow;
+    const chosen =
+      message && widest(candidates, message, (candidate) => candidate.rows);
+    if (!chosen) return;
+    await present(() => {
+      const [face, index] = chosen.face || ["", 0];
+      $gameMessage.setFaceImage(face, index);
+      $gameMessage.setBackground(chosen.background || 0);
+      $gameMessage.setPositionType(chosen.position ?? 2);
+      if ($gameMessage.setSpeakerName)
+        $gameMessage.setSpeakerName(chosen.speaker || "");
+      for (const row of chosen.rows) $gameMessage.add(row);
+    }, messageDrawn);
+  }
+
+  /** The speaker whose name draws widest, in the name box: MZ's, or one a
+   * plugin adds, by the speaker or the name code its messages give. */
+  async function showName(names) {
+    const box = windows(scene()).find((window_) =>
+      /NameBox/i.test(window_.constructor.name),
+    );
+    const chosen =
+      box && widest(names, box, (name) => [name.speaker || name.name]);
+    if (!chosen || (chosen.speaker && !$gameMessage.setSpeakerName)) return;
+    await present(() => {
+      $gameMessage.setFaceImage("", 0);
+      if ($gameMessage.setSpeakerName)
+        $gameMessage.setSpeakerName(chosen.speaker || "");
+      $gameMessage.add(chosen.code || "…");
+    }, messageDrawn);
+  }
+
+  /** The choice list whose widest choice draws widest. */
+  async function showChoices(sets) {
+    const message = scene()._messageWindow;
+    const list =
+      scene()._choiceListWindow || (message && message._choiceWindow);
+    const chosen = list && widest(sets, list, (set) => set.choices);
+    if (!chosen) return;
+    await present(
+      () => {
+        $gameMessage.setChoices(
+          chosen.choices,
+          chosen.defaultType ?? 0,
+          chosen.cancelType ?? -1,
+        );
+        $gameMessage.setChoiceBackground(chosen.background ?? 0);
+        $gameMessage.setChoicePositionType(chosen.positionType ?? 2);
+      },
+      () => list.isOpen() && list.active,
+      () => {
+        list.deactivate();
+        list.close();
+        $gameMessage.clear();
+      },
+    );
+  }
+
   function install() {
     // MZ pauses while the page lacks focus; this page never has it.
     SceneManager.isGameActive = () => true;
@@ -650,9 +1403,37 @@
     after(SceneManager, "stop", () => {
       state.crashed ||= "The game stopped.";
     });
-    after(Bitmap.prototype, "drawText", function ([text]) {
-      drawn(text, this);
+    after(Bitmap.prototype, "drawText", function (values) {
+      drawn(values[0], this);
+      if (boxes.on && !boxes.depth) label(this, values);
     });
+    // Which window a bitmap is the contents of, for the layout check's
+    // boxes, and the lines of the text a window lays out itself.
+    after(Window_Base.prototype, "initialize", function () {
+      own(this);
+    });
+    after(Window_Base.prototype, "createContents", function () {
+      own(this);
+    });
+    before(Window_Base.prototype, "processCharacter", function ([textState]) {
+      if (boxes.on && textState) follow(this, textState);
+    });
+    before(Window_Base.prototype, "processNewLine", function ([textState]) {
+      if (boxes.on) endLine(this, textState);
+    });
+    before(Window_Message.prototype, "onEndOfText", function () {
+      if (boxes.on) endLine(this, this._textState);
+    });
+    const updateMessage = Window_Message.prototype.updateMessage;
+    if (typeof updateMessage === "function")
+      Window_Message.prototype.updateMessage = function (...values) {
+        boxes.depth++;
+        try {
+          return updateMessage.apply(this, values);
+        } finally {
+          boxes.depth--;
+        }
+      };
     // Which database entry a help window draws, set before it draws.
     const setItem = Window_Help.prototype.setItem;
     Window_Help.prototype.setItem = function (item) {
@@ -682,12 +1463,20 @@
     Window_Base.prototype.drawTextEx = function (text, x, y, ...rest) {
       const measuring = this._playtestMeasuring;
       const textBefore = this._playtestText;
+      const laying = boxes.current.get(this);
       this._playtestMeasuring =
         measuring || (this.contents && y >= this.contents.height);
       this._playtestText = text;
+      boxes.current.delete(this);
+      boxes.depth++;
       try {
         return drawTextEx.call(this, text, x, y, ...rest);
       } finally {
+        // The text's last line ends with it.
+        if (boxes.on) endLine(this, boxes.current.get(this));
+        boxes.depth--;
+        if (laying) boxes.current.set(this, laying);
+        else boxes.current.delete(this);
         this._playtestMeasuring = measuring;
         this._playtestText = textBefore;
       }
@@ -1391,17 +2180,23 @@
         };
   };
 
-  stops.shop = async () => {
-    const goods = [];
+  /** Every named item, weapon and armor as a shop's goods. */
+  function goods() {
+    const found = [];
     for (const [type, list] of [
       [0, $dataItems],
       [1, $dataWeapons],
       [2, $dataArmors],
     ])
       for (const item of list)
-        if (item && item.name) goods.push([type, item.id, 0, 0]);
+        if (item && item.name) found.push([type, item.id, 0, 0]);
+    return found;
+  }
+
+  stops.shop = async () => {
+    const goods_ = goods();
     SceneManager.push(Scene_Shop);
-    SceneManager.prepareNextScene(goods, false);
+    SceneManager.prepareNextScene(goods_, false);
     if (
       !(await until(() => isScene("Scene_Shop") && activeWindows().length, 20))
     )
@@ -1435,7 +2230,7 @@
       }
     }
     await leave("Scene_Map");
-    return { status: "done", note: `${goods.length} goods` };
+    return { status: "done", note: `${goods_.length} goods` };
   };
 
   /** Fights with the first command of each window, or a skill now and then,
@@ -1507,8 +2302,9 @@
     state.backdrop = options.battlebacks || ["", ""];
   }
 
-  stops.battle = async (options) => {
-    const troop = $dataTroops.find(
+  /** The first troop with an enemy that has a name. */
+  const firstTroop = () =>
+    $dataTroops.find(
       (row) =>
         row &&
         row.members &&
@@ -1517,6 +2313,9 @@
             $dataEnemies[member.enemyId] && $dataEnemies[member.enemyId].name,
         ),
     );
+
+  stops.battle = async (options) => {
+    const troop = firstTroop();
     if (!troop)
       return { status: "skipped", note: "The game has no troop with enemies." };
     if (!$gameParty.members().length && $dataActors[1]) $gameParty.addActor(1);
@@ -1534,8 +2333,10 @@
     };
   };
 
-  stops.screens = async (config) => {
-    const opened = [];
+  /** The screens plugins add, but one other screens build on, such as a
+   * custom menu framework's, which shows nothing of its own, and those in
+   * `skip`, such as one that stopped the game before it started again. */
+  function pluginScenes(skip = []) {
     const classes = Object.getOwnPropertyNames(window).filter(
       (name) =>
         /^Scene_/.test(name) &&
@@ -1543,17 +2344,20 @@
         typeof window[name] === "function" &&
         window[name].prototype instanceof Scene_Base,
     );
-    // A screen other screens build on, such as a custom menu framework's,
-    // shows nothing of its own.
-    // A screen that stopped the game before is left out when it starts again.
-    const names = classes.filter(
+    return classes.filter(
       (name) =>
-        !state.scenes.has(name) &&
-        !(config.skip || []).includes(name) &&
+        !skip.includes(name) &&
         !classes.some(
           (other) =>
             other !== name && window[other].prototype instanceof window[name],
         ),
+    );
+  }
+
+  stops.screens = async (config) => {
+    const opened = [];
+    const names = pluginScenes(config.skip).filter(
+      (name) => !state.scenes.has(name),
     );
     for (const name of names) {
       const stop = state.stop;
@@ -1576,6 +2380,62 @@
         : "No plugin defines a screen of its own.",
       screens: names,
     };
+  };
+
+  // The layout check's text boxes on the map: the windows the map shows of
+  // its own, such as a HUD, then the message window with and without a
+  // face, the name box and the choice list, each showing the game's
+  // tightest translated line for it.
+  stops["boxes-map"] = async (config) => {
+    const plan = config.boxes || {};
+    boxes.on = true;
+    boxes.opened = false;
+    boxes.scene = "Scene_Map";
+    try {
+      // Drawn again, as they drew before their text counted.
+      for (const window_ of windows(scene()))
+        if (
+          !isMessage(window_) &&
+          window_.visible &&
+          window_.openness > 0 &&
+          typeof window_.refresh === "function"
+        )
+          try {
+            window_.refresh();
+          } catch {
+            // A window that can't draw again has no box.
+          }
+      const opened = SceneManager.snap();
+      boxes.opened = true;
+      const messages = plan.messages || {};
+      await showMessage(messages.width || []);
+      await showMessage(messages.faceWidth || []);
+      await showName(plan.names || []);
+      await showChoices(plan.choices || []);
+      await finish("Scene_Map", opened);
+    } finally {
+      boxes.on = false;
+    }
+    return { status: "done" };
+  };
+
+  // Every other screen's text boxes: the engine's, the battle's at its
+  // commands, each a plugin adds, then the title's.
+  stops["boxes-screens"] = async (config) => {
+    stock();
+    const done = new Set([...(config.surveyed || []), ...(config.skip || [])]);
+    const opened = [];
+    for (const name of [
+      ...BOX_SCENES,
+      ...pluginScenes(config.skip),
+      "Scene_Title",
+    ]) {
+      if (done.has(name)) continue;
+      await survey(name, config);
+      opened.push(name);
+      send("surveyed", { scene: name });
+    }
+    return { status: "done", note: opened.join(", ") };
   };
 
   stops.end = async () => {
@@ -1708,7 +2568,15 @@
     const glyphs = step.glyphs?.length
       ? Object.fromEntries(step.glyphs.map((glyph) => [glyph, measure(glyph)]))
       : undefined;
-    const capture = snapshot("layout");
+    // A probe the record proved as it measures now is not captured again.
+    const proven = provenBoxes()[step.id];
+    const again =
+      !proven ||
+      proven.characters !== step.characters ||
+      proven.room !== room ||
+      proven.rows !== rows ||
+      proven.widest !== widest;
+    const capture = again ? snapshot("layout") : null;
     send("layout", {
       stop: state.stop,
       title: step.title,
@@ -1721,6 +2589,7 @@
       room,
       ...(glyphs && { glyphs }),
       ...(capture && { capture }),
+      ...(!again && { shown: false }),
     });
     if (step.window === "help") await leave("Scene_Map");
     else {
@@ -1807,6 +2676,17 @@
   window.__playtest = {
     /** Records what is on screen now, as the tour does before it moves. */
     look: flush,
+    /** The layout check's text boxes of the screen on view, as its survey
+     * reads them: what its windows draw after `open` is sent at `close`. */
+    boxes: {
+      open() {
+        Object.assign(boxes, { on: true, scene: sceneName(), opened: true });
+      },
+      async close() {
+        await finish(boxes.scene, null);
+        boxes.on = false;
+      },
+    },
     /** What the tour is doing, which the launcher's --trace writes. */
     debug() {
       let windows = [];

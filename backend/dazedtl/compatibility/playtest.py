@@ -263,9 +263,11 @@ def fixes_state(folder, root, web):
     return result
 
 
-# A layout check keeps its own reports, so it never replaces the playtest's.
+# A layout check keeps its own reports, so it never replaces the playtest's,
+# and one record of what it proved of each text box (util/playtest/boxes).
 LAYOUT_POINTER = "layout-check.json"
 LAYOUT_STORAGE = "layout-check"
+LAYOUT_RECORD = "layout-boxes.json"
 
 
 def run_layout(plan, log):
@@ -284,6 +286,7 @@ def run_layout(plan, log):
         plan["options"]["widths"],
         log=log,
         stopped=getattr(log, "stopped", lambda: False),
+        record=folder / LAYOUT_RECORD,
     )
     write_json(
         folder / LAYOUT_POINTER,
@@ -293,6 +296,8 @@ def run_layout(plan, log):
     return {
         "probes": len(result["probes"]),
         "fit": sum(probe["fits"] for probe in result["probes"]),
+        "boxes": len(result.get("boxes", [])),
+        "shown": result.get("shown", 0),
     }
 
 

@@ -109,6 +109,18 @@ _MARKER = re.compile(r"^_ABL")
 MARKED_WIDTH = 100
 
 
+def marked(row: str) -> bool:
+    """Whether a message starting with *row* is marked for a plugin, which
+    wraps it to MARKED_WIDTH, not to a Line widths entry."""
+    return bool(_MARKER.match(row))
+
+
+def name_codes(text: str) -> list[str]:
+    """The name window codes in *text*, such as ``\\n<Mika>``, each shown in
+    a name box of its own rather than on the message's line."""
+    return _NAME_WINDOW.findall(text)
+
+
 def drawn_text(text: str) -> str:
     """The characters *text* draws on one line of a window: name windows,
     alignment and other codes draw nothing there, while names, icons and
@@ -1153,7 +1165,7 @@ def _command_slots(commands: list, pointer: str, layout: Layout, reading=None) -
                 first = rows[0]
                 params = commands[first]["parameters"]
                 shown = box
-                if block.kind == blocks.MESSAGE and _MARKER.match(params[0]):
+                if block.kind == blocks.MESSAGE and marked(params[0]):
                     shown = replace(box, width=MARKED_WIDTH, area=None)
                 run = tuple(commands[at]["parameters"] for at in rows)
                 slots.append((first, _Slot(
@@ -1287,6 +1299,29 @@ def fit_document(
     report.changes.reverse()
     report.misfits.reverse()
     return report
+
+
+def fitted_lines(document, file_name: str) -> Iterator[tuple[str, str]]:
+    """Each line DazedTL fits in *document* outside a message window, with
+    the Line widths entry its box takes (:attr:`Box.area`): descriptions,
+    profiles, nicknames and the note tags it wraps, Japanese or translated,
+    so the layout check can tell which entry a line a window draws is
+    fitted to."""
+    for slot in _slots(document, file_name, Layout.from_widths(None)):
+        value = slot.read()
+        if slot.box.kind in ("message", "scroll", "variable") or not slot.box.area:
+            continue
+        if not isinstance(value, str):
+            continue
+        texts = (
+            [body for _start, _end, body, _structured in _note_bodies(value)]
+            if slot.box.kind == "note"
+            else [value]
+        )
+        for text in texts:
+            for line in _rendered_lines(text):
+                if line.strip():
+                    yield slot.box.area, line
 
 
 def drawn_characters(document, file_name: str) -> Counter[str]:
