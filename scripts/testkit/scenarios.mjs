@@ -1000,6 +1000,17 @@ const twoWays = (open, change) => [
     );
     await page.waitText("I checked it myself");
     await page.shot(path.join(state.work, "logs", "launch-neither-way.png"));
+    // The smallest window, which the restart below gives back its size.
+    await page.resize(900, 520, {
+      root: state.root,
+      inspect: state.app.inspect,
+    });
+    await page.evaluate(
+      `[...document.querySelectorAll("strong")].find((item) => item.textContent === "Launch check")?.scrollIntoView({ block: "center" })`,
+    );
+    await page.shot(
+      path.join(state.work, "logs", "launch-neither-way-small.png"),
+    );
     page = await restart(() => {
       delete state.env.DAZEDTL_TEST_SCREEN;
     });
