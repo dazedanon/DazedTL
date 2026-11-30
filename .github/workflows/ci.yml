@@ -56,8 +56,9 @@ jobs:
           # Windows most of all. Linux, which took 22 s on 2026-11-29, gets
           # about twice its runtime; Windows, whose 2-core runner is CPU-bound
           # and took 127-172 s with one commit ranging 141-168 s (2026-11-09),
-          # gets 240 s.
-          DAZEDTL_TEST_BUDGET: ${{ runner.os == 'Windows' && 240 || 45 }}
+          # and 128-232 s once the launch check's window tests grew
+          # (2026-11-30), gets 270 s, the user's choice.
+          DAZEDTL_TEST_BUDGET: ${{ runner.os == 'Windows' && 270 || 45 }}
       # The launch check's tests open real windows: on the desktop on
       # Windows, inside the suite above, and here on a private X server, as
       # a step of their own, since starting and closing a dozen programs
