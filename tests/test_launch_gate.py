@@ -384,25 +384,32 @@ class LaunchGateTests(unittest.TestCase):
         )
 
     def test_a_look_that_tried_both_ways_compares_each_way_with_its_own(self):
-        # Plan section 8: a hidden display first, then the real screen; each
+        self.both_ways("hidden display")
+
+    def test_a_hidden_desktop_and_the_real_screen_follow_the_same_rules(self):
+        # Windows 10 and later, by the one rule.
+        self.both_ways("hidden desktop")
+
+    def both_ways(self, way):
+        # Plan section 8: a hidden way first, then the real screen; each
         # way compares only with an untouched look taken the same way.
         hidden = {
             **BLANK,
-            "screen": "hidden display",
+            "screen": way,
             "picture": {**BLANK["picture"], "print": printed(10)},
             "took": 9.0,
         }
         real = {**SEEN, "screen": "real screen"}
-        both = {**real, "summary": "Hidden display: Blank. Real screen: Drew."}
+        both = {**real, "summary": f"{way.capitalize()}: Blank. Real screen: Drew."}
         self.check(UNTOUCHED, {**both, "tried": [hidden, real]})
         ways = self.record()["steps"][UNTOUCHED]["ways"]
-        self.assertEqual(set(ways), {"hidden display", "real screen"})
+        self.assertEqual(set(ways), {way, "real screen"})
         self.assertEqual(
-            (ways["hidden display"]["print"], ways["real screen"]["print"]),
+            (ways[way]["print"], ways["real screen"]["print"]),
             (printed(10), printed(90)),
         )
-        # Blank on the hidden display, the real screen locked: compared with
-        # the hidden display's own untouched look, and the report names it.
+        # Blank on the hidden way, the real screen locked: compared with the
+        # hidden way's own untouched look, and the report and the row name it.
         locked = {
             "outcome": "cannot-look",
             "summary": "DazedTL cannot look at windows here: the real screen is "
@@ -411,19 +418,20 @@ class LaunchGateTests(unittest.TestCase):
             "dark": "locked",
         }
         saw = self.check(FINAL, {**hidden, "tried": [hidden, locked]}, ["New Game"])
-        self.assertEqual(self.waits, {"hidden display": 9.0, "real screen": 6.0})
+        self.assertEqual(self.waits, {way: 9.0, "real screen": 6.0})
         self.assertEqual(saw["state"], "blank")
-        self.assertEqual(saw["where"][-1], "hidden display")
+        self.assertEqual(saw["where"][-1], way)
+        self.assertEqual(self.step(FINAL)["way"], way)
         self.assertEqual(
             saw["compared"]["facts"][-1],
             "Its picture is the same as the untouched game's.",
         )
-        self.assertIn("only on a hidden display", saw["next"])
+        self.assertIn(f"only on a {way}", saw["next"])
         self.assertIn("don't tell the user", saw["next"])
         # The helper prints what each way returned, without the prints.
         self.assertEqual(
             [(entry["screen"], entry["outcome"]) for entry in saw["tried"]],
-            [("hidden display", "seen"), ("real screen", "cannot-look")],
+            [(way, "seen"), ("real screen", "cannot-look")],
         )
         self.assertFalse(any("print" in entry for entry in saw["tried"]))
         # A look that tried both ways counts once.
@@ -457,23 +465,24 @@ class LaunchGateTests(unittest.TestCase):
         # screen's untouched look alone.
         saw = self.check(FINAL, {**both, "tried": [hidden, real]})
         self.assertEqual(saw["where"][-1], "real screen")
+        self.assertEqual(self.step(FINAL)["way"], "")
         self.assertEqual(
             saw["compared"]["facts"][-1],
             "Its picture is the same as the untouched game's.",
         )
-        self.assertNotIn("hidden display", saw["next"])
+        self.assertNotIn(way, saw["next"])
         self.assertEqual(self.record()["steps"][FINAL]["looks"], 3)
         # Neither way could look: each reason is the assistant's to report.
         saw = self.check(
             CANARY,
-            {**locked, "tried": [{**locked, "screen": "hidden display"}, locked]},
+            {**locked, "tried": [{**locked, "screen": way}, locked]},
         )
         self.assertEqual(saw["state"], "could-not-look")
         self.assertIn("each reason", saw["next"])
 
-    def test_the_records_name_for_a_hidden_display_is_game_launchs(self):
+    def test_the_records_names_for_the_hidden_ways_are_game_launchs(self):
         # launch_check keeps its own copy, so it never loads game_launch.
-        self.assertEqual(launch_check.HIDDEN, game_launch.HIDDEN)
+        self.assertEqual(launch_check.HIDDEN_WAYS, game_launch.HIDDEN_WAYS)
 
     def record(self):
         return approval.opened(

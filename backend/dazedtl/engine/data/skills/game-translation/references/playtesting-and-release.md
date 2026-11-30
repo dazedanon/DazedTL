@@ -45,8 +45,8 @@ What you do with it:
 - A look runs only while nothing else does in DazedTL, and gives way to whatever you or the user start there: it is stopped, the game it started is closed, and the other work goes ahead.
   A stopped look prints **Not looked** with the reason; it says nothing about the game and counts as no look, so ask again when you still need it.
   Asked for while other work runs, such as an API run, `launch-check` prints that it did not look; leave that work running and ask again once it has ended.
-- On KDE Plasma a look tries a hidden display of its own first, which nobody sees, then the real screen while it is on and unlocked; `where` names the way its fact comes from, and `tried` what each way returned.
-  Leave a blank picture or a missing window seen only on a hidden display alone until the real screen shows the same, and when neither way could look, report each way's reason.
+- On KDE Plasma a look tries a hidden display of its own first, and on Windows a hidden desktop, which nobody sees, then the real screen while it is on and unlocked; `where` names the way its fact comes from, and `tried` what each way returned.
+  Leave a blank picture or a missing window seen only on a hidden display or a hidden desktop alone until the real screen shows the same, and when neither way could look, report each way's reason.
 - A later look the same way as the untouched game's adds `compared`: its window's size, its seconds and whether its picture is the same, as plain facts for you to judge; after an official update there is nothing to compare with.
 - Nothing stands in for a look: no simulated start, no start of the engine or player without the game's own launcher, no capture of your own, no note in `status.md`.
 

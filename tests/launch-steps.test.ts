@@ -38,19 +38,12 @@ test("a step shows its look's fact, and the user's own words over any of them", 
   assert.deepEqual(launchStanding(none), { status: "Not looked", at: null });
 });
 
-test("the row names a hidden display its fact came from, never the real screen or the user's words", () => {
-  const where = (way: string) => ["the working folder", "this computer", way];
-  const hidden = look("Blank picture", { where: where("hidden display") });
-  assert.equal(launchWay(hidden), "hidden display");
+test("the row names the hidden way its fact came from, never over the user's words", () => {
+  const hidden = look("Blank picture", { way: "hidden desktop" });
+  assert.equal(launchWay(hidden), "hidden desktop");
+  assert.equal(launchWay(look("Blank picture", { way: "" })), "");
   assert.equal(
-    launchWay(look("Blank picture", { where: where("real screen") })),
-    "",
-  );
-  assert.equal(launchWay(look("Blank picture", { where: [], answer })), "");
-  assert.equal(
-    launchWay(
-      look("Blank picture", { where: where("hidden display"), answer }),
-    ),
+    launchWay(look("Blank picture", { way: "hidden desktop", answer })),
     "",
   );
 });

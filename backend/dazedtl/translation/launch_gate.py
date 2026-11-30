@@ -43,10 +43,11 @@ the count again.
 The untouched game's look is kept for each way of looking, stamped with the
 version of the original's files; a later look the same way waits at least as
 long as it took and adds plain facts comparing the two (`_compared`), on
-which no status depends. A look that tried a hidden display and the real
-screen (game_launch) keeps what each way returned, counts as one look, and
-keeps each way's untouched look for that way alone. What a hidden display
-alone saw, a blank picture or no window, is not acted on until the real
+which no status depends. A look that tried a hidden way, a hidden display or
+a hidden desktop, and the real screen (game_launch) keeps what each way
+returned, counts as one look, and keeps each way's untouched look for that
+way alone. What a hidden way alone saw, a blank picture or no window, which
+may be that way's and not the game's, is not acted on until the real
 screen shows the same (`HIDDEN_ONLY`), and while the real screen is still
 locked or off its record answers the assistant's ask, since a new look would
 see no more there and the second look is kept for the real screen.
@@ -151,11 +152,11 @@ _records = Digests(limit=64)
 
 
 # What a look's report on its way of looking asks of an assistant, in both
-# methods' texts: a look tries a hidden display first where there is one.
+# methods' texts: a look tries a hidden way first where there is one.
 HIDDEN_ONLY = (
     "Leave a blank picture or a missing window seen only on a hidden display "
-    "alone until the real screen shows the same, and when DazedTL could look "
-    "neither way, report the reason it gives for each."
+    "or a hidden desktop alone until the real screen shows the same, and when "
+    "DazedTL could look neither way, report the reason it gives for each."
 )
 
 
@@ -361,7 +362,7 @@ def asked(workspace, project_id, source, step, texts, executable, paths, again):
     no game, else None: while what the step's look saw is unchanged, its
     record answers when a window drew and stayed in it, unless *again*
     forces a look, and whatever it holds once LOOKS looks were started.
-    A blank picture or no window seen only on a hidden display answers too,
+    A blank picture or no window seen only on a hidden way answers too,
     unless *again*, while the real screen is still as locked or off as kept
     it from that look (`_held`). *texts* named anew replace the record's, to
     be read in its picture anew. A record from before looks were counted
@@ -399,7 +400,7 @@ def asked(workspace, project_id, source, step, texts, executable, paths, again):
     elif why == "dark":
         said = (
             f"DazedTL started nothing: the last look at {NAMES[step]}, made at "
-            f"{at}, saw this only on a hidden display, and the real screen is still "
+            f"{at}, saw this only on a {check['screen']}, and the real screen is still "
             f"{dark}, so a new look would see no more. Leave it alone, say so in "
             f"your report and go on; {_real_later(step, saved)}"
         )
@@ -421,11 +422,11 @@ def asked(workspace, project_id, source, step, texts, executable, paths, again):
 
 def _held(check, state):
     """Why the real screen still cannot be looked at, "locked" or "off", when
-    *check* saw a blank picture or no window only on a hidden display, the
-    real screen not tried for being so; else ""."""
+    *check* saw a blank picture or no window only on a hidden way, the real
+    screen not tried for being so; else ""."""
     if (
         state not in ("blank", "no-window")
-        or check.get("screen") != launch_check.HIDDEN
+        or check.get("screen") not in launch_check.HIDDEN_WAYS
     ):
         return ""
     if not any(entry.get("dark") for entry in check.get("tried") or []):
@@ -817,6 +818,10 @@ def _view(step, saved, source):
         ]
         if "screen" in check
         else [],
+        # A blank picture there is read as that way's, not the build's.
+        "way": check["screen"]
+        if check.get("screen") in launch_check.HIDDEN_WAYS
+        else "",
         "picture": bool(check and saved.get("picture")),
         "texts": saved.get("texts", []),
         "unread": _unread(saved) if check else [],
@@ -885,9 +890,10 @@ def _next(step, saved, source):
             f"{read}, or --looked with none when none is there. The title is none "
             f"of them. Look for {unread}."
         )
-    if state in ("blank", "no-window") and check.get("screen") == launch_check.HIDDEN:
+    way = check.get("screen")
+    if state in ("blank", "no-window") and way in launch_check.HIDDEN_WAYS:
         return (
-            "DazedTL saw this only on a hidden display, and the summary says why "
+            f"DazedTL saw this only on a {way}, and the summary says why "
             "the real screen did not look: leave it alone, and don't tell the user "
             "it is the game's, until the real screen shows the same. Say so in your "
             f"report and go on; {_real_later(step, saved)}"
@@ -908,7 +914,7 @@ def _next(step, saved, source):
 
 def _real_later(step, saved):
     """When a look of the real screen comes, after one that saw only a
-    hidden display: at the next ask once the real screen is on and unlocked,
+    hidden way: at the next ask once the real screen is on and unlocked,
     unless the step's looks are spent."""
     if saved.get("looks", 0) >= LOOKS:
         return (

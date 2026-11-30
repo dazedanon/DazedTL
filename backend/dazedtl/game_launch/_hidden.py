@@ -35,10 +35,8 @@ outlives its look. Every wait here has a limit and asks whether to stop.
 `dark` says whether the real screen can be looked at now: it is "locked"
 behind its lock screen, or "off" while every screen it drives sleeps.
 
-DAZEDTL_TEST_HIDDEN_FAILS stands in for a hidden display that cannot start,
-its value the reason, and DAZEDTL_TEST_SCREEN, "locked" or "off", for the real
-screen's state, so the test scenarios reach both ways' reports on any Linux
-desktop (`twoWays` in scripts/testkit/scenarios.mjs).
+The test scenarios' stand-ins (_model HIDDEN_FAILS) offer a hidden display on
+any Linux desktop and stand in for one that cannot start.
 """
 
 import json
@@ -56,7 +54,7 @@ from pathlib import Path
 
 from dazedtl import system
 
-from ._model import CannotLook, environment
+from ._model import HIDDEN_FAILS, CannotLook, environment, hidden_fails
 
 TOOLS = ("kwin_wayland", "Xwayland", "dbus-daemon", "dbus-send")
 KEEPER = Path(__file__).with_name("_keeper.py")
@@ -111,14 +109,12 @@ BUS = """<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-Bus Bus Configuration
   </policy>
 </busconfig>
 """
-STAND_IN = "DAZEDTL_TEST_HIDDEN_FAILS"
-SCREEN_STAND_IN = "DAZEDTL_TEST_SCREEN"
 
 
 def offered():
     """Whether a look here may use a hidden display: a scenario's stand-in
     says so on any Linux desktop."""
-    return bool(os.environ.get(STAND_IN))
+    return bool(os.environ.get(HIDDEN_FAILS))
 
 
 def wayland_driver(variables):
@@ -135,9 +131,6 @@ def dark():
     """Why the real screen cannot be looked at now: "locked" behind its lock
     screen, "off" while every screen KWin drives sleeps, else "", also when
     it cannot be told."""
-    stood = os.environ.get(SCREEN_STAND_IN, "")
-    if stood in {"locked", "off"}:
-        return stood
     if "boolean true" in _ask(
         "org.freedesktop.ScreenSaver",
         "/ScreenSaver",
@@ -433,9 +426,7 @@ class Display:
         # The keeper's process group, which holds the display's processes,
         # and its KWin.
         self.group = self.compositor = 0
-        stood = os.environ.get(STAND_IN)
-        if stood:
-            raise CannotLook(stood)
+        hidden_fails()
         missing = [tool for tool in TOOLS if not shutil.which(tool)]
         if missing:
             raise CannotLook(

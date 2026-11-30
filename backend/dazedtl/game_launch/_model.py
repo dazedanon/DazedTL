@@ -1,11 +1,30 @@
-"""What the desktops of game_launch share: a window, a start, and the two
-ways a look ends before any window is read."""
+"""What the desktops of game_launch share: a window, a start, the two ways a
+look ends before any window is read, and the test scenarios' stand-ins.
+
+DAZEDTL_TEST_HIDDEN_FAILS stands in for a hidden way that cannot start, its
+value the reason, and DAZEDTL_TEST_SCREEN, "locked" or "off", for the real
+screen's state, so the test scenarios reach both ways' reports (`twoWays` in
+scripts/testkit/scenarios.mjs): on Linux the first also offers a hidden
+display on any desktop.
+"""
 
 import os
 import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+
+HIDDEN_FAILS = "DAZEDTL_TEST_HIDDEN_FAILS"
+SCREEN_STATE = "DAZEDTL_TEST_SCREEN"
+
+
+def hidden_fails():
+    """Raises CannotLook with the scenarios' reason for a hidden way that
+    cannot start, when one stands in."""
+    stood = os.environ.get(HIDDEN_FAILS)
+    if stood:
+        raise CannotLook(stood)
+
 
 # What DazedTL adds to its own processes, which no double-click carries.
 OWN_VARIABLES = ("PYTHON", "DAZEDTL_", "ELECTRON_", "CHROME_", "NODE_", "NPM_")

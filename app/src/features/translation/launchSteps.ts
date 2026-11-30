@@ -31,14 +31,12 @@ export const launchStanding = (step: LaunchStep): PackagedLaunch =>
     : { status: step.status, at: step.checked_at };
 
 /**
- * The way a look's fact came from, which the row names beside it when it is
- * not the real screen: a blank picture on a hidden display is read as that,
- * not as the build (screen checks plan, section 8).
+ * The way nobody sees that a look's fact came from, which the row names beside
+ * it: a blank picture on a hidden display or a hidden desktop is read as that,
+ * not as the build (screen checks plan, section 8). The user's own words name
+ * none.
  */
-export const launchWay = (step: LaunchStep) =>
-  !step.answer && step.where.at(-1) === "hidden display"
-    ? "hidden display"
-    : "";
+export const launchWay = (step: LaunchStep) => (step.answer ? "" : step.way);
 
 /**
  * What a look made after the user's override saw, which the row says beside

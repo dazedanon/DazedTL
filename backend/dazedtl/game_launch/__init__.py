@@ -20,28 +20,33 @@ with a sentence a person can act on.
 
 Each answer names its `screen`, the way it looked: the display of the
 session DazedTL runs in is the "real screen", whether or not that display is
-a virtual one, as a test's is; a "hidden display" is one a look starts for
-itself, nowhere on the desktop.
+a virtual one, as a test's is; a "hidden display" (KDE Plasma) or a "hidden
+desktop" (Windows) is one a look starts for itself, which nobody sees
+(HIDDEN_WAYS).
 
 Two ways. On KDE Plasma's Wayland session a look tries a hidden display
-first (_hidden), so nothing opens on the desktop and the screen may be off or
-locked, and the real screen second, when the hidden display could not look
-or got no window that drew and stayed, and only while the real screen is on
-and unlocked (screen checks plan, section 8). `tried` lists what each way
-returned, in order, a real screen not tried with its state (`dark`, which
-`dark()` reads now); the answer is the way whose window drew and stayed,
-else one whose window drew, else what the last way that could look
-returned, its summary then giving each way's. Elsewhere, and on Windows, the
-real screen is the one way, and a look answers as it always has. A game
-already running, or a start refused before anything ran, answers for every
-way at once, its `screen` empty.
+first (_hidden), and on Windows 10 and later a desktop of its own (_windows),
+so nothing opens on the user's screen and it may be off or locked; it tries
+the real screen second, when the hidden way could not look or got no window
+that drew and stayed, and only while the real screen is on and unlocked
+(screen checks plan, section 8). `tried` lists what each way returned, in
+order, a real screen not tried with its state (`dark`, which `dark()` reads
+now); the answer is the way whose window drew and stayed, else one whose
+window drew, else what the last way that could look returned, its summary
+then giving each way's. Elsewhere the real screen is the one way, and a look
+answers as it always has. A game already running, or a start refused before
+anything ran, answers for every way at once, its `screen` empty.
 
 What it promises, whatever the desktop (the modules beside this one say how
 each keeps them):
 
 - The game starts as its user starts it: through the application this
   desktop opens the file with, in the session's own environment, never
-  through a stand-in start that skips the launcher or its hooks.
+  through a stand-in start that skips the launcher or its hooks. On a
+  hidden desktop Windows runs the program itself, as a double-click does
+  once nothing asks first, and a program something would ask about is left
+  to the real screen.
+- Nothing a look started outlives it on a way nobody sees, whatever ends it.
 - Only a window of a process that runs the game's own files is read, and
   only that window's picture is saved, whatever else is on the screen.
 - It ends only processes that appeared after its own start and run the
@@ -72,9 +77,18 @@ from PIL import Image, ImageChops, ImageStat
 
 from dazedtl import system
 
-from ._model import CannotLook, NotStarted
+from ._model import SCREEN_STATE, CannotLook, NotStarted
 
-__all__ = ["BLANK", "HIDDEN", "SCREEN", "alike", "dark", "look"]
+__all__ = [
+    "BLANK",
+    "DESKTOP",
+    "HIDDEN",
+    "HIDDEN_WAYS",
+    "SCREEN",
+    "alike",
+    "dark",
+    "look",
+]
 
 # How long a game has to show its first window.
 WINDOW_SECONDS = 90
@@ -112,9 +126,13 @@ PRINT = (64, 36)
 # The ways a look is made, each named for the display it reads.
 SCREEN = "real screen"
 HIDDEN = "hidden display"
+DESKTOP = "hidden desktop"
+# The ways nobody sees, whose blank picture or missing window says nothing
+# of the game until the real screen shows the same.
+HIDDEN_WAYS = (HIDDEN, DESKTOP)
 # What every answer of a look that could not look starts with.
 CANNOT = "DazedTL cannot look at windows here: "
-# Why the real screen is not tried after a hidden display, by `dark`.
+# Why the real screen is not tried after a hidden way, by `dark`.
 DARK = {
     "locked": "the real screen is locked, so DazedTL did not look there",
     "off": "the real screen is off, so DazedTL did not look there",
@@ -128,11 +146,24 @@ def _ways():
 
         if _linux.hidden_display():
             return (HIDDEN, SCREEN)
+    elif os.name == "nt":
+        from . import _windows
+
+        if _windows.hidden_desktop():
+            return (DESKTOP, SCREEN)
     return (SCREEN,)
 
 
 def _dark():
-    """Why the real screen cannot be looked at now, one of DARK, or ""."""
+    """Why the real screen cannot be looked at now, one of DARK, or "": as
+    the test scenarios' stand-in says, else as this system reads it."""
+    stood = os.environ.get(SCREEN_STATE, "")
+    if stood in DARK:
+        return stood
+    if os.name == "nt":
+        from . import _windows
+
+        return _windows.dark()
     from . import _linux
 
     return _linux.dark()
@@ -140,7 +171,7 @@ def _dark():
 
 def dark():
     """Why a look here would not try the real screen now, one of DARK's
-    keys, or "": only where a hidden display comes first."""
+    keys, or "": only where a hidden way comes first."""
     return _dark() if len(_ways()) > 1 else ""
 
 
@@ -154,6 +185,8 @@ def _desktop(root, way=SCREEN, stopped=lambda: False, progress=lambda _message: 
             return Desktop(root, hidden=lambda plan: Display(plan, stopped, progress))
     elif os.name == "nt":
         from ._windows import Desktop
+
+        return Desktop(root, hidden=way == DESKTOP)
     else:
         raise CannotLook("it reads game windows on Windows and Linux only")
     return Desktop(root)
@@ -332,7 +365,7 @@ def _look(
                 "desktop": desktop.name,
             }, True
         except CannotLook as error:
-            # A hidden display that is not used or did not start; no game ran.
+            # A hidden way that is not used or did not start; no game ran.
             return {
                 "outcome": "cannot-look",
                 "summary": f"{CANNOT}{error}.",
@@ -350,7 +383,7 @@ def _look(
             try:
                 found, picture = _watch(desktop, name, stopped, progress, least)
             except CannotLook as error:
-                # The hidden display cannot show this game, or ended.
+                # The hidden way cannot show this game, or ended.
                 found, picture = (
                     {"outcome": "cannot-look", "summary": f"{CANNOT}{error}."},
                     None,

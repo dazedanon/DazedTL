@@ -1099,20 +1099,23 @@ const standInWindow = (state, window) =>
   );
 
 /**
- * A look where a hidden display comes first, as on KDE Plasma's Wayland
- * session, the hidden display and the real screen's state stood in for
- * (game_launch/_hidden): one that could look neither way tells the user each
- * way's reason, and one made on the real screen names it and says why the
- * hidden display did not. `open` shows the launch check's row, and `change`
- * changes the build, so a look is due and the user's answer ends. The hidden
- * display is Linux's alone, so elsewhere this checks nothing.
+ * A look where a hidden way comes first, a hidden display as on KDE Plasma's
+ * Wayland session or a hidden desktop as on Windows 10 and later, with that
+ * way and the real screen's state stood in for (game_launch/_model): one that
+ * could look neither way tells the user each way's reason, and one made on the
+ * real screen names it and says why the hidden way did not. `open` shows the
+ * launch check's row, and `change` changes the build, so a look is due and the
+ * user's answer ends. Elsewhere there is no hidden way, so this checks nothing.
  */
 const twoWays = (open, change) => [
-  "Where a hidden display comes first, a look that could look neither way gives each way's reason, and one made on the real screen names it and says why the hidden display did not",
+  "Where a hidden way comes first, a look that could look neither way gives each way's reason, and one made on the real screen names it and says why the hidden way did not",
   async ({ state, restart }) => {
-    if (process.platform !== "linux") return;
-    const reason = "the hidden display did not start: it stands in here";
-    const said = "The hidden display did not start: it stands in here.";
+    const way = { linux: "hidden display", win32: "hidden desktop" }[
+      process.platform
+    ];
+    if (!way) return;
+    const reason = `the ${way} did not start: it stands in here`;
+    const said = `The ${way} did not start: it stands in here.`;
     let page = await restart(() => {
       state.env = {
         ...state.env,
@@ -3910,7 +3913,7 @@ export const scenarios = {
   },
   "guided-launch-check": {
     description:
-      "A Guided project whose game's program is the stand-in window: the assistant follows the copied names & glossary task, whose first step runs the launch check its LAUNCH names on the untouched game and records what it read. Translated, Release shows the finished build's launch check as Not looked, and opening it and building a patch start no game; Check now looks at the working folder, an assistant given the task Release copies reads a named word in its picture (Translation seen), and one given Text QA's MV/MZ final check names another it does not see (Translation not shown). A hidden window then could not look: the row says why with the overrides, Continue without it quiets that for the next build's look until Tell me when it can't look, and I checked it myself answers. On Linux, with a hidden display stood in that cannot start and the real screen locked, a look gives each way's reason with the overrides, and with the real screen on it looks there, Details naming the real screen and why the hidden display did not.",
+      "A Guided project whose game's program is the stand-in window: the assistant follows the copied names & glossary task, whose first step runs the launch check its LAUNCH names on the untouched game and records what it read. Translated, Release shows the finished build's launch check as Not looked, and opening it and building a patch start no game; Check now looks at the working folder, an assistant given the task Release copies reads a named word in its picture (Translation seen), and one given Text QA's MV/MZ final check names another it does not see (Translation not shown). A hidden window then could not look: the row says why with the overrides, Continue without it quiets that for the next build's look until Tell me when it can't look, and I checked it myself answers. On Linux and Windows, with a hidden way stood in that cannot start and the real screen locked, a look gives each way's reason with the overrides, and with the real screen on it looks there, Details naming the real screen and why the hidden way did not.",
     steps: () => [
       open,
       ...setup,
@@ -4083,7 +4086,7 @@ export const scenarios = {
   },
   "assistant-launch-gate": {
     description:
-      "An Assistant-led Live API project whose game's program is the stand-in window: the untouched game draws nothing, the canary's window is hidden as behind a locked screen and then shows a Japanese title and picture, each reported as its fact while the estimate is approved and translates the game and Progress shows neither look; asked again with its files unchanged, the canary answers from its record until --again looks. Then the patch is packaged with no look, one that could not look, a game that does not start, a blank picture, a window that drew and closed, and one in which no named word was read, each kept in its record, the third look at the same build starting nothing until the user's Check again, and Progress shows the fact, the user's own look and their override, which a change to the build ends. On Linux, with a hidden display stood in that cannot start and the real screen locked, a look gives each way's reason with the overrides, and with the real screen on it looks there, Details naming the real screen and why the hidden display did not.",
+      "An Assistant-led Live API project whose game's program is the stand-in window: the untouched game draws nothing, the canary's window is hidden as behind a locked screen and then shows a Japanese title and picture, each reported as its fact while the estimate is approved and translates the game and Progress shows neither look; asked again with its files unchanged, the canary answers from its record until --again looks. Then the patch is packaged with no look, one that could not look, a game that does not start, a blank picture, a window that drew and closed, and one in which no named word was read, each kept in its record, the third look at the same build starting nothing until the user's Check again, and Progress shows the fact, the user's own look and their override, which a change to the build ends. On Linux and Windows, with a hidden way stood in that cannot start and the real screen locked, a look gives each way's reason with the overrides, and with the real screen on it looks there, Details naming the real screen and why the hidden way did not.",
     steps: () => [
       standInGame,
       [
@@ -4128,7 +4131,10 @@ export const scenarios = {
           standInWindow(state, { title: "聖女", hidden: true });
           const saw = await launchStep(page, state, "canary", ...texts);
           console.log(`\n  ${saw.status}: ${saw.summary}`);
-          if (saw.status !== "Could not look" || !saw.hidden)
+          // Tried two ways, each one's summary says why it saw nothing.
+          const unseen =
+            saw.hidden || saw.tried?.every((entry) => entry.hidden);
+          if (saw.status !== "Could not look" || !unseen)
             throw new Error(`Not a look at nothing: ${JSON.stringify(saw)}`);
           await assistant(page, state, "organize", "--complete");
           await page.waitText("Approve and start Live");

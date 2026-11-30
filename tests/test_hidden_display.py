@@ -32,7 +32,7 @@ from dazedtl import game_launch
 
 LINUX = sys.platform.startswith("linux")
 if LINUX:
-    from dazedtl.game_launch import _hidden, _linux
+    from dazedtl.game_launch import _hidden, _linux, _model
     from dazedtl.game_launch._model import CannotLook, Start
     from dazedtl.game_launch._x11 import X11
 
@@ -126,7 +126,7 @@ class ReadingTests(unittest.TestCase):
         stood = mock.patch.dict(os.environ)
         stood.start()
         self.addCleanup(stood.stop)
-        for name in (_hidden.STAND_IN, _hidden.SCREEN_STAND_IN):
+        for name in (_model.HIDDEN_FAILS, _model.SCREEN_STATE):
             os.environ.pop(name, None)
 
     def test_the_real_screen_reads_as_locked_off_or_neither_without_touching_it(self):
@@ -149,9 +149,9 @@ class ReadingTests(unittest.TestCase):
         # A session that says nothing, as one without KWin, is not dark.
         with mock.patch.object(_hidden, "_ask", asked({})):
             self.assertEqual(_hidden.dark(), "")
-        # The test scenarios' stand-in.
-        os.environ[_hidden.SCREEN_STAND_IN] = "off"
-        self.assertEqual(_hidden.dark(), "off")
+        # The test scenarios' stand-in, which a look reads on either system.
+        os.environ[_model.SCREEN_STATE] = "off"
+        self.assertEqual(game_launch._dark(), "off")
 
     def test_the_desktop_is_its_active_screen_on_the_card_that_drives_it(self):
         replies = {
@@ -188,7 +188,7 @@ class RefusalTests(unittest.TestCase):
         stood = mock.patch.dict(os.environ, {"XDG_RUNTIME_DIR": scratch.name})
         stood.start()
         self.addCleanup(stood.stop)
-        for name in (_hidden.STAND_IN, _hidden.WAYLAND_DRIVER, *_hidden.CARDS):
+        for name in (_model.HIDDEN_FAILS, _hidden.WAYLAND_DRIVER, *_hidden.CARDS):
             os.environ.pop(name, None)
         for patched in (
             mock.patch.object(_hidden, "TOOLS", ()),

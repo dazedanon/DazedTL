@@ -2284,6 +2284,7 @@ export type LaunchStep = {
   checked_at: string | null;
   executable: string;
   where: string[];
+  way: string;
   picture: boolean;
   texts: string[];
   unread: string[];

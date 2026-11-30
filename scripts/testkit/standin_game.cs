@@ -10,9 +10,55 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
+using System.Runtime.InteropServices;
+using System.Text;
 using System.Threading;
 using System.Web.Script.Serialization;
 using System.Windows.Forms;
+
+// Starts the game on a desktop it names, as a launcher does that hands the
+// start to a program already running on the real desktop.
+static class Handed
+{
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    struct Startup
+    {
+        public int Size;
+        public string Reserved, Desktop, Title;
+        public int X, Y, Width, Height, Columns, Rows, Fill, Flags;
+        public short Show, Reserved2;
+        public IntPtr Reserved3, Input, Output, Error;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct Started
+    {
+        public IntPtr Process, Thread;
+        public int Pid, Tid;
+    }
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    static extern bool CreateProcess(
+        string application, StringBuilder command, IntPtr processAttributes,
+        IntPtr threadAttributes, bool inherit, int flags, IntPtr environment,
+        string folder, ref Startup startup, out Started started);
+
+    [DllImport("kernel32.dll")]
+    static extern bool CloseHandle(IntPtr handle);
+
+    public static void Start(string program, string desktop)
+    {
+        var startup = new Startup { Size = Marshal.SizeOf(typeof(Startup)), Desktop = desktop };
+        Started started;
+        if (!CreateProcess(
+            program, new StringBuilder("\"" + program + "\" --handed"), IntPtr.Zero,
+            IntPtr.Zero, false, 0, IntPtr.Zero, Path.GetDirectoryName(program),
+            ref startup, out started))
+            throw new System.ComponentModel.Win32Exception();
+        CloseHandle(started.Process);
+        CloseHandle(started.Thread);
+    }
+}
 
 static class StandinGame
 {
@@ -39,6 +85,12 @@ static class StandinGame
             settings = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(
                 File.ReadAllText(described));
         if (settings.ContainsKey("exit")) return Setting(settings, "exit", 0);
+        string hands = Setting(settings, "hands", "");
+        if (hands != "" && !(arguments.Length == 1 && arguments[0] == "--handed"))
+        {
+            Handed.Start(program, hands);
+            return 0;
+        }
         string unpacked = arguments.Length == 2 && arguments[0] == "--player" ? arguments[1] : null;
         if (Setting(settings, "unpacks", false) && unpacked == null)
         {

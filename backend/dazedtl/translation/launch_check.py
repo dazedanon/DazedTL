@@ -39,8 +39,9 @@ CAPTURE = FOLDER + "/capture.png"
 FRESH = FOLDER + "/capture.new.png"
 VERSION = 1
 OUTCOMES = ("seen", "no-window", "not-started", "running", "cannot-look")
-# game_launch's name for a look made on a hidden display, not the real screen.
-HIDDEN = "hidden display"
+# game_launch's names for the ways nobody sees, not the real screen: a hidden
+# display on KDE Plasma, a hidden desktop on Windows.
+HIDDEN_WAYS = ("hidden display", "hidden desktop")
 OUTDATED = "The game's translated files have changed since this check; check again."
 # Programs beside a game that are not the game: installers, settings tools
 # and crash reporters.

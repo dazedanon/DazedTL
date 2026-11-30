@@ -832,6 +832,9 @@ class LaunchStep(TypedDict):
     # a look, and `where` for one from before its screen was kept.
     executable: str
     where: list[str]
+    # The way nobody sees that its fact came from, which the row names beside
+    # it; "" for the real screen and a look that names no way.
+    way: str
     # Whether its picture is kept, for project_launch_picture.
     picture: bool
     # The translated texts to look for, and those not read in its picture.

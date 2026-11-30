@@ -23,6 +23,9 @@ every key optional:
   and exits; the player removes the folder when it closes by itself.
 - "closes": seconds after which the window's game ends by itself.
 - "exit": a number ends the program with that exit code at once.
+- "hands": on Windows, a desktop such as "WinSta0\\Default" the launcher
+  starts the game on before it exits, as one that hands the start to a
+  program already running there does.
 
 Usage: standin_game.py PROGRAM [--player FOLDER]
        standin_game.py --install FOLDER [--name NAME]

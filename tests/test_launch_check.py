@@ -35,6 +35,14 @@ _spec.loader.exec_module(standin_game)
 
 WINDOWS = os.name == "nt"
 LINUX = sys.platform.startswith("linux")
+if WINDOWS:
+    import ctypes
+    from ctypes import wintypes
+
+    from dazedtl.game_launch import _windows
+# Where a look first starts the game: a desktop of its own on Windows 10 and
+# later, nobody's screen.
+OWN = WINDOWS and game_launch._ways()[0] == game_launch.DESKTOP
 # A look's waits, shortened: the stand-in draws at once.
 QUICK = {
     "POLL_SECONDS": 0.05,
@@ -150,6 +158,69 @@ class Games(unittest.TestCase):
             time.sleep(0.05)
         self.assertTrue(done())
 
+    def assertLeftNothing(self, folder, pid=None):
+        """No process of the game is left, nor on Windows a desktop that the
+        looks of process *pid*, this one by default, made for themselves:
+        Windows ends a job's processes and its desktop by itself, soon."""
+        prefix = f"{_windows.PREFIX}{pid or os.getpid()}-" if WINDOWS else ""
+
+        def left():
+            return [
+                *(["the game"] if self.running(folder) else []),
+                *(desktops(prefix) if prefix else []),
+            ]
+
+        self.wait(lambda: not left())
+        self.assertEqual(left(), [])
+
+
+def desktops(prefix):
+    """The desktops of this window station whose names start with *prefix*."""
+    user = ctypes.WinDLL("user32", use_last_error=True)  # type: ignore[attr-defined]
+    each = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.LPWSTR, wintypes.LPARAM)  # type: ignore[attr-defined]
+    user.GetProcessWindowStation.restype = wintypes.HANDLE
+    user.EnumDesktopsW.argtypes = [wintypes.HANDLE, each, wintypes.LPARAM]
+    names: list[str] = []
+
+    def listed(name, _unused):
+        if name.startswith(prefix):
+            names.append(name)
+        return True
+
+    user.EnumDesktopsW(user.GetProcessWindowStation(), each(listed), 0)
+    return names
+
+
+def watched():
+    """Every title the real desktop shows while a look runs, read on a thread
+    of its own, which Windows puts on the real desktop."""
+    shown: set[str] = set()
+    done = threading.Event()
+    user = ctypes.WinDLL("user32", use_last_error=True)  # type: ignore[attr-defined]
+    each = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)  # type: ignore[attr-defined]
+    user.EnumWindows.argtypes = [each, wintypes.LPARAM]
+
+    def listed(window, _unused):
+        if user.IsWindowVisible(window):
+            title = ctypes.create_unicode_buffer(512)
+            user.GetWindowTextW(window, title, 512)
+            shown.add(title.value)
+        return True
+
+    def watch():
+        while not done.is_set():
+            user.EnumWindows(each(listed), 0)
+            time.sleep(0.05)
+
+    thread = threading.Thread(target=watch, daemon=True)
+    thread.start()
+
+    def stop():
+        done.set()
+        thread.join(5)
+
+    return shown, stop
+
 
 class LookTests(Games):
     def test_a_stop_while_the_game_is_closing_hurries_the_rest(self):
@@ -176,7 +247,21 @@ class LookTests(Games):
 
     def test_a_drawn_window_is_read_and_the_game_closed(self):
         folder, program = self.game(title="生贄聖女 Stand-in")
-        answer, capture = self.look(folder, program)
+        if OWN:
+            # Read on a desktop of its own, nothing of it on the real one.
+            shown, stop = watched()
+            try:
+                answer, capture = self.look(folder, program)
+            finally:
+                stop()
+            self.assertNotIn("生贄聖女 Stand-in", shown)
+            self.assertEqual(
+                [entry["screen"] for entry in answer["tried"]], [game_launch.DESKTOP]
+            )
+            self.assertEqual(answer["opened"], "run directly")
+            self.assertLeftNothing(folder)
+        else:
+            answer, capture = self.look(folder, program)
         self.assertEqual(answer["outcome"], "seen", answer)
         self.assertEqual(answer["window"]["caption"], "生贄聖女 Stand-in")
         self.assertFalse(answer["picture"]["blank"])
@@ -197,7 +282,7 @@ class LookTests(Games):
             program,
             folder,
             folder / "capture.png",
-            waits={game_launch.SCREEN: 2.5, "another way": 60},
+            waits={game_launch._ways()[0]: 2.5, "another way": 60},
         )
         self.assertEqual(answer["outcome"], "seen", answer)
         self.assertGreaterEqual(answer["took"], 2.5)
@@ -342,6 +427,7 @@ class LookTests(Games):
             )
         self.assertLess(time.monotonic() - asked[0], 3)
         self.assertFalse(self.running(folder))
+        self.assertLeftNothing(folder)
 
     def test_a_look_stopped_before_its_start_starts_no_game(self):
         # A look that gives way while it is still getting ready started the
@@ -426,6 +512,97 @@ class WindowsStartTests(Games):
         answer, _capture = self.look(folder, program)
         self.assertEqual(answer["outcome"], "not-started", answer)
         self.assertEqual(answer["cause"], "game", answer)
+
+
+@unittest.skipUnless(OWN, "Windows 10 and later's desktop of a look's own.")
+class OwnDesktopTests(Games):
+    """What a look on a desktop of its own cannot start there, leaves to
+    the real desktop, and leaves behind."""
+
+    def own(self):
+        """The hidden desktop alone, so no real desktop is tried after it."""
+        return mock.patch.object(game_launch, "_ways", lambda: (game_launch.DESKTOP,))
+
+    def test_a_look_whose_worker_is_killed_leaves_nothing_behind(self):
+        # The app ends a worker by force when it does not stop in time, and
+        # a crash ends it any moment; a game left would run where nobody sees.
+        folder, program = self.game(stays=True)
+        script = f"""
+import json, sys
+sys.path.insert(0, {str(Path(game_launch.__file__).parents[2])!r})
+from dazedtl import game_launch
+game_launch.look({str(program)!r}, {str(folder)!r}, {str(folder / "c.png")!r},
+    progress=lambda message: print(json.dumps(message), flush=True))
+"""
+        worker = subprocess.Popen(
+            [sys.executable, "-I", "-c", script],
+            stdout=subprocess.PIPE,
+            text=True,
+            encoding="utf-8",
+        )
+        try:
+            for line in worker.stdout or ():
+                if "Found the window" in json.loads(line):
+                    break
+            self.assertTrue(self.running(folder))
+        finally:
+            worker.kill()
+            worker.wait()
+            if worker.stdout:
+                worker.stdout.close()
+        self.assertLeftNothing(folder, worker.pid)
+
+    def test_a_file_from_the_internet_is_left_to_the_real_desktop(self):
+        # A double-click may stop it at SmartScreen, which nobody would see.
+        folder, program = self.game()
+        with open(f"{program}:Zone.Identifier", "w", encoding="ascii") as zone:
+            zone.write("[ZoneTransfer]\r\nZoneId=3\r\n")
+        with self.own():
+            answer, capture = self.look(folder, program)
+        self.assertEqual(answer["outcome"], "cannot-look", answer)
+        self.assertIn("came from the internet", answer["summary"])
+        self.assertNotIn("started_at", answer)
+        self.assertFalse(capture.exists())
+
+    def test_a_game_that_opens_on_the_real_desktop_ends_the_look_there(self):
+        # A launcher that hands the start to a program on the real desktop.
+        folder, program = self.game(title="Handed", hands="WinSta0\\Default")
+        with self.own():
+            answer, capture = self.look(folder, program)
+        self.assertEqual(answer["outcome"], "cannot-look", answer)
+        self.assertIn("opened its window on the real desktop", answer["summary"])
+        self.assertFalse(capture.exists())
+        self.assertLeftNothing(folder)
+
+    def test_a_locked_windows_keeps_the_real_desktop_out_of_a_look(self):
+        # Windows' lock test never saw a lock (SC5): a look on the locked real
+        # desktop drew there, which may read blank on a real graphics card.
+        self.assertEqual(_windows.dark(), "")
+        folder, program = self.game(picture="blank")
+        with (
+            mock.patch.object(_windows, "dark", lambda: "locked"),
+            mock.patch.object(game_launch, "SETTLE_SECONDS", 0.5),
+        ):
+            answer, _capture = self.look(folder, program)
+        # The hidden desktop does not depend on the lock.
+        self.assertEqual(
+            [(entry["screen"], entry["outcome"]) for entry in answer["tried"]],
+            [(game_launch.DESKTOP, "seen"), (game_launch.SCREEN, "cannot-look")],
+        )
+        self.assertEqual(answer["tried"][1]["dark"], "locked")
+        # Looked at alone, the real desktop shows no picture behind the lock.
+        folder, program = self.game("alone")
+        with (
+            mock.patch.object(_windows, "dark", lambda: "locked"),
+            mock.patch.object(game_launch, "_ways", lambda: (game_launch.SCREEN,)),
+            mock.patch.object(game_launch, "HIDDEN_SECONDS", 0.3),
+        ):
+            answer, capture = self.look(folder, program)
+        self.assertEqual(
+            (answer["outcome"], answer.get("hidden")), ("cannot-look", True)
+        )
+        self.assertFalse(capture.exists())
+        self.assertLeftNothing(folder)
 
 
 @unittest.skipUnless(LINUX, "How Linux desktops open a file.")
@@ -611,7 +788,7 @@ class CannotLookTests(unittest.TestCase):
         self.assertIn("only on KDE Plasma", answer["summary"])
 
 
-HIDDEN, SCREEN = game_launch.HIDDEN, game_launch.SCREEN
+SCREEN = game_launch.SCREEN
 
 
 def way_saw(summary, drawn=None, **more):
@@ -625,8 +802,11 @@ def way_saw(summary, drawn=None, **more):
 
 class WaysTests(unittest.TestCase):
     """On KDE Plasma's Wayland session a look tries a hidden display, then
-    the real screen while it is on and unlocked (plan section 8); each way's
+    the real screen while it is on and unlocked (plan section 8), and on
+    Windows a hidden desktop by the same rules (DesktopWaysTests); each way's
     own look is stood in for, with the picture it would have saved."""
+
+    hidden = game_launch.HIDDEN
 
     def look(self, saw, dark="", left=()):
         """A look whose ways return *saw*, by way; *dark* is what the real
@@ -639,7 +819,7 @@ class WaysTests(unittest.TestCase):
             looked.append((way, least, named))
             answer = dict(saw[way])
             if answer.get("outcome") == "seen":
-                Image.new("RGB", (4, 4), "red" if way == HIDDEN else "blue").save(
+                Image.new("RGB", (4, 4), "red" if way == self.hidden else "blue").save(
                     capture
                 )
             return answer, answer.get("outcome") == "running"
@@ -653,7 +833,7 @@ class WaysTests(unittest.TestCase):
             for name in left:
                 Image.new("RGB", (4, 4), "red").save(Path(scratch) / name)
             with (
-                mock.patch.object(game_launch, "_ways", lambda: (HIDDEN, SCREEN)),
+                mock.patch.object(game_launch, "_ways", lambda: (self.hidden, SCREEN)),
                 mock.patch.object(game_launch, "_look", one),
                 mock.patch.object(game_launch, "_dark", reads),
             ):
@@ -661,20 +841,20 @@ class WaysTests(unittest.TestCase):
                     Path(scratch) / "Game.exe",
                     scratch,
                     capture,
-                    waits={HIDDEN: 7.0, SCREEN: 3.0},
+                    waits={self.hidden: 7.0, SCREEN: 3.0},
                 )
             picture = None
             if capture.is_file():
                 with Image.open(capture) as saved:
                     red = saved.convert("RGB").getpixel((0, 0)) == (255, 0, 0)
-                    picture = HIDDEN if red else SCREEN
+                    picture = self.hidden if red else SCREEN
             left = sorted(path.name for path in Path(scratch).iterdir())
         ways = [way for way, _least, _named in looked]
         self.assertTrue(all(named for _way, _least, named in looked))
         # Each way waits as long as the untouched game took on that way.
         self.assertEqual(
             [least for _way, least, _named in looked],
-            [{HIDDEN: 7.0, SCREEN: 3.0}[way] for way in ways],
+            [{self.hidden: 7.0, SCREEN: 3.0}[way] for way in ways],
         )
         self.asked = bool(asked)
         return answer, ways, picture, left
@@ -686,29 +866,31 @@ class WaysTests(unittest.TestCase):
         self,
     ):
         answer, ways, picture, left = self.look(
-            {HIDDEN: way_saw("Drew.", 0.9)}, dark="locked"
+            {self.hidden: way_saw("Drew.", 0.9)}, dark="locked"
         )
-        self.assertEqual(ways, [HIDDEN])
+        self.assertEqual(ways, [self.hidden])
         # Nothing of the real screen is read when no look is made there.
         self.assertFalse(self.asked)
-        self.assertEqual((answer["screen"], answer["summary"]), (HIDDEN, "Drew."))
-        self.assertEqual(self.tried(answer), [(HIDDEN, "seen")])
-        self.assertEqual((picture, left), (HIDDEN, ["capture.new.png"]))
+        self.assertEqual((answer["screen"], answer["summary"]), (self.hidden, "Drew."))
+        self.assertEqual(self.tried(answer), [(self.hidden, "seen")])
+        self.assertEqual((picture, left), (self.hidden, ["capture.new.png"]))
 
     def test_a_blank_hidden_display_tries_the_real_screen_while_it_is_on(self):
         answer, ways, picture, left = self.look(
-            {HIDDEN: way_saw("Blank.", 0.03), SCREEN: way_saw("Drew.", 0.9)}
+            {self.hidden: way_saw("Blank.", 0.03), SCREEN: way_saw("Drew.", 0.9)}
         )
-        self.assertEqual(ways, [HIDDEN, SCREEN])
+        self.assertEqual(ways, [self.hidden, SCREEN])
         self.assertEqual(
             (answer["screen"], answer["picture"]["blank"]), (SCREEN, False)
         )
-        self.assertEqual(self.tried(answer), [(HIDDEN, "seen"), (SCREEN, "seen")])
-        self.assertEqual(answer["summary"], "Hidden display: Blank. Real screen: Drew.")
+        self.assertEqual(self.tried(answer), [(self.hidden, "seen"), (SCREEN, "seen")])
+        self.assertEqual(
+            answer["summary"], f"{self.hidden.capitalize()}: Blank. Real screen: Drew."
+        )
         self.assertEqual((picture, left), (SCREEN, ["capture.new.png"]))
         # Blank on both, the last way that could look answers.
         answer, _ways, picture, _left = self.look(
-            {HIDDEN: way_saw("Blank.", 0.03), SCREEN: way_saw("Blank too.", 0.04)}
+            {self.hidden: way_saw("Blank.", 0.03), SCREEN: way_saw("Blank too.", 0.04)}
         )
         self.assertEqual((answer["screen"], picture), (SCREEN, SCREEN))
 
@@ -717,49 +899,50 @@ class WaysTests(unittest.TestCase):
     ):
         for dark, words in (("locked", "locked"), ("off", "off")):
             answer, ways, picture, _left = self.look(
-                {HIDDEN: way_saw("Blank.", 0.03)}, dark=dark
+                {self.hidden: way_saw("Blank.", 0.03)}, dark=dark
             )
-            self.assertEqual(ways, [HIDDEN])
+            self.assertEqual(ways, [self.hidden])
             self.assertEqual(
-                (answer["outcome"], answer["screen"], picture), ("seen", HIDDEN, HIDDEN)
+                (answer["outcome"], answer["screen"], picture),
+                ("seen", self.hidden, self.hidden),
             )
             self.assertEqual(
-                self.tried(answer), [(HIDDEN, "seen"), (SCREEN, "cannot-look")]
+                self.tried(answer), [(self.hidden, "seen"), (SCREEN, "cannot-look")]
             )
             # The real screen's state is kept, for a later ask to read again.
             self.assertEqual(answer["tried"][1]["dark"], dark)
             self.assertEqual(
                 answer["summary"],
-                f"Hidden display: Blank. The real screen is {words}, so DazedTL did "
-                "not look there.",
+                f"{self.hidden.capitalize()}: Blank. The real screen is {words}, so "
+                "DazedTL did not look there.",
             )
 
     def test_a_hidden_display_that_could_not_start_tries_the_real_screen(self):
-        cannot = game_launch.CANNOT + "the hidden display did not start: no X display."
+        cannot = game_launch.CANNOT + f"the {self.hidden} did not start: no X display."
         answer, ways, picture, _left = self.look(
             {
-                HIDDEN: way_saw(cannot, outcome="cannot-look"),
+                self.hidden: way_saw(cannot, outcome="cannot-look"),
                 SCREEN: way_saw("Drew.", 0.9),
             }
         )
-        self.assertEqual(ways, [HIDDEN, SCREEN])
+        self.assertEqual(ways, [self.hidden, SCREEN])
         self.assertEqual((answer["screen"], picture), (SCREEN, SCREEN))
         self.assertEqual(
-            self.tried(answer), [(HIDDEN, "cannot-look"), (SCREEN, "seen")]
+            self.tried(answer), [(self.hidden, "cannot-look"), (SCREEN, "seen")]
         )
         self.assertEqual(
             answer["summary"],
-            "The hidden display did not start: no X display. Real screen: Drew.",
+            f"The {self.hidden} did not start: no X display. Real screen: Drew.",
         )
 
     def test_neither_way_could_look_says_each_reason(self):
         cannot = (
             game_launch.CANNOT
-            + "a hidden display needs Xwayland, which is not installed."
+            + f"a {self.hidden} needs a tool, which is not installed."
         )
         for dark in ("locked", ""):
             saw = {
-                HIDDEN: way_saw(cannot, outcome="cannot-look"),
+                self.hidden: way_saw(cannot, outcome="cannot-look"),
                 SCREEN: way_saw(
                     game_launch.CANNOT + "Game.exe showed a window titled “G”, but "
                     "nothing shows it.",
@@ -768,12 +951,13 @@ class WaysTests(unittest.TestCase):
                 ),
             }
             answer, ways, picture, left = self.look(saw, dark=dark)
-            self.assertEqual(ways, [HIDDEN] if dark else [HIDDEN, SCREEN])
+            self.assertEqual(ways, [self.hidden] if dark else [self.hidden, SCREEN])
             self.assertEqual(
                 (answer["outcome"], answer["screen"]), ("cannot-look", SCREEN)
             )
             self.assertEqual(
-                self.tried(answer), [(HIDDEN, "cannot-look"), (SCREEN, "cannot-look")]
+                self.tried(answer),
+                [(self.hidden, "cannot-look"), (SCREEN, "cannot-look")],
             )
             self.assertEqual((picture, left), (None, []))
             real = (
@@ -784,7 +968,7 @@ class WaysTests(unittest.TestCase):
             )
             self.assertEqual(
                 answer["summary"],
-                f"A hidden display needs Xwayland, which is not installed. {real}",
+                f"A {self.hidden} needs a tool, which is not installed. {real}",
             )
             # The summary gives both reasons, the hidden window's too.
             self.assertNotIn("hidden", answer)
@@ -794,23 +978,24 @@ class WaysTests(unittest.TestCase):
     ):
         closed = way_saw("Drew, then closed.", 0.9, closed=True)
         answer, ways, picture, _left = self.look(
-            {HIDDEN: closed, SCREEN: way_saw("Blank.", 0.03)}
+            {self.hidden: closed, SCREEN: way_saw("Blank.", 0.03)}
         )
-        self.assertEqual(ways, [HIDDEN, SCREEN])
+        self.assertEqual(ways, [self.hidden, SCREEN])
         self.assertEqual(
-            (answer["screen"], answer.get("closed"), picture), (HIDDEN, True, HIDDEN)
+            (answer["screen"], answer.get("closed"), picture),
+            (self.hidden, True, self.hidden),
         )
         answer, _ways, picture, _left = self.look(
-            {HIDDEN: closed, SCREEN: way_saw("Drew.", 0.9)}
+            {self.hidden: closed, SCREEN: way_saw("Drew.", 0.9)}
         )
         self.assertEqual((answer["screen"], picture), (SCREEN, SCREEN))
 
     def test_a_game_already_running_answers_for_both_ways_and_names_neither(self):
         answer, ways, _picture, _left = self.look(
-            {HIDDEN: way_saw("Open already.", outcome="running")}
+            {self.hidden: way_saw("Open already.", outcome="running")}
         )
-        self.assertEqual(ways, [HIDDEN])
-        # Nothing was started on the hidden display, so no way is named.
+        self.assertEqual(ways, [self.hidden])
+        # Nothing was started on the hidden way, so no way is named.
         self.assertEqual(
             answer, {"outcome": "running", "summary": "Open already.", "screen": ""}
         )
@@ -818,11 +1003,13 @@ class WaysTests(unittest.TestCase):
     def test_a_picture_an_earlier_look_left_is_never_this_looks(self):
         # A worker ended by force between the two ways leaves its picture.
         answer, _ways, picture, left = self.look(
-            {HIDDEN: way_saw("None came.", outcome="no-window")},
+            {self.hidden: way_saw("None came.", outcome="no-window")},
             dark="locked",
             left=["capture.new.0.png", "capture.new.1.png"],
         )
-        self.assertEqual((answer["outcome"], answer["screen"]), ("no-window", HIDDEN))
+        self.assertEqual(
+            (answer["outcome"], answer["screen"]), ("no-window", self.hidden)
+        )
         self.assertEqual((picture, left), (None, []))
 
     def test_one_way_answers_as_it_always_has(self):
@@ -842,6 +1029,12 @@ class WaysTests(unittest.TestCase):
             answer,
             {"outcome": "no-window", "summary": "None came.", "screen": SCREEN},
         )
+
+
+class DesktopWaysTests(WaysTests):
+    """Windows 10 and later: a hidden desktop first, by the one rule."""
+
+    hidden = game_launch.DESKTOP
 
 
 class CloseTests(unittest.TestCase):
