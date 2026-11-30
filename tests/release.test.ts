@@ -8,6 +8,7 @@ import {
   DevMoved,
   lockedRelease,
   publishRelease,
+  requireCI,
 } from "../scripts/release.mjs";
 
 const changelog = `# Changelog
@@ -141,4 +142,135 @@ test("a release given --head refuses once locked if a landing moved dev past it,
   await lockedRelease(git, dir, landed.toUpperCase(), ship);
   await lockedRelease(git, dir, undefined, ship);
   assert.deepEqual(shipped, [landed, undefined]);
+});
+
+test("a release needs a green run of its exact commit that built every job, so a landing's run never passes it", async () => {
+  const sha = "a".repeat(40);
+  const run = (id: number, conclusion: string | null, more = {}) => ({
+    id,
+    path: ".github/workflows/ci.yml",
+    head_sha: sha,
+    head_branch: "dev",
+    status: conclusion ? "completed" : "in_progress",
+    conclusion,
+    run_attempt: 1,
+    html_url: `https://github.test/${id}`,
+    created_at: new Date(id * 1000).toISOString(),
+    ...more,
+  });
+  const landing = (id: number, conclusion = "success") =>
+    run(id, conclusion, { head_branch: "land/work" });
+  type Run = ReturnType<typeof run>;
+  const release = async (
+    runs: Run[],
+    {
+      known = true,
+      push = true,
+      scenarios = "success",
+      // What GitHub's runs become as each wait passes or dev is pushed.
+      later = [] as Array<() => void>,
+      onPush = () => {},
+    } = {},
+  ) => {
+    let now = 0;
+    const did: string[] = [];
+    const error = await requireCI(sha, push, {
+      read: async (route) => {
+        if (route.includes("/commits/")) return known ? { sha } : null;
+        if (route.includes("head_sha="))
+          return { workflow_runs: runs.filter((r) => r.head_sha === sha) };
+        const branch = /branch=([^&]+)/.exec(route)?.[1];
+        if (branch)
+          return {
+            workflow_runs: runs.filter((r) => r.head_branch === branch),
+          };
+        if (route.includes("/jobs"))
+          return {
+            jobs: [
+              { name: "Checks (windows-2025)", conclusion: "success" },
+              { name: "Scenarios moved (windows-2025)", conclusion: scenarios },
+            ],
+          };
+        const id = Number(/runs\/(\d+)$/.exec(route)?.[1]);
+        return { ...runs.find((r) => r.id === id) };
+      },
+      write: async (route) => void did.push(route.split("/").at(-1) ?? ""),
+      pushDev: () => {
+        did.push("push");
+        onPush();
+      },
+      wait: async () => {
+        now += 60_000;
+        later.shift()?.();
+      },
+      now: () => now,
+      log: () => {},
+    }).then(
+      () => null,
+      (reason: Error) => reason.message,
+    );
+    return { error, did };
+  };
+  const passes = async (...given: Parameters<typeof release>) =>
+    assert.equal((await release(...given)).error, null);
+  const stops = async (
+    expected: RegExp,
+    ...given: Parameters<typeof release>
+  ) => assert.match((await release(...given)).error ?? "released", expected);
+
+  await passes([run(1, "success"), landing(2)]);
+  // Its scenario jobs failed, though the landing's newer run is green.
+  await stops(
+    /CI failed for aaaaaaa: Scenarios moved/,
+    [run(1, "failure", { run_attempt: 2 }), landing(2)],
+    { scenarios: "failure" },
+  );
+  // A first failure gets its one rerun, and the second stands.
+  const again = run(1, "failure");
+  const rerun = await release([again], {
+    scenarios: "failure",
+    later: [() => Object.assign(again, { run_attempt: 2 })],
+  });
+  assert.match(rerun.error ?? "", /CI failed/);
+  assert.deepEqual(rerun.did, ["rerun-failed-jobs"]);
+  // They are still running: it waits for them, whatever the landing's says.
+  const going = run(1, null);
+  await stops(/CI failed/, [going, landing(2)], {
+    scenarios: "failure",
+    later: [
+      () =>
+        Object.assign(going, {
+          status: "completed",
+          conclusion: "failure",
+          run_attempt: 2,
+        }),
+    ],
+  });
+  await stops(/did not finish within 90 minutes/, [run(1, null), landing(2)], {
+    scenarios: "in_progress",
+  });
+  // They did not run: left out, cancelled, or run for a later commit alone.
+  await stops(/left out Scenarios moved on Windows/, [run(1, "success")], {
+    scenarios: "skipped",
+  });
+  await stops(/CI ended as cancelled/, [run(1, "cancelled"), landing(2)]);
+  await stops(/passed only for bbbbbbb/, [
+    run(1, "cancelled"),
+    run(2, "success", { head_sha: "b".repeat(40) }),
+  ]);
+  // Only the landing's run exists, its push of dev having failed: dev is
+  // pushed and its run waited for.
+  await stops(/CI did not start/, [landing(1)]);
+  await stops(/Push dev to GitHub/, [landing(1)], { push: false });
+  const runs = [landing(1)];
+  const pushed = await release(runs, {
+    onPush: () => runs.push(run(2, "success")),
+  });
+  assert.deepEqual(pushed, { error: null, did: ["push"] });
+  const unknown: Run[] = [];
+  const first = await release(unknown, {
+    known: false,
+    onPush: () => unknown.push(run(1, "success")),
+  });
+  assert.deepEqual(first, { error: null, did: ["push"] });
 });

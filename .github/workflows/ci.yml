@@ -1,14 +1,18 @@
 # Runs the build checks, behavior tests and previous-release QA check, then
 # installs DazedTL the way a downloaded ZIP is installed and drives it through
 # a translation, on Windows and Linux, updates the previous release's
-# translated project to this commit and builds every test scenario. See
+# translated project to this commit and builds the test scenarios listed below. See
 # "Checks", "Previous-release QA check", "Live test" and "Test scenarios" in
 # docs/development.md.
 #
 # It runs for what lands on dev and main, for release tags, pull requests and
-# once a week, and for a platform-sensitive branch that scripts/land.mjs
-# dispatches before landing it; run CI on another branch by hand with:
+# once a week; run it on another branch by hand with:
 # gh workflow run CI --ref <branch>
+# scripts/land.mjs also dispatches it for a platform-sensitive branch before
+# landing it, as land/<branch>: a job whose `if` leaves out such a branch is
+# one no landing waits for, since it runs on dev once the branch landed. A
+# release needs every job (landingJobs in scripts/ci-wait.mjs and requireCI in
+# scripts/release.mjs).
 name: CI
 
 on:
@@ -151,20 +155,29 @@ jobs:
 
   scenarios:
     name: Scenarios ${{ matrix.scenarios }} (${{ matrix.os }})
+    # They take most of a run's minutes and rarely catch what the other jobs
+    # don't, so a landing doesn't wait for them.
+    if: ${{ !startsWith(github.ref, 'refs/heads/land/') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
         os: [windows-2025, ubuntu-24.04]
-        # Groups of about the same length, so the jobs end together; a
-        # scenario's options follow its name.
+        # A scenario's options follow its name. scripts/testkit/ci.mjs says
+        # which scenarios run here, and gives each run's Windows seconds,
+        # medians of CI's job logs. The groups were packed from those, the
+        # longest run first, each into the group with the fewest seconds, then
+        # evened by moving and swapping runs, so the jobs end together. To add
+        # a run, put it in the shortest group `node scripts/testkit/ci.mjs`
+        # lists, with about 1.5 times its seconds on Linux until CI has timed
+        # it; when the groups drift about a minute apart, pack them again.
         scenarios:
-          - playtested released images-archived assistant-checked assistant-checks-only launch-checked
-          - fresh opened set-up translated qa-done paged moved-relabeled repriced shared images-kirikiri assistant-hook-probes
-          - assistant-led assistant-written assistant-released assistant-updated batch-waiting upgraded look-yields guided-launch-check
-          - released-ace released-mv moved images images-revised assistant-reorganized manual lmstudio-plamo
-          - update-stopped plugins-applied batch-queued images-released qa-voice assistant-launch-gate qa-done --game ace
+          - qa-done --game ace assistant-launch-gate
+          - images images-revised images-released images-kirikiri assistant-written launch-checked paged
+          - lmstudio-plamo update-stopped released-mv moved-relabeled assistant-released assistant-updated assistant-reorganized manual
+          - released-ace qa-done moved assistant-led assistant-hook-probes batch-waiting batch-queued repriced shared
+          - released qa-voice images-archived assistant-checks-only look-yields assistant-checked upgraded playtested guided-launch-check
     steps:
       - run: git config --global core.autocrlf false
       - uses: actions/checkout@v7

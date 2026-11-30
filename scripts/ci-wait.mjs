@@ -3,7 +3,10 @@
 // one status check every 30 s, and a sleep until the reset when few calls
 // are left. Usage: node scripts/ci-wait.mjs <sha> [--branch <b>] [--repo <o/r>]
 // Exits 0 when the run succeeds and 1 when it fails, is cancelled for good
-// or never appears.
+// or never appears. A landing's own run leaves jobs out (landingJobs), so it
+// never counts as its commit's CI here or for a release.
+import fs from "node:fs";
+import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { setTimeout as sleep } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
@@ -17,6 +20,36 @@ export const workflow = ".github/workflows/ci.yml";
  * @param {string} branch the landing's branch
  */
 export const ciBranch = (branch) => `land/${branch}`;
+
+/** Whether a run is a landing's, which leaves out what landingJobs does. */
+export const landingRun = (/** @type {any} */ run) =>
+  Boolean(run.head_branch?.startsWith(ciBranch("")));
+
+/**
+ * The names of the CI jobs a landing waits for: each job of CI's workflow
+ * but those whose `if` leaves them out on a landing's branch (ciBranch),
+ * which run on dev once it lands. A run of such a branch is therefore all
+ * that a landing waits for, and no job of it is built twice for one commit.
+ * @param {string} [text] the workflow file
+ */
+export function landingJobs(
+  text = fs.readFileSync(
+    path.join(import.meta.dirname, "..", workflow),
+    "utf8",
+  ),
+) {
+  const [, jobs = ""] = text.replaceAll("\r\n", "\n").split("\njobs:\n");
+  return jobs
+    .split(/^ {2}(?=[\w-]+:$)/m)
+    .filter(
+      (job) =>
+        /^ {4}name: /m.test(job) &&
+        !/^ {4}if: (.*)$/m
+          .exec(job)?.[1]
+          .includes(`!startsWith(github.ref, 'refs/heads/${ciBranch("")}')`),
+    )
+    .map((job) => /^ {4}name: (.*?)(?: \(?\$\{\{.*)?$/m.exec(job)?.[1] ?? "");
+}
 const lowCalls = 50;
 
 /**
@@ -128,14 +161,55 @@ export const firstFailure = (run) =>
 export const startAgain = (runs) =>
   unstarted(runs[0]) && runs.filter(unstarted).length === 1;
 
-/** The names of a finished run's jobs that did not pass. */
-export async function failedJobs(read, repository, run) {
+/** The names of a run's jobs whose conclusion `which` picks. */
+async function jobsWith(read, repository, run, which) {
   const jobs = await read(
     `repos/${repository}/actions/runs/${run.id}/jobs?per_page=100`,
   );
   return (jobs?.jobs || [])
-    .filter((job) => !["success", "skipped"].includes(job.conclusion))
+    .filter((job) => which(job.conclusion))
     .map((job) => job.name);
+}
+
+/** The names of a finished run's jobs that did not pass. */
+export const failedJobs = (read, repository, run) =>
+  jobsWith(
+    read,
+    repository,
+    run,
+    (conclusion) => !["success", "skipped"].includes(conclusion),
+  );
+
+/** The names of the jobs a run left out. */
+export const skippedJobs = (read, repository, run) =>
+  jobsWith(read, repository, run, (conclusion) => conclusion === "skipped");
+
+/**
+ * What dev's CI last found wrong, or null: its newest run that failed, or
+ * that a job failed in though it still runs or a later push cancelled it,
+ * unless a run after it passed. A run cancelled with no later push, such as
+ * one that timed out, is red too. `jobs` names the failed ones.
+ * @param {(route: string) => Promise<any>} read
+ * @param {string} repository
+ * @returns {Promise<{ run: any, jobs: string[] } | null>}
+ */
+export async function redDev(read, repository) {
+  const found = await read(
+    `repos/${repository}/actions/workflows/${path.basename(workflow)}/runs?branch=dev&per_page=10`,
+  );
+  for (const [index, run] of ciRuns(found).entries()) {
+    if (run.conclusion === "success") return null;
+    const jobs = await jobsWith(read, repository, run, (conclusion) =>
+      ["failure", "timed_out"].includes(conclusion),
+    );
+    if (
+      jobs.length ||
+      failedRun(run) ||
+      (index === 0 && run.conclusion === "cancelled")
+    )
+      return { run, jobs };
+  }
+  return null;
 }
 
 /**
@@ -208,11 +282,12 @@ export async function rerunFailed({
 }
 
 /**
- * Waits for the CI run of `sha`, following a newer run on the same branch
+ * Waits for the CI run of `sha`, a landing's left out, following a newer run on the same branch
  * when a later push supersedes it. Resolves `{ ok, run, failed }`. After a
  * rerun, `rerun` names the run and the attempt to wait for: that run is read
  * by its id, never looked up again, and its earlier attempt's result, which
- * GitHub can still give for a moment, is not taken as the answer.
+ * GitHub can still give for a moment, is not taken as the answer. A landing
+ * names its own run the same way.
  */
 export async function waitForCI({
   sha,
@@ -243,7 +318,7 @@ export async function waitForCI({
           : `repos/${repository}/actions/runs?head_sha=${sha}&per_page=50`,
       );
       if (run) run = found || run;
-      else run = ciRuns(found)[0] || null;
+      else run = ciRuns(found).find((item) => !landingRun(item)) || null;
     }
     if (done(run)) {
       if (run.conclusion === "cancelled") {

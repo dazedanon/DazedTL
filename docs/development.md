@@ -62,7 +62,7 @@ On Linux it needs a display: CI runs it under `xvfb-run`, and on a desktop `node
 
 ## CI
 
-[CI](../.github/workflows/ci.yml) runs the build checks, the behavior tests, the [previous-release QA check](#previous-release-qa-check), the live test, the upgrade test and every [test scenario](#test-scenarios) on Windows and Linux, for every push to `dev` and `main`, release tag and pull request, weekly, by hand, and for a branch [platformPaths](../scripts/land-lock.mjs) marks before it [lands](#landing).
+[CI](../.github/workflows/ci.yml) runs the build checks, the behavior tests, the [previous-release QA check](#previous-release-qa-check), the live test, the upgrade test and the [test scenarios](#test-scenarios) its matrix lists on Windows and Linux, for every push to `dev` and `main`, release tag and pull request, weekly, by hand, and without the scenarios for a branch [platformPaths](../scripts/land-lock.mjs) marks before it [lands](#landing).
 
 - **Wait for a commit's CI** with `node scripts/ci-wait.mjs <sha> [--branch <b>]`, never `gh run watch` or a `gh run list` loop: parallel sessions share GitHub's hourly API limit.
 - **Run what CI runs locally** with `node scripts/release-check.mjs`, in about three minutes on Linux, outside a sandbox.
@@ -94,7 +94,7 @@ It drives the app as a user does, in a private display, and most scenarios build
 - Scenarios never reach a real provider: every preset follows a `DAZEDTL_TEST_*_ENDPOINT` variable to the stand-in ([TEST_ENDPOINTS](../backend/dazedtl/settings/providers.py)), and phone notifications follow `DAZEDTL_TEST_NTFY_SERVER`.
   A new provider path needs such a variable too.
 
-To add a scenario, add its steps to [scenarios.mjs](../scripts/testkit/scenarios.mjs), reusing those there and in [journey.mjs](../scripts/testkit/journey.mjs), and add it to the scenario matrix in [CI's workflow](../.github/workflows/ci.yml); the behavior tests fail while CI leaves one out.
+To add a scenario, add its steps to [scenarios.mjs](../scripts/testkit/scenarios.mjs), reusing those there and in [journey.mjs](../scripts/testkit/journey.mjs), and list it in [ci.mjs](../scripts/testkit/ci.mjs), whose rule says whether [CI](../.github/workflows/ci.yml) builds it.
 To add game content, add a folder with a `variant.json` to [tests/fixtures/game-variants](../tests/fixtures/game-variants); [games.mjs](../scripts/testkit/games.mjs) says what a variant can change.
 
 ## Previous-release QA check
@@ -183,8 +183,8 @@ One landing runs at a time, under a lock that a release also holds.
   A branch that repeats a notes line `dev` already released stops on `release/notes.md`: keep only what's new.
 - Any other conflict stops it with exit code 2 and the merge in progress: resolve the listed files, commit and land again.
 - `Notice:` lines, also desktop notifications, say when your own DazedTL or another landing holds it up.
-- A [platform-sensitive](#ci) branch lands only once its CI passes.
-  Other branches don't wait for CI, which runs on `dev` after the push; a run still red is fixed forward or reverted by the session cutting the next release.
+- A [platform-sensitive](#ci) branch lands only once CI's [landingJobs](../scripts/ci-wait.mjs) pass.
+  All of CI then runs on `dev`: the next landing names a red run and goes on, and the session cutting the next release fixes or reverts it.
 
 A Discord intake worker, which may never write the main checkout, lands in two steps.
 It runs `node scripts/land.mjs --hand-off <dir> --e2e <run>` with the directory its prompt gives and each scenario it ran, or `--why-no-e2e <why>`: the same format, merge and checks against `origin`'s `dev`, leaving the branch as `handoff.bundle` and `handoff.json` there, with no evaluation, lock, app wait or push.
@@ -200,7 +200,7 @@ From a clean `dev`, once the [release check](#ci) passes on that commit:
 node scripts/release.mjs 2.0.1
 ```
 
-It waits for CI to pass on GitHub for that `dev` commit, rerunning failed jobs once, then fast-forwards `main`, files the [release notes](#release-notes), signs a manifest of every file, tags `v2.0.1`, pushes `main` and the tag to every mirror and publishes the notes as the tag's GitHub Release.
+It waits for all of CI to pass on GitHub for that `dev` commit, rerunning failed jobs once, then fast-forwards `main`, files the [release notes](#release-notes), signs a manifest of every file, tags `v2.0.1`, pushes `main` and the tag to every mirror and publishes the notes as the tag's GitHub Release.
 If only the GitHub Release fails, `node scripts/release.mjs github 2.0.1` publishes it from the tag.
 A prerelease such as `2.1.0-beta.1` is tagged on `dev` for the Beta channel without waiting for CI, and `--local` stops before pushing.
 
