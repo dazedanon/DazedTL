@@ -27,6 +27,14 @@ activate()
 os.fsync = lambda _descriptor: None
 
 
+def budget_share(fraction):
+    """`fraction` of the suite's runtime budget in seconds, which
+    scripts/test.mjs alone defines and hands to what it starts, or None in a
+    run it did not start, which nothing limits."""
+    seconds = os.environ.get("DAZEDTL_TEST_BUDGET")
+    return float(seconds) * fraction if seconds else None
+
+
 def stop_at_deadline(file=sys.stderr):
     """A process of a suite stopped at its runtime budget (scripts/test.mjs)
     writes the test and line every thread waits on to `file` a second before,

@@ -56,6 +56,8 @@ os.environ["DAZEDTL_TEST_ANTHROPIC_ENDPOINT"] = stand_in
 from dazedtl.api.server import Application
 from dazedtl.settings.providers import PROVIDERS
 
+from tests import budget_share
+
 PROVIDERS["anthropic"]["endpoint"] = stand_in
 
 model = "claude-sonnet-5-5"
@@ -143,9 +145,7 @@ with app.backend.context():
         str(game), "RPG Maker MV/MZ", ["Items.json"], listing["revision"]
     )
 # Half the suite's budget (scripts/test.mjs) for the run to complete.
-manual.controller(job["id"]).worker.join(
-    float(os.environ.get("DAZEDTL_TEST_BUDGET") or 10) / 2
-)
+manual.controller(job["id"]).worker.join(budget_share(0.5))
 result = manual.jobs[job["id"]]
 assert result["status"] == "complete", (result["status"], result.get("message"))
 estimate = result["estimate"]

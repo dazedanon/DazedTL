@@ -11,6 +11,8 @@ from tempfile import TemporaryDirectory, mkstemp
 
 from dazedtl import system
 
+import tests
+
 # Runs a fixture script as its own program after the setup every test
 # module has, which includes the write check (tests/game_writes.py).
 LAUNCH = """
@@ -38,9 +40,9 @@ class Background:
         """Starts `command`; its standard error joins its output unless
         `merge` is false. `options` go to dazedtl.system.popen, which shares
         the suite's compiled modules (scripts/test.mjs) with a Python command."""
-        # Within the suite's budget (scripts/test.mjs), leaving room to report.
-        budget = float(os.environ.get("DAZEDTL_TEST_BUDGET") or 10)
-        self.deadline = time.monotonic() + budget * 0.8
+        # Within the suite's budget, leaving room to report.
+        share = tests.budget_share(0.8)
+        self.deadline = None if share is None else time.monotonic() + share
         # Files rather than pipes: a process that printed much would wait on a
         # full pipe until its test read it, and reading a finished process's
         # pipes after the deadline timed out on Windows, which failed a slow
@@ -64,6 +66,8 @@ class Background:
 
     def wait(self):
         """The process's exit code, once it ends within the suite's budget."""
+        if self.deadline is None:
+            return self.process.wait()
         return self.process.wait(timeout=max(0, self.deadline - time.monotonic()))
 
     def result(self):
