@@ -11,3 +11,4 @@
 ### Fixed
 
 - **Assistant-led:** Unity patches no longer leave some lines with formatted numbers in Japanese, or show two values in a line swapped.
+- **Assistant-led:** a ZIP build's progress no longer stops on an earlier file while a large one is packed, and stays when you return to Release.
