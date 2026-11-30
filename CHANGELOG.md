@@ -3,6 +3,12 @@
 Every DazedTL release, newest first, in the [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) format.
 [release.mjs](scripts/release.mjs) writes each entry from [release/notes.md](release/notes.md).
 
+## [2.77.1] - 2026-11-30
+
+### Fixed
+
+- **Assistant-led:** long lines of Bakin dialogue are no longer cut off at the edge of their text box.
+
 ## [2.77.0] - 2026-11-30
 
 ### Changed
@@ -1857,6 +1863,7 @@ Every DazedTL release, newest first, in the [Keep a Changelog](https://keepachan
 - The first release of DazedTL as a desktop app, installed from a ZIP with a START launcher and updated from inside the app.
 - **Guided steps** for RPG Maker MV, MZ and VX Ace games, and **Assistant-led** for any game.
 
+[2.77.1]: https://github.com/dazedanon/DazedTL/compare/v2.77.0...v2.77.1
 [2.77.0]: https://github.com/dazedanon/DazedTL/compare/v2.76.0...v2.77.0
 [2.76.0]: https://github.com/dazedanon/DazedTL/compare/v2.75.0...v2.76.0
 [2.75.0]: https://github.com/dazedanon/DazedTL/compare/v2.74.0...v2.75.0
