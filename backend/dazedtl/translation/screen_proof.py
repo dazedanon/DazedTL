@@ -15,17 +15,24 @@ The assistant proves the screens; this module owns what could hurt the user
   holds a mark naming its project and kind, written as it is made.
 - Removing. Only a folder `begin` made is ever deleted, as `_remove` checks:
   the folder this module names for the project and kind, holding its mark,
-  with no link on its way from the workspace, and none of the game's folder,
-  the user's home or the temporary folder. A path the record names is only
-  compared with it, never deleted. `end` removes the copies, as does a look
-  that is stopped, the next `begin` of the same kind, and DazedTL's start
-  (`sweep`), for what a crash left; the game a look started is closed first.
+  with no link on its way from the workspace (`_way`), and none of the
+  game's folder, the user's home or the temporary folder. A path the record
+  names is only compared with it, never deleted. `end` removes the copies,
+  as does a look that is stopped, the next `begin` of the same kind, and
+  DazedTL's start (`sweep`, beside the start, keeping why any stayed for
+  `status`), for what a crash left; the game a look started is closed
+  first. A hold beside each copy (`_lock`) keeps a removal from meeting a
+  begin or a look at work on it.
 - Looks. `look` starts a copy with game_launch on its hidden ways only, as
   no launch check: it counts as no `launch-check` look and changes nothing
-  of the project but the record. Its home is the run's own where the look
-  runs the program itself (game_launch `own_home`); the rule for saves is
-  `_saves_refusal`'s. It ends once the driver writes the file `--until`
-  names, within game_launch's LONGEST.
+  of the project but the record. Like `save`, it follows no link on the way
+  to the copy or into its game and output folders (`_way`). Its home is the
+  run's own where the look runs the program itself (game_launch
+  `own_home`); the rule for saves is `_saves_refusal`'s, and only a place
+  that provably lies inside the copy counts as inside (`_outside`). It ends
+  once the driver writes the file `--until` names, within game_launch's
+  LONGEST. A look counts once it started anything, its game or the program
+  that opens it.
 - The budgets (`_look_refusal`, `_import`). Looks are counted per build: the
   copy's patch files as its `begin` copied them, or the original's version.
   A point may look LOOKS times on a build, and a build no look has measured
@@ -108,12 +115,13 @@ PICTURES_PER_VERSION = 50
 # Where copies and notes live in DazedTL's workspace.
 COPIES = "screen-proof/copies"
 NOTES = "screen-proof/notes"
+# Why copies stayed at DazedTL's last start (`sweep`).
+LEFT = "screen-proof/left-at-start.json"
 MARK = "mark.json"
 GAME = "game"
 HOME = "home"
 SET_ASIDE = "set-aside"
 CAPTURE = "look.png"
-HELD = "lock"
 # The driver's folder at the copy's root.
 OUTPUT = "screen-proof"
 FILES = {
@@ -186,13 +194,79 @@ def _read(root):
         return _empty()
     if not isinstance(value, dict) or value.get("version") != VERSION:
         return _empty()
+    return _shaped(value)
+
+
+def _texts(value, keys):
+    return isinstance(value, dict) and all(
+        isinstance(value.get(key), str) for key in keys
+    )
+
+
+def _shaped(value):
+    """The parts of a read record that have their shape; a part damaged or
+    written by hand otherwise reads as missing."""
     record = _empty()
-    for key in ("copies", "looks", "pictured"):
-        if isinstance(value.get(key), dict):
-            record[key] = value[key]
-    for key in ("driver", "saves", "boxes", "last"):
-        if isinstance(value.get(key), dict):
-            record[key] = value[key]
+    copies = value.get("copies") if isinstance(value.get("copies"), dict) else {}
+    record["copies"] = {
+        kind: copy
+        for kind, copy in copies.items()
+        if kind in KINDS and _texts(copy, ("path", "token", "build", "program"))
+    }
+    looks = value.get("looks") if isinstance(value.get("looks"), dict) else {}
+    record["looks"] = {
+        build: {
+            **{
+                point: count
+                for point, count in entry.items()
+                if point in LOOKS and type(count) is int and count >= 0
+            },
+            "measured": entry.get("measured") is True,
+            "extra": entry.get("extra") is True,
+        }
+        for build, entry in looks.items()
+        if isinstance(entry, dict)
+    }
+    pictured = value.get("pictured") if isinstance(value.get("pictured"), dict) else {}
+    record["pictured"] = {
+        version: {
+            "pictures": [
+                picture
+                for picture in entry.get("pictures") or []
+                if _texts(picture, ("file",))
+            ]
+            if isinstance(entry.get("pictures"), list)
+            else [],
+            "instances": {
+                key: file
+                for key, file in (entry.get("instances") or {}).items()
+                if isinstance(file, str)
+            }
+            if isinstance(entry.get("instances"), dict)
+            else {},
+        }
+        for version, entry in pictured.items()
+        if isinstance(entry, dict)
+    }
+    driver = value.get("driver")
+    if _texts(driver, ("state", "why")) and driver["state"] in ("works", "skipped"):
+        record["driver"] = driver
+    saves = value.get("saves")
+    if _texts(saves, ("where", "why")) and saves["where"] in ("inside", "outside"):
+        outside = saves.get("outside")
+        record["saves"] = {
+            **saves,
+            "outside": [place for place in outside if isinstance(place, str)]
+            if isinstance(outside, list)
+            else [],
+        }
+    boxes = value.get("boxes")
+    if isinstance(boxes, dict) and isinstance(boxes.get("list"), list):
+        rows = [row for row in boxes["list"] if _texts(row, FILES["boxes.tsv"])]
+        if rows:
+            record["boxes"] = {**boxes, "list": rows}
+    if isinstance(value.get("last"), dict):
+        record["last"] = value["last"]
     return record
 
 
@@ -258,21 +332,42 @@ def _inside(path, folder):
     return path == folder or path.startswith(folder.rstrip(os.sep) + os.sep)
 
 
-def _remove(workspace, project_id, kind, source=None):
+def _way(workspace, project_id, kind, *inside):
+    """Why the way from the workspace down to the copy of *kind*, and on to
+    the folders *inside* it, is not this module's own, or None: a link on
+    it, which could lead anywhere, the game folder included, or a copy whose
+    real path leaves COPIES. Every step that empties, deletes, reads or
+    starts a copy asks first."""
+    path = Path(workspace)
+    for part in (*PurePosixPath(COPIES).parts, _safe(project_id), kind, *inside):
+        path = path / part
+        if _linked(path):
+            return f"{path} is a link, not a folder screen-proof made"
+    place = _place(workspace, project_id, kind)
+    if os.path.lexists(place) and not _inside(place, Path(workspace) / COPIES):
+        return f"{place} lies outside DazedTL's workspace"
+    return None
+
+
+def _lock(workspace, project_id, kind):
+    """A hold on the copy of *kind*, kept beside its folder, which begin, a
+    look and every removal take while they work on it; None while another
+    has it. Asked only once `_way` found no link."""
+    folder = _place(workspace, project_id, kind).parent
+    folder.mkdir(parents=True, exist_ok=True)
+    return hold(folder / f".{kind}.lock")
+
+
+def _remove(workspace, project_id, kind, source=None, held=False):
     """Deletes the copy of *kind* when it is one `begin` made, as the module
-    says; returns whether it removed one and, when it would not, why."""
+    says, unless another holds it (*held* when the caller does); returns
+    whether it removed one and, when it would not, why."""
     place = _place(workspace, project_id, kind)
     base = Path(workspace) / COPIES
     source = Path(source) if source is not None else None
-    # No link on the way from the workspace: one could lead anywhere.
-    path = Path(workspace)
-    for part in (*PurePosixPath(COPIES).parts, project_id, kind):
-        path = path / part
-        if _linked(path):
-            return False, (
-                f"{path} is a link, not a folder screen-proof made, so nothing "
-                "was deleted there"
-            )
+    why = _way(workspace, project_id, kind)
+    if why:
+        return False, f"{why}, so nothing was deleted there"
     if not os.path.lexists(place):
         return False, None
     if not place.is_dir():
@@ -295,11 +390,17 @@ def _remove(workspace, project_id, kind, source=None):
             )
     if not _inside(place, base):
         return False, f"{place} is outside DazedTL's workspace, so it stays"
-    held = hold(place / HELD)
-    if held is None:
-        return False, f"a look uses {place} now, so it stays until that look ends"
-    held.close()
-    system.remove_tree(place, ignore_errors=True)
+    lock = None if held else _lock(workspace, project_id, kind)
+    if not held and lock is None:
+        return False, (
+            f"screen-proof is using or removing {place} now, so it stays until "
+            "that ends"
+        )
+    try:
+        system.remove_tree(place, ignore_errors=True)
+    finally:
+        if lock is not None:
+            lock.close()
     if os.path.lexists(place):
         return (
             True,
@@ -349,14 +450,35 @@ def end(workspace, project_id, source):
 
 
 def _tidy(folder):
-    """Removes a project's folder of copies once it holds none."""
-    if folder.is_dir() and not _linked(folder) and not any(folder.iterdir()):
+    """Removes a project's folder of copies once it holds none, the holds
+    of copies that are gone with it."""
+    if not folder.is_dir() or _linked(folder):
+        return
+    for kind in KINDS:
+        lock = folder / f".{kind}.lock"
+        if lock.is_file() and not _linked(lock) and not (folder / kind).exists():
+            handle = hold(lock)
+            if handle is not None:
+                handle.close()
+                system.unlink(lock, missing_ok=True, ignore_errors=True)
+    if not any(folder.iterdir()):
         system.rmdir(folder, ignore_errors=True)
 
 
 def sweep(workspace):
-    """Deletes the copies a crash left, as DazedTL starts; returns why any
-    stayed."""
+    """Deletes the copies a crash left, as DazedTL starts, and keeps why any
+    stayed in LEFT, which `status` shows; returns those reasons too."""
+    said = _swept(workspace)
+    left = Path(workspace) / LEFT
+    with contextlib.suppress(OSError):
+        if said:
+            system.write_json(left, {"at": now(), "kept": said})
+        elif left.is_file() and not _linked(left):
+            system.unlink(left, missing_ok=True)
+    return said
+
+
+def _swept(workspace):
     base = Path(workspace) / COPIES
     for path in (base.parent, base):
         if _linked(path):
@@ -622,19 +744,29 @@ def begin(
         for said in _compared(_read(source), workspace, project_id)
         if f" for the {kind} copy," in said
     ]
-    gone, why = _remove(workspace, project_id, kind, source)
+    why = _way(workspace, project_id, kind)
     if why:
         raise ValueError(f"The last {kind} copy could not be replaced: {why}.")
-    room = _room(files, source, place.parent)
-    place.mkdir()
-    token = secrets.token_hex(8)
-    system.write_json(
-        place / MARK,
-        {"project_id": project_id, "kind": kind, "token": token, "made": now()},
-    )
-    held = hold(place / HELD)
+    held = _lock(workspace, project_id, kind)
+    if held is None:
+        raise ValueError(
+            f"screen-proof is using or removing the {kind} copy now, so nothing was "
+            "copied: begin again in a moment."
+        )
+    made = False
     started = time.monotonic()
     try:
+        gone, why = _remove(workspace, project_id, kind, source, held=True)
+        if why:
+            raise ValueError(f"The last {kind} copy could not be replaced: {why}.")
+        room = _room(files, source, place.parent)
+        place.mkdir()
+        made = True
+        token = secrets.token_hex(8)
+        system.write_json(
+            place / MARK,
+            {"project_id": project_id, "kind": kind, "token": token, "made": now()},
+        )
         target = place / GAME
         target.mkdir()
         progress(f"Copying {room['files']:,} files ({room['size']})")
@@ -656,14 +788,11 @@ def begin(
         laid = _lay_driver(source, target)
         (target / OUTPUT).mkdir(exist_ok=True)
     except BaseException:
-        if held:
-            held.close()
-            held = None
-        system.remove_tree(place, missing_ok=True, ignore_errors=True)
+        if made:
+            system.remove_tree(place, missing_ok=True, ignore_errors=True)
         raise
     finally:
-        if held:
-            held.close()
+        held.close()
     with _changing(source) as record:
         record["copies"][kind] = {
             "path": str(target),
@@ -747,7 +876,12 @@ def _saves_refusal(record, program):
         return (
             "this game may save outside the copy: the last look "
             + (
-                "saw it write " + ", ".join(statement["outside"][:5])
+                "saw it write "
+                + ", ".join(
+                    place
+                    for place in statement["outside"][:5]
+                    if isinstance(place, str)
+                )
                 if statement.get("outside")
                 else "did not prove it saves inside its folder (its driver listed "
                 "no saves.tsv)"
@@ -757,13 +891,39 @@ def _saves_refusal(record, program):
     return ""
 
 
+# What names a registry key, or a folder by a variable or the home, which
+# no path inside a copy starts with.
+_ELSEWHERE = re.compile(
+    r"^(HKEY_|HK(CU|LM|CR|U|CC)\b|Software[\\/]|System[\\/]|Control Panel[\\/]|~)"
+    r"|%[^%]*%|\$",
+    re.IGNORECASE,
+)
+
+
 def _outside(place, copy):
-    """Whether a saves.tsv *place* is outside the copy: a registry key, or
-    an absolute path outside it."""
-    if re.match(r"(HKEY_|HKCU|HKLM)", place, re.IGNORECASE):
+    """Whether a saves.tsv *place* is outside the copy, which it is unless
+    it provably lies inside: a path relative to the copy that never climbs
+    out of it, or an absolute one inside it, Wine's Z: drive read as the
+    root on Linux. A registry key, another drive, a variable or the home
+    is outside, as is anything this cannot tell."""
+    text = place.strip()
+    if not text or "\0" in text or _ELSEWHERE.search(text):
         return True
-    path = Path(place)
-    return path.is_absolute() and not _inside(path, copy)
+    if os.name != "nt" and re.match(r"[zZ]:[\\/]", text):
+        text = "/" + text[3:]
+    if os.name != "nt":
+        text = text.replace("\\", "/")
+    if re.match(r"[A-Za-z]:", text) and os.name != "nt":
+        return True
+    path = Path(text)
+    if not path.is_absolute():
+        if path.anchor or ".." in re.split(r"[\\/]+", text):
+            return True
+        path = Path(copy) / path
+    try:
+        return not _inside(path, copy)
+    except OSError, ValueError:
+        return True
 
 
 def _proof(rows, copy):
@@ -865,6 +1025,27 @@ def _instances(rows, faults):
     return boxes
 
 
+def _png(output, name):
+    """Whether *name* is a PNG file of its own in the driver's *output*."""
+    if (
+        not name
+        or any(mark in name for mark in ("\0", "\\", ":"))
+        or PurePosixPath(name).name != name
+        or name in {".", ".."}
+    ):
+        return False
+    path = output / name
+    try:
+        return (
+            not _linked(path)
+            and path.is_file()
+            and path.stat().st_size <= PICTURE_LIMIT
+            and system.read_bytes(path)[:8] == PNG
+        )
+    except OSError, ValueError:
+        return False
+
+
 def _import(entry, boxes, pictures, output, target):
     """Keeps a picture only for an instance no picture of this version
     shows yet, the tightest first, within the version's PICTURES_PER_VERSION;
@@ -901,20 +1082,13 @@ def _import(entry, boxes, pictures, output, target):
             )
             over += [box["row"]["box"] for box in new]
             continue
-        path = Path(output) / name
-        if (
-            PurePosixPath(name).name != name
-            or _linked(path)
-            or not path.is_file()
-            or path.stat().st_size > PICTURE_LIMIT
-            or system.read_bytes(path)[:8] != PNG
-        ):
+        if not _png(Path(output), name):
             dropped.append({"file": name, "why": "it is no PNG file in the output"})
             continue
         number = len(kept_list) + 1
         saved = Path(target) / f"{number:02d}-{name}"
         saved.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(path, saved)
+        shutil.copyfile(Path(output) / name, saved)
         relative = f"{PurePosixPath(Path(target).name)}/{saved.name}"
         kept_list.append({"file": relative, "boxes": named, "at": now()})
         for box in new:
@@ -972,7 +1146,13 @@ def refusal(workspace, project_id, source, kind, point, until=None):
     place = _place(workspace, project_id, kind)
     copy = (record.get("copies") or {}).get(kind)
     target = place / GAME
-    mark = _mark(place) if place.is_dir() and not _linked(place) else None
+    linked = _way(workspace, project_id, kind, GAME, OUTPUT)
+    if linked:
+        raise ValueError(
+            f"The {kind} copy is not where screen-proof made it ({linked}), so "
+            "nothing was started or emptied: end the copies, then begin again."
+        )
+    mark = _mark(place) if place.is_dir() else None
     if (
         not isinstance(copy, dict)
         or not mark
@@ -1035,8 +1215,10 @@ def _empty_output(target):
 
 
 def _ran(answer):
+    """Whether a look started anything: the game's program came up, or what
+    opens it was started, which counts even when the game never showed."""
     return any(
-        (entry.get("start") or {}).get("ran")
+        entry.get("opened") or (entry.get("start") or {}).get("ran")
         for entry in [answer, *(answer.get("tried") or [])]
     )
 
@@ -1066,10 +1248,16 @@ def look(
     target = place / GAME
     program = target / copy["program"]
     waited = _until(target, until) if until else None
-    held = hold(place / HELD)
+    held = _lock(workspace, project_id, kind)
     if held is None:
-        raise ValueError("Another look uses this copy now; ask again once it ends.")
+        raise ValueError(
+            "screen-proof is using or removing this copy now; ask again once that ends."
+        )
     try:
+        # Asked again once held, so nothing swapped in meanwhile is followed.
+        linked = _way(workspace, project_id, kind, GAME, OUTPUT)
+        if linked:
+            raise ValueError(f"{linked}, so the copy is not looked at.")
         _empty_output(target)
         answer = game_launch.look(
             program,
@@ -1201,19 +1389,21 @@ def _kept(source, kind, point, copy, target, answer, waited):
     return facts
 
 
-def stopped(workspace, project_id, source, why):
-    """What a stopped look or begin says, once its copies are removed."""
+def stopped(workspace, project_id, source, why, step: str | None = "look"):
+    """What a stopped look or begin (*step*) says, once its copies are
+    removed."""
     from .launch_gate import STOPPED
 
     removed = {"removed": [], "kept": []}
     with contextlib.suppress(ValueError, OSError):
         removed = end(workspace, project_id, source)
+    closed = "The game it started was closed and its" if step == "look" else "Its"
     return {
         "state": "not-looked",
         "summary": (
             f"This screen proof was stopped: {STOPPED.get(why, STOPPED['asked'])}. "
-            "The game it started was closed and its copies removed; it counts as no "
-            "look. Begin again once the work it gave way to has ended."
+            f"{closed} copies were removed; it counts as no look. Begin again "
+            "once the work it gave way to has ended."
         ),
         "stopped": why,
         **({"kept": removed["kept"]} if removed["kept"] else {}),
@@ -1251,11 +1441,17 @@ def run(workspace, project_id, source, arguments, paths, stopped, progress):
 # The driver's state, saves, the kept driver and notes
 
 
-def status(source, *, driver=None, saves=None, why=None):
-    """The record as the helper prints it; with *driver*, works or skipped,
-    or *saves*, inside or outside, and *why*, it keeps that first."""
+def status(
+    source, *, workspace=None, project_id=None, driver=None, saves=None, why=None
+):
+    """The record as the helper prints it, with why copies of the project
+    stayed at DazedTL's last start where the *workspace* and *project_id*
+    are given; with *driver*, works or skipped, or *saves*, inside or
+    outside, it keeps that first, with *why*, which a set-aside driver and
+    a statement of saves need."""
     if driver is not None or saves is not None:
-        if not isinstance(why, str) or not why.strip():
+        why = why if isinstance(why, str) else ""
+        if (driver == "skipped" or saves is not None) and not why.strip():
             raise ValueError('Say why, with --why "<one sentence>".')
         if driver is not None and driver not in ("works", "skipped"):
             raise ValueError("The driver works or is skipped.")
@@ -1316,7 +1512,22 @@ def status(source, *, driver=None, saves=None, why=None):
             "listed": len(boxes.get("list") or []),
         },
         "last": record.get("last"),
+        **({"left_at_start": _left(workspace, project_id)} if workspace else {}),
     }
+
+
+def _left(workspace, project_id):
+    """Why copies of the project stayed at DazedTL's last start (`sweep`)."""
+    try:
+        said = read_json(Path(workspace) / LEFT, limit=1_000_000)
+    except ValueError, OSError:
+        return []
+    kept = said.get("kept") if isinstance(said, dict) else None
+    return [
+        line
+        for line in kept or []
+        if isinstance(line, str) and isinstance(project_id, str) and project_id in line
+    ]
 
 
 def save(workspace, project_id, source, kind, names):
@@ -1324,7 +1535,10 @@ def save(workspace, project_id, source, kind, names):
     folder, which `begin` lays over each new copy; returns what is kept."""
     place = _place(workspace, project_id, kind)
     copy = (_read(source).get("copies") or {}).get(kind) or {}
-    mark = _mark(place) if place.is_dir() and not _linked(place) else None
+    linked = _way(workspace, project_id, kind, GAME)
+    if linked:
+        raise ValueError(f"{linked}, so nothing was kept from it.")
+    mark = _mark(place) if place.is_dir() else None
     if not mark or mark.get("token") != copy.get("token"):
         raise ValueError(f"There is no {kind} copy to save the driver from.")
     target = place / GAME

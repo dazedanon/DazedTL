@@ -269,6 +269,7 @@ def execute(engine, workspace, job, plan, stopped, progress=lambda _message: Non
                     job["project_id"],
                     Path(plan["source"]),
                     RunStore(workspace).stop_reason(job["id"]),
+                    plan["arguments"].get("step"),
                 )
             ) from None
     if plan["action"] == launch_check.ACTION:

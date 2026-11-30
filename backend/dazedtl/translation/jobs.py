@@ -863,6 +863,7 @@ class Jobs:
                     job["project_id"],
                     location.registered(self.store.workspace, job["project_id"]),
                     why,
+                    (plan.get("arguments") or {}).get("step"),
                 )
             else:
                 kept = said((plan.get("arguments") or {}).get("step"))

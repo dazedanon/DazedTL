@@ -293,9 +293,11 @@ class Translation:
         self.engine = engine
         self.jobs = jobs or Jobs(workspace, settings.adapter.allow_providers)
         # What screen proofs a crash left in the workspace goes as DazedTL
-        # starts (screen_proof `sweep`); a failure there keeps nothing back.
-        with contextlib.suppress(OSError, ValueError):
-            screen_proof.sweep(self.workspace)
+        # starts (screen_proof `sweep`), beside it, since a whole copy takes
+        # a while; a failure there keeps nothing back.
+        threading.Thread(
+            target=self._sweep, name="screen-proof sweep", daemon=True
+        ).start()
         self.contacts = {}
         self.contact_lock = threading.Lock()
         # The API server installs handlers for the retained legacy run actions.
@@ -311,6 +313,10 @@ class Translation:
         # Each patch's plugin files as its manifest lists them, which polls
         # ask for; DazedTL's own files beside them are no plugin's.
         self.plugins = Digests(limit=64)
+
+    def _sweep(self):
+        with contextlib.suppress(OSError, ValueError):
+            screen_proof.sweep(self.workspace)
 
     def project(self, identity):
         record = self.projects.get(identity)
@@ -1275,7 +1281,14 @@ Additional project instructions:
         kind = copy or ("original" if original else "build")
         if step == "status":
             return {
-                "answer": screen_proof.status(root, driver=driver, saves=saves, why=why)
+                "answer": screen_proof.status(
+                    root,
+                    workspace=self.workspace,
+                    project_id=project_id,
+                    driver=driver,
+                    saves=saves,
+                    why=why,
+                )
             }
         if step == "save":
             if not isinstance(files, list) or not all(

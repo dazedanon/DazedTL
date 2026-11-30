@@ -533,7 +533,7 @@ def main():
     screen_proof.add_argument(
         "--driver",
         choices=("works", "skipped"),
-        help="With status and --why: keep whether the driver works for this game, or why it is set aside",
+        help="With status: keep that the driver works for this game, or with --why that it is set aside and why",
     )
     screen_proof.add_argument(
         "--saves",
@@ -803,8 +803,10 @@ def main():
                     parser.error("notes needs the engine's name")
                 if action not in {"save", "notes"} and args.names:
                     parser.error(f"{action} takes no names")
-                if (args.driver or args.saves) and not args.why:
-                    parser.error('--driver and --saves need --why "<one sentence>"')
+                if (args.driver == "skipped" or args.saves) and not args.why:
+                    parser.error(
+                        '--driver skipped and --saves need --why "<one sentence>"'
+                    )
                 if args.why and not (args.driver or args.saves):
                     parser.error("--why goes with --driver or --saves")
                 params["step"] = action

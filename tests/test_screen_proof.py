@@ -351,6 +351,48 @@ class RemovalTests(Proofs):
                 after = snapshot(self.game, (RECORD, LOCK)), snapshot(outside)
                 self.assertEqual(after, before)
                 self.assertTrue(self.place().is_symlink())
+                # Why it stayed at DazedTL's start is the project's to read.
+                left = screen_proof.status(
+                    self.game, workspace=self.workspace, project_id=PROJECT
+                )["left_at_start"]
+                self.assertTrue(any("is a link" in line for line in left), left)
+
+    def test_a_look_or_save_never_follows_a_link_from_its_copy(self):
+        """Swapped for a link to the game after begin, the copy, or the
+        folders above it, is neither emptied, started nor read."""
+        self.apart = True
+        (self.game / OUTPUT).mkdir()
+        (self.game / OUTPUT / "mine.txt").write_text("the user's", encoding="utf-8")
+        for linked in ("game", "project"):
+            with self.subTest(linked):
+                self.begin()
+                place = self.place()
+                if linked == "game":
+                    screen_proof.system.remove_tree(place / "game")
+                    (place / "game").symlink_to(self.game, target_is_directory=True)
+                else:
+                    moved = self.scratch / "moved"
+                    place.parent.rename(moved)
+                    place.parent.symlink_to(moved, target_is_directory=True)
+                    screen_proof.system.remove_tree(moved / "build" / "game")
+                    (moved / "build" / "game").symlink_to(
+                        self.game, target_is_directory=True
+                    )
+                before = snapshot(self.game, (RECORD, LOCK))
+                with self.assertRaisesRegex(ValueError, "is a link"):
+                    self.look("measure", **self.measured())
+                with self.assertRaisesRegex(ValueError, "is a link"):
+                    screen_proof.save(
+                        self.workspace, PROJECT, self.game, "build", ["Game.exe"]
+                    )
+                self.assertEqual(snapshot(self.game, (RECORD, LOCK)), before)
+                self.assertEqual(self.started, [])
+                # Unlink what the test swapped in, never what it leads to.
+                (place.parent if linked == "project" else place / "game").unlink()
+                if linked == "project":
+                    screen_proof.system.remove_tree(moved)
+                else:
+                    screen_proof.system.remove_tree(place)
 
     def test_a_folder_without_its_mark_stays_and_a_copy_a_crash_left_goes(self):
         self.place().mkdir(parents=True)
@@ -382,9 +424,31 @@ class RemovalTests(Proofs):
         ):
             screen_proof.look(self.workspace, PROJECT, self.game, "build", "measure")
         said = screen_proof.stopped(self.workspace, PROJECT, self.game, "yielded")
-        self.assertIn("copies removed", said["summary"])
+        self.assertIn("The game it started was closed", said["summary"])
         self.assertFalse(self.place().exists())
         self.assertEqual(screen_proof.status(self.game)["copies"], {})
+        # A begin starts no game, and says only that its copies went.
+        self.begin()
+        said = screen_proof.stopped(
+            self.workspace, PROJECT, self.game, "asked", "begin"
+        )
+        self.assertIn("Its copies were removed", said["summary"])
+        self.assertFalse(self.place().exists())
+
+    def test_a_damaged_record_reads_its_sound_parts(self):
+        self.apart = True
+        self.begin()
+        with screen_proof._changing(self.game) as record:
+            build = record["copies"]["build"]["build"]
+            record["looks"][build] = []
+            record["pictured"][""] = []
+            record["boxes"] = {"list": ["not a box", 3]}
+        facts = self.look(**self.measured())
+        self.assertTrue(facts["started"])
+        with screen_proof._changing(self.game) as record:
+            del record["copies"]["build"]["program"]
+        with self.assertRaisesRegex(ValueError, "no build copy"):
+            self.look()
 
 
 class BudgetTests(Proofs):
@@ -559,6 +623,50 @@ class SavesTests(Proofs):
         self.assertIn(written, self.look(**{"saves.tsv": outside})["saves"])
         self.assertIn(f"saw it write {written}", self.look()["said"])
         self.assertEqual(len(self.started), 3)
+
+    def test_a_place_counts_as_inside_only_where_it_provably_is(self):
+        """A driver inside a Windows game under Wine names its saves as
+        Windows paths; any place that may lie outside the copy is outside."""
+        copy = Path(self.begin()["path"])
+        outside = [
+            "C:\\users\\steamuser\\AppData\\Roaming\\Game\\save.dat",
+            "C:\\users\\steamuser\\Documents\\My Games\\Game\\config.ini",
+            "Z:\\home\\someone\\.config\\game\\save.dat",
+            "../../../../elsewhere/save.dat",
+            "save/../../save.dat",
+            "~/.config/game/save.dat",
+            "%APPDATA%\\Game\\save.dat",
+            "$HOME/.config/game/save.dat",
+            "Software\\Company\\Game",
+            "HKCU\\Software\\Company\\Game",
+            "HKEY_CURRENT_USER\\Software\\Company\\Game",
+            str(self.scratch / "home/.config/game/save.dat"),
+            "",
+        ]
+        inside = ["save/file1.rpgsave", "save\\file1.rpgsave", str(copy / "save")]
+        if os.name != "nt":
+            inside.append("Z:" + str(copy / "save").replace("/", "\\"))
+        for place in outside:
+            self.assertTrue(screen_proof._outside(place, copy), place)
+        for place in inside:
+            self.assertFalse(screen_proof._outside(place, copy), place)
+        # A link inside the copy that leads out of it is outside too.
+        (copy / "away").symlink_to(self.scratch, target_is_directory=True)
+        self.assertTrue(screen_proof._outside("away/save.dat", copy))
+
+    def test_a_driver_states_its_state_and_an_engine_where_it_saves_with_why(self):
+        self.assertEqual(
+            screen_proof.status(self.game, driver="works")["driver"]["state"], "works"
+        )
+        for given in ({"driver": "skipped"}, {"saves": "inside"}):
+            with self.assertRaisesRegex(ValueError, "Say why"):
+                screen_proof.status(self.game, **given)
+        # A picture's name names a file of the output, nothing else.
+        output = self.scratch / "output"
+        output.mkdir()
+        (output / "a.png").write_bytes(PNG)
+        for name in ("a.png", "a\0.png", "..\\a.png", "C:a.png", "../a.png", ".."):
+            self.assertEqual(screen_proof._png(output, name), name == "a.png", name)
 
     def test_a_program_run_with_a_home_of_its_own_needs_no_statement(self):
         self.apart = True
