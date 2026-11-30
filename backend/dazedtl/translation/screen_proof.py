@@ -579,7 +579,8 @@ def _files(root, stopped):
 
 def _cloned(source, target):
     """Writes *target* as a reflink of *source* where the disk makes one."""
-    if not sys.platform.startswith("linux"):
+    # Linux's alone; the first test also keeps Windows' type check out.
+    if os.name == "nt" or not sys.platform.startswith("linux"):
         return False
     import fcntl
 
