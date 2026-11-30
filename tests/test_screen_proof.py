@@ -635,6 +635,23 @@ class BudgetTests(Proofs):
         )
         self.assertEqual(len(facts["pictures"]["kept"]), 1)
 
+    def test_a_picture_that_cannot_be_kept_is_dropped_and_the_look_counts(self):
+        elsewhere = self.scratch / "elsewhere"
+        elsewhere.mkdir()
+        kept = self.game / screen_proof.PICTURES
+        kept.parent.mkdir(parents=True, exist_ok=True)
+        kept.symlink_to(elsewhere, target_is_directory=True)
+        facts = self.look(
+            **{
+                "boxes.tsv": self.boxes({}),
+                "pictures.tsv": self.pictures(("a.png", "message")),
+                "a.png": PNG,
+            }
+        )
+        self.assertEqual(facts["looks"]["made"], 1)
+        self.assertIn("could not be kept", facts["pictures"]["dropped"][0]["why"])
+        self.assertEqual(list(elsewhere.iterdir()), [])
+
     def test_points_after_measuring_skip_at_once_without_a_working_driver(self):
         screen_proof.status(self.game, driver="skipped", why="It cannot get in.")
         skipped = self.look("prove")
@@ -702,7 +719,13 @@ class SavesTests(Proofs):
             "AppData\\Roaming\\Game\\save.dat",
             "Documents/My Games/Game/save.dat",
         ]
-        inside = ["save/file1.rpgsave", "save\\file1.rpgsave", str(copy / "save")]
+        inside = [
+            "save/file1.rpgsave",
+            "save\\file1.rpgsave",
+            # A Windows game names its folders in any case.
+            "Save\\file1.rpgsave",
+            str(copy / "save"),
+        ]
         if os.name != "nt":
             inside.append("Z:" + str(copy / "save").replace("/", "\\"))
         for place in outside:

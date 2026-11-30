@@ -947,9 +947,21 @@ def _outside(place, copy):
         parts = [part for part in re.split(r"[\\/]+", text) if part not in ("", ".")]
         if path.anchor or ".." in parts or not parts:
             return True
-        if not os.path.lexists(Path(copy) / parts[0]):
+        # A Windows game under Wine names its folders in any case.
+        try:
+            first = next(
+                (
+                    entry.name
+                    for entry in Path(copy).iterdir()
+                    if entry.name.casefold() == parts[0].casefold()
+                ),
+                None,
+            )
+        except OSError:
             return True
-        path = Path(copy).joinpath(*parts)
+        if first is None:
+            return True
+        path = Path(copy).joinpath(first, *parts[1:])
     try:
         return not _inside(path, copy)
     except OSError, ValueError:
@@ -1118,10 +1130,20 @@ def _import(entry, boxes, pictures, output, source, folder):
             continue
         number = len(kept_list) + 1
         relative = f"{folder}/{number:02d}-{name}"
-        # Through no link the game folder holds on the way (project_path).
-        saved = project_path(source, f"{PICTURES}/{relative}", exists=False)
-        saved.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(Path(output) / name, saved)
+        try:
+            # Through no link the game folder holds on the way (project_path).
+            saved = project_path(source, f"{PICTURES}/{relative}", exists=False)
+            saved.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(Path(output) / name, saved)
+        except (OSError, ValueError) as error:
+            # The look still counts and keeps what it measured.
+            dropped.append(
+                {
+                    "file": name,
+                    "why": f"it could not be kept in {PICTURES}: {error}",
+                }
+            )
+            continue
         kept_list.append({"file": relative, "boxes": named, "at": now()})
         for box in new:
             pictured[box["key"]] = relative
