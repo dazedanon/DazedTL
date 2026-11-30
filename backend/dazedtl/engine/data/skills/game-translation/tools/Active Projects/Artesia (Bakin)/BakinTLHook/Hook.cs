@@ -10,7 +10,7 @@ using System.IO;
 // the patch is deleting three lines from that config.
 //
 // .NET Framework only: under Wine/Proton HookWine.c applies the same overlay,
-// so a change to what is copied or deleted here belongs there too.
+// so a change to what is copied, deleted or written here belongs there too.
 public sealed class BakinTranslationHook : AppDomainManager
 {
     public override void InitializeNewDomain(AppDomainSetup info)
@@ -50,6 +50,18 @@ public sealed class BakinTranslationHook : AppDomainManager
             Directory.CreateDirectory(Path.GetDirectoryName(dst));
             File.Copy(f, dst, true);
         }
+        English(launchDir);
+    }
+
+    // The player has its window menus and its own messages in Japanese and in
+    // English, and picks by <data>\settings.dat, or without it by the system's
+    // display language: Japanese on a Japanese Windows. It reads the file after
+    // this hook and writes it again on exit, so a "ja" left by an earlier run
+    // never sticks. Why not ship the file: engine-bakin.md, "Delivery needs two
+    // hooks".
+    static void English(string launchDir)
+    {
+        File.WriteAllText(Path.Combine(launchDir, "settings.dat"), "en");
     }
 
     // The CLR swallows anything thrown from here and the game would start in

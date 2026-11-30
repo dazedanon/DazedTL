@@ -74,6 +74,16 @@ Every patch ships both, whatever system it was made on: players use Windows, Lin
 - **The Wine hook must also declare the process DPI aware** (`SetProcessDPIAware`, before any window exists).
   In a prefix above 96 DPI Wine scales the windows of unaware processes and Bakin's OpenGL surface does not follow: the game, untranslated too, draws a 256x256 corner of a black window.
   A black capture or a corner of a picture is this, not the capture tool.
+- **Both hooks also make the player itself English.**
+  The player has its window menu bar (`ファイル(F)`, `設定(C)`: a native menu in `kmyWindowsCommon.dll`) and its own messages (the loading text, the exit prompt, the error boxes: `data\en\*.resources.dll`) in Japanese and in English, and none of that text is in the roms, so no translation reaches it.
+  It starts from the system's display language, takes `<data>\settings.dat` instead when the folder `/TMP=` names holds one, and uses English for anything that does not start with `ja` (`bakinplayer.exe`: the argument loop before `Entry.createGameWindow`, whose last argument is `text == "en"`).
+  So a translated game looks right on an English Windows and keeps a Japanese menu bar on a Japanese one and in a Wine or Proton prefix run with a Japanese locale, the usual setting for Japanese games.
+  Both hooks write `en` to `<data>\settings.dat` after the overlay, which settles the messages everywhere and the menu bar on Windows.
+  Write the file from the hooks instead of shipping it: the player writes it again on every exit, or deletes it, so a copy in the patch changes by itself in the translator's game folder, and writing at each launch also undoes the `ja` an earlier run left.
+  Uninstalling removes it, as `canary.py uninstall` does.
+  Under Wine the file does not reach the menu bar: the player asks for the English copy with `SetThreadUILanguage`, of which Wine has only a stub, and Wine picks a resource's language by the locale the prefix started with (`user_resource_lcid` in its `ntdll/locale.c`, set once; `NtSetDefaultUILanguage` from the hook changed nothing).
+  So the Wine hook also watches for the player's window and renames the menu it is created with, in place, from the Japanese and English copies the engine's library holds; the player keeps its handle, so what it adds to the menu or removes later still lands.
+  A look's picture shows the result in its top left corner: `File  Settings`.
 - **A `.dlp` plugin in `data\` is too late**: the engine loads it on its plugin scan, after it has read the roms.
 - **A simulated start proves nothing about delivery.**
   Starting the player yourself on a temp folder you already overlaid skips the launcher and the hook, so it looks right with a hook that never runs.
@@ -83,6 +93,9 @@ Take delivery from the Artesia pipeline for either build: `BakinTLHook/` (both h
 The Miyutsure copies carry only the Windows hook.
 Before the canary, check that the game's `common.dll` still makes that `nvapi64.dll` call, with `BakinApi` or a search for the name, and that the game ships no `common.dll.config` of its own.
 The Wine hook has run in a real game only on Sacrificial Saint Charlotte, under Proton, without the removal of the unpacked maps it shares with the Windows one, which has run only on made-up files under Wine; the pair has not been tried on Windows.
+The English player was seen there too (2.7.0.4, a Japanese-locale prefix): the menu bar on screen, and all 43 labels of the game's menu in a test window.
+The Miyutsure notes record `settings.dat` on r73294; r64268 has not been checked: where `bakinplayer.exe` does not hold the string `settings.dat` the write does nothing, and the renaming needs the menu in both languages in `kmyWindowsCommon.dll` or `kmyCore.dll`.
+Nobody has looked at the menu on a Japanese Windows, where only the file is at work.
 
 ## Do not hand-write a parser
 
