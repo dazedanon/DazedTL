@@ -50,16 +50,16 @@ def first_look(command):
 
 
 def proof_check(command):
-    """Where Text QA's task opens for a game without DazedTL's own checks:
-    the screen-proof skill's check before the review, whose findings join
-    it, given the helper's screen-proof *command*; the task ends with its
-    proof (launch_gate.final_section)."""
+    """What Text QA's task says after its opening for a game without
+    DazedTL's own checks: the screen-proof skill's check before the review,
+    whose findings join it, given the helper's screen-proof *command*; the
+    task ends with its proof (launch_gate.final_section)."""
     return (
-        "## Screen proof\n\n"
+        "\n## Screen proof\n\n"
         f"{launch_gate.screen_proof(command, 'ACE')} Before the review, take "
-        f"{launch_gate.proof_point('check')}, and record what it finds in "
-        "translated lines as observations for QA's review, as the README's "
-        f"coordinator steps describe. {launch_gate.PROOF_CHANGE}\n\n"
+        f"{launch_gate.proof_point('check')}, and record each translated line it "
+        "finds too wide for its box with the README's `observe` command, as worker "
+        f"`screen-proof`, so the review shortens it. {launch_gate.PROOF_CHANGE}\n"
     )
 
 
@@ -77,8 +77,8 @@ micro-repair below do not apply, and the speaker slip check and `--fix-headers` 
 nameplates, so report the slips you find instead.
 """
 ACE_LAYOUT = f"""DazedTL's layout check plays MV/MZ games only: confirm the widths on screen as the measurement steps say.
-The Text QA task takes {launch_gate.proof_point("check")}, and {launch_gate.POINTS["prove"]}, so they run only when
-the user runs that task, which is optional.
+The Text QA task takes {launch_gate.proof_point("check")}, and {launch_gate.POINTS["prove"]}, of the skill the
+measurement steps name, so they run only when the user runs that task, which is optional.
 """
 
 
@@ -314,9 +314,9 @@ class GuidedContext:
             )
         else:
             # VX Ace has no checks of its own, so the screen-proof skill's
-            # points open the task and close it (launch_gate.screen_proof).
+            # points follow its opening and close it (launch_gate.screen_proof).
             proof = helper_command(workspace, project_id, "screen-proof")
-            text = proof_check(proof) + text + launch_gate.final_section(launch, proof)
+            text += proof_check(proof) + launch_gate.final_section(launch, proof)
         # Text QA, with the final check, is a Guided translation's last
         # assistant task; Release is the user's own.
         text += tool_feedback.closing(helper_command(workspace, project_id, "feedback"))
