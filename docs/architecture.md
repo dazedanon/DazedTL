@@ -350,6 +350,8 @@ The launch check's steps, with their records, statuses and the problem an assist
 Both methods look at the same points in the same words, which the launch gate holds: Assistant-led's prompt, and Guided's setup task and Text QA task, which ends with the look at the finished build on every engine.
 No screen shows a look or its status, which are the assistant's to judge; a screen speaks only when the assistant reports a problem with the finished build it could not fix, with the helper's `launch-check --step final --problem`.
 That report shows in the assistant's words above the build, through one [component](../app/src/features/translation/GameProblem.tsx), on Progress in Assistant-led and on Release in Guided, blocks nothing, and stands while the patch's files are as they were when it was reported, as a look does; in Guided those are the files its patch holds.
+A [screen proof](../backend/dazedtl/translation/screen_proof.py) looks at copies of the game instead, for a driver an assistant writes into them: it copies the game, or its recorded original, into DazedTL's workspace, starts a copy on a hidden display or desktop only, keeps the driver's pictures within its budgets and one record in the game's `.dazedtl`, and deletes only the folders it made.
+It is never a launch check's look, changes nothing else of the project, and no screen shows it.
 
 Assistant-led runs:
 
@@ -363,7 +365,7 @@ Assistant-led runs:
 - Approval receipts bind the project, plan and quote with a profile-local [signature](../backend/dazedtl/translation/approval.py); a saved boolean alone can't authorize a worker.
 - The launch check says only what it saw, and a look that took no picture still reports what its start showed: a window's title is no proof of the translation, since a game once read English there and Japanese on screen, and its steps are kept outside the game and signed as approvals are, so only a look sets a status and only the helper's report sets a problem.
 - Whether work holds a project is [jobs](../backend/dazedtl/translation/jobs.py)' alone to say: whoever starts or changes something asks one question, and whoever only watches, as a screen or work nobody asked for does, asks another.
-  A launch check's look holds no project: it is stopped and the game it started closed before anything the user or the assistant starts goes ahead, no screen shows the project busy for it, and a stopped look is no status and no look.
+  A launch check's look, and a screen proof's copy or look, holds no project: it is stopped and the game it started closed before anything the user or the assistant starts goes ahead, no screen shows the project busy for it, and a stopped look is no status and no look.
 - Workers hold per-run locks and stop once their owning process is gone; closing asks them to stop at a checkpoint, then ends them with their processes, and each keeps its temporary files in a [folder of its own](../backend/dazedtl/translation/jobs.py) that the app removes.
 
 Games and Git:
