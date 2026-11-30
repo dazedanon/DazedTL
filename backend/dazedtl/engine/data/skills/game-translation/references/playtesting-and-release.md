@@ -60,6 +60,8 @@ What you do with it:
 - A later look the same way as the untouched game's adds `compared`: its window's size, its seconds and whether its picture is the same, as plain facts for you to judge; after an official update there is nothing to compare with.
 - Nothing stands in for a look: no simulated start, no start of the engine or player without the game's own launcher, no capture of your own, no note in `status.md`.
 
+Proving that the text fits its boxes on screen is `screen-proof.md`'s, on a copy of the game, for the screen-proof points DazedTL is adding to the working steps; run it only where a step names it, and it never stands in for these looks.
+
 ## Run a CANARY before a single line is translated
 
 Ship six obviously-English strings - the window title, the game title, two or
@@ -443,6 +445,7 @@ a Git pointer is not a usable drop-in file. Use repository-local settings and
 the established binary policy without changing global Git configuration.
 
 The window title is `<English title> v<game version> | TL: <translator>`, which the project helper's `window-title` prints exactly from Settings and the game's registered version; it belongs in the field or runtime call that sets the visible caption.
+It leaves ` v<game version>` out while no version is registered, or only the label [project-lifecycle.md](project-lifecycle.md) gives a game that states none.
 Preserve separate internal project IDs and save-directory names, then read the exact title from the running process.
 A title change does not imply a logo redraw.
 See [engine-gamemaker.md](engine-gamemaker.md) for the measured case.

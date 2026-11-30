@@ -756,6 +756,86 @@ class SavesTests(Proofs):
         self.assertTrue(self.look("measure")["started"])
 
 
+FAULTS = (
+    Path(__file__).resolve().parents[1]
+    / "backend/dazedtl/engine/data/skills/game-translation/tools/Screen Proof/faults.py"
+)
+
+
+class FaultsTests(unittest.TestCase):
+    """The skill's faults.py reads a driver's files as the contract writes
+    them, so a contract or script change that drifts apart shows here."""
+
+    def test_reports_each_fault_and_nothing_on_a_clean_run(self):
+        import importlib.util
+
+        spec = importlib.util.spec_from_file_location("faults", FAULTS)
+        assert spec and spec.loader
+        faults = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(faults)
+        screen = {"screen_width": "1280", "screen_height": "720"}
+
+        def label(box, text, x, y, width=200):
+            return {
+                "screen": "menu",
+                "box": box,
+                "text": text,
+                "x": str(x),
+                "y": str(y),
+                "width": str(width),
+                "height": "30",
+                **screen,
+            }
+
+        def message(width):
+            return {
+                "kind": "dialogue",
+                "key": "map1:4",
+                "box": "Dialogue/Text",
+                "text": "Long\tline\nsecond",
+                "width": str(width),
+                "room": "900",
+            }
+
+        runs = {
+            "clean": (
+                [
+                    label("Menu/Name", "Sword", 10, 10),
+                    label("Menu/Count", "x3", 300, 10),
+                    label("Menu/Help", "Cuts", 10, 680),
+                ],
+                [message(899)],
+            ),
+            "faulty": (
+                [
+                    label("Menu/Name", "Sword of the Sun", 10, 10, 330),
+                    label("Menu/Count", "x3", 300, 12),
+                    label("Menu/Help", "Cuts", 10, 700),
+                ],
+                [message(934)],
+            ),
+        }
+        with TemporaryDirectory() as folder:
+            found = {}
+            for name, (labels, messages) in runs.items():
+                output = Path(folder, name)
+                output.mkdir()
+                for file, rows in (("labels.tsv", labels), ("messages.tsv", messages)):
+                    columns = screen_proof.FILES[file]
+                    (output / file).write_text(tsv(columns, rows), encoding="utf-8")
+                found[name] = faults.faults(output)
+        self.assertEqual(found["clean"], [])
+        self.assertEqual(
+            [line.split("\t")[:3] for line in found["faulty"]],
+            [
+                ["overlap", "menu", "Menu/Name / Menu/Count"],
+                ["below the screen", "menu", "Menu/Help"],
+                ["wide", "Dialogue/Text", "map1:4"],
+            ],
+        )
+        self.assertIn("'Long\\tline\\nsecond'", found["faulty"][2])
+
+
 STANDIN = Path(__file__).resolve().parents[1] / "scripts/testkit/standin_game.py"
 
 

@@ -50,6 +50,10 @@ _TRANSLATION_BRANCH_CONFIG = "dazedtl.translationBranch"
 _PRESERVE_GAME_FILES_CONFIG = "dazedtl.preserveGameFiles"
 _PRESERVE_GAME_FILES_TRAILER = "DazedTL-Preserve-Game-Files: true"
 VERSION_TRAILER = "DazedTL-Version"
+# The version an assistant records for a game that states none (the prompt in
+# dazedtl/translation/service.py and the skill's project-lifecycle reference).
+# It names no release, so what players see leaves it out (`is_unversioned`).
+UNVERSIONED = "initial-unversioned"
 # Whether an update commit came from a complete release or a patch copied over the game.
 RELEASE_TRAILER = "DazedTL-Release"
 # On an update commit, the commit of DazedTL's private record of the prepared
@@ -959,6 +963,11 @@ def read_checkout(game_root: str | Path) -> Checkout | None:
         settings=settings,
         translation_tree=translation[1] if translation else None,
     )
+
+
+def is_unversioned(version: object) -> bool:
+    """Whether a recorded version is the label for a game that states none."""
+    return isinstance(version, str) and version.strip().casefold() == UNVERSIONED
 
 
 def original_version(checkout: Checkout) -> str | None:
