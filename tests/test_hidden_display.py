@@ -633,7 +633,12 @@ class KWinTests(unittest.TestCase):
         self.assertEqual(hidden["outcome"], "cannot-look")
         self.assertIn("opened its window on the real screen", hidden["summary"])
         self.assertEqual(real["outcome"], "cannot-look")
-        self.assertEqual(answer["screen"], game_launch.SCREEN)
+        # The game ran there and no picture was taken, which the look says
+        # over a real screen that started nothing (game_launch `_answer`).
+        self.assertEqual(answer["screen"], game_launch.HIDDEN)
+        self.assertEqual(
+            (answer["start"]["ran"], answer["start"]["ended"]), (True, "forced")
+        )
         self.assertLeftNothing()
 
     def test_a_look_that_gives_way_takes_the_hidden_display_down(self):
