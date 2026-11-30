@@ -1232,6 +1232,50 @@ class CloseTests(unittest.TestCase):
         self.assertEqual(game_launch._close(Unreadable()), ([], "forced", None))
 
 
+class UntilTests(unittest.TestCase):
+    def test_a_look_told_to_wait_for_a_file_reads_on_until_the_game_writes_it(self):
+        """A screen proof's driver writes its file once it has walked its
+        steps (translation/screen_proof); a picture that stands still before
+        that does not end the look, and the file ends it at once."""
+
+        class Still:
+            """A game whose one window draws the same picture all along."""
+
+            def __init__(self, until):
+                self.until, self.reads = until, 0
+
+            def game(self):
+                return {(1, 1)}
+
+            def windows(self, _keys):
+                return [game_launch._model.Window(1, 1, "Still", 4, 4)]
+
+            def picture(self, _window):
+                self.reads += 1
+                if self.until and self.reads == 6:
+                    self.until.write_text("done", encoding="utf-8")
+                return Image.new("RGB", (160, 90), (200, 30, 30)).resize((4, 4))
+
+        with (
+            TemporaryDirectory() as scratch,
+            mock.patch.multiple(game_launch, **{**QUICK, "LOOK_SECONDS": 0.01}),
+            mock.patch.object(game_launch, "drawn", lambda _picture: 0.9),
+        ):
+            until = Path(scratch) / "done.txt"
+            for wanted, reads in ((None, 3), (until, 6)):
+                desktop = Still(wanted)
+                found, _picture = game_launch._watch(
+                    desktop,
+                    "Game.exe",
+                    lambda: False,
+                    lambda _m: None,
+                    0,
+                    game_launch._Ran(),
+                    wanted,
+                )
+                self.assertEqual((found["outcome"], desktop.reads), ("seen", reads))
+
+
 class EnvironmentTests(unittest.TestCase):
     def test_a_game_gets_the_sessions_variables_without_dazedtls_or_any_key(self):
         from dazedtl.game_launch._model import environment

@@ -790,7 +790,11 @@ def main():
                     if value not in (None, False) and name not in allowed
                 ]
                 if stray:
-                    parser.error(f"{', '.join(stray)} do not go with {action}")
+                    parser.error(
+                        f"{' and '.join(stray)} "
+                        + ("does" if len(stray) == 1 else "do")
+                        + f" not go with {action}"
+                    )
                 if action == "look" and not args.point:
                     parser.error("look needs --point")
                 if action == "save" and not args.names:

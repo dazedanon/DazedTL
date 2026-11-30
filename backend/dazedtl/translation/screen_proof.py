@@ -263,6 +263,7 @@ def _remove(workspace, project_id, kind, source=None):
     says; returns whether it removed one and, when it would not, why."""
     place = _place(workspace, project_id, kind)
     base = Path(workspace) / COPIES
+    source = Path(source) if source is not None else None
     # No link on the way from the workspace: one could lead anywhere.
     path = Path(workspace)
     for part in (*PurePosixPath(COPIES).parts, project_id, kind):
@@ -298,7 +299,12 @@ def _remove(workspace, project_id, kind, source=None):
     if held is None:
         return False, f"a look uses {place} now, so it stays until that look ends"
     held.close()
-    system.remove_tree(place)
+    system.remove_tree(place, ignore_errors=True)
+    if os.path.lexists(place):
+        return (
+            True,
+            f"some files of {place} could not be deleted yet, as another program holds them",
+        )
     return True, None
 
 
@@ -338,7 +344,14 @@ def end(workspace, project_id, source):
     with contextlib.suppress(ValueError, OSError), _changing(source) as record:
         for kind in cleared:
             record["copies"].pop(kind, None)
+    _tidy(_place(workspace, project_id, KINDS[0]).parent)
     return {"removed": removed, "kept": kept}
+
+
+def _tidy(folder):
+    """Removes a project's folder of copies once it holds none."""
+    if folder.is_dir() and not _linked(folder) and not any(folder.iterdir()):
+        system.rmdir(folder, ignore_errors=True)
 
 
 def sweep(workspace):
@@ -364,9 +377,7 @@ def sweep(workspace):
             _gone, why = _remove(workspace, name, kind)
             if why:
                 said.append(why)
-        # The project's folder goes once it is empty.
-        if not any(folder.iterdir()):
-            system.rmdir(folder, ignore_errors=True)
+        _tidy(folder)
     return said
 
 
@@ -1159,7 +1170,12 @@ def _kept(source, kind, point, copy, target, answer, waited):
                 "not_pictured": missing,
             },
         }
-        if waited is not None:
+        if not started:
+            # No game ran: a named skip as any refusal is, never a pass.
+            facts["said"] = SKIP.format(
+                boxes=_boxes_named(record), why=answer["summary"].rstrip(".")
+            )
+        elif waited is not None:
             facts["until"] = (
                 "written" if waited.exists() else "not written before the look ended"
             )
