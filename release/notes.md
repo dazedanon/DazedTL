@@ -6,6 +6,7 @@
 - **Assistant-led:** The launch check never holds you up: it closes the game and steps aside as soon as you or your assistant start anything else.
 - **Guided:** Release shows what DazedTL saw when the game last started, with **Check now**; your assistant looks at it during setup and Text QA.
 - **Launch check:** On KDE Plasma it looks on a hidden display first, so nothing opens on your screen and it works with the screen locked.
+- **Line widths:** Your assistant checks every text box an RPG Maker MV/MZ game draws in, plugins' included, and sets each width from the narrowest.
 
 ### Changed
 
