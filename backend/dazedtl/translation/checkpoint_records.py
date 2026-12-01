@@ -36,7 +36,7 @@ review again and to show an undo's outcome beside its checkpoint, or a file
 of DazedTL's own in the game's folder that Git does not track. Left as they
 are: the game's tracked files, since no tree may change; the folders of the
 game's `.dazedtl` that hold the assistant's work or copies of game files
-(`_NOT_RECORDS`); every other saved run, whose result says what it made
+(`_not_records`); every other saved run, whose result says what it made
 then, and every run's plan, frozen under its digest; and a delivery's ZIP
 and its name, which a rename would make read as changed.
 """
