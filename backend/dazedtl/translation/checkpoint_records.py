@@ -20,12 +20,33 @@ their checkpoint stay as they are.
 History's Undo, Plugin files' Recovery and the Checkpoints tab all undo
 through `undo` or `go_back` here, so their records follow the same way;
 Start over, which takes out every checkpoint, calls `follow` itself.
+
+Correcting the label a game's version was recorded under gives every commit
+after it a new id (`relabel`, the engine's
+[relabel](../engine/util/version_update/relabel.py)), so every record that
+names one follows by one rule, whichever feature wrote it (`_renamed`): in
+the project's JSON records, a string that is exactly a rewritten commit's id
+becomes the new id, and a field that holds the game's version label
+(`LABEL_FIELDS`) the new label. Only those bytes change, so a record named by
+its digest still names the same work. A record is one of the project's files
+in the workspace, a delivery's sidecar, a text batch's receipt, or a file of
+DazedTL's own in the game's folder that Git does not track. Left as they
+are: the game's tracked files, since no tree may change; the assistant's
+work folder, which is the assistant's; a saved run, whose plan is frozen
+under its digest and whose result says what it made then; and a delivery's
+ZIP and its name, which a rename would make read as changed.
 """
 
+import json
+import os
+import re
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 from typing import Any
 
+from dazedtl import system
 from dazedtl.compatibility import checkpoint_history
 from dazedtl.storage import write_json
 from dazedtl.system import unlink
@@ -121,6 +142,116 @@ def restored_widths(folder):
 def took_widths(folder):
     """The Guided project in `folder` took the restored Line widths."""
     unlink(Path(folder) / RESTORED_WIDTHS, missing_ok=True)
+
+
+# The records' fields that hold the game's version label, wherever they sit,
+# and the one whose name alone would not say so.
+LABEL_FIELDS = ("game_version", "original_version", "translation_version")
+_LABELLED = (
+    rb'("(?:' + "|".join(LABEL_FIELDS).encode() + rb')"\s*:\s*)',
+    rb'("version_update"\s*:\s*\{[^{}]*?"version"\s*:\s*)',
+)
+# A JSON string that is an object id and nothing else.
+_ID = re.compile(rb'(?<!\\)"([0-9a-f]{40}|[0-9a-f]{64})"')
+
+
+def _record_files(records) -> Iterator[Path]:
+    """Each JSON record of the project that can name a checkpoint or the
+    game's version label (the module's account says which are left out)."""
+    from .project import WORK
+
+    if records.workspace is not None and records.project_id:
+        for folder in ("translation/projects", "deliveries"):
+            yield from sorted(
+                (records.workspace / folder / records.project_id).glob("*.json")
+            )
+    if records.publications is not None and records.publications.is_dir():
+        yield from sorted(records.publications.glob("*.json"))
+        yield from sorted(records.publications.rglob("receipt.json"))
+    own = records.root / ".dazedtl"
+    if not own.is_dir():
+        return
+    listed = checkpoint_history._git(
+        records.root, "ls-files", "-z", "--", ".dazedtl", check=False
+    )
+    tracked = set(listed.stdout.split("\0")) if not listed.returncode else None
+    if tracked is None:
+        return
+    for current, folders, names in os.walk(own):
+        here = Path(current)
+        folders[:] = sorted(
+            name
+            for name in folders
+            if not (here / name).is_symlink()
+            and (here / name).relative_to(records.root).as_posix() != WORK
+        )
+        for name in sorted(names):
+            path = here / name
+            if (
+                name.endswith(".json")
+                and not path.is_symlink()
+                and path.relative_to(records.root).as_posix() not in tracked
+            ):
+                yield path
+
+
+def _renamed(records, commits: Mapping[str, str], labels: tuple[str, str]) -> None:
+    """Brings the project's records in step with a relabel: each commit of
+    `commits` named by its new id, and the label `labels[0]` as `labels[1]`.
+    Called again with the same, it changes nothing; with both reversed, it
+    puts the records back."""
+
+    def moved(found):
+        new = commits.get(found.group(1).decode())
+        return b'"' + new.encode() + b'"' if new else found.group(0)
+
+    # A label as each JSON writer spells it, with and without escapes.
+    spellings = {
+        json.dumps(labels[0], ensure_ascii=plain).encode(): json.dumps(
+            labels[1], ensure_ascii=plain
+        ).encode()
+        for plain in (True, False)
+    }
+    for path in _record_files(records):
+        try:
+            raw = system.read_bytes(path)
+        except FileNotFoundError:
+            continue
+        updated = _ID.sub(moved, raw)
+        for old, new in spellings.items():
+            for field in _LABELLED:
+                updated = re.sub(
+                    field + re.escape(old) + rb"(?=\s*[,}\]])",
+                    lambda found, new=new: found.group(1) + new,
+                    updated,
+                )
+        if updated != raw:
+            system.write_bytes(path, updated)
+
+
+def relabel(records, version):
+    """Records the game's current version under the label `version`, as the
+    engine's `relabel_version` does, and the project's records follow, all
+    or nothing."""
+    from util.version_update.relabel import relabel_version
+
+    return relabel_version(records.root, version, partial(_renamed, records))
+
+
+def unsettled(root):
+    """Whether a relabel of the game at `root` is under way or ended midway,
+    from one look for a file."""
+    from util.version_update.relabel import relabel_pending
+
+    return relabel_pending(root)
+
+
+def settle(records):
+    """Finishes or undoes a relabel of the game whose process ended midway,
+    with the project's records; None when there is none to settle."""
+    from util.version_update.relabel import settle_relabel
+
+    return settle_relabel(records.root, partial(_renamed, records))
 
 
 def undo(records, commit, **options):

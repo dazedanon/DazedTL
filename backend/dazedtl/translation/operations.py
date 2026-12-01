@@ -857,6 +857,22 @@ def _execute(engine, workspace, job, plan, stopped, progress, resources):
         # package no longer matches the game.
         state = lifecycle(workspace, job["project_id"])
         outdate_patch(state)
+    elif action == "relabel_version":
+        from . import checkpoint_records
+
+        # The engine's relabel refuses a game it can't relabel and says what
+        # to do; it changes no file of the game, so the patch still stands.
+        result = checkpoint_records.relabel(
+            checkpoint_records.Records(
+                source,
+                Path(workspace),
+                job["project_id"],
+                Path(plan["publications"]) if plan.get("publications") else None,
+            ),
+            arguments["version"],
+        )
+        # The lifecycle record followed with the project's other records.
+        state = lifecycle(workspace, job["project_id"])
     elif action == "checkpoint_copy":
         from dazedtl.compatibility import checkpoint_history
 

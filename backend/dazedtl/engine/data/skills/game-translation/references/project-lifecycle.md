@@ -67,6 +67,13 @@ Git setup, extraction and guidance, then stops before translation or injection.
   An actual translated game without a suitable baseline still needs an untranslated source.
   Never call a known translation the original merely to bypass this requirement.
   Use a verified release label; when none exists, `initial-unversioned` labels a snapshot without inventing an official version number.
+  That label is a placeholder, and it shows in the commit subjects a forge lists beside the game's files: ask the user for the game's version before the game is first published.
+  Once the user gives the version, correct the label with `operation relabel_version` and that `version`.
+  It rewords the commits that record the current version on `original`, the translated branch and `refs/dazedtl/originals`, rebuilds the commits after them with the same files, authors and dates, and brings DazedTL's checkpoints and saved records in step, all or nothing; it changes no file of the game.
+  It refuses, saying what to do first, while the game has changes no checkpoint holds, a Git operation or a game update is unfinished, `original` is checked out in another worktree, or the label is already another recorded version of the game.
+  Every commit from the reworded one on gets a new ID, so IDs you noted earlier, such as a `backup_id`, are read again from `backups` and `git log`.
+  It never fetches or pushes: when a branch was already published, its result names the branches that now need a force-push, which only the user decides, and GameUpdate then downloads the patch once more for each player.
+  The history as it was stays under `refs/dazedtl/relabelled/` in the game's Git until someone deletes those refs.
   Outside the app, `DAZEDTL_ROOT/scripts/len_translation.py` runs the same steps as `git-status`, `rpgmaker-prep` and `git-setup` (`--version`, `--current-is-untranslated`, `--original`).
 - The helper creates `original` and the translated branch using the shared
   version-update backend. New repositories use `main`; existing branch names are

@@ -13,6 +13,7 @@ probe = Probe("game_repository.py")
 checkpoints = Probe("game_checkpoints.py")
 patch = Probe("release_patch.py")
 ace = Probe("ace_update.py")
+relabel = Probe("version_relabel.py")
 
 
 class GameRepositoryTests(unittest.TestCase):
@@ -40,4 +41,14 @@ class GameRepositoryTests(unittest.TestCase):
         # with the release's, as the original branch held no ace_json; an
         # encrypted release was staged unprepared.
         returncode, output = ace.result()
+        self.assertEqual(returncode, 0, output)
+
+    def test_a_version_label_is_corrected_in_every_commit_and_record_or_not_at_all(
+        self,
+    ):
+        # A game that stated no version kept the placeholder label in three
+        # commits for good. Rewording them gives every later commit a new
+        # id, which a go back's target, an update's record, each feature's
+        # receipts and the cached read of the checkout all name.
+        returncode, output = relabel.result()
         self.assertEqual(returncode, 0, output)

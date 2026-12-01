@@ -412,6 +412,9 @@ The game folder's Git repository is the one record of a translation: every chang
 - The Checkpoints tab reads the branch's log ([checkpoint_history](../backend/dazedtl/compatibility/checkpoint_history.py)) when it opens and after a write, never on a poll.
 - Going back and undoing write through the gateway, so each is a checkpoint, within the current game version; [blocker](../backend/dazedtl/compatibility/checkpoint_history.py) is the one rule for which later checkpoint an undo waits on, which History and Plugin files read too.
 - Each feature's apply names its checkpoint, so undoing it or going back past it takes out what the features applied there ([checkpoint_records](../backend/dazedtl/translation/checkpoint_records.py)).
+- A version's label lives in commits, so correcting it rewrites them: the helper's `relabel_version` operation rewords the current version's commits and rebuilds the ones after them with the same trees, people and dates ([relabel](../backend/dazedtl/engine/util/version_update/relabel.py), whose docstring holds the rules and the journal that makes it all or nothing).
+  Every record that names a commit or the label follows by one rule in [checkpoint_records](../backend/dazedtl/translation/checkpoint_records.py), so a feature that saves a checkpoint's ID as a whole JSON string in one of the places that module lists needs no rule of its own.
+  It reaches no screen, and it never fetches or pushes.
 - Save a copy writes the game as of a checkpoint into a new folder, and Electron opens only folders the backend returns.
 
 ## Original game files
