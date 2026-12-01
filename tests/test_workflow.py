@@ -27,8 +27,10 @@ from dazedtl.translation import (
     delivery,
     hook_probes,
     launch_gate,
+    len_steps,
     name_codes,
     organize,
+    phases,
     progress_report,
     publication,
     tool_feedback,
@@ -1747,8 +1749,8 @@ class WorkflowTests(unittest.TestCase):
         )
         self.assertIn(f"LAUNCH stands for `{command}`", section)
         self.assertIn(launch_gate.told("LAUNCH"), section)
-        prompt = self.service.handoff(self.identity)["handoff"]
-        self.assertIn(launch_gate.told("launch-check"), prompt)
+        checks = self.service.phase_brief(self.identity, "checks", worker="checks-1")
+        self.assertIn(launch_gate.told("launch-check"), checks["brief"])
         self.waits_for_no_look(section)
         # Taken back, it is gone from both screens; an operation of this
         # project, which may write the record, holds the report up.
@@ -3020,13 +3022,23 @@ class WorkflowTests(unittest.TestCase):
         )
 
     def test_starting_prompt_runs_text_qa_review_as_options_choose(self):
-        # Projects keep Text QA's full review unless Options turn it off.
+        # Projects keep Text QA's full review unless Options turn it off; the
+        # orchestrator coordinates it, and the checks worker does the rest.
         handoff = self.service.prepare(self.identity)["handoff"]
-        self.assertIn("run qa --prepare and follow the README", handoff)
+        self.assertIn("run qa --prepare when qa --status names it", handoff)
+        self.assertIn("follow the README of the task it names", handoff)
         # On every engine: one Text QA doesn't read is reviewed by its units,
-        # its findings saved as receipts the assistant writes into the game.
-        self.assertIn("Text QA's review reads the units you organized", handoff)
+        # its findings saved as receipts the injection worker writes in.
+        self.assertIn(
+            "Text QA's review reads the units your workers organized", handoff
+        )
         self.assertIn("saves the findings as correction receipts", handoff)
+        checks = self.service.phase_brief(self.identity, "checks", worker="checks-1")
+        self.assertNotIn("never run qa --prepare", checks["brief"])
+        injection = self.service.phase_brief(
+            self.identity, "injection", worker="injection-1"
+        )["brief"]
+        self.assertIn("its apply saves its findings as correction receipts", injection)
         selected = self.project.read()
         self.service.save(
             self.identity,
@@ -3034,13 +3046,15 @@ class WorkflowTests(unittest.TestCase):
             {**selected["options"], "text_qa": "checks"},
         )
         handoff = self.service.prepare(self.identity)["handoff"]
-        self.assertIn("turn Text QA's review off, so never run qa --prepare", handoff)
-        self.assertNotIn("run qa --prepare and follow", handoff)
+        self.assertNotIn("qa --prepare", handoff)
         self.assertNotIn("correction receipts of your translation", handoff)
-        self.assertEqual(
-            handoff.split("never run qa --prepare")[1].count(CHECK_STEP), 1
-        )
-        self.assertEqual(handoff.count(CHECK_STEP), 1)
+        brief = self.service.phase_brief(self.identity, "checks", worker="checks-1")[
+            "brief"
+        ]
+        self.assertIn("turn Text QA's review off, so never run qa --prepare", brief)
+        self.assertNotIn("follow the README", brief)
+        self.assertEqual(brief.split("never run qa --prepare")[1].count(CHECK_STEP), 1)
+        self.assertEqual(brief.count(CHECK_STEP), 1)
 
     def waits_for_no_look(self, text):
         """Fails on a sentence that has anyone wait for a launch check or a
@@ -3068,44 +3082,51 @@ class WorkflowTests(unittest.TestCase):
         # The prompt let an assistant record the look at the running game as
         # pending, and a Bakin patch that never showed in it was packaged.
         options = {**self.project.read()["options"], "mode": "batch"}
-        pair = {"source": "Japanese", "target": "English"}
 
-        def prompt(update):
-            return self.service.starting_prompt(
-                self.identity,
-                self.project,
-                options,
-                {"skill": "SKILL.md", "setup": "setup.md"},
-                pair,
-                update,
+        def texts(update):
+            inputs = len_steps.Inputs(
+                command="helper",
+                game="game",
+                options=options,
+                skill="SKILL.md",
+                setup="setup.md",
+                source="Japanese",
+                target="English",
+                update=update,
             )
+            return len_steps.prompt(inputs), {
+                phase: len_steps.brief(inputs, phase, worker=f"{phase}-1")
+                for phase in len_steps.BRIEFED
+            }
 
         for update in (None, "1.1"):
-            text = prompt(update)
-            steps = dict(re.findall(r"^(\d+)\. (.+)$", text, re.MULTILINE))
+            prompt, briefs = texts(update)
             # The fitting step reads every text box by Guided's own text.
             fitting = " ".join(
                 layout_check("playtest", "English", "status.md").splitlines()
             )
-            self.assertTrue(any(fitting in step for step in steps.values()))
-            self.assertIn("launch-check --step untouched", steps["1"])
-            self.assertIn("plainly before any other work", steps["1"])
-            self.assertIn("no simulated start", steps["1"])
-            self.assertIn("launch-check --step canary", steps["3"])
-            self.assertIn("title is reported and shows none of them", steps["3"])
+            self.assertIn(fitting, briefs["injection"])
+            first = briefs["preparation"]
+            self.assertIn("launch-check --step untouched", first)
+            self.assertIn("plainly before any other work", first)
+            self.assertIn("no simulated start", first)
+            self.assertIn("launch-check --step canary", first)
+            self.assertIn("title is reported and shows none of them", first)
             # Asking again costs nothing while nothing changed.
-            self.assertIn("answers from its record", steps["1"])
-            self.assertIn("--again", steps["1"])
-            self.assertIn("at most twice", steps["1"])
-            self.assertNotIn("launch check", steps["7"])
+            self.assertIn("answers from its record", first)
+            self.assertIn("--again", first)
+            self.assertIn("at most twice", first)
+            # The orchestrator's API rules name no look.
+            self.assertNotIn("launch check", prompt)
+            self.assertNotIn("launch-check", prompt)
             # Nothing waits for a look (the user: "we should not block the
-            # user just because it is not checked").
-            final = steps["10"]
-            self.assertLess(
-                final.index("launch-check --step final"),
-                final.index("Use operation package"),
-            )
-            self.assertIn("whatever the look or the probes reported", final)
+            # user just because it is not checked"); packaging comes after the
+            # checks' look, whatever it reported.
+            final = briefs["checks"]
+            self.assertIn("launch-check --step final", final)
+            self.assertNotIn("Use operation package", final)
+            self.assertIn("whatever the look or the probes reported", briefs["patch"])
+            self.assertLess(phases.ORDER.index("checks"), phases.ORDER.index("patch"))
             # A bad answer of the plugin's self-test is acted on and reported.
             for words in (
                 "When the patch carries a BepInEx plugin",
@@ -3117,12 +3138,14 @@ class WorkflowTests(unittest.TestCase):
                 self.assertLess(
                     final.index(words), final.index("launch-check --step final")
                 )
-            self.waits_for_no_look(text)
-        update = prompt("1.1")
-        resumed = update[update.index("Game update:") :].split("\n")[0]
-        self.assertIn("without checking the untouched game", resumed)
-        self.assertIn("look at the updated build with launch-check", resumed)
-        self.assertIn("run the probes where the patch carries a BepInEx", resumed)
+            for text in (prompt, *briefs.values()):
+                self.waits_for_no_look(text)
+        # An update's task takes no look at the untouched game and no canary,
+        # and looks at the updated build again, probes first.
+        prompt, briefs = texts("1.1")
+        self.assertIn("orchestrate starts at extraction", prompt)
+        self.assertNotIn("preparation", phases.scope(options, "1.1"))
+        self.assertIn("this phase takes 2 and 3 again", briefs["checks"])
         # Nor do the skill the prompt names, the helper and the documents.
         root = Path(service_module.__file__).parents[3]
         for name in (
@@ -3160,8 +3183,8 @@ class WorkflowTests(unittest.TestCase):
                         self.assertNotRegex(sentence, r"(?i)\boptional\b|stays pending")
 
     def test_starting_prompt_ends_with_tool_feedback_after_packaging(self):
-        # Whether Text QA's review runs or not, tool feedback is the last
-        # numbered step, after packaging, with the project's own helper.
+        # Whether Text QA's review runs or not, tool feedback is the patch
+        # phase's last step, after packaging, with the project's own helper.
         feedback = helper_command(self.service.workspace, self.identity) + " feedback"
         selected = self.project.read()
         for text_qa in ("release", "checks"):
@@ -3171,12 +3194,11 @@ class WorkflowTests(unittest.TestCase):
                 {**selected["options"], "text_qa": text_qa},
             )
             selected = self.project.read()
-            handoff = self.service.prepare(self.identity)["handoff"]
-            steps = handoff.split("\n\nFor official updates,")[0]
+            brief = self.service.phase_brief(self.identity, "patch", worker="patch-1")
+            steps = brief["brief"].split("\n\nSend your first")[0]
+            steps = steps.split("\n\nReport progress with")[0]
             last = steps.rsplit("\n", 1)[1]
-            self.assertRegex(
-                last, r"^1[01]\. Tool feedback is the translation's last step"
-            )
+            self.assertRegex(last, r"^2\. Tool feedback is the translation's last step")
             self.assertIn(f"run {feedback} and follow what it prints", last)
             self.assertIn("Use operation package", steps.rsplit("\n", 2)[1])
 
@@ -3941,14 +3963,20 @@ class WorkflowTests(unittest.TestCase):
         task = self.service.update_task(self.identity)
         self.assertEqual(task["version"], "1.1")
         for step in (
-            "with extraction active",
-            "continue from step 4",
-            "organize --complete",
-            "Progress tab, as step 7 says",
+            "orchestrate starts at extraction",
+            "Progress tab, as the translation rules below say",
             "API Batch",
-            "package the patch and give tool feedback, as steps 9 to 11 say",
         ):
             self.assertIn(step, task["prompt"])
+        extraction = self.service.phase_brief(
+            self.identity, "extraction", worker="extraction-1"
+        )["brief"]
+        for step in (
+            "with extraction active",
+            "Run census again",
+            "--complete --hand-out",
+        ):
+            self.assertIn(step, extraction)
         self.assertEqual(
             self.service.operation(self.identity, "version_handoff", {}), task
         )

@@ -31,6 +31,9 @@ persisted API jobs before deciding where to begin. Resume valid work automatical
 repair missing or stale work without restarting completed phases. If the delivery is
 already current and verified, report its paths and evidence instead of retranslating it.
 
+In DazedTL's Assistant-led, the session the starting prompt is pasted into is the run's orchestrator and does none of a phase's work: the project helper's `orchestrate` names each phase in turn, a subagent the session starts does it from the steps `brief --phase` prints, and ends it with `finish --phase`.
+Where this skill says to do something yourself, it is the work of whoever holds that phase.
+
 Handle tools, original records, extraction, speaker mapping, references, glossary, game guidance,
 translation batches, scoped images, fitting, injection, targeted QA, checkpoints outside DazedTL,
 packaging and progress reports yourself. Completing setup.md's guidance-only phase is

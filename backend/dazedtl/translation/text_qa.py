@@ -190,6 +190,51 @@ def _unreadable_step(qa) -> str:
     )
 
 
+def _step(qa, native, focus) -> str:
+    """Where the review of the QA state *qa* stands, the one chain both
+    `qa`'s next and an orchestrator's review step follow: off, unreadable,
+    missing, applied, rebuild, stale, recapture, answers, apply, nothing,
+    one_at_a_time or review. *native* is the game's QA workspace, None for
+    a game Text QA reads by its units."""
+    from dazedtl.compatibility.text import qa_capture_outdated
+
+    stage = str(qa["status"].get("stage") or "")
+    waiting = [row for row in qa["questions"] if "choice" not in row]
+    # What apply would put in, as apply chooses it.
+    unapplied = [row for row in qa["findings"] if not row.get("state")] + [
+        row
+        for row in qa["questions"]
+        if row.get("choice") == "use" and not row.get("state")
+    ]
+    if not focus:
+        return "off"
+    if qa.get("unreadable"):
+        return "unreadable"
+    if not qa.get("task"):
+        return "missing"
+    if qa["applied"]:
+        return "applied"
+    if qa.get("rules_changed") and stage not in {"", "screen", "complete"}:
+        return "rebuild"
+    if not qa["current"]:
+        return "stale"
+    if (
+        native is not None
+        and stage not in {"", "complete"}
+        and qa_capture_outdated(qa["task"], native["data"])
+    ):
+        return "recapture"
+    if stage == "complete" and waiting:
+        return "answers"
+    if stage == "complete" and unapplied:
+        return "apply"
+    if stage == "complete":
+        return "nothing"
+    if (qa.get("activity") or {}).get("one_at_a_time"):
+        return "one_at_a_time"
+    return "review"
+
+
 class TextQA:
     def __init__(self, guided: Guided):
         self.guided = guided
@@ -521,10 +566,16 @@ class TextQA:
         """Applies, undoes or applies again the corrections *options* name:
         as a reviewed text batch of an RPG Maker game, which writes its files
         in an operation, or as correction receipts of a game Text QA reads by
-        its units, at once (units_qa.correct)."""
+        its units, at once (units_qa.correct). In Assistant-led, the
+        orchestrator's checks and patch then run again (phases): the
+        playtest and the look follow QA's corrections."""
         action = "qa_undo" if kind == "undo" else "qa_apply"
+        translation = self.guided.translation
+        if translation.project(project_id)[0].get("method") == "len":
+            from . import phases
+
+            phases.reopened(translation.workspace, project_id, ["checks", "patch"])
         if native is None:
-            translation = self.guided.translation
             units_qa.correct(
                 translation,
                 project_id,
@@ -733,27 +784,43 @@ class TextQA:
             "message": str(message or ""),
         }
 
-    def status(self, project_id, native, report=False):
-        from dazedtl.compatibility.text import qa_capture_outdated
-
-        qa = self.qa(project_id, native)
-        stage = str(qa["status"].get("stage") or "")
-        waiting = [row for row in qa["questions"] if "choice" not in row]
-        # What apply would put in, as apply chooses it.
-        unapplied = [row for row in qa["findings"] if not row.get("state")] + [
-            row
-            for row in qa["questions"]
-            if row.get("choice") == "use" and not row.get("state")
-        ]
-        operation = self.operation(project_id)
+    def review_step(self, project_id):
+        """Where the review of an Assistant-led game stands for its
+        orchestrator, which coordinates it (phases): None with the review
+        off; else prepare, review, apply or done, by the one chain `qa`'s
+        next follows (_step), with the task to review."""
         focus = self.focus(project_id)
         if not focus:
+            return None
+        native = self.native(project_id)
+        qa = self.qa(project_id, native)
+        step = _step(qa, native, focus)
+        return {
+            "step": {
+                "unreadable": "prepare",
+                "applied": "done",
+                "nothing": "done",
+                "missing": "prepare",
+                "stale": "prepare",
+                "recapture": "prepare",
+                "answers": "apply",
+                "apply": "apply",
+            }.get(step, "review"),
+            "task": qa.get("task", ""),
+        }
+
+    def status(self, project_id, native, report=False):
+        qa = self.qa(project_id, native)
+        operation = self.operation(project_id)
+        focus = self.focus(project_id)
+        step = _step(qa, native, focus)
+        if step == "off":
             following = REVIEW_OFF
-        elif qa.get("unreadable"):
+        elif step == "unreadable":
             following = _unreadable_step(qa)
-        elif not qa.get("task"):
+        elif step == "missing":
             following = "Run qa --prepare."
-        elif qa["applied"]:
+        elif step == "applied":
             following = (
                 UNITS_APPLIED
                 if native is None
@@ -761,7 +828,7 @@ class TextQA:
             )
             if qa.get("left_out"):
                 following = LEFT_OUT_STEP + " " + following
-        elif qa.get("rules_changed") and stage not in {"", "screen", "complete"}:
+        elif step == "rebuild":
             # Its finished screening may carry over to a task under the new
             # rules; a complete task's review does anyway, as later tasks
             # build on it.
@@ -770,29 +837,25 @@ class TextQA:
                 f"{Path(qa['task']) / 'README.md'} says, which keeps that review "
                 "when the current rules screen the same bundles; then run qa --prepare."
             )
-        elif not qa["current"]:
+        elif step == "stale":
             following = qa["message"] + " Run qa --prepare."
-        elif (
-            native is not None
-            and stage not in {"", "complete"}
-            and qa_capture_outdated(qa["task"], native["data"])
-        ):
+        elif step == "recapture":
             # The assistant's own fixes, such as the playtest's, change the
             # game's plugins during review.
             following = (
                 "The game's plugins changed since QA captured its screens; run "
                 "qa --prepare, which captures them again and keeps the review."
             )
-        elif stage == "complete" and waiting:
+        elif step == "answers":
             following = (
                 "The user answers the open questions in DazedTL; run qa --apply "
                 "--wait <minutes>, which applies once they have."
             )
-        elif stage == "complete" and unapplied:
+        elif step == "apply":
             following = "Run qa --apply."
-        elif stage == "complete":
+        elif step == "nothing":
             following = "Nothing waits to be applied; report the qa phase complete."
-        elif (qa.get("activity") or {}).get("one_at_a_time"):
+        elif step == "one_at_a_time":
             following = (
                 "Bundles wait while QA reviews one at a time; start four workers as "
                 "the task README's Coordinator section says, and review until status "
@@ -802,6 +865,8 @@ class TextQA:
             following = (
                 "Review with the task README's commands until status reports complete."
             )
+        stage = str(qa["status"].get("stage") or "")
+        waiting = [row for row in qa["questions"] if "choice" not in row]
         # A game Text QA reads by its units has no screens QA captured, and
         # its census sends what was never translated back to the assistant.
         assistant = (

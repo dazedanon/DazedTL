@@ -2490,6 +2490,30 @@ export type WorkerReply = {
   delivered?: string;
 };
 
+/** A phase's worker the orchestrator starts, with its one-line prompt. */
+export type PhaseStart = {
+  phase: string;
+  worker: string;
+  prompt: string;
+};
+
+/** The helper's orchestrate, and brief, finish and release of a phase
+(phases): who the caller is and its next move, with the workers to
+start, a phase's brief, or who held it. */
+export type PhaseReply = {
+  role: "orchestrator" | "worker";
+  next: string;
+  phase: string | null;
+  worker?: string;
+  brief?: string;
+  start?: PhaseStart[];
+  holder?: string;
+  since?: string;
+  blocked?: string;
+  released?: string | null;
+  run_id?: string;
+};
+
 export type PreparedHandoff = {
   handoff: string;
   path: string;
@@ -3908,6 +3932,35 @@ export type TranslationNextRequest = {
   worker: string;
 };
 
+/** The next phase of an Assistant-led job, with the user's answer to
+the question a phase stopped on. */
+export type OrchestrateRequest = {
+  project_id: string;
+  answer?: string;
+};
+
+/** A phase's brief for the worker named, or the session working alone;
+with neither, the thorough investigation the orchestrator coordinates. */
+export type PhaseBriefRequest = {
+  project_id: string;
+  phase: string;
+  worker?: string;
+  alone?: string;
+};
+
+/** A phase's end report: done, or blocked on what the user must give. */
+export type PhaseFinishRequest = {
+  project_id: string;
+  phase: string;
+  worker?: string;
+  blocked?: string;
+};
+
+export type PhaseRequest = {
+  project_id: string;
+  phase: string;
+};
+
 export type RunBatchRequest = {
   project_id: string;
   run_id: string;
@@ -4506,6 +4559,16 @@ export type RpcContract = {
     request: RunBatchRequest;
     response: TranslationJob;
   };
+  translation_orchestrate: {
+    request: OrchestrateRequest;
+    response: PhaseReply;
+  };
+  translation_phase_brief: { request: PhaseBriefRequest; response: PhaseReply };
+  translation_phase_finish: {
+    request: PhaseFinishRequest;
+    response: PhaseReply;
+  };
+  translation_phase_release: { request: PhaseRequest; response: PhaseReply };
   translation_requests: { request: RunRequest; response: RunRequestState[] };
   translation_results: { request: RunRequest; response: TranslationResults };
   translation_backups: { request: ProjectRequest; response: BackupCatalog };

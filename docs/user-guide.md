@@ -6,12 +6,12 @@ To install it, see the [README](../README.md#install).
 ## Before you start
 
 1. In **Settings**, choose your AI provider, paste its API key and save; see [API keys and models](#api-keys-and-models).
-2. Have an AI coding assistant ready, such as Claude Code or Codex, with access to the game's folder and the DazedTL folder; see [What you need](#what-you-need).
+2. Have an AI coding assistant ready, such as Claude Code or Codex, with access to the game's folder and DazedTL's; see [What you need](#what-you-need).
 3. Keep the game as the developer released it, such as the ZIP you downloaded; see [Good habits](#good-habits).
 
 ## What you need
 
-An **AI coding assistant**, also called an AI agent, is an AI chat that can read and change the files in a folder and run commands there.
+An **AI coding assistant**, also called an AI agent, is an AI chat that can read and change a folder's files and run commands there.
 [Claude Code](https://claude.com/product/claude-code) and [Codex](https://developers.openai.com/codex) are two.
 Claude Code comes with Claude's paid plans and Codex with ChatGPT's plans; check each site for prices and limits.
 DazedTL hands it the work that needs looking into, such as names, plugins and images, or in Assistant-led the whole game.
@@ -20,7 +20,7 @@ It asks before it changes files or runs commands unless you allow it to, so read
 An **editor**, or IDE, shows a folder's files and runs your assistant in a panel beside them.
 [VS Code](https://code.visualstudio.com/) is free; [Cursor](https://cursor.com/) has free and paid plans with its own AI.
 You can also run an assistant in its own app or a terminal.
-Wherever it runs, open the game folder in it and give it access to the DazedTL folder: its tasks read the game and run DazedTL's project helper, which lives in the DazedTL folder.
+Wherever it runs, open the game folder in it and give it access to the DazedTL folder: its tasks read the game and run DazedTL's project helper, which lives there.
 
 ## How it works
 
@@ -64,14 +64,14 @@ Pick Manual if you have your own tools that extract a game's text and write it b
 
 DazedTL already does the safekeeping inside the game folder:
 
-- Every change it makes is a [checkpoint](#checkpoints-and-undo) you can undo, and edits you make outside DazedTL get one of their own, so there is nothing to save by hand.
+- Every change it makes is a [checkpoint](#checkpoints-and-undo) you can undo, and edits outside DazedTL get one of their own, so nothing needs saving by hand.
 - Before it first changes the game, it records the original files in the game folder's Git repository.
 - A new version of the game merges into your checkpoints through [Game updates](#game-updates).
 
 That record lives only in this game folder on this computer, so two things are still yours to do:
 
 - **Keep the developer's original download**, such as the ZIP, somewhere other than the game folder.
-- **Push to a private remote repository** after each session of work, so a copy of your checkpoints exists off this computer; see [Make a remote repository](#make-a-remote-repository).
+- **Push to a private remote repository** after each work session, so your checkpoints have a copy off this computer; see [Make a remote repository](#make-a-remote-repository).
   The remote holds your translation and the files it changes, not the whole game.
 
 Also:
@@ -88,7 +88,7 @@ On the Project page, **Continue** opens the next unfinished task; optional tasks
 ### 1. Set up
 
 Click **Set up this game** and answer its two questions: the game's version, and whether it already has translations.
-DazedTL prepares the game files and keeps a copy of the originals, so every change can be undone and later versions of the game can be merged in.
+DazedTL prepares the game files and keeps a copy of the originals, so every change can be undone and the game's later versions merged in.
 For VX Ace games, it also converts the game's data, unpacking an encrypted `Game.rgss3a`, so it can be translated.
 
 **Languages** shows what the game translates from and into.
@@ -143,7 +143,7 @@ Click **Start text QA** and paste the task into your assistant: it reviews the t
 Every correction is listed with **Undo**.
 **Start over…** in its panel redoes QA from scratch, even mid-run.
 
-For MV and MZ games, the same task also playtests the game in a hidden window without changing it, and your assistant fixes what it finds, such as untranslated text, cut-off text and crashes.
+For MV and MZ games, the same task also playtests the game in a hidden window without changing it; your assistant fixes what it finds, such as untranslated text, cut-off text and crashes.
 The **Playtest** panel shows what's left.
 
 **Playtest tools** installs TL Inspector and Forge to help you playtest MV and MZ games yourself.
@@ -159,7 +159,7 @@ To let players update from your repository, see [Publishing with GameUpdate](#pu
 
 Your name under **Translator** in **Settings > Publishing** titles each translated game's window like `Game Title v1.0.9 | TL: Your Name`; WOLF games keep their own title, which saves need.
 
-For VX Ace games, name the clean game ZIP in English letters: the name becomes the game's folder, and the game won't start on English Windows from a folder named in Japanese.
+For VX Ace games, name the clean game ZIP in English letters: the name becomes the game's folder, and the game won't start on English Windows from a Japanese-named folder.
 
 ## Assistant-led
 
@@ -173,6 +173,8 @@ Your assistant translates the whole game from one starting prompt.
    Changing a tool later takes effect the next time your assistant prepares the game.
 3. Click **Copy starting prompt** and paste it into your assistant.
    It needs access to the game folder and the DazedTL folder.
+   It hands each part of the work to a subagent of its own.
+   Tell it to work alone if you'd rather it did everything itself.
 4. Keep DazedTL open.
    **Progress** shows each phase and anything that needs you.
    A problem your assistant couldn't fix shows above the patch.
@@ -240,7 +242,7 @@ In **History**, **Undo** takes out a whole batch at once, such as Text QA's corr
 
 ### Game updates
 
-When the developer releases a new version of the game, choose **Start game update** on **Checkpoints** and pick the new version's folder, either the complete game or a patch.
+When the developer releases a new game version, choose **Start game update** on **Checkpoints** and pick the new version's folder, either the complete game or a patch.
 DazedTL previews the changes, then merges them into your translation: lines the developer didn't change keep their translations.
 
 - Guided steps list the tasks the update changed, with the changed files selected: **Reload from game…** brings in their new text, and translating sends only the untranslated lines.
@@ -322,7 +324,7 @@ For OpenAI, raise **Batch token allowance** to your account's limit from [OpenAI
 
 ## Notifications
 
-**Settings > Notifications** can call you back when a translation ends, when work waits for your approval, and when your assistant hands back a task or asks you something.
+**Settings > Notifications** can call you back when a translation ends, work waits for your approval, or your assistant hands back a task or asks you something.
 Choose a sound, a desktop notification, your phone, or any of them.
 
 For your phone, install the free [ntfy](https://ntfy.sh) app, tap **+** and type the **Phone topic** DazedTL shows.

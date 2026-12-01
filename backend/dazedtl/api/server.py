@@ -121,6 +121,7 @@ class Application:
         self.image_editor = ImageEditor(self.images)
         self.image_native = ImageNativeTranslation(self.images, self.image_editor)
         self.translation.image_units = self.images.progress_units
+        self.translation.review_state = self.review_step
         self.translation.legacy_actions = {
             "resume": lambda identity: views.job(self.guided.resume(identity)),
             "stop": lambda identity: views.job(self.guided.stop(identity)),
@@ -630,6 +631,20 @@ class Application:
         Assistant-led game on an engine Text QA can't read; writes only its
         report in the game's work folder."""
         return self.text_qa.check(project_id, answers)
+
+    def review_step(self, project_id):
+        """Where Text QA's review of an Assistant-led game stands for its
+        orchestrator (phases): QA's own step, and for MV/MZ the next round
+        while the playtest holds text problems waiting for it."""
+        step = self.text_qa.review_step(project_id)
+        if step and step["step"] == "done":
+            try:
+                waiting = self.playtest.run(project_id, "status").get("waiting", 0)
+            except ValueError, OSError:
+                waiting = 0
+            if waiting:
+                step = {**step, "step": "prepare"}
+        return step
 
     def translation_playtest(self, project_id, step, stops=None, widths=None):
         """The release playtest for the project's assistant, and its layout
@@ -1152,6 +1167,14 @@ def routes(app):
         app.translation.release_request,
         lambda value, _params: value,
     )
+    # The orchestrator's phases and their workers (translation/phases).
+    for name, function in (
+        ("orchestrate", app.translation.orchestrate),
+        ("phase_brief", app.translation.phase_brief),
+        ("phase_finish", app.translation.phase_finish),
+        ("phase_release", app.translation.phase_release),
+    ):
+        methods["translation_" + name] = (function, lambda value, _params: value)
     for name in ("state", "list", "update", "preview"):
         methods["images_" + name] = (
             getattr(app.images, name),

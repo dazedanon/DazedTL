@@ -1,0 +1,196 @@
+"""An Assistant-led job's phases and who holds each (translation/phases)."""
+
+import re
+import tempfile
+import unittest
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from unittest.mock import patch
+
+from dazedtl.translation import len_steps, phases
+from util.len_translation import BUNDLED_SKILL
+
+OPTIONS = {
+    "mode": "agent",
+    "include_images": False,
+    "thorough_investigation": False,
+    "text_qa": "release",
+    "instructions": "",
+}
+COMMAND = "helper"
+
+
+class Clock:
+    """The time util.workers stamps records with, moved by hand."""
+
+    def __init__(self):
+        self.at = datetime(2026, 12, 1, tzinfo=UTC)
+
+    def __call__(self):
+        self.at += timedelta(seconds=1)
+        return self.at.isoformat()
+
+    def wait(self, **delta):
+        self.at += timedelta(**delta)
+
+
+def facts(progress=None, translation="missing", review="done", options=OPTIONS):
+    return phases.Facts(
+        options,
+        progress or {},
+        {"state": translation, "run": "run-1", "mode": "agent"},
+        lambda: {"step": review},
+    )
+
+
+class Phases(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.workspace = Path(folder.name)
+        self.clock = Clock()
+        clocked = patch("util.workers.now", self.clock)
+        clocked.start()
+        self.addCleanup(clocked.stop)
+
+    def move(self, *args, **kwargs):
+        return phases.next_move(self.workspace, "game", facts(*args, **kwargs), COMMAND)
+
+    def take(self, phase, worker):
+        return phases.take(self.workspace, "game", phase, OPTIONS, worker=worker)
+
+    def finish(self, phase, worker, blocked=None):
+        return phases.finish(
+            self.workspace, "game", phase, OPTIONS, worker=worker, blocked=blocked
+        )
+
+    def test_a_second_name_for_a_held_phase_is_refused_however_long_its_holder_is_silent(
+        self,
+    ):
+        """Catches two workers writing the same game files at once."""
+        first = self.move()
+        self.assertEqual(first["phase"], "preparation")
+        name = first["start"][0]["worker"]
+        self.assertIn(
+            f"brief --phase preparation --worker {name}", first["start"][0]["prompt"]
+        )
+        self.take("preparation", name)
+        self.clock.wait(days=3)
+        with self.assertRaisesRegex(ValueError, f"held by {name}"):
+            self.take("preparation", "preparation-9")
+        # The holder asking again gets its brief again.
+        self.take("preparation", name)
+        self.finish("preparation", name)
+        self.take("preparation", "preparation-9")
+        phases.release(self.workspace, "game", "preparation")
+        self.take("preparation", "preparation-10")
+        # A released worker is told to stop at its next brief or finish.
+        for told in (
+            lambda: self.take("preparation", "preparation-9"),
+            lambda: self.finish("preparation", "preparation-9"),
+        ):
+            with self.assertRaisesRegex(ValueError, "You were released. Stop"):
+                told()
+
+    def test_a_held_phase_with_no_report_is_released_by_a_fresh_orchestrator(self):
+        """Catches a resumed job that waits forever on a worker that is gone."""
+        name = self.move()["start"][0]["worker"]
+        self.take("preparation", name)
+        held = self.move()
+        self.assertEqual(held.get("holder"), name)
+        self.assertNotIn("start", held)
+        self.assertIn(f"{COMMAND} release --phase preparation", held["next"])
+        phases.release(self.workspace, "game", "preparation")
+        again = self.move()
+        self.assertEqual(again["phase"], "preparation")
+        self.assertNotEqual(again["start"][0]["worker"], name)
+
+    def test_a_phase_that_does_not_finish_is_not_restarted_without_end_and_never_stuck(
+        self,
+    ):
+        """Catches an orchestrator that restarts a phase forever, paying for a
+        fresh worker each time, and a phase blocked on something the user
+        then gave that is never started again."""
+        phases.copied(self.workspace, "game", None, by_user=True)
+        for _ in range(2):
+            name = self.move()["start"][0]["worker"]
+            self.take("preparation", name)
+            phases.release(self.workspace, "game", "preparation")
+        capped = self.move()
+        self.assertNotIn("start", capped)
+        self.assertIn("ended twice without a report", capped["next"])
+        # The helper's prepare, an assistant's call, starts nothing again.
+        phases.copied(self.workspace, "game", None, by_user=False)
+        self.assertNotIn("start", self.move())
+        # The user's own copy in DazedTL does.
+        phases.copied(self.workspace, "game", None, by_user=True)
+        name = self.move()["start"][0]["worker"]
+        self.take("preparation", name)
+        # A blocked report is asked once, not counted, and named again.
+        self.finish("preparation", name, blocked="The game's version, before release.")
+        for _ in range(2):
+            asked = self.move()
+            self.assertEqual(
+                asked.get("blocked"), "The game's version, before release."
+            )
+            self.assertNotIn("start", asked)
+            answered = phases.next_move(
+                self.workspace, "game", facts(), COMMAND, answer="1.02"
+            )
+            name = answered["start"][0]["worker"]
+            self.assertEqual(
+                self.take("preparation", name),
+                {"line": "The game's version, before release.", "answer": "1.02"},
+            )
+            self.finish(
+                "preparation", name, blocked="The game's version, before release."
+            )
+        self.assertEqual(self.move()["phase"], "preparation")
+        self.assertIn("start", self.move())
+
+    def test_a_job_begun_before_end_reports_goes_on_from_its_first_unfinished_phase(
+        self,
+    ):
+        """Catches an update that strands a job in progress, starting it
+        over at preparation."""
+        done = {"preparation": "complete", "extraction": "complete"}
+        self.assertEqual(self.move(done, "working")["phase"], "translation")
+        name = self.move(done, "done")["start"][0]["worker"]
+        self.take("injection", name)
+        self.finish("injection", name)
+        self.assertEqual(self.move(done, "done")["phase"], "checks")
+        # Work that no longer covers a phase, such as new translations,
+        # reopens it after its worker reported it done.
+        phases.progress_reopened(self.workspace, "game", ["injection", "qa", "patch"])
+        again = self.move(done, "done")
+        self.assertEqual(again["phase"], "injection")
+        self.assertNotEqual(again["start"][0]["worker"], name)
+
+    def test_an_extraction_that_organized_no_run_counts_as_a_restart(self):
+        """Catches an orchestrator that names extraction forever while its
+        workers report done without organizing a run."""
+        done = {"preparation": "complete"}
+        move = self.move(done)
+        self.assertEqual(move["phase"], "investigation")
+        name = move["start"][0]["worker"]
+        self.take("investigation", name)
+        self.finish("investigation", name)
+        for _ in range(2):
+            name = self.move(done)["start"][0]["worker"]
+            self.take("extraction", name)
+            self.finish("extraction", name)
+        self.assertIn("ended twice", self.move(done)["next"])
+
+    def test_every_section_a_brief_names_is_in_its_file(self):
+        """Catches a brief that sends its worker to a section a skill edit
+        renamed, which the worker then cannot find."""
+        for phase in len_steps.BRIEFED:
+            for update in (None, "1.1"):
+                for name, headings in len_steps.reading(phase, update):
+                    text = (BUNDLED_SKILL / name).read_text(encoding="utf-8")
+                    found = set(re.findall(r"^#+ (.+)$", text, re.MULTILINE))
+                    self.assertLessEqual(set(headings), found, f"{phase}: {name}")
+
+
+if __name__ == "__main__":
+    unittest.main()

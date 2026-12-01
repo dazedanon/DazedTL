@@ -1081,6 +1081,35 @@ class WorkerReply(TypedDict):
     delivered: NotRequired[str]
 
 
+class PhaseStart(TypedDict):
+    """A phase's worker the orchestrator starts, with its one-line prompt."""
+
+    phase: str
+    worker: str
+    prompt: str
+
+
+class PhaseReply(TypedDict):
+    """The helper's orchestrate, and brief, finish and release of a phase
+    (phases): who the caller is and its next move, with the workers to
+    start, a phase's brief, or who held it."""
+
+    role: Literal["orchestrator", "worker"]
+    next: str
+    phase: str | None
+    worker: NotRequired[str]
+    brief: NotRequired[str]
+    start: NotRequired[list[PhaseStart]]
+    # The phase's holder, since when, while no report ended its start.
+    holder: NotRequired[str]
+    since: NotRequired[str]
+    # What a phase's worker needs from the user.
+    blocked: NotRequired[str]
+    # The worker a release freed, None for the session working alone.
+    released: NotRequired[str | None]
+    run_id: NotRequired[str]
+
+
 class PreparedHandoff(TypedDict):
     handoff: str
     path: str

@@ -13,6 +13,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
 from dazedtl.translation.claims import POLICY as HAND_OUT
 from dazedtl.translation.launch_gate import STEPS as LAUNCH_STEPS
+from dazedtl.translation.len_steps import BRIEFED as PHASES
 from dazedtl.translation.organize import EXAMPLE as UNITS_EXAMPLE
 from dazedtl.translation.service import OPERATIONS
 
@@ -209,6 +210,34 @@ def main():
     parser.add_argument("--project", required=True)
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("state")
+    orchestrate = commands.add_parser(
+        "orchestrate",
+        help="Assistant-led: what comes next in the job, for the session its starting "
+        "prompt is pasted into, with the one-line prompt of each worker to start",
+    )
+    orchestrate.add_argument(
+        "--answer",
+        metavar="TEXT",
+        help="One line: the user's answer to what a phase's worker needed, which "
+        "the phase's next brief carries",
+    )
+    finish = commands.add_parser(
+        "finish",
+        help="Assistant-led: a phase's last command, saying it is done, or with "
+        "--blocked what it needs from the user",
+    )
+    finish.add_argument("--phase", choices=PHASES, required=True)
+    finish.add_argument(
+        "--worker",
+        metavar="NAME",
+        help="The worker finishing the phase it holds; without it, the session "
+        "finishes a phase it does itself",
+    )
+    finish.add_argument(
+        "--blocked",
+        metavar="NEED",
+        help="One line: what the phase needs from the user to go on",
+    )
     images = commands.add_parser(
         "images",
         help="Read the selected project's indexed images, scoped handoffs and saved reports; "
@@ -652,13 +681,17 @@ def main():
                 "start": "Resume a run the user approved in DazedTL",
                 "results": "Write the run's accepted translations by line ID to a file for injection; replies with counts only",
                 "decline": "Assistant only: set aside a request you won't translate so another model can finish it",
-                "brief": "Assistant only: a worker's rules, what the run's requests share and its first request, "
-                "under the worker's name; or the rules for translating the run in this session",
+                "brief": "Assistant-led: with --phase, a phase's steps for its worker; with --run, an Assistant "
+                "only run's worker rules, what its requests share and its first request; under the worker's "
+                "name, or with --alone for this session itself",
                 "next": "Assistant only: the next request of a worker's run",
-                "release": "Assistant only: hand a request a worker holds back to the run at once",
+                "release": "Assistant-led: hand a request a worker holds back to the run at once, or with "
+                "--phase free a phase from the worker holding it",
             }.get(name),
         )
-        child.add_argument("--run", required=True)
+        child.add_argument("--run", required=name not in {"brief", "release"})
+        if name in {"brief", "release"}:
+            child.add_argument("--phase", choices=PHASES)
         if name == "run":
             child.add_argument(
                 "--wait",
@@ -692,7 +725,7 @@ def main():
             child.add_argument(
                 "--helper",
                 metavar="LABEL",
-                help="With --worker: the AI helper this worker runs on, when not the one of the session that started it",
+                help="With --run and --worker: the AI helper this worker runs on, when not the one of the session that started it",
             )
         if name == "next":
             child.add_argument("--worker", metavar="NAME", required=True)
@@ -710,7 +743,7 @@ def main():
                 help="With --worker: print the worker's next request",
             )
         if name in {"accept", "decline", "review", "resolve-uncertain", "release"}:
-            child.add_argument("--batch", required=True)
+            child.add_argument("--batch", required=name != "release")
         if name == "decline":
             child.add_argument(
                 "--reason",
@@ -961,14 +994,38 @@ def main():
                     params["resend_cold"] = True
                 if args.hand_out:
                     params["hand_out"] = args.hand_out
+            if args.command in {"brief", "release"} and (args.run is None) == (
+                args.phase is None
+            ):
+                parser.error(f"{args.command} needs --run or --phase")
             if args.command == "release":
                 method = "translation_release_request"
+                if args.phase:
+                    if args.batch is not None:
+                        parser.error("--batch goes with --run")
+                    method = "translation_phase_release"
+                    params["phase"] = args.phase
+                elif args.batch is None:
+                    parser.error("release --run needs --batch")
             if args.command == "brief":
-                if args.worker is None and args.alone is None:
+                if args.phase:
+                    method = "translation_phase_brief"
+                    params["phase"] = args.phase
+                    if args.helper is not None:
+                        parser.error("--helper goes with --run")
+                elif args.worker is None and args.alone is None:
                     parser.error("brief needs --worker NAME")
                 if args.helper is not None and args.worker is None:
                     parser.error("--helper goes with --worker")
                 for key in ("worker", "helper", "alone"):
+                    if getattr(args, key) is not None:
+                        params[key] = getattr(args, key)
+            if args.command == "orchestrate" and args.answer is not None:
+                params["answer"] = args.answer
+            if args.command == "finish":
+                method = "translation_phase_finish"
+                params["phase"] = args.phase
+                for key in ("worker", "blocked"):
                     if getattr(args, key) is not None:
                         params[key] = getattr(args, key)
             if args.command == "next":
@@ -985,7 +1042,7 @@ def main():
                 "review",
                 "resolve-uncertain",
                 "release",
-            }:
+            } and not getattr(args, "phase", None):
                 params["batch_id"] = args.batch
             if args.command == "decline":
                 params["reason"] = args.reason

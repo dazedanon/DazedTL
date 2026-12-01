@@ -104,6 +104,7 @@ from dazedtl.api.contracts.translation import (
     LaunchPictureFile,
     LaunchStepName,
     ManualLoad,
+    PhaseReply,
     PreparedHandoff,
     ProjectOptions,
     ReleaseInspection,
@@ -486,6 +487,38 @@ class TranslationNextRequest(TypedDict):
     project_id: str
     run_id: str
     worker: str
+
+
+class OrchestrateRequest(TypedDict):
+    """The next phase of an Assistant-led job, with the user's answer to
+    the question a phase stopped on."""
+
+    project_id: str
+    answer: NotRequired[str]
+
+
+class PhaseBriefRequest(TypedDict):
+    """A phase's brief for the worker named, or the session working alone;
+    with neither, the thorough investigation the orchestrator coordinates."""
+
+    project_id: str
+    phase: str
+    worker: NotRequired[str]
+    alone: NotRequired[str]
+
+
+class PhaseFinishRequest(TypedDict):
+    """A phase's end report: done, or blocked on what the user must give."""
+
+    project_id: str
+    phase: str
+    worker: NotRequired[str]
+    blocked: NotRequired[str]
+
+
+class PhaseRequest(TypedDict):
+    project_id: str
+    phase: str
 
 
 class RunBatchRequest(TypedDict):
@@ -1071,6 +1104,11 @@ METHODS: dict[str, Method] = {
     "translation_release_request": Method(
         RunBatchRequest, TranslationJob, refresh=False
     ),
+    # An Assistant-led job's phases and their workers (translation/phases).
+    "translation_orchestrate": Method(OrchestrateRequest, PhaseReply, refresh=False),
+    "translation_phase_brief": Method(PhaseBriefRequest, PhaseReply, refresh=False),
+    "translation_phase_finish": Method(PhaseFinishRequest, PhaseReply, refresh=False),
+    "translation_phase_release": Method(PhaseRequest, PhaseReply, refresh=False),
     "translation_requests": Method(RunRequest, list[RunRequestState], refresh=False),
     "translation_results": Method(RunRequest, TranslationResults, refresh=False),
     "translation_backups": Method(ProjectRequest, BackupCatalog, refresh=False),

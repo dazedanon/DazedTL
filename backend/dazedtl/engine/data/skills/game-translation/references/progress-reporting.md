@@ -4,6 +4,7 @@ Use this during every Len task, including preparation, direct/API translation,
 resume and QA. The tab reads `.dazedtl/len-method/progress.json` for its compact
 panel. Keep explanations and historical evidence in `status.md`. The agent
 maintains both; the user should not need another prompt or manual bookkeeping.
+In DazedTL's Assistant-led, each phase's worker reports its own phase, and the orchestrator reports only what it waits for or asks the user.
 
 After each saved batch or milestone, at least every 10 minutes during active work, and before pausing or handing off, export
 current unit records and run the project helper's `progress --input <project-relative report>` in DazedTL's Assistant-led mode.

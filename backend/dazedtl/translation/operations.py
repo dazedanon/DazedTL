@@ -24,6 +24,7 @@ from . import (
     launch_check,
     launch_gate,
     originals,
+    phases,
     progress_report,
 )
 from .files import digest, project_path, read_json, verify_evidence
@@ -824,8 +825,9 @@ def _execute(engine, workspace, job, plan, stopped, progress, resources):
         )
         # The engine the assistant identified, when it last called and its
         # last report belong to the attempt set aside, as do the claims of
-        # its runs' workers.
+        # its runs' workers and of the phases' holders.
         claims.started_over(workspace, job["project_id"])
+        phases.forget(workspace, job["project_id"])
         records = Path(workspace) / "translation/projects" / job["project_id"]
         for name in ("engine.json", "assistant.json"):
             system.unlink(records / name, missing_ok=True)

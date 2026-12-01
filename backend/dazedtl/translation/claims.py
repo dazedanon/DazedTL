@@ -263,13 +263,19 @@ def report(store, job, command) -> dict[str, Any]:
 
 
 def worker_prompt(command, run, name, helper=""):
-    """A worker's one-line prompt, which the orchestrator gives it as
-    written; *helper* names an AI helper other than the orchestrator's."""
+    """A translation worker's one-line prompt, which the orchestrator gives
+    it as written; *helper* names an AI helper other than the
+    orchestrator's."""
     label = f" --helper {helper}" if helper else ""
+    return prompt_line(command, name, f"brief --run {run} --worker {name}{label}")
+
+
+def prompt_line(command, name, arguments):
+    """The one-line prompt of the worker *name*, a run's translator or a
+    phase's worker, whose brief the helper's *arguments* print."""
     return (
         f"{system.shell_note()}You are DazedTL worker {name}. Run"
-        f" `{command} brief --run {run} --worker {name}{label}` and follow what"
-        " it prints."
+        f" `{command} {arguments}` and follow what it prints."
     )
 
 
@@ -297,7 +303,7 @@ def brief(store, job, plan_of, command, *, worker=None, helper=None, alone=None)
     if alone is not None:
         if helper is not None:
             raise ValueError("A helper goes with a worker's name.")
-        reason = _line(alone, "Say why you work alone")
+        reason = one_line(alone, "Say why you work alone")
         with _held(store, job) as current:
             current["alone"] = {"reason": reason, "at": workers.now()}
         return {
@@ -306,7 +312,7 @@ def brief(store, job, plan_of, command, *, worker=None, helper=None, alone=None)
             "brief": _rules(command, plan_of(), run),
             "next": report(store, current, command)["next"],
         }
-    name = _name(worker)
+    name = worker_name(worker)
     if not handed(job):
         raise ValueError(
             f"Run {run} was organized without handing its requests to workers."
@@ -354,7 +360,7 @@ def brief(store, job, plan_of, command, *, worker=None, helper=None, alone=None)
 def claim(store, job, plan_of, command, worker):
     """The helper's `next --run --worker`: the request the worker holds, or
     the next one it may take, without what the brief printed once."""
-    name = _name(worker)
+    name = worker_name(worker)
     with _held(store, job) as current:
         chosen = _next(store, current, name)
     if chosen is None:
@@ -380,7 +386,7 @@ def saving(store, job, request_id, worker, first):
         if worker is not None:
             raise ValueError(f"Run {job['id']} is not handed to workers.")
         return {}
-    name = None if worker is None else _name(worker)
+    name = None if worker is None else worker_name(worker)
     added = (
         {"worker": name, "helper": workers.helper_of(job.get("workers") or {}, name)}
         if name
@@ -426,7 +432,7 @@ def saved(job, request_id, worker):
             for key in ("assigned_to", "assigned_at", "accepted_at")
             if row["state"] == "accepted" and key in row
         }
-    name = _name(worker)
+    name = worker_name(worker)
     workers.register(job.setdefault("workers", {}), name, None)
     return {
         "state": "accepted",
@@ -440,7 +446,7 @@ def saved(job, request_id, worker):
 def after_saving(store, job, plan_of, command, request_id, worker, then_next):
     """A worker's reply once accept saved *request_id*: the stop line at its
     run's budget, else with *then_next* its next request."""
-    name = _name(worker)
+    name = worker_name(worker)
     spent = _spent(job, name)
     if spent is not None:
         return _stopped(
@@ -476,7 +482,7 @@ def decline(store, job, command, request_id, worker, reason):
     worker holds, as the orchestrator's decline; a declined request goes
     only to a worker on another AI helper. Returns the worker's reply, or
     None for the orchestrator's."""
-    name = None if worker is None else _name(worker)
+    name = None if worker is None else worker_name(worker)
     with _held(store, job) as current:
         row = current["states"][request_id]
         holder = _holder(current, row)
@@ -865,7 +871,8 @@ def _stopped(run, name, text, **extra):
     return {"run_id": run, "role": "worker", "worker": name, **extra, "next": text}
 
 
-def _name(worker):
+def worker_name(worker):
+    """*worker* as a worker's name, which also names its receipt file."""
     name = str(worker or "")
     if not NAME.fullmatch(name):
         raise ValueError(
@@ -875,7 +882,9 @@ def _name(worker):
     return name
 
 
-def _line(text, problem):
+def one_line(text, problem):
+    """*text* as one line of at most REASON_LIMIT characters, or refused
+    with *problem*."""
     if (
         not isinstance(text, str)
         or not text.strip()

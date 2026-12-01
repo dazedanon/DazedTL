@@ -176,7 +176,7 @@ jobs:
         scenarios:
           - assistant-launch-gate guided-launch-check
           - images images-revised images-released images-kirikiri assistant-written launch-checked assistant-widths
-          - lmstudio-plamo update-stopped released-mv moved-relabeled assistant-released assistant-updated assistant-reorganized manual paged
+          - lmstudio-plamo update-stopped released-mv moved-relabeled assistant-released assistant-updated assistant-reorganized manual paged assistant-thorough
           - released-ace qa-done moved assistant-led assistant-hook-probes batch-waiting batch-queued repriced shared qa-done --game ace
           - released qa-voice images-archived assistant-checks-only look-yields assistant-checked upgraded playtested
     steps:

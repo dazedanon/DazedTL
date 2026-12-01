@@ -68,6 +68,11 @@ export const matrixRuns = {
     catches:
       "a moved game losing its project when an old release saved its engine as unknown",
   },
+  "assistant-thorough": {
+    windows: 20,
+    catches:
+      "an orchestrator given no thorough investigation to coordinate, or a worker started for it",
+  },
   "assistant-led": {
     windows: 21,
     catches:

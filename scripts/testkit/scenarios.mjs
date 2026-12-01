@@ -931,6 +931,28 @@ async function assistant(page, state, step, ...args) {
   );
 }
 
+/**
+ * Runs the scripted orchestrator (assistant.py orchestrate) with `args`: the
+ * session the starting prompt is pasted into, which starts each worker
+ * orchestrate names as a process of its own that reads only its line, its
+ * brief and the helper. Returns orchestrate's last reply, the phases it
+ * named in order and what each worker said, and prints the phases.
+ */
+async function orchestrator(page, state, ...args) {
+  const done = JSON.parse(await assistant(page, state, "orchestrate", ...args));
+  console.log(
+    `\n  orchestrate named ${named(done.phases).join(", ") || "nothing"}`,
+  );
+  return done;
+}
+
+/** `phases` as orchestrate named them, each once in a row, the end as
+ * "delivered". */
+const named = (phases) =>
+  phases
+    .map((phase) => phase ?? "delivered")
+    .filter((phase, index, all) => phase !== all[index - 1]);
+
 /** What the helper's launch-check prints for the open project. */
 async function launchCheck(page, state, ...args) {
   const project = (await page.call("workspace_snapshot")).application.project;
@@ -989,6 +1011,11 @@ async function launchSteps(page) {
 /** Packages the patch, whose record keeps nothing of a look. */
 async function packages(page, state) {
   console.log(`\n  ${(await assistant(page, state, "package")).trim()}`);
+  await packaged(page);
+}
+
+/** The patch the assistant packaged, whose record says nothing of a look. */
+async function packaged(page) {
   const project_id = (await page.call("workspace_snapshot")).application.project
     .id;
   const { release } = await page.call("translation_state", { project_id });
@@ -1300,6 +1327,35 @@ const assistantLed = [
       console.log(`\n  Run ${run.id}: ${run.status}, ${run.message || ""}`);
     },
   ],
+];
+
+/** The project's orchestrator starts the preparation and investigation
+ * workers, after `assistantLed`'s copy of the starting prompt. */
+const orchestratedSetup = [
+  "The orchestrator starts the preparation and investigation workers, each a process of its own that reads only its line, its brief and the helper",
+  async ({ page, state }) => {
+    const { phases } = await orchestrator(page, state, "--until", "extraction");
+    if (named(phases).join() !== "preparation,investigation,extraction")
+      throw new Error(`orchestrate named ${named(phases).join(", ")}.`);
+  },
+];
+
+/** The extraction worker organizes the text, `args` saying how, the
+ * orchestrator's translation workers translate all of it and the injection
+ * worker writes it; orchestrate then names the checks. */
+const orchestratedWrite = (...args) => [
+  "The extraction worker organizes the text, the orchestrator's translation workers translate it and the injection worker writes it into the game",
+  async ({ page, state }) => {
+    const { phases } = await orchestrator(
+      page,
+      state,
+      "--until",
+      "checks",
+      ...args,
+    );
+    if (named(phases).join() !== "extraction,translation,injection,checks")
+      throw new Error(`orchestrate named ${named(phases).join(", ")}.`);
+  },
 ];
 
 /** Runs the Manual project's own tools (manual_tools.py), as its user does. */
@@ -1762,35 +1818,44 @@ const qaCorrection = "(checked)";
 // misses, by its pointer in data/Map001.json.
 const missedLine = "/events/1/pages/0/list/8/parameters/0";
 
-/** The starting prompt's QA step for MV/MZ (TranslationService.prepare),
- * after the assistant wrote the game: play it, review and apply Text QA,
- * report the qa phase complete as qa's next step says, then play it again,
- * Progress holding QA at Final check until that playtest settles. */
+/** The QA of an MV/MZ game its orchestrator runs, after the injection
+ * worker wrote it: the checks worker plays it and sends the line Text QA
+ * counts never translated back through extraction, translation and
+ * injection, the orchestrator coordinates Text QA's review, and the checks
+ * worker reports QA complete and plays again, Progress holding QA at Final
+ * check until that playtest settles. The orchestrator stops while the
+ * checks are held, and a fresh one, from the prompt copied again, releases
+ * and starts them again. */
 const assistantQa = [
   [
-    "The assistant plays the game, reviews and applies Text QA, and reports the qa phase complete",
+    "The checks worker plays the game and organizes the line Text QA counts never translated; translation and injection workers translate and write it, and the checks worker prepares QA again",
     async ({ page, state }) => {
-      const played = JSON.parse(await assistant(page, state, "play"));
-      console.log(`\n  Playtest: ${played.next}`);
-      // QA counts the line the extractor missed as never translated, and its
-      // next step sends it back; the TitleMessage text no player sees stays
-      // reported only.
-      const prepared = await helper(page, state, "qa", "--prepare");
-      if (!prepared.untranslated || !prepared.next.startsWith("untranslated "))
-        throw new Error(
-          `Text QA sent no never-translated text back: ${prepared.next}`,
-        );
-      const { translated, qa: after } = JSON.parse(
-        await assistant(page, state, "untranslated"),
+      const done = await orchestrator(page, state);
+      const first = JSON.parse(done.said.checks[0]);
+      console.log(`  Playtest: ${first.played}`);
+      // QA counts the line the extractor missed as never translated; the
+      // TitleMessage text no player sees stays reported only.
+      const locations = first.organized.map(
+        (row) => `${row.file}#${row.pointer}`,
       );
-      const locations = translated.map((row) => `${row.file}#${row.pointer}`);
-      console.log(`  Translated what QA counted: ${locations.join(", ")}`);
+      console.log(`  Organized what QA counted: ${locations.join(", ")}`);
       if (locations.join() !== `data/Map001.json#${missedLine}`)
         throw new Error(`Text QA counted ${locations.join(", ")}.`);
+      if (
+        named(done.phases).join() !==
+        "checks,translation,injection,checks,review"
+      )
+        throw new Error(`orchestrate named ${named(done.phases).join(", ")}.`);
+      const after = await helper(page, state, "qa", "--status");
       if (after.untranslated)
         throw new Error(
           `Text QA still counts untranslated text: ${after.next}`,
         );
+    },
+  ],
+  [
+    "The orchestrator coordinates Text QA's review with the scripted reviewer and applies its correction",
+    async ({ page, state }) => {
       const { corrected } = await reviewQa({ page, state });
       const data = path.join(contentFolder(state.variants, state.game), "data");
       if (
@@ -1804,20 +1869,34 @@ const assistantQa = [
           )
       )
         throw new Error("Text QA's apply wrote no correction into the game.");
-      await assistant(page, state, "qa-applied");
     },
   ],
   [
-    "Progress holds QA at Final check until the playtest after QA's apply settles, then shows it done",
+    "The orchestrator stops while its checks worker, having reported QA complete, holds the final check; Progress holds QA at Final check",
     async ({ page, state }) => {
+      const done = await orchestrator(page, state, "--interrupt", "checks");
+      if (done.interrupted !== "checks")
+        throw new Error(`The checks were not interrupted: ${done.reply.next}`);
+      const held = await helper(page, state, "orchestrate");
+      if (held.phase !== "checks" || !held.holder)
+        throw new Error(`The checks are not held: ${held.next}`);
+      console.log(`  ${held.next}`);
       await progressShowsQa(
         page,
         state,
         { state: "current", detail: "Final check" },
         "qa-final-check.png",
       );
-      const checked = JSON.parse(await assistant(page, state, "final-check"));
-      console.log(`  Final check: ${checked.next}`);
+    },
+  ],
+  [
+    "The user copies the prompt again, and a fresh orchestrator releases the held checks and starts them again, whose final check settles; Progress shows QA done",
+    async ({ page, state }) => {
+      const project_id = (await page.call("workspace_snapshot")).application
+        .project.id;
+      await page.call("translation_prepare", { project_id });
+      const done = await orchestrator(page, state, "--until", "patch");
+      console.log(`  Final check: ${done.said.checks.at(-1)}`);
       // The assistant's report of the playtest, which settled it.
       await page.waitText("Final check settled");
       await progressShowsQa(page, state, { state: "done" }, "qa-done.png");
@@ -2327,32 +2406,36 @@ const reorganized = [
 ];
 
 const assistantUpdate = [
-  "Apply the update and copy the post-update task, the starting prompt's steps from census in the project's mode and languages",
+  "Apply the update and copy the post-update task, the orchestrator's prompt in the project's mode and languages, starting at extraction",
   async ({ page }) => {
     await page.click(`Apply update to ${release.version}`);
     await page.waitText("Translate the new text", 5 * 60_000);
     await page.idle();
-    await page.click("Copy post-update task");
-    await page.waitText("Task copied.");
     const project_id = (await page.call("workspace_snapshot")).application
       .project.id;
+    const start = (await page.call("translation_prepare", { project_id }))
+      .handoff;
+    // The post-update task is the one copied last, which the orchestrator
+    // then runs.
+    await page.click("Copy post-update task");
+    await page.waitText("Task copied.");
     const { prompt } = await page.call("translation_update_task", {
       project_id,
     });
-    const start = (await page.call("translation_prepare", { project_id }))
-      .handoff;
-    // The language pair's note and the numbered steps come from the
-    // starting prompt itself.
+    // The language pair's note and the orchestrator's translation rules
+    // come from the starting prompt itself.
     const pair = start.slice(0, start.indexOf("Translate this game"));
-    const steps = start.split("\n").filter((line) => /^\d+\. /.test(line));
+    const rules = start
+      .split("\n\n")
+      .filter((part) => /^(Assistant only|Live API or API Batch): /.test(part));
+    if (rules.length !== 2)
+      throw new Error("The starting prompt holds no translation rules.");
     const missing = [
       `${pair}Official update "${release.version}" is applied`,
       "Selected execution mode: Assistant only",
-      "with extraction active",
-      "continue from step 4",
-      "organize --complete",
-      "Translate those yourself as step 6 says.",
-      ...steps,
+      "orchestrate starts at extraction",
+      "Your workers translate those",
+      ...rules,
     ].filter((text) => !prompt.includes(text));
     if (missing.length)
       throw new Error(
@@ -2735,9 +2818,9 @@ async function copyTask(page, state, name) {
  * DazedTL's facts and then the feedback, and Save file writes the same. The
  * caller opens the screen first; `mode` is the method's name as it reads.
  */
-async function toolFeedbackShown(page, state, mode) {
+async function toolFeedbackShown(page, state, mode, given) {
   // Windows prints the assistant's lines with CRLF endings.
-  const saved = (await assistant(page, state, "feedback"))
+  const saved = (given ?? (await assistant(page, state, "feedback")))
     .replace(/\r\n/g, "\n")
     .trim();
   await page.waitText("Tool feedback");
@@ -3216,19 +3299,39 @@ export const scenarios = {
   },
   "assistant-led": {
     description:
-      "An Assistant-led project, the assistant translating itself: set up, text organized, the first request translated and the rest waiting.",
-    steps: () => assistantLed,
+      "An Assistant-led project its orchestrator runs: the session the prompt is pasted into starts a worker for each phase, each a process of its own reading only its line, its brief and the helper; set up, investigated, its text organized and the first request translated by a translation worker, the rest waiting.",
+    steps: () => [
+      assistantLed[0],
+      orchestratedSetup,
+      [
+        "The extraction worker organizes the text, and the orchestrator's first translation worker translates the first request",
+        async ({ page, state }) => {
+          const { reply } = await orchestrator(page, state, "--requests", "1");
+          const run = await helper(page, state, "run", "--run", reply.run_id);
+          console.log(`\n  Run ${run.id}: ${run.status}, ${run.message || ""}`);
+        },
+      ],
+    ],
   },
   images: {
     description:
-      "An Assistant-led project on the many-images game, its images indexed and investigated by the assistant, which recommended the 40 with lettering.",
+      "An Assistant-led project on the many-images game its orchestrator runs, whose images worker, started beside the translation, indexes and investigates the images and recommends the 40 with lettering.",
     game: "many-images",
     steps: () => [
       assistantLed[0],
+      orchestratedSetup,
       [
-        "The assistant indexes and investigates the images",
+        "The images worker, started beside the translation, indexes and investigates the images",
         async ({ page, state }) => {
-          console.log(`\n  ${(await assistant(page, state, "images")).trim()}`);
+          const { said } = await orchestrator(
+            page,
+            state,
+            "--until",
+            "injection",
+          );
+          if (!said.images?.length)
+            throw new Error("orchestrate started no images worker.");
+          console.log(`  Images: ${said.images.join(", ")}`);
         },
       ],
     ],
@@ -3423,19 +3526,8 @@ export const scenarios = {
           });
         },
       ],
-      assistantLed[1],
-      [
-        "The assistant translates all the text and writes it",
-        async ({ page, state }) => {
-          await assistant(page, state, "organize", "--complete");
-          const run = JSON.parse(await assistant(page, state, "translate"));
-          if (run.status !== "complete")
-            throw new Error(
-              `Run ${run.id}: ${run.status}, ${run.message || ""}`,
-            );
-          await assistant(page, state, "write");
-        },
-      ],
+      orchestratedSetup,
+      orchestratedWrite("--complete"),
       [
         "Options show the full review's size from the census, and Checks only turns the review off",
         async ({ page, state }) => {
@@ -3477,11 +3569,14 @@ export const scenarios = {
         },
       ],
       [
-        "The assistant runs only the mechanical checks and plays the game; Progress reads QA as Checks only",
+        "The checks worker runs only the mechanical checks and plays the game, orchestrate naming no review; Progress reads QA as Checks only",
         async ({ page, state }) => {
-          const { refused, first, play } = JSON.parse(
-            await assistant(page, state, "checks-only"),
-          );
+          const done = await orchestrator(page, state, "--until", "patch");
+          if (named(done.phases).join() !== "checks,patch")
+            throw new Error(
+              `orchestrate named ${named(done.phases).join(", ")}.`,
+            );
+          const { refused, first, play } = JSON.parse(done.said.checks.at(-1));
           console.log(`\n  qa --prepare: ${refused}`);
           console.log(
             `  qa --check: ${first.hits} hit(s) in ${first.lines} lines`,
@@ -3500,11 +3595,11 @@ export const scenarios = {
         },
       ],
       [
-        "The assistant packages the patch with no launch check, which Progress shows",
+        "The patch worker packages the patch with no launch check, which Progress shows, and orchestrate says the translation is delivered",
         async ({ page, state }) => {
-          console.log(
-            `\n  ${(await assistant(page, state, "package")).trim()}`,
-          );
+          const { reply } = await orchestrator(page, state);
+          if (reply.phase !== null)
+            throw new Error(`orchestrate names ${reply.phase}: ${reply.next}`);
           await page.waitText("Patch ZIP\nDone");
           await page.shot(path.join(state.work, "logs", "patch.png"));
         },
@@ -3531,26 +3626,8 @@ export const scenarios = {
           });
         },
       ],
-      assistantLed[1],
-      [
-        "The assistant translates all the text and writes it, but for one line its extractor misses",
-        async ({ page, state }) => {
-          await assistant(
-            page,
-            state,
-            "organize",
-            "--complete",
-            "--miss",
-            `Map001${missedLine}`,
-          );
-          const run = JSON.parse(await assistant(page, state, "translate"));
-          if (run.status !== "complete")
-            throw new Error(
-              `Run ${run.id}: ${run.status}, ${run.message || ""}`,
-            );
-          await assistant(page, state, "write");
-        },
-      ],
+      orchestratedSetup,
+      orchestratedWrite("--complete", "--miss", `Map001${missedLine}`),
       ...assistantQa,
       [
         "The Playtest tab reads the play the game could not have as skipped, the final check ended, as Progress does",
@@ -3609,19 +3686,27 @@ export const scenarios = {
         },
       ],
       [
-        "The assistant packages the patch, whose record and Progress say nothing of the look",
+        "The patch worker packages the patch, whose record and Progress say nothing of the look, and gives tool feedback last; orchestrate says the translation is delivered",
         async ({ page, state }) => {
-          await packages(page, state);
+          const { reply } = await orchestrator(page, state);
+          if (reply.phase !== null)
+            throw new Error(`orchestrate names ${reply.phase}: ${reply.next}`);
+          await packaged(page);
           await page.waitText("Patch ZIP\nDone");
           await showsNoLook(page);
           await page.shot(path.join(state.work, "logs", "launch-packaged.png"));
         },
       ],
       [
-        "The assistant gives tool feedback last, which Progress shows under the patch to copy, view and save",
+        "Progress shows the tool feedback under the patch to copy, view and save",
         async ({ page, state }) => {
           await page.waitText("Patch ZIP\nDone");
-          await toolFeedbackShown(page, state, "Assistant-led");
+          await toolFeedbackShown(
+            page,
+            state,
+            "Assistant-led",
+            (await helper(page, state, "feedback")).saved,
+          );
         },
       ],
       [
@@ -3744,8 +3829,9 @@ export const scenarios = {
       "An Assistant-led project the assistant translated whole and wrote into the game, its choice labels and help markers kept in Japanese, its lines of punctuation alone written in English form without a request, and its actor's codes shown to it as her name and written back as codes.",
     game: "choice-help+unsent-lines+name-codes",
     steps: () => [
-      ...assistantLed.slice(0, 2),
-      assistantWrite,
+      assistantLed[0],
+      orchestratedSetup,
+      orchestratedWrite(),
       unsentWritten,
       nameCodesWritten,
     ],
@@ -4486,13 +4572,69 @@ export const scenarios = {
   },
   "assistant-updated": {
     description:
-      "assistant-written, then version 1.1 brought in and applied under Checkpoints and its post-update task copied, which continues the starting prompt's steps from census in the project's mode and language pair.",
+      "assistant-written, then version 1.1 brought in and applied under Checkpoints and its post-update task copied, the orchestrator's prompt in the project's mode and language pair, whose orchestrator starts at extraction and has the new text translated and written.",
     game: "choice-help",
     steps: () => [
-      ...assistantLed.slice(0, 2),
-      assistantWrite,
+      assistantLed[0],
+      orchestratedSetup,
+      orchestratedWrite(),
       ...updateGame(),
       assistantUpdate,
+      [
+        "The post-update task's orchestrator starts at extraction, whose worker organizes the new text; its workers translate it and write it",
+        async ({ page, state }) => {
+          const { phases } = await orchestrator(
+            page,
+            state,
+            "--until",
+            "checks",
+            "--complete",
+          );
+          if (
+            named(phases).join() !== "extraction,translation,injection,checks"
+          )
+            throw new Error(`orchestrate named ${named(phases).join(", ")}.`);
+        },
+      ],
+    ],
+  },
+  "assistant-thorough": {
+    description:
+      "assistant-led with Thorough investigation ticked: orchestrate gives the investigation to the orchestrator, which coordinates it from its brief itself and starts no worker for it.",
+    steps: () => [
+      [
+        "Open the game Assistant-led with Thorough investigation ticked, the assistant translating",
+        async (context) => {
+          await assistantLed[0][1](context);
+          const { page } = context;
+          const project_id = (await page.call("workspace_snapshot")).application
+            .project.id;
+          const current = await page.call("translation_state", { project_id });
+          await page.call("translation_save", {
+            project_id,
+            revision: current.revision,
+            values: { ...current.options, thorough_investigation: true },
+          });
+          await page.call("translation_prepare", { project_id });
+        },
+      ],
+      [
+        "The orchestrator starts the preparation worker and coordinates the investigation itself",
+        async ({ page, state }) => {
+          const { phases, said } = await orchestrator(
+            page,
+            state,
+            "--until",
+            "extraction",
+          );
+          if (named(phases).join() !== "preparation,investigation,extraction")
+            throw new Error(`orchestrate named ${named(phases).join(", ")}.`);
+          if (said.investigation?.join() !== "coordinated itself")
+            throw new Error(
+              `The investigation went to ${JSON.stringify(said.investigation)}.`,
+            );
+        },
+      ],
     ],
   },
   "assistant-reorganized": {

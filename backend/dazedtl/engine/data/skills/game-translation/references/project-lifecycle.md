@@ -1,6 +1,7 @@
 # Project lifecycle shared with DazedTL
 
-Perform these phases inside the one starting prompt. Read existing artifacts first
+Perform these phases inside the one starting prompt; in DazedTL's Assistant-led, each is the work of the subagent its orchestrator starts for it.
+Read existing artifacts first
 on resume or QA. An explicitly requested preparation-only run completes discovery, source preservation,
 Git setup, extraction and guidance, then stops before translation or injection.
 

@@ -141,10 +141,23 @@ def reopen(workspace, project_id, engine, source, options, phase):
     the Images task follows from the game's files, reopens only as `phase`
     itself or as the report's phase. Inputs the game no longer holds are
     left out, and unless the report is at an earlier phase, it moves back to
-    the first reopened one, leaving the question it asked there behind."""
+    the first reopened one, leaving the question it asked there behind. The
+    orchestrator's phases that report under them reopen too (phases), with
+    a report or before the first."""
     from util.len_progress import PHASES
 
+    from . import phases as orchestrated
+
     order = list(PHASES)
+    orchestrated.progress_reopened(
+        workspace,
+        project_id,
+        [
+            name
+            for name in order[order.index(phase) :]
+            if name != "images" or name == phase
+        ],
+    )
 
     def change(report):
         phases = report.setdefault("phases", {})
@@ -231,6 +244,12 @@ def refresh(workspace, project_id, engine, plan, *, started=False):
         phases = report.setdefault("phases", {})
         if changed:
             phases.update(injection="pending", qa="pending", patch="pending")
+            from . import phases as orchestrated
+
+            # The orchestrator's phases after translation, too.
+            orchestrated.progress_reopened(
+                workspace, project_id, ["injection", "qa", "patch"]
+            )
             # From now on a patch carrying a runtime hook says when its probes
             # were not run; one translated before says nothing till here.
             hook_probes.expected_from_now(workspace, project_id)
