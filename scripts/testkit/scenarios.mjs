@@ -3323,12 +3323,7 @@ export const scenarios = {
       [
         "The images worker, started beside the translation, indexes and investigates the images",
         async ({ page, state }) => {
-          const { said } = await orchestrator(
-            page,
-            state,
-            "--until",
-            "injection",
-          );
+          const { said } = await orchestrator(page, state, "--requests", "0");
           if (!said.images?.length)
             throw new Error("orchestrate started no images worker.");
           console.log(`  Images: ${said.images.join(", ")}`);

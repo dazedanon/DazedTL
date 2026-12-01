@@ -225,6 +225,9 @@ def finish(workspace, project_id, phase, options, *, worker=None, blocked=None):
         }
         if line:
             end["line"] = line
+        if state.get("alone"):
+            # Why the session did it itself, which the record keeps.
+            end["alone"] = state["alone"]
         state.setdefault("ends", []).append(end)
         for key in ("holder", "since", "alone"):
             state.pop(key, None)
