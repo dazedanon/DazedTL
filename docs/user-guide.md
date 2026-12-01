@@ -13,9 +13,9 @@ To install it, see the [README](../README.md#install).
 
 An **AI coding assistant**, also called an AI agent, is an AI chat that can read and change a folder's files and run commands there.
 [Claude Code](https://claude.com/product/claude-code) and [Codex](https://developers.openai.com/codex) are two.
-Claude Code comes with Claude's paid plans and Codex with ChatGPT's plans; check each site for prices and limits.
+Claude Code comes with Claude's paid plans and Codex with ChatGPT's; check each site for prices and limits.
 DazedTL hands it the work that needs looking into, such as names, plugins and images, or in Assistant-led the whole game.
-It asks before it changes files or runs commands unless you allow it to, so read what it wants to do.
+It asks before it changes files or runs commands unless you allow it, so read what it wants to do.
 
 An **editor**, or IDE, shows a folder's files and runs your assistant in a panel beside them.
 [VS Code](https://code.visualstudio.com/) is free; [Cursor](https://cursor.com/) has free and paid plans with its own AI.
@@ -83,7 +83,8 @@ Also:
 
 A Guided translation has five stages: **Set up → Context → Translate → Check → Release**.
 On the Project page, **Continue** opens the next unfinished task; optional tasks say so and never hold you up.
-**Assistant tasks**, opened from the count in the top bar, lists what you've handed to your assistant and where each task stands.
+**Assistant tasks**, opened from the top bar's count, lists what you've handed your assistant and where each stands.
+Your assistant hands each task's work to subagents unless you tell it to work alone.
 
 ### 1. Set up
 
@@ -94,14 +95,14 @@ For VX Ace games, it also converts the game's data, unpacking an encrypted `Game
 **Languages** shows what the game translates from and into.
 New games start with the languages in **Settings > Translation defaults**, Japanese to English unless you change them.
 **Change…** picks this game's own, until its first translation.
-To translate a game into another language later, open a fresh copy of it as a new project.
+To translate a game into another language later, open a fresh copy as a new project.
 For a Chinese or Japanese target, measure **Line widths** before you apply anything, since the stock widths are set for English.
 
 ### 2. Context
 
 | Task | What to do |
 | --- | --- |
-| **Names & glossary** | Copy the task to your assistant. It writes the glossary, describing each character, and the game context; edit them and its **Assistant notes** in **Guidance**. |
+| **Names & glossary** | Copy the task. Your assistant writes the glossary, describing each character, and the game context; edit them and its **Assistant notes** in **Guidance**. |
 | **Event text sources** | Copy the task. Your assistant finds text the game shows through plugins and scripts; change its choices under **Source choices**. |
 | **Line widths** | Optional: copy the task, and your assistant measures the game's text boxes. Adjust the widths if you like; saving rewraps text already applied. |
 | **Cost estimate** | **Estimate cost** shows, for free, what translating the whole game costs. |
@@ -143,10 +144,10 @@ Click **Start text QA** and paste the task into your assistant: it reviews the t
 Every correction is listed with **Undo**.
 **Start over…** in its panel redoes QA from scratch, even mid-run.
 
-For MV and MZ games, the same task also playtests the game in a hidden window without changing it; your assistant fixes what it finds, such as untranslated text, cut-off text and crashes.
+For MV and MZ games, the same task also playtests the game in a hidden window without changing it; your assistant fixes what it finds, such as untranslated or cut-off text and crashes.
 The **Playtest** panel shows what's left.
 
-**Playtest tools** installs TL Inspector and Forge to help you playtest MV and MZ games yourself.
+**Playtest tools** installs TL Inspector and Forge for playtesting MV and MZ games yourself.
 TL Inspector stays on your computer and never goes into the translation you release.
 
 ### 5. Release
@@ -277,7 +278,7 @@ DazedTL doesn't create or push to one yet, so set it up once per game:
 4. If Git asks you to sign in, do it in the window it opens; never paste a password or token into your assistant.
 
 After later work, ask your assistant to push again.
-GitHub refuses files over 100 MB, and other sites have limits of their own; if a push fails on a big file, ask your assistant to explain the choices before anything is deleted.
+GitHub refuses files over 100 MB, and other sites have their own limits; if a push fails on a big file, ask your assistant to explain the choices before anything is deleted.
 Upload only what you may store: a private repository isn't permission to share someone's game.
 
 ## Publishing with GameUpdate
