@@ -37,7 +37,7 @@ Use the assistant's normal permission flow for the helper, and check access with
 - DazedTL keeps the original game's files in the game's own Git repository under the private ref `refs/dazedtl/originals`, which no branch push sends ([original_files](../backend/dazedtl/compatibility/original_files.py)).
   It records a game in the background when it opens it, and the assistant runs `record_original`, which waits for that record, before changing game files with its own tools.
 - RPG Maker preparation uses the shared helper; VX Ace and other formats need their engine's extraction or conversion first.
-- Git setup needs a source version and a reviewed runtime manifest.
+- Git setup needs a reviewed runtime manifest and source version (`relabel_version` corrects it).
 - The untranslated flag attests that the source was inspected; it isn't permission to label English as an original.
 
 ## Source units
@@ -175,7 +175,7 @@ Every change DazedTL makes to the game is a [checkpoint](architecture.md#checkpo
 
 - The app also checkpoints the assistant's own work at each progress report and when a translation run ends, named for the phase the last report named, and `write_rpgmaker` and `rebase_rpgmaker` wait for that checkpoint.
 - Undoing a phase's checkpoint, or going back past it, reopens that phase and every later one, and a game update reopens extraction and the phases after it ([progress_report](../backend/dazedtl/translation/progress_report.py)).
-- Changes made outside DazedTL get a checkpoint of their own before DazedTL's next change.
+- Changes made outside DazedTL get their own checkpoint before DazedTL's next change.
 - Don't create full workspace copies or checkpoint ZIPs.
   DazedTL takes no new backups: `backups` lists older ones, and `restore_backup` restores one into a new folder outside the game without overwriting anything; the [user guide](user-guide.md#backups-from-before-checkpoints) covers recovery without the app.
 
