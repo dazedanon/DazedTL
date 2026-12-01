@@ -41,10 +41,16 @@ first phase that is not.
 
 The record lives in the project's records beside its progress report, out
 of the game, and only this module reads or writes it.
+
+A Guided task its copy hands to a worker is held by the same rules
+(assistant_tasks): `hold`, `end`, `free`, `waiting`, `stopped` and `start`
+work on the state of any piece of work one worker holds, a phase or such a
+task, which a `Work` names for the replies.
 """
 
 from collections.abc import Iterator
 from contextlib import contextmanager
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -76,6 +82,39 @@ ORDER = (
 RESTARTS = 2
 # What a stopped worker is told.
 STOP = "Stop and end with one line."
+
+
+@dataclass(frozen=True)
+class Work:
+    """A piece of work one worker holds, as its replies name it: its *name*,
+    the *noun* for it, the helper arguments that print its *brief*, *finish*
+    and *release* it and say what comes next (*again*), what the user
+    *copies* again in DazedTL, and what the orchestrator does with a
+    worker's question besides asking it (*asking*)."""
+
+    name: str
+    noun: str
+    brief: str
+    finish: str
+    release: str
+    again: str
+    copies: str
+    asking: str = ""
+
+
+def phase_work(name):
+    """The phase *name* as a piece of work."""
+    return Work(
+        name,
+        "phase",
+        f"brief --phase {name}",
+        f"finish --phase {name}",
+        f"release --phase {name}",
+        "orchestrate",
+        "prompt",
+        ", and report it as the progress blocker with the answer you need as"
+        " next_action",
+    )
 
 
 def scope(options, update):
@@ -178,42 +217,27 @@ def take(workspace, project_id, phase, options, *, worker=None, alone=None):
                 f"Choose a phase a worker does for this project: {', '.join(p for p in scope(options, record.get('update')) if p in BRIEFED)}."
             )
         state = record["phases"].setdefault(phase, {})
-        holder = state.get("holder")
+        thorough = phase == "investigation" and options["thorough_investigation"]
         if worker is None and alone is None:
-            if phase != "investigation" or not options["thorough_investigation"]:
+            if not thorough:
                 raise ValueError("Name the worker the brief is for.")
-            if holder:
-                raise ValueError(f"{phase} is held by {holder}; release it first.")
-            return _answered(state)
-        if alone is not None:
-            reason = claims.one_line(alone, "Say why you work alone")
-            if holder and not state.get("alone"):
+            if state.get("holder"):
                 raise ValueError(
-                    f"{phase} is held by {holder} since {_when(state['since'])}:"
-                    f" release it with release --phase {phase} first."
+                    f"{phase} is held by {state['holder']}; release it first."
                 )
-            state.update(holder=_SESSION, since=workers.now(), alone=reason)
             return _answered(state)
-        if phase == "investigation" and options["thorough_investigation"]:
+        if alone is None and thorough:
             raise ValueError(
                 "With Thorough investigation on, the orchestrator coordinates the"
                 f" investigation itself and no worker takes it. {STOP}"
             )
-        name = claims.worker_name(worker)
-        _usable(state, phase, name)
-        if holder and holder != name:
-            raise ValueError(
-                f"{phase} is held by {_named(state)} since {_when(state['since'])}. {STOP}"
-            )
-        if any(end.get("worker") == name for end in state.get("ends", [])):
-            raise ValueError(f"Worker {name} already finished {phase}. {STOP}")
-        if holder != name:
-            found = record.setdefault("workers", {})
-            workers.register(found, name, None)
-            workers.start_run(found, name)
-            state.update(holder=name, since=workers.now())
-            state.pop("alone", None)
-        return _answered(state)
+        return hold(
+            state,
+            record.setdefault("workers", {}),
+            phase_work(phase),
+            worker=worker,
+            alone=alone,
+        )
 
 
 def finish(workspace, project_id, phase, options, *, worker=None, blocked=None):
@@ -223,42 +247,14 @@ def finish(workspace, project_id, phase, options, *, worker=None, blocked=None):
     investigation it coordinates."""
     if phase not in BRIEFED:
         raise ValueError("Choose a phase a worker does.")
-    line = None if blocked is None else claims.one_line(blocked, "Say what you need")
     with _held(workspace, project_id) as record:
-        state = record["phases"].setdefault(phase, {})
-        holder = state.get("holder")
-        if worker is not None:
-            name = claims.worker_name(worker)
-            _usable(state, phase, name)
-            if holder != name:
-                raise ValueError(
-                    f"{phase} is not yours: "
-                    + (
-                        f"{_named(state)} holds it."
-                        if holder
-                        else "no worker holds it."
-                    )
-                    + f" {STOP}"
-                )
-        elif holder and holder != _SESSION:
-            raise ValueError(f"{phase} is held by {holder}, which finishes it itself.")
-        elif not holder and (
-            phase != "investigation" or not options["thorough_investigation"]
-        ):
-            raise ValueError(f"Name the worker that finishes {phase}.")
-        end = {
-            "worker": None if holder == _SESSION else holder,
-            "at": workers.now(),
-            "state": "blocked" if line else "done",
-        }
-        if line:
-            end["line"] = line
-        if state.get("alone"):
-            # Why the session did it itself, which the record keeps.
-            end["alone"] = state["alone"]
-        state.setdefault("ends", []).append(end)
-        for key in ("holder", "since", "alone", "unreported"):
-            state.pop(key, None)
+        line = end(
+            record["phases"].setdefault(phase, {}),
+            phase_work(phase),
+            worker=worker,
+            blocked=blocked,
+            unheld=phase == "investigation" and options["thorough_investigation"],
+        )
     return {
         "role": "worker" if worker is not None else "orchestrator",
         "phase": phase,
@@ -279,22 +275,175 @@ def release(workspace, project_id, phase):
     if phase not in BRIEFED:
         raise ValueError("Choose a phase a worker does.")
     with _held(workspace, project_id) as record:
-        state = record["phases"].setdefault(phase, {})
-        holder = state.get("holder")
-        if not holder:
-            raise ValueError(f"No worker holds {phase}.")
-        if holder != _SESSION:
-            state.setdefault("released", []).append(
-                {"worker": holder, "at": workers.now()}
-            )
-        for key in ("holder", "since", "alone"):
-            state.pop(key, None)
+        holder = free(record["phases"].setdefault(phase, {}), phase_work(phase))
     return {
         "role": "orchestrator",
         "phase": phase,
-        "released": None if holder == _SESSION else holder,
+        "released": holder,
         "next": "Run orchestrate for the line of the worker that does it now.",
     }
+
+
+def hold(state, found, work, *, worker=None, alone=None):
+    """Makes the worker named *worker* the one holder of *work*, whose
+    *state* this is, registered among the workers *found*; or with *alone*,
+    the session itself, for the reason given. Returns the question the work
+    last stopped on with the user's answer, which its brief carries."""
+    holder = state.get("holder")
+    if alone is not None:
+        reason = claims.one_line(alone, "Say why you work alone")
+        if holder and not state.get("alone"):
+            raise ValueError(
+                f"{work.name} is held by {holder} since {_when(state['since'])}:"
+                f" release it with {work.release} first."
+            )
+        state.update(holder=_SESSION, since=workers.now(), alone=reason)
+        return _answered(state)
+    name = claims.worker_name(worker)
+    _usable(state, name)
+    if holder and holder != name:
+        raise ValueError(
+            f"{work.name} is held by {_named(state)} since {_when(state['since'])}. {STOP}"
+        )
+    if any(end.get("worker") == name for end in state.get("ends", [])):
+        raise ValueError(f"Worker {name} already finished {work.name}. {STOP}")
+    if holder != name:
+        workers.register(found, name, None)
+        workers.start_run(found, name)
+        state.update(holder=name, since=workers.now())
+        state.pop("alone", None)
+    return _answered(state)
+
+
+def end(state, work, *, worker=None, blocked=None, unheld=False):
+    """Records the end report of *work*, whose *state* this is, from its
+    holder named *worker*: done, or *blocked* on what it needs from the
+    user, in one line, which it returns. Without *worker* it is the
+    session's own end of work it does alone, or, *unheld*, of work it
+    coordinates itself."""
+    line = None if blocked is None else claims.one_line(blocked, "Say what you need")
+    holder = state.get("holder")
+    if worker is not None:
+        name = claims.worker_name(worker)
+        _usable(state, name)
+        if holder != name:
+            raise ValueError(
+                f"{work.name} is not yours: "
+                + (f"{_named(state)} holds it." if holder else "no worker holds it.")
+                + f" {STOP}"
+            )
+    elif holder and holder != _SESSION:
+        raise ValueError(f"{work.name} is held by {holder}, which finishes it itself.")
+    elif not holder and not unheld:
+        raise ValueError(f"Name the worker that finishes {work.name}.")
+    report = {
+        "worker": None if holder == _SESSION else holder,
+        "at": workers.now(),
+        "state": "blocked" if line else "done",
+    }
+    if line:
+        report["line"] = line
+    if state.get("alone"):
+        # Why the session did it itself, which the record keeps.
+        report["alone"] = state["alone"]
+    state.setdefault("ends", []).append(report)
+    for key in ("holder", "since", "alone", "unreported"):
+        state.pop(key, None)
+    return line
+
+
+def free(state, work):
+    """Frees *work*, whose *state* this is, from its holder at once, which
+    it returns, None for the session itself; a worker's start counts as one
+    that ended with no report, and its next command is told to stop."""
+    holder = state.get("holder")
+    if not holder:
+        raise ValueError(f"No worker holds {work.name}.")
+    if holder != _SESSION:
+        state.setdefault("released", []).append({"worker": holder, "at": workers.now()})
+    for key in ("holder", "since", "alone"):
+        state.pop(key, None)
+    return None if holder == _SESSION else holder
+
+
+def waiting(state, work, command):
+    """What the orchestrator does while *work*, whose *state* this is, is
+    held, by a worker or by the session alone, or stopped on a question for
+    the user it has not asked yet; None otherwise."""
+    holder = state.get("holder")
+    if holder == _SESSION:
+        return {
+            "next": f"You do {work.name} yourself, alone: do it as `{command}"
+            f" {work.brief} --alone` printed it, and end it with `{command}"
+            f" {work.finish}`."
+        }
+    if holder:
+        return {
+            "holder": holder,
+            "since": state["since"],
+            "next": f"{work.name} is held by {holder} since {_when(state['since'])}."
+            f" If {holder} is not a subagent you started that is still running,"
+            f" release it with `{command} {work.release}` and start it again.",
+        }
+    ends = state.get("ends") or []
+    if ends and ends[-1]["state"] == "blocked" and not ends[-1].get("asked"):
+        ends[-1]["asked"] = workers.now()
+        return {
+            "blocked": ends[-1]["line"],
+            "next": f"{work.name} stopped: its worker needs this from the user:"
+            f" {ends[-1]['line']} Ask the user exactly that{work.asking}. When they"
+            f' answer, run `{command} {work.again} --answer "<their answer, in one'
+            f' line>"`, which starts the {work.noun} again with the answer in its'
+            " brief.",
+        }
+    return None
+
+
+def stopped(state, work, since):
+    """The reply for *work*, whose *state* this is, once RESTARTS of its
+    starts ended with no report after *since*, when the user last copied it
+    in DazedTL; None before."""
+    if _restarts(since, state) < RESTARTS:
+        return None
+    return {
+        "next": f"{work.name} ended twice without a report: ask the user to copy the"
+        f" {work.copies} again in DazedTL"
+    }
+
+
+def start(state, found, work, prefix, command):
+    """The one-line prompt of a worker to start for *work*, whose *state*
+    this is, named *prefix* and a number no worker *found* or in its record
+    has: {"worker", "prompt"}."""
+    seen = {
+        *(end.get("worker") for end in state.get("ends") or []),
+        *(row.get("worker") for row in state.get("released") or []),
+        *found,
+    }
+    number = 1
+    while f"{prefix}-{number}" in seen:
+        number += 1
+    name = f"{prefix}-{number}"
+    return {
+        "worker": name,
+        "prompt": claims.prompt_line(command, name, f"{work.brief} --worker {name}"),
+    }
+
+
+def answer(state, text):
+    """Keeps the user's *text* as the answer to the question *state*'s work
+    last stopped on and its orchestrator asked, which its next brief
+    carries; False when it waits for none."""
+    ends = state.get("ends") or []
+    if (
+        ends
+        and ends[-1]["state"] == "blocked"
+        and ends[-1].get("asked")
+        and not ends[-1].get("answer")
+    ):
+        ends[-1]["answer"] = text
+        return True
+    return False
 
 
 def next_move(workspace, project_id, facts, command, answer=None):
@@ -405,32 +554,10 @@ def _move(record, phase, phases, facts, command):
     if phase == "review":
         return reply | _review(facts, command)
     state = record["phases"].setdefault(phase, {})
-    holder = state.get("holder")
-    if holder == _SESSION:
-        return reply | {
-            "next": f"You do {phase} yourself, alone: do it as `{command} brief"
-            f" --phase {phase} --alone` printed it, and end it with `{command} finish"
-            f" --phase {phase}`."
-        }
-    if holder:
-        return reply | {
-            "holder": holder,
-            "since": state["since"],
-            "next": f"{phase} is held by {holder} since {_when(state['since'])}. If"
-            f" {holder} is not a subagent you started that is still running, release"
-            f" it with `{command} release --phase {phase}` and start it again.",
-        }
+    held = waiting(state, phase_work(phase), command)
+    if held:
+        return reply | held
     ends = state.get("ends") or []
-    if ends and ends[-1]["state"] == "blocked" and not ends[-1].get("asked"):
-        ends[-1]["asked"] = workers.now()
-        return reply | {
-            "blocked": ends[-1]["line"],
-            "next": f"{phase} stopped: its worker needs this from the user:"
-            f" {ends[-1]['line']} Ask the user exactly that, and report it as the"
-            " progress blocker with the answer you need as next_action. When they"
-            f' answer, run `{command} orchestrate --answer "<their answer, in one'
-            ' line>"`, which starts the phase again with the answer in its brief.',
-        }
     if (
         ends
         and ends[-1]["state"] == "done"
@@ -445,11 +572,9 @@ def _move(record, phase, phases, facts, command):
                 {"worker": ends[-1]["worker"], "at": workers.now(), "unsaved": True}
             )
         state["reopened"] = workers.now()
-    if _restarts(record, state) >= RESTARTS:
-        return reply | {
-            "next": f"{phase} ended twice without a report: ask the user to copy the"
-            " prompt again in DazedTL"
-        }
+    capped = stopped(state, phase_work(phase), record.get("copied") or "")
+    if capped:
+        return reply | capped
     if phase == "investigation" and facts.options["thorough_investigation"]:
         return reply | {
             "next": "With Thorough investigation on, you coordinate the investigation"
@@ -486,7 +611,7 @@ def _translation(record, phases, facts, command):
         and not _done(record, "images", facts)
         and not state.get("holder")
         and not (ends and ends[-1]["state"] == "blocked")
-        and _restarts(record, state) < RESTARTS
+        and not stopped(state, phase_work("images"), record.get("copied") or "")
     ):
         started = _started([("images", state)], record, command)
         reply["start"] = started["start"]
@@ -521,55 +646,37 @@ def _review(facts, command):
 def _started(chosen, record, command):
     """The workers to start for the phases *chosen*, each with a name the
     phase has not seen."""
-    start = []
-    for phase, state in chosen:
-        seen = {
-            *(end.get("worker") for end in state.get("ends") or []),
-            *(row.get("worker") for row in state.get("released") or []),
-            *record.get("workers", {}),
-        }
-        number = 1
-        while f"{phase}-{number}" in seen:
-            number += 1
-        name = f"{phase}-{number}"
-        start.append(
-            {
-                "phase": phase,
-                "worker": name,
-                "prompt": claims.prompt_line(
-                    command, name, f"brief --phase {phase} --worker {name}"
-                ),
-            }
-        )
     return {
-        "start": start,
-        "next": "Start 1 worker now, a subagent of its own, and give it only its line"
-        " from start, as written. Do none of its work yourself. When it ends, run"
-        f" `{command} orchestrate` again and do what it says.",
+        "start": [
+            {"phase": phase}
+            | start(state, record.get("workers", {}), phase_work(phase), phase, command)
+            for phase, state in chosen
+        ],
+        "next": starting(command, "orchestrate"),
     }
 
 
-def _restarts(record, state):
-    """The starts of a phase that ended with no report since the user last
-    copied the prompt in DazedTL."""
-    since = record.get("copied") or ""
+def starting(command, again):
+    """What the orchestrator does with the worker a reply's start names, and
+    the helper arguments *again* it then runs."""
+    return (
+        "Start 1 worker now, a subagent of its own, and give it only its line"
+        " from start, as written. Do none of its work yourself. When it ends, run"
+        f" `{command} {again}` again and do what it says."
+    )
+
+
+def _restarts(since, state):
+    """The starts of a piece of work that ended with no report since the
+    user last copied it in DazedTL, at *since*."""
     return sum(row["at"] > since for row in state.get("released") or [])
 
 
 def _answer(record, text):
     """Keeps the user's *text* as the answer to the question a phase last
     stopped on, which its next brief carries."""
-    for state in record["phases"].values():
-        ends = state.get("ends") or []
-        if (
-            ends
-            and ends[-1]["state"] == "blocked"
-            and ends[-1].get("asked")
-            and not ends[-1].get("answer")
-        ):
-            ends[-1]["answer"] = text
-            return
-    raise ValueError("No phase waits for the user's answer.")
+    if not any(answer(state, text) for state in record["phases"].values()):
+        raise ValueError("No phase waits for the user's answer.")
 
 
 def _answered(state):
@@ -580,9 +687,9 @@ def _answered(state):
     return None
 
 
-def _usable(state, phase, name):
-    """Refuses a worker that was released from *phase* and holds it no
-    longer."""
+def _usable(state, name):
+    """Refuses a worker that was released from the work whose *state* this
+    is and holds it no longer."""
     if state.get("holder") == name:
         return
     if any(row.get("worker") == name for row in state.get("released") or []):
