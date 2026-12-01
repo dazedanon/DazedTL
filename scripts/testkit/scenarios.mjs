@@ -4579,9 +4579,9 @@ export const scenarios = {
       ...updateGame(),
       assistantUpdate,
       [
-        "The post-update task's orchestrator starts at extraction, whose worker organizes the new text; its workers translate it and write it",
+        "The post-update task's orchestrator starts at extraction, whose worker organizes the new text; its workers translate it and write it, and an images worker looks at the new version's images",
         async ({ page, state }) => {
-          const { phases } = await orchestrator(
+          const { phases, said } = await orchestrator(
             page,
             state,
             "--until",
@@ -4592,6 +4592,10 @@ export const scenarios = {
             named(phases).join() !== "extraction,translation,injection,checks"
           )
             throw new Error(`orchestrate named ${named(phases).join(", ")}.`);
+          if (!said.images?.length)
+            throw new Error(
+              "orchestrate started no images worker after the update.",
+            );
         },
       ],
     ],

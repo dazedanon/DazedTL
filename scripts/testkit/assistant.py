@@ -1393,7 +1393,11 @@ class Assistant:
             self.report("extraction", done=True)
             said = "Extracted the text and organized it into a run."
         elif phase == "images":
-            self.images()
+            # Scanned again, as after an update, it investigates only the
+            # images no investigation looked at yet.
+            self.helper("images", "--scan")
+            if self.helper("images", "--status")["counts"].get("notExamined"):
+                self.investigate()
             said = json.dumps(self.helper("images", "--status")["counts"])
         elif phase == "injection":
             self.write(whole, then=None)
