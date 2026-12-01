@@ -414,29 +414,30 @@ def python_command(*arguments):
     return _python_command([sys.executable, *map(os.fspath, arguments)])
 
 
-def shell_argument(value):
+def shell_argument(value, windows=None):
     """Quotes one argument for an assistant's shell: PowerShell on Windows,
-    sh elsewhere."""
+    sh elsewhere; *windows* names the platform when not this one."""
     text = os.fspath(value)
-    if os.name != "nt":
+    if not _windows(windows):
         return shlex.quote(text)
     return "'" + text.replace("'", "''") + "'"
 
 
-def shell_command(arguments):
+def shell_command(arguments, windows=None):
     """A command line for an assistant's shell that runs arguments and, on
-    Windows, decodes its UTF-8 output."""
-    line = " ".join(map(shell_argument, arguments))
-    if os.name != "nt":
+    Windows, decodes its UTF-8 output; *windows* names the platform when
+    not this one."""
+    line = " ".join(shell_argument(argument, windows) for argument in arguments)
+    if not _windows(windows):
         return line
     return "[Console]::OutputEncoding = [Text.Encoding]::UTF8; & " + line
 
 
-def shell_note():
+def shell_note(windows=None):
     """What an assistant on Windows reads before shell_command's commands:
     they are PowerShell, and how to run one from a POSIX shell. Empty
-    elsewhere."""
-    if os.name != "nt":
+    elsewhere; *windows* names the platform when not this one."""
+    if not _windows(windows):
         return ""
     return (
         "On Windows, every command DazedTL gives here is for PowerShell: run it in PowerShell,"
@@ -444,6 +445,10 @@ def shell_note():
         " or another POSIX shell, hand the command to PowerShell exactly as written:\n"
         f"```\n{_through_powershell('<command>')}\n```\n\n"
     )
+
+
+def _windows(windows):
+    return os.name == "nt" if windows is None else windows
 
 
 def _through_powershell(line):

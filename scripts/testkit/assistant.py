@@ -1046,7 +1046,11 @@ class Assistant:
 
     def printed(self, text, word):
         """The helper arguments of the command in backticks in *text* whose
-        subcommand is *word*, after the project the helper command names."""
+        subcommand is *word*, after the project the helper command names. A
+        fenced block, such as the PowerShell note a line opens with on
+        Windows, holds no such command and goes first, since its fences'
+        backticks would pair the others wrongly."""
+        text = re.sub(r"```.*?```", "", text, flags=re.DOTALL)
         for command in re.findall(r"`([^`]+)`", text):
             try:
                 parts = shlex.split(command)
