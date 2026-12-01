@@ -34,7 +34,7 @@ For RPG Maker MV and MZ, DazedTL's own checks take these points; their section b
 4. Measure each line with the font the box draws it with, which may not be the font the engine wraps with.
 5. Fill the screens with the longest real values the game can set, such as every item, every skill and the largest counters, since a box drawn only with short text is not covered.
 6. Picture each unique box once.
-7. Compare each flagged screen with the original copy run with the same steps, so the game's own overlaps are not reported as the translation's.
+7. Compare each flagged screen with the original copy run with the same steps and, where the screen lists saves, the build copy's save files copied into it, so the game's own overlaps are not reported as the translation's.
 
 Two rules came from being wrong:
 
@@ -52,7 +52,7 @@ Run it as the project helper your starting prompt names, like its `launch-check`
 | `look --copy <build or original> --point <measure, check, prove or change>` | Starts that copy on a hidden display or desktop only, empties its `screen-proof` folder first, and keeps what the driver wrote. `--until <file>` keeps the game running, within 180 seconds, until the driver writes that file in the copy. |
 | `status` | Reads the one record, `.dazedtl/screen-proof.json`; `--driver works`, or `--driver skipped --why "<sentence>"`, and `--saves inside` or `--saves outside` with `--why`, write it. |
 | `save [--copy original] <files>` | Keeps those files of the build copy, or the original's, as paths inside it, in `.dazedtl/screen-proof/driver`, which every later `begin` lays over its copy, the original's included. |
-| `notes <engine>` | Reads, or with `--save <file>` keeps, a short recipe draft for an engine on this computer, which reaches the next game on it. |
+| `notes <engine>` | Reads, or with `--save <file>` keeps, a short recipe draft for an engine on this computer, which reaches the next game on it; name the engine as its section below does, in lower case, such as `bakin` or `unity`. |
 | `end` | Deletes the copies. |
 
 - A look is no `launch-check` look and spends none of its looks; it gives way to any other work in DazedTL, and a stopped look counts as no look.
@@ -73,6 +73,7 @@ A copy run must not write the user's own saves, settings or registry, so `look` 
   A look whose `saves.tsv` is missing, or shows a change outside the copy, makes the next look wait until you state it again.
   For a missing one, fix the driver so it writes the file and state it again; for a change outside the copy, the engine does save outside, so state `--saves outside` and report the skip.
 - With `--saves outside`, only a program the look runs itself on Linux runs; everywhere else the look is a stated skip.
+  Where that leaves no look at all, build no driver: set it aside with `screen-proof status --driver skipped --why "<sentence>"`, so every later point skips at once, and keep what you found with `notes`.
 - An `Untested idea` section's word on saves is a belief: state it, and the driver's `saves.tsv` on the first look proves or disproves it.
 
 ### Budgets
@@ -106,6 +107,7 @@ python -I "<skill>/tools/Screen Proof/faults.py" <build copy>/screen-proof [<ori
 
 It reads `labels.tsv` and `messages.tsv` and reports, one a line, a message wider than its room, two texts of different boxes covering each other on one screen, and text below the bottom of the screen.
 Give it the original copy's output from a look with the same steps, or every overlap and every bottom edge the game has itself is reported as well.
+It does not see a label wider than its box, such as a button's: compare each label's `width` in `labels.tsv` with its box's `width` in `boxes.tsv`, and look at the pictures of those that are wider.
 Fix what is the translation's, such as a line to shorten or a font fact to correct, and prove it again on the next build.
 
 ## Reporting and skipping
@@ -114,6 +116,7 @@ Fix what is the translation's, such as a line to shorten or a font fact to corre
   Report it as that sentence; it never reads as a pass and blocks nothing.
   Where you skip without a look, as for a driver set aside or an engine that saves outside, write the same sentence yourself, naming the boxes you know of or "every text box of the game".
 - A driver catches its own errors and goes on, so read its log for errors before you trust a run, and never call a screen proven whose step failed or whose values were empty.
+- A box counts as pictured only on a picture that shows it with its tightest line and real values; one pictured with a shorter line, or with an empty or placeholder value such as an equipment slot reading "None", goes under "Not looked at" with why, whatever `boxes.tsv` says.
 - A look's "Translation seen" from `launch-check` stays what it is; it never means the screens were proven.
 - Report facts: the looks made, the boxes pictured and not pictured with why, the faults found and fixed, and the skips.
 - Tell the user of a problem you found and could not fix with the helper's `launch-check --step final --problem "<sentence>"`, the one note DazedTL shows beside the build; nothing else of a proof reaches them.
@@ -134,15 +137,17 @@ An untested idea says only how code could get in and where saves are; nobody has
 
 ### RPG Developer Bakin - Proven on Sacrificial Saint Charlotte, 2026-11-30
 
-Proven on that one game, a build whose `MenuItem` has `font`, on Linux under Proton through Faugus: the method, the engine functions below and the two pitfalls.
-`Driver.cs` is that run's driver with the contract's file names; it compiles against that game's assemblies, but in this form it has not yet run in a game, so treat its first run as a check of the driver too and read `screen-proof/log.txt`.
+Proven on that one game, a build whose `MenuItem` has `font`, on Linux under Proton through Faugus: the method, the engine functions below and the pitfalls.
+`Driver.cs` is that run's driver with the contract's file names; in this form it ran four looks on that game on 2026-11-30, and on any other game treat its first run as a check of the driver too and read `screen-proof/log.txt`.
 It counts as a proven recipe, so start without the new-engine cap; where the driver itself fails, fixing it gets the cap's two approaches or 30 minutes, then the point is a stated skip.
 Read `engine-bakin.md` first; the scripts are in `tools/Screen Proof/Bakin/`, and run with the Python command your prompt gives.
 
 **How code gets in.**
 Bakin compiles the game's `script/*.cs` at runtime (`engine-bakin.md`, Custom C# plugin scripts), and the patch's hook copies `data/translation/` over the folder the engine reads, so a script placed there replaces the game's.
 `proof.py install <copy> script/<Name>.cs [<script file>]` appends `Driver.cs` to a script the game runs on its title screen and calls it from that script's one `Update()`, scrambled as the engine reads it.
-Pick a title script the patch does not translate, from the title map's events in your unpacked project, so one kept copy of it serves the build and the original alike; on Charlotte it was the title's particle overlay.
+Pick a script the title map's events run, with one `Update()`, from your unpacked project; on Charlotte it was the title's particle overlay, `TitleParticleOverlay.cs`.
+One kept copy of it is laid over the build and the original alike.
+Where the patch translates that script, as Charlotte's does, run `install` on the build copy without a script file, so it builds on the patch's version and the build keeps its text; the original copy then runs that English script too, which matters only where its text shows on screen, so say in your report whether it does.
 The script's text is the game's own, which only an unpacker gets out of `data.rbpack`: use the one you unpacked the game with (`engine-bakin.md`, Container and scramble; `unpack.py` and `rbpack.py` in `tools-catalog.md`'s Bakin rows).
 The engine reads `data/translation/` only through the patch's hook (`engine-bakin.md`, Delivery needs two hooks), which the original copy lacks and the game lacks until the patch is installed, so copy the hook's files from your built patch into the copy's `data` where they are missing and keep them with the script; `install` names the missing ones and prints the `screen-proof save` line.
 When the patch's hook changes, copy its new files into a copy and save them again, since `begin` lays the kept ones over every copy.
@@ -170,24 +175,34 @@ allskills||5
 menu|main|50
 decide|items|50|0
 back||30
+decide||40|1
+decide|skills|50|0
+back||30
+back||30
 ```
+
+- A menu entry that first asks for a character, such as Skills or Equipment, needs a second `decide` with the character's index, as above, and the equipment list a third for the slot; a step without a name moves on without a picture.
+- A `dialogue` or `message` step types its text out: give it about 260 frames before its picture, or the picture shows half a line; on Charlotte the game's message speed setting did not shorten it.
 
 Lines are `kind`, `key` and `text`, tab-separated, one message each, written from the text you extracted with the game's own tools; at point 1 they are the original's Japanese, later the build's English.
 The kind is `dialogue`, `message`, or the name or guid of the layout whose panel draws the line, as when a story script switches the dialogue panel to another layout before its messages; follow those switches in the script's commands.
 A box's room that a picture confirmed goes in `proof/rooms.txt`, a `box` as `boxes.tsv` names it and its pixels, tab-separated, measured on the picture from the text's left edge to the frame; keep it with `save`, and until then the driver reports the panel's own width.
 The box numbers of point 1, each box's `width` and `font` in `boxes.tsv` with its room confirmed, are what you fit to, as `text-fitting.md` says.
 
-**Two pitfalls, each found the hard way.**
+**Pitfalls, each found the hard way.**
 
 - `GameView.createScreenShot` ends the game under Proton, so the driver reads the last frame with `Graphics.getRenderCapture` instead.
 - A panel's wrap font is not the font it draws with: a message panel that names its own font in `MenuItem.font` draws with it, while the engine wraps with the system message font (`engine-bakin.md`, Text fitting).
   On Charlotte the panel's font was about twice as wide, so a line measured at 451 px drew 934 px and was cut.
   The driver measures each line with the panel's own font, and a picture of the box with its tightest line confirms it.
+- A panel's width is not always its frame's: on Charlotte the driver reported 580 px for the MESSAGE panel, whose frame leaves about 1172 px after the text's left edge.
+  Measure each dialogue and message box's room on its point 1 picture and write it to `proof/rooms.txt` before point 2.
 
 **Saves and settings.**
 A Bakin game keeps its saves in `data/savedata` and its settings in `data` (`settings.dat`, which the hook also writes at each launch), both inside the copy; that is the sentence for `--saves inside`.
 The driver lists those files, and by name the entries of the user's AppData, LocalLow and Documents folders and of `HKEY_CURRENT_USER\Software`, as it starts and as it ends, into `saves.tsv`.
 It sees a new folder, file or key there, not a write inside one that existed, and not what the launcher and the hook write before it starts, such as the launcher's unpacked folder in the temporary folder, which is not a save.
+Under Faugus each look also leaves, as a launch of the game itself does, the engine's shader cache (`Temp/Bakin/shader_cache`), the hook's log (`Temp/bakin_translation_hook.txt`) and empty `tmp*.tmp` files in the prefix's temporary folder; none of them is a save or setting.
 
 **What it does not cover.**
 
@@ -214,6 +229,7 @@ Saves are believed to be in the `Save` folder inside the game folder; not tried.
 
 Code could get in as a BepInEx plugin, as the patch's own runtime plugin does (`engine-unity-mono.md`, `engine-unity-il2cpp.md`); not tried.
 Saves and PlayerPrefs usually go to `AppData\LocalLow\<company>\<product>` and the registry, outside the copy, so state `--saves outside` and expect a skip on Windows and under Faugus.
+On Labyrinth City Asylum (Mono, 2026-11-30) that held: the game writes `SaveFile<n>.dat` under `Application.persistentDataPath` and keeps settings in `PlayerPrefs` (found with `strings -el` on `Assembly-CSharp.dll`, the folder named by `<game>_Data/app.info`), so every point was a stated skip and no game started.
 
 ### TyranoScript and other NW.js or Electron games - Untested idea
 
