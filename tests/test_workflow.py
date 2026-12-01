@@ -317,6 +317,34 @@ class WorkflowTests(unittest.TestCase):
             },
         )
 
+    def test_a_relabel_ended_midway_is_settled_as_the_project_is_read(self):
+        # A worker ended between a version relabel's writes leaves the game's
+        # branches and the project's records out of step; the next read of
+        # the project settles it, never under a worker still at it.
+        from dazedtl.translation import checkpoint_records
+
+        settle = Mock(return_value="finished")
+        busy = [True]
+        self.service.jobs.busy = lambda *_args, **_options: busy[0]
+        with (
+            patch.object(checkpoint_records, "unsettled", return_value=True),
+            patch.object(checkpoint_records, "settle", settle),
+        ):
+            self.service.state(self.identity)
+            settle.assert_not_called()
+            busy[0] = False
+            self.assertEqual(self.service.state(self.identity)["warnings"], [])
+            records = settle.call_args.args[0]
+            self.assertEqual(
+                (records.root, records.workspace, records.project_id),
+                (self.game.resolve(), self.service.workspace, self.identity),
+            )
+            # One that can't be settled says what to do, and the project
+            # still opens.
+            settle.side_effect = RuntimeError("Git could not move the branch")
+            [warning] = self.service.state(self.identity)["warnings"]
+            self.assertIn("operation relabel_version", warning)
+
     def sight(self, answer):
         """A look that answers *answer*, with a picture where it saw one."""
 
