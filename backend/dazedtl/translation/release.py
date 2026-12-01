@@ -342,16 +342,22 @@ _PIECE = 1 << 20
 # The same amount is said again after this long, so a file written slower
 # than one step of its amount still feeds the stall watch.
 _QUIET_SECONDS = PROGRESS_STALL_SECONDS / 2
-# A big file's path is cut from its start to this many columns, a wide
-# character taking two. A line of the smallest window's strip holds about 57,
-# and a path without spaces breaks only where it runs out of room, so the
-# path shares a line with the step before it ("1234/5678 · ") or the amount
-# after it, and the message takes two lines with its amount on screen.
+# A big file's path is cut from its start to this many columns (_columns). A
+# line of the smallest window's strip holds about 57, and a path without
+# spaces breaks only where it runs out of room, so the path shares a line
+# with the step before it ("1234/5678 · ") or the amount after it, and the
+# message takes at most two lines with its amount on screen.
 _PATH_COLUMNS = 36
 
 
 def _columns(text):
-    return sum(2 if unicodedata.east_asian_width(c) in "WF" else 1 for c in text)
+    """About how wide *text* is drawn, in columns of an ordinary letter: a
+    wide character takes two, and a capital, drawn up to twice as wide as a
+    small letter, one and a half."""
+    return sum(
+        2 if unicodedata.east_asian_width(c) in "WF" else 1.5 if c.isupper() else 1
+        for c in text
+    )
 
 
 def _message(step, relative, amount):

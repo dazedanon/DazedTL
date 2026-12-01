@@ -638,8 +638,11 @@ pre {
 .action-bar .action-control > button {
   white-space: nowrap;
 }
+/* Its digits take one width, so the buttons beside a count or an amount
+   hold still as it changes. */
 .action-bar .action-control > .action-control-feedback {
   flex: 1 1 auto;
+  font-variant-numeric: tabular-nums;
   min-width: calc-size(max-content, min(size, 16rem));
   max-width: 30rem;
   text-align: end;

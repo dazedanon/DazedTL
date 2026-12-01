@@ -195,7 +195,7 @@ class ReleaseTests(unittest.TestCase):
             root = Path(folder)
             game = root / "Game"
             deep = "data/" + "とても長いフォルダの名前/" * 3 + "pack.bin"
-            movie = "data/movies/opening_movie_full_resolution_with_voice_0001.webm"
+            movie = "data/movies/Opening_Movie_Full_Resolution_With_Voice_0001.webm"
             (game / deep).parent.mkdir(parents=True)
             (game / movie).parent.mkdir(parents=True)
             (game / "data/Map001.json").write_text("{}", encoding="utf-8")
@@ -216,16 +216,19 @@ class ReleaseTests(unittest.TestCase):
                 + [f"2/4 · data/data.rbpack · {n}.0 of 5.0 KB" for n in range(6)],
             )
             # A long path is cut at its start to 36 columns, a wide character
-            # taking two, never its amount or file name, so a name without
-            # spaces still leaves the amount on the strip's second line.
-            name = "とても長いフォルダの名前"
+            # taking two and a capital one and a half, never its amount or
+            # file name, so a name without spaces still leaves the amount on
+            # the strip's second line.
             self.assertEqual(
                 said[7:],
                 [
-                    f"3/4 · …ull_resolution_with_voice_0001.webm · {n}.0 of 5.0 KB"
+                    f"3/4 · …l_Resolution_With_Voice_0001.webm · {n}.0 of 5.0 KB"
                     for n in range(6)
                 ]
-                + [f"4/4 · …/{name}/pack.bin · {n}.0 of 5.0 KB" for n in range(6)],
+                + [
+                    f"4/4 · …/とても長いフォルダの名前/pack.bin · {n}.0 of 5.0 KB"
+                    for n in range(6)
+                ],
             )
             with zipfile.ZipFile(output) as archive:
                 self.assertEqual(archive.read("Game/data/data.rbpack"), pack)
