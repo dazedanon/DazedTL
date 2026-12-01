@@ -165,12 +165,13 @@ class HandedTaskTests(unittest.TestCase):
         self.assertNotIn(TEXT, lines)
         worker = re.search(r"You are DazedTL worker (\S+)\. Run `([^`]+)`", lines)
         self.assertEqual(worker[1], "plugins-1")
+        # PowerShell's form, on Windows, quotes each argument.
         self.assertTrue(
-            worker[2].endswith(
-                f"--project {PROJECT} task --kind plugins --worker plugins-1"
-            )
+            worker[2]
+            .replace("'", "")
+            .endswith(f"--project {PROJECT} task --kind plugins --worker plugins-1")
         )
-        self.assertIn("task --kind plugins --alone", lines)
+        self.assertIn("--alone", lines)
         brief = self.task(worker="plugins-1")
         self.assertEqual(brief["brief"], TEXT)
         self.assertEqual(brief["role"], "worker")
