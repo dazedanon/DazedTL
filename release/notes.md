@@ -7,4 +7,4 @@
 
 ### Changed
 
-- **Assistant-led:** in Assistant only, your assistant now hands translation requests to subagents of its own instead of translating every line in one session.
+- **Assistant-led:** your assistant now hands each part of the work, and in Assistant only the translation too, to subagents of its own.
