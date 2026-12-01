@@ -577,11 +577,65 @@ class Application:
 
     def _handed_off(self, project_id, result):
         """Records the task a copy handed to the assistant; the reply keeps
-        only what the renderer reads."""
+        only what the renderer reads. Every copy of a task passes here: the
+        user's own Copy hands out the orchestrator's lines, and an
+        assistant's helper call the task's text (assistant_tasks)."""
         handoff = result.pop("handoff", None)
         if handoff:
-            self.assistant_tasks.copied(project_id, handoff)
+            result["text"] = self.assistant_tasks.copied(
+                project_id,
+                handoff,
+                result["text"],
+                by_user=not assistant_request.get(),
+            )
         return result
+
+    def guided_task(
+        self,
+        project_id,
+        kind,
+        worker=None,
+        alone=None,
+        finish=False,
+        blocked=None,
+        release=False,
+        answer=None,
+    ):
+        """The helper's `task --kind`: a copied task's text for its worker,
+        its end report and release, and where it stands (assistant_tasks)."""
+        self.projects.get(project_id)
+        return self.assistant_tasks.task(
+            project_id,
+            kind,
+            lambda: self._task_outdated(project_id, kind),
+            worker=worker,
+            alone=alone,
+            finish=finish,
+            blocked=blocked,
+            release=release,
+            answer=answer,
+        )
+
+    def _task_outdated(self, project_id, kind):
+        """What a copied task's feature says when the results its assistant
+        saved no longer match the game, as its panel reads Outdated; else
+        "". Names & glossary and Event text sources compare their findings
+        with the game's files, and Plugin files counts files changed since
+        its assistant finished."""
+        if kind == "names":
+            found = self.guided.speaker_findings(project_id)
+        elif kind == "event_text":
+            _record, native = self.guided.record(project_id)
+            found = self.guided.event_text.status(project_id, native)
+        elif kind == "plugins":
+            state = self.plugins.state(project_id)
+            left = state["counts"]["left"]
+            if state["awaiting"] or state["counts"]["ready"] or not left:
+                return ""
+            return f"{left} plugin {'file' if left == 1 else 'files'} changed since its assistant finished."
+        else:
+            return ""
+        return found["message"] if found["status"] == "stale" else ""
 
     def guided_skill(self, project_id, name):
         return self._handed_off(project_id, self.guided.skill(project_id, name))
@@ -1106,6 +1160,8 @@ def routes(app):
             )
         },
         "guided_skill": (app.guided_skill, lambda value, _params: value),
+        # A copied task's worker and orchestrator, through the project helper.
+        "guided_task": (app.guided_task, lambda value, _params: value),
         "assistant_task_dismiss": (
             app.assistant_task_dismiss,
             lambda value, _params: value,

@@ -2,8 +2,7 @@ import type { PluginReceipt, PluginState } from "../../api/contracts.ts";
 import type { DisplayState } from "../../ui/displayStatus.ts";
 
 /** Plugin files the assistant still has to investigate or translate. */
-export const pluginFilesLeft = ({ counts }: PluginState) =>
-  counts.files - counts.investigated + counts.textFiles - counts.translated;
+export const pluginFilesLeft = ({ counts }: PluginState) => counts.left;
 
 /** Files the app cannot read that the user has not chosen to keep unchanged. */
 export const pluginFilesBlocked = ({ unreadable }: PluginState) =>

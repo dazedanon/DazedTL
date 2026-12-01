@@ -110,6 +110,47 @@ class AssistantTaskRecord(TypedDict):
     # For a task whose assistant validates its results after saving them;
     # null while no readable report is saved.
     validation: NotRequired[AssistantTaskValidation | None]
+    # Whether the copy is still with its assistant: nothing it expects came
+    # back since the copy, the result it saves last has not, or no passing
+    # validation followed its last result (assistant_tasks).
+    unfinished: bool
+
+
+class GuidedTaskStart(TypedDict):
+    """A copied task's worker the orchestrator starts, with its one-line
+    prompt."""
+
+    kind: AssistantTaskKind
+    worker: str
+    prompt: str
+
+
+class GuidedTaskReply(TypedDict):
+    """The helper's task --kind (assistant_tasks): who the caller is and its
+    next move, with a task's text for its worker, where the task stands, the
+    worker to start, or who held it."""
+
+    role: Literal["orchestrator", "worker"]
+    kind: AssistantTaskKind
+    next: str
+    worker: NotRequired[str]
+    brief: NotRequired[str]
+    # Where the task stands, as its panel reads it, and the record's times.
+    state: NotRequired[
+        Literal["not_copied", "with_assistant", "results_saved", "done", "outdated"]
+    ]
+    copied_at: NotRequired[str]
+    results_at: NotRequired[str | None]
+    finished_at: NotRequired[str | None]
+    validation: NotRequired[AssistantTaskValidation | None]
+    start: NotRequired[list[GuidedTaskStart]]
+    # The task's holder, since when, while no report ended its start.
+    holder: NotRequired[str]
+    since: NotRequired[str]
+    # What the task's worker needs from the user.
+    blocked: NotRequired[str]
+    # The worker a release freed, None for the session working alone.
+    released: NotRequired[str | None]
 
 
 class WorkspaceSnapshot(TypedDict):

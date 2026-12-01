@@ -1,5 +1,5 @@
 {
-  "version": "9078e7c0cf935ecb",
+  "version": "8fb7c50495f8d943",
   "methods": {
     "workspace_snapshot": {
       "refresh": false,
@@ -11,6 +11,10 @@
     },
     "assistant_task_dismiss": {
       "refresh": true,
+      "duringClose": false
+    },
+    "guided_task": {
+      "refresh": false,
       "duringClose": false
     },
     "open_project": {

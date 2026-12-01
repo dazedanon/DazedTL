@@ -3293,6 +3293,7 @@ export type PluginCounts = {
   shortened: number;
   applied: number;
   labels: number;
+  left: number;
 };
 
 export type PluginUnreadable = {
@@ -3595,6 +3596,37 @@ export type AssistantTaskRecord = {
   dismissed: boolean;
   finishedAt?: string | null;
   validation?: AssistantTaskValidation | null;
+  unfinished: boolean;
+};
+
+/** A copied task's worker the orchestrator starts, with its one-line
+prompt. */
+export type GuidedTaskStart = {
+  kind: AssistantTaskKind;
+  worker: string;
+  prompt: string;
+};
+
+/** The helper's task --kind (assistant_tasks): who the caller is and its
+next move, with a task's text for its worker, where the task stands, the
+worker to start, or who held it. */
+export type GuidedTaskReply = {
+  role: "orchestrator" | "worker";
+  kind: AssistantTaskKind;
+  next: string;
+  worker?: string;
+  brief?: string;
+  state?:
+    "not_copied" | "with_assistant" | "results_saved" | "done" | "outdated";
+  copied_at?: string;
+  results_at?: string | null;
+  finished_at?: string | null;
+  validation?: AssistantTaskValidation | null;
+  start?: GuidedTaskStart[];
+  holder?: string;
+  since?: string;
+  blocked?: string;
+  released?: string | null;
 };
 
 export type WorkspaceSnapshot = {
@@ -3628,6 +3660,21 @@ export type AssistantTaskRequest = {
 
 export type AssistantTaskDismissed = {
   kind: AssistantTaskKind;
+};
+
+/** The helper's task --kind: a copied task's text for the worker named,
+or for the session working alone; its end report, blocked on what the
+user must give; its release; or where it stands, after the user's
+answer to what its worker needed. */
+export type GuidedTaskRequest = {
+  project_id: string;
+  kind: AssistantTaskKind;
+  worker?: string;
+  alone?: string;
+  finish?: boolean;
+  blocked?: string;
+  release?: boolean;
+  answer?: string;
 };
 
 export type ActionRequest = {
@@ -4381,6 +4428,7 @@ export type RpcContract = {
     request: AssistantTaskRequest;
     response: AssistantTaskDismissed;
   };
+  guided_task: { request: GuidedTaskRequest; response: GuidedTaskReply };
   open_project: { request: OpenProjectRequest; response: AppState };
   select_project: { request: ProjectRequest; response: AppState };
   locate_project: { request: LocateProjectRequest; response: AppState };

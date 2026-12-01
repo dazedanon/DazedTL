@@ -226,6 +226,9 @@ class GuidedContext:
                 # The assistant keeps investigating after these; the task
                 # ends with its measured widths.
                 "finish": guided / "context-findings.json",
+                # Thorough investigation makes the pasted session the
+                # coordinator of its discovery subagents (assistant_tasks).
+                **({"coordinator": True} if thorough else {}),
             }
             text = (
                 ace_note(native, speakers=True)
@@ -297,6 +300,9 @@ class GuidedContext:
             "kind": "qa",
             "requestId": task.name,
             "expects": [task / "findings.json"],
+            # The pasted session is the coordinator of QA's reviewers
+            # (assistant_tasks).
+            "coordinator": True,
         }
         # For MV/MZ the task is also the final check, with the playtest, whose
         # report it saves last; on every engine it ends with the look at the

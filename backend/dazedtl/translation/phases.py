@@ -366,10 +366,11 @@ def free(state, work):
     return None if holder == _SESSION else holder
 
 
-def waiting(state, work, command):
+def waiting(state, work, command, since=""):
     """What the orchestrator does while *work*, whose *state* this is, is
     held, by a worker or by the session alone, or stopped on a question for
-    the user it has not asked yet; None otherwise."""
+    the user it has not asked yet, after *since*, when the user last copied
+    it in DazedTL, which starts it afresh; None otherwise."""
     holder = state.get("holder")
     if holder == _SESSION:
         return {
@@ -386,7 +387,12 @@ def waiting(state, work, command):
             f" release it with `{command} {work.release}` and start it again.",
         }
     ends = state.get("ends") or []
-    if ends and ends[-1]["state"] == "blocked" and not ends[-1].get("asked"):
+    if (
+        ends
+        and ends[-1]["state"] == "blocked"
+        and not ends[-1].get("asked")
+        and ends[-1]["at"] > since
+    ):
         ends[-1]["asked"] = workers.now()
         return {
             "blocked": ends[-1]["line"],

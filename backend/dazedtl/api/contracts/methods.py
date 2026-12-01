@@ -126,6 +126,7 @@ from dazedtl.api.contracts.translation import (
 from dazedtl.api.contracts.workspace import (
     AppState,
     AssistantTaskKind,
+    GuidedTaskReply,
     Screen,
     TranslationMethod,
     WorkspaceSnapshot,
@@ -161,6 +162,22 @@ class AssistantTaskRequest(TypedDict):
 
 class AssistantTaskDismissed(TypedDict):
     kind: AssistantTaskKind
+
+
+class GuidedTaskRequest(TypedDict):
+    """The helper's task --kind: a copied task's text for the worker named,
+    or for the session working alone; its end report, blocked on what the
+    user must give; its release; or where it stands, after the user's
+    answer to what its worker needed."""
+
+    project_id: str
+    kind: AssistantTaskKind
+    worker: NotRequired[str]
+    alone: NotRequired[str]
+    finish: NotRequired[bool]
+    blocked: NotRequired[str]
+    release: NotRequired[bool]
+    answer: NotRequired[str]
 
 
 class ActionRequest(TypedDict):
@@ -977,6 +994,7 @@ METHODS: dict[str, Method] = {
     "workspace_recheck": Method(ProjectRequest, Rechecked),
     # Abandons a copied assistant task; its saved results stay.
     "assistant_task_dismiss": Method(AssistantTaskRequest, AssistantTaskDismissed),
+    "guided_task": Method(GuidedTaskRequest, GuidedTaskReply, refresh=False),
     "open_project": Method(OpenProjectRequest, AppState),
     "select_project": Method(ProjectRequest, AppState),
     # Find game folder: the project continues with its game where it is now.

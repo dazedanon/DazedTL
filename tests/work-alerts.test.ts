@@ -176,6 +176,7 @@ test("Assistant-led alerts come from the assistant, never its helper steps", () 
     copiedAt: "2026-10-12T10:00:00.000Z",
     resultAt,
     dismissed,
+    unfinished: !resultAt,
   });
   const len = (
     jobs: Partial<TranslationJob>[],

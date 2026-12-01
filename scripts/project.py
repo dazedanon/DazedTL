@@ -11,6 +11,7 @@ import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
+from dazedtl.translation.assistant_tasks import KINDS as TASKS
 from dazedtl.translation.claims import POLICY as HAND_OUT
 from dazedtl.translation.launch_gate import STEPS as LAUNCH_STEPS
 from dazedtl.translation.len_steps import BRIEFED as PHASES
@@ -237,6 +238,44 @@ def main():
         "--blocked",
         metavar="NEED",
         help="One line: what the phase needs from the user to go on",
+    )
+    task = commands.add_parser(
+        "task",
+        help="Guided: a copied task's text for the worker named or with --alone for "
+        "this session itself, its end report with --finish, its holder freed with "
+        "--release, or where it stands and what comes next",
+    )
+    task.add_argument("--kind", choices=TASKS, required=True)
+    task_caller = task.add_mutually_exclusive_group()
+    task_caller.add_argument("--worker", metavar="NAME")
+    task_caller.add_argument(
+        "--alone",
+        metavar="WHY",
+        help="One line: the user's words telling you to work alone, or why you can't "
+        "start subagents",
+    )
+    task_step = task.add_mutually_exclusive_group()
+    task_step.add_argument(
+        "--finish",
+        action="store_true",
+        help="The task's last command: its worker, or this session working alone, "
+        "says it is done, or with --blocked what it needs from the user",
+    )
+    task_step.add_argument(
+        "--release",
+        action="store_true",
+        help="Free the task from the worker holding it",
+    )
+    task_step.add_argument(
+        "--answer",
+        metavar="TEXT",
+        help="One line: the user's answer to what the task's worker needed, which "
+        "its next worker's text carries",
+    )
+    task.add_argument(
+        "--blocked",
+        metavar="NEED",
+        help="With --finish: one line, what the task needs from the user to go on",
     )
     images = commands.add_parser(
         "images",
@@ -1022,6 +1061,25 @@ def main():
                         params[key] = getattr(args, key)
             if args.command == "orchestrate" and args.answer is not None:
                 params["answer"] = args.answer
+            if args.command == "task":
+                method = "guided_task"
+                if args.blocked is not None and not args.finish:
+                    parser.error("--blocked goes with --finish")
+                if (args.release or args.answer is not None) and (
+                    args.worker is not None or args.alone is not None
+                ):
+                    parser.error("--release and --answer are the orchestrator's own")
+                if args.finish and args.alone is not None:
+                    parser.error(
+                        "finish a task you do alone with --finish and no --alone"
+                    )
+                params["kind"] = args.kind
+                for key in ("worker", "alone", "blocked", "answer"):
+                    if getattr(args, key) is not None:
+                        params[key] = getattr(args, key)
+                for key in ("finish", "release"):
+                    if getattr(args, key):
+                        params[key] = True
             if args.command == "finish":
                 method = "translation_phase_finish"
                 params["phase"] = args.phase

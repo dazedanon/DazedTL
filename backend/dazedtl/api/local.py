@@ -15,7 +15,8 @@ from dazedtl.translation.helper_command import CONNECTION
 
 # The selected project's operations an external assistant may call: every
 # translation operation, and the image, plugin and Guided requests that its
-# copied tasks name.
+# copied tasks name, with `task`, by which a copied task's worker and
+# orchestrator reach it.
 AGENT_METHODS = frozenset(
     {
         "images_state",
@@ -28,6 +29,7 @@ AGENT_METHODS = frozenset(
         "plugins_apply",
         "guided_context_status",
         "guided_event_text_request",
+        "guided_task",
     }
 )
 

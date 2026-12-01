@@ -13,7 +13,13 @@ import {
 } from "../app/src/features/assistant/assistantTasks.ts";
 
 test("copied tasks wait for a newer result, and dismissed ones read Not started", () => {
-  const walkthrough = (resultAt: string | null, dismissed = false) => ({
+  // The app's record says whether the copy is unfinished, from the times of
+  // its results (backend assistant_tasks).
+  const walkthrough = (
+    resultAt: string | null,
+    unfinished: boolean,
+    dismissed = false,
+  ) => ({
     records: [
       {
         kind: "walkthrough",
@@ -21,21 +27,22 @@ test("copied tasks wait for a newer result, and dismissed ones read Not started"
         copiedAt: "2026-10-07T10:00:00.000+00:00",
         resultAt,
         dismissed,
+        unfinished,
       } as AssistantTaskRecord,
     ],
   });
   // A walkthrough page from an earlier copy does not finish the new one.
-  const earlier = walkthrough("2026-10-06T09:00:00.000+00:00");
+  const earlier = walkthrough("2026-10-06T09:00:00.000+00:00", true);
   assert.deepEqual(
     assistantTasks(earlier).map((task) => [task.kind, task.state, task.since]),
     [["walkthrough", "waiting", "2026-10-07T10:00:00.000+00:00"]],
   );
-  const later = walkthrough("2026-10-07T10:30:00.000+00:00");
+  const later = walkthrough("2026-10-07T10:30:00.000+00:00", false);
   assert.deepEqual(assistantTasks(later), []);
   assert.equal(assistantWaiting("walkthrough", later).saved, true);
   assert.equal(assistantWaiting("walkthrough", earlier).saved, false);
   // Dismissing leaves the list and its feature's own panel stops waiting.
-  const dismissed = walkthrough(null, true);
+  const dismissed = walkthrough(null, true, true);
   assert.deepEqual(assistantTasks(dismissed), []);
   const handoff = assistantWaiting("walkthrough", dismissed);
   assert.equal(withHandoff("waiting", handoff), "not_started");
@@ -43,20 +50,49 @@ test("copied tasks wait for a newer result, and dismissed ones read Not started"
     withHandoff("not_started", assistantWaiting("walkthrough", earlier)),
     "waiting",
   );
-  // An MV/MZ page is validated after it is published, so only a passing
-  // report saved after its last save finishes the task.
-  const validated = (savedAt: string, passed: boolean) => ({
+  // An MV/MZ page is validated after it is published, so it waits, saying
+  // for what, until a passing report saved after its last save finishes it.
+  const validated = (
+    savedAt: string,
+    passed: boolean,
+    unfinished: boolean,
+  ) => ({
     records: [
-      { ...later.records[0], validation: { savedAt, passed, errors: 0 } },
+      {
+        ...later.records[0],
+        validation: { savedAt, passed, errors: passed ? 0 : 2 },
+        unfinished,
+      },
     ],
   });
-  for (const [sources, state] of [
-    [{ records: [{ ...later.records[0], validation: null }] }, "waiting"],
-    [validated("2026-10-07T10:31:00.000+00:00", false), "waiting"],
-    [validated("2026-10-07T10:29:00.000+00:00", true), "waiting"],
-    [validated("2026-10-07T10:31:00.000+00:00", true), undefined],
-  ] as const)
-    assert.equal(assistantTasks(sources)[0]?.state, state);
+  const waitingFor = "Saved as WALKTHROUGH.html, waiting for validation";
+  for (const [sources, state, detail] of [
+    [
+      {
+        records: [{ ...later.records[0], validation: null, unfinished: true }],
+      },
+      "waiting",
+      waitingFor,
+    ],
+    [
+      validated("2026-10-07T10:31:00.000+00:00", false, true),
+      "waiting",
+      "Validation found 2 errors in WALKTHROUGH.html",
+    ],
+    [
+      validated("2026-10-07T10:29:00.000+00:00", true, true),
+      "waiting",
+      waitingFor,
+    ],
+    [
+      validated("2026-10-07T10:31:00.000+00:00", true, false),
+      undefined,
+      undefined,
+    ],
+  ] as const) {
+    const [task] = assistantTasks(sources);
+    assert.deepEqual([task?.state, task?.detail], [state, detail]);
+  }
 
   // Copying an unchanged image task again reuses its request, so its report
   // still reads complete; it waits until a newer report is saved.
@@ -68,6 +104,7 @@ test("copied tasks wait for a newer result, and dismissed ones read Not started"
         copiedAt: "2026-10-07T10:00:00.000+00:00",
         resultAt: "2026-10-07T09:00:00.000+00:00",
         dismissed: false,
+        unfinished: true,
       } as AssistantTaskRecord,
     ],
     images: {
@@ -106,6 +143,7 @@ test("copied tasks wait for a newer result, and dismissed ones read Not started"
         copiedAt: "2026-10-07T10:00:00.000+00:00",
         resultAt: null,
         dismissed: false,
+        unfinished: true,
         ...(finishedAt !== undefined && { finishedAt }),
       } as AssistantTaskRecord,
     ],
@@ -171,6 +209,7 @@ test("copied tasks wait for a newer result, and dismissed ones read Not started"
         copiedAt: "2026-10-07T10:00:00.000+00:00",
         resultAt: null,
         dismissed: false,
+        unfinished: true,
       } as AssistantTaskRecord,
     ],
     plugins: {
@@ -189,12 +228,13 @@ test("copied tasks wait for a newer result, and dismissed ones read Not started"
         translated: 0,
         ready: 0,
         applied: 0,
+        left: 0,
         ...counts,
       },
     } as unknown as PluginState,
   });
   assert.deepEqual(
-    assistantTasks(plugins({ files: 2 })).map((task) => [
+    assistantTasks(plugins({ files: 2, left: 1 })).map((task) => [
       task.state,
       task.detail,
     ]),
@@ -230,7 +270,7 @@ test("copied tasks wait for a newer result, and dismissed ones read Not started"
 
   // Names & glossary saves its first results long before its assistant
   // stops; it waits until the widths it saves last arrive.
-  const names = (finishedAt?: string | null) => ({
+  const names = (unfinished = false, finishedAt?: string | null) => ({
     records: [
       {
         kind: "names",
@@ -238,6 +278,7 @@ test("copied tasks wait for a newer result, and dismissed ones read Not started"
         copiedAt: "2026-10-07T10:00:00.000+00:00",
         resultAt: "2026-10-07T10:05:00.000+00:00",
         dismissed: false,
+        unfinished,
         ...(finishedAt !== undefined && { finishedAt }),
       } as AssistantTaskRecord,
     ],
@@ -257,8 +298,14 @@ test("copied tasks wait for a newer result, and dismissed ones read Not started"
     } as unknown as GuidedState,
   });
   for (const finishedAt of [null, "2026-10-06T09:00:00.000+00:00"])
-    assert.equal(assistantWaiting("names", names(finishedAt)).waiting, true);
-  assert.deepEqual(assistantTasks(names("2026-10-07T10:40:00.000+00:00")), []);
+    assert.equal(
+      assistantWaiting("names", names(true, finishedAt)).waiting,
+      true,
+    );
+  assert.deepEqual(
+    assistantTasks(names(false, "2026-10-07T10:40:00.000+00:00")),
+    [],
+  );
   // A copy recorded before tasks named their last result finishes as before.
   assert.deepEqual(assistantTasks(names()), []);
 
@@ -272,6 +319,7 @@ test("copied tasks wait for a newer result, and dismissed ones read Not started"
         copiedAt: "2026-10-07T10:00:00.000+00:00",
         resultAt,
         dismissed: false,
+        unfinished: !resultAt,
       } as AssistantTaskRecord,
     ],
     guided: {

@@ -1999,6 +1999,10 @@ class PluginService:
                         bool(row["result"].get("onlyLabels")) for row in ready
                     ),
                     "applied": sum(stand == "applied" for stand in stands.values()),
+                    # Files the assistant still has to investigate or
+                    # translate: the task's panel and the helper's `task`
+                    # read a copied task with files left as outdated.
+                    "left": statuses["investigate"] + statuses["translate"],
                     "labels": sum(row["state"] == "waiting" for row in labels),
                 },
                 # Text QA's labels too long for the screen, from its latest

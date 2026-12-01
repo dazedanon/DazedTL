@@ -103,24 +103,11 @@ const lastValidation = (record: AssistantTaskRecord) =>
     : null;
 
 /**
- * A copied task its assistant is still working on: nothing came back since
- * the copy, the result it saves last has not, or, for a task whose assistant
- * validates its results, no passing validation followed the last one. A
- * dismissed task is not.
+ * A copied task its assistant is still working on, as the app's record of
+ * it says (`unfinished`); a dismissed task is not.
  */
-export function unfinishedCopy(record?: AssistantTaskRecord) {
-  if (!record || record.dismissed) return false;
-  if (!savedSinceCopy(record)) return true;
-  if (record.validation !== undefined && !lastValidation(record)?.passed)
-    return true;
-  return (
-    record.finishedAt !== undefined &&
-    !(
-      record.finishedAt &&
-      Date.parse(record.finishedAt) >= Date.parse(record.copiedAt)
-    )
-  );
-}
+export const unfinishedCopy = (record?: AssistantTaskRecord) =>
+  !!record && !record.dismissed && record.unfinished;
 
 /**
  * Each kind from its feature's own saved state. `back` says whether a result

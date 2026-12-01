@@ -72,6 +72,8 @@ class PluginCounts(TypedDict):
     applied: int
     # Labels from Text QA still waiting for the assistant to shorten.
     labels: int
+    # Files the assistant still has to investigate or translate.
+    left: int
 
 
 class PluginUnreadable(TypedDict):
