@@ -17,6 +17,7 @@ from util.project_preparation import gameupdate_local
 
 from dazedtl import system
 from dazedtl.actions import stopped_note
+from dazedtl.diagnostics import PROGRESS_STALL_SECONDS
 from dazedtl.freshness import Basis, compare
 
 from .files import (
@@ -338,10 +339,15 @@ _SAY_SECONDS = 0.5
 # A file is read and written in pieces of this size, and a stop is seen
 # between any two.
 _PIECE = 1 << 20
+# The same amount is said again after this long, so a file written slower
+# than one step of its amount still feeds the stall watch.
+_QUIET_SECONDS = PROGRESS_STALL_SECONDS / 2
 # A big file's path is cut from its start to this many columns, a wide
-# character taking two, so its message fits two lines beside its button in
-# the smallest window and its amount is never what gets cut.
-_PATH_COLUMNS = 60
+# character taking two. A line of the smallest window's strip holds about 57,
+# and a path without spaces breaks only where it runs out of room, so the
+# path shares a line with the step before it ("1234/5678 · ") or the amount
+# after it, and the message takes two lines with its amount on screen.
+_PATH_COLUMNS = 36
 
 
 def _columns(text):
@@ -370,7 +376,8 @@ def _pack(archive, source, relative, name, step, log, stopped):
     """Writes the game's file *relative* into *archive* as *name*, the entry
     ZipFile.write makes, in pieces, and logs what _message says of it as it
     starts. A stop ends it between any two pieces, and a big file's message
-    is logged again as the amount written changes."""
+    is logged again as the amount written changes, or as the stall watch
+    needs it."""
     path = project_path(source, relative)
     info = zipfile.ZipInfo.from_file(path, name)
     info.compress_type = archive.compression
@@ -378,7 +385,8 @@ def _pack(archive, source, relative, name, step, log, stopped):
     total = info.file_size
     amount = size(0, of=total) if total >= BIG_FILE else None
     log(_message(step, relative, amount))
-    written, due = 0, time.monotonic() + _SAY_SECONDS
+    written, said = 0, time.monotonic()
+    due = said + _SAY_SECONDS
     with system.open_read(path) as stream, archive.open(info, "w") as entry:
         while piece := stream.read(_PIECE):
             entry.write(piece)
@@ -387,9 +395,11 @@ def _pack(archive, source, relative, name, step, log, stopped):
                 raise InterruptedError(stopped_note("release"))
             if amount and time.monotonic() >= due:
                 due = time.monotonic() + _SAY_SECONDS
-                # The same amount again would only repeat a line in Guided's log.
-                if (now := size(written, of=total)) != amount:
-                    amount = now
+                # The same amount again would only repeat a line in Guided's
+                # log, unless the stall watch has gone without one too long.
+                now = size(written, of=total)
+                if now != amount or time.monotonic() - said >= _QUIET_SECONDS:
+                    amount, said = now, time.monotonic()
                     log(_message(step, relative, amount))
     player_permissions(archive.getinfo(name))
 
