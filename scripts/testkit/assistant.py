@@ -78,8 +78,9 @@ from PIL import Image
 # The engine's helpers, for the WolfDawn build bundled for this system.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "backend/dazedtl/engine"))
 
-# The input every organize command the orchestrator's prompt prints carries
-# (translation/claims organize_command).
+# The input every organize command the old prompt's step 5 printed carries
+# (translation/claims organize_command); a phase's worker reads it from its
+# brief instead (briefed).
 HAND_OUT = "worker-runs-v1"
 
 JAPANESE = re.compile(r"[぀-ヿ一-鿿]")
@@ -129,6 +130,8 @@ class Assistant:
         self.work = game / WORK
         self.work.mkdir(parents=True, exist_ok=True)
         self.state = self.work / "scripted-assistant.json"
+        # The hand-out its organize commands carry.
+        self.hand_out: str | None = HAND_OUT
         # A VX Ace game's text is translated in its JSON exports.
         self.ace = any(game.glob("Data/*.rvdata2"))
         # A WOLF RPG Editor game keeps its files in Data's archives.
@@ -796,8 +799,7 @@ class Assistant:
             "--input",
             f"{WORK}/source-units.json",
             "--complete",
-            "--hand-out",
-            HAND_OUT,
+            *(["--hand-out", self.hand_out] if self.hand_out else []),
         )
         self.remember(run=organized.get("run", organized)["id"])
         return listed
@@ -1054,8 +1056,7 @@ class Assistant:
             "organize",
             "--input",
             f"{WORK}/source-units.json",
-            "--hand-out",
-            HAND_OUT,
+            *(["--hand-out", self.hand_out] if self.hand_out else []),
         ]
         if not complete:
             organized = self.helper(*command)
@@ -1375,6 +1376,8 @@ class Assistant:
         closed midway. Returns that line, or None."""
         reply = self.helper(*self.printed(line, "brief"))
         phase, name = reply["phase"], reply["worker"]
+        # A worker organizes only as its brief's organize command says.
+        self.hand_out = briefed(reply["brief"])
         if f"--worker {name}" not in reply["next"] or not reply["brief"]:
             raise SystemExit(f"The brief of {phase} names no end: {reply['next']}")
         if phase == "preparation":
@@ -1431,6 +1434,13 @@ class Assistant:
         if interrupt:
             return None
         return json.dumps(self.final_check()["next"])
+
+
+def briefed(brief):
+    """The hand-out the organize command a phase's *brief* prints carries,
+    or None when it prints none with one."""
+    found = re.search(r"organize --input [^`,]*?--hand-out ([\w.-]+)", brief)
+    return found.group(1) if found else None
 
 
 def edit_images(game, request_path, errors=()):

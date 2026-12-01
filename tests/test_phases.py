@@ -181,6 +181,54 @@ class Phases(unittest.TestCase):
             self.finish("extraction", name)
         self.assertIn("ended twice", self.move(done)["next"])
 
+    def test_an_update_names_its_images_again(self):
+        """Catches the task after an official update never sending a worker
+        to the new version's images, which the old prompt's update task
+        translated."""
+        options = {**OPTIONS, "include_images": True}
+        for phase in ("preparation", "investigation", "extraction", "images"):
+            name = f"{phase}-1"
+            phases.take(self.workspace, "game", phase, options, worker=name)
+            phases.finish(self.workspace, "game", phase, options, worker=name)
+        phases.update_applied(self.workspace, "game")
+        phases.copied(self.workspace, "game", "1.1", by_user=True)
+        named = []
+        for translation in ("missing", "done"):
+            move = phases.next_move(
+                self.workspace,
+                "game",
+                facts(translation=translation, options=options),
+                COMMAND,
+            )
+            named.append(move["phase"])
+            name = move["start"][0]["worker"]
+            phases.take(self.workspace, "game", move["phase"], options, worker=name)
+            phases.finish(self.workspace, "game", move["phase"], options, worker=name)
+        self.assertEqual(named, ["extraction", "images"])
+
+    def test_a_run_organized_again_in_another_mode_is_no_restart(self):
+        """Catches an orchestrator that tells the user to copy the prompt
+        again after the user changed the mode twice, as if extraction had
+        twice ended with no report."""
+        name = self.move({"preparation": "complete"})["start"][0]["worker"]
+        self.take("investigation", name)
+        self.finish("investigation", name)
+        for number in range(3):
+            move = self.move({"preparation": "complete"}, "stale")
+            self.assertEqual(move["phase"], "extraction")
+            self.assertIn("start", move, move["next"])
+            name = move["start"][0]["worker"]
+            self.take("extraction", name)
+            self.finish("extraction", name)
+
+    def test_no_worker_takes_the_thorough_investigation(self):
+        """Catches a worker told to start no subagents being handed the
+        three-pass discovery, which starts three."""
+        options = {**OPTIONS, "thorough_investigation": True}
+        with self.assertRaisesRegex(ValueError, "no worker takes it"):
+            phases.take(self.workspace, "game", "investigation", options, worker="w")
+        phases.take(self.workspace, "game", "investigation", options)
+
     def test_every_section_a_brief_names_is_in_its_file(self):
         """Catches a brief that sends its worker to a section a skill edit
         renamed, which the worker then cannot find."""

@@ -804,6 +804,8 @@ def _execute(engine, workspace, job, plan, stopped, progress, resources):
                 progress_report.reopen(
                     workspace, job["project_id"], engine, source, options, "extraction"
                 )
+                # And its images looked at again by the orchestrator's workers.
+                phases.update_applied(workspace, job["project_id"])
         elif operation == "abort":
             state.pop("incoming_source", None)
             state.pop("incoming_version", None)

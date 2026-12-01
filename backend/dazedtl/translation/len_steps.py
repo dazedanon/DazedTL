@@ -255,7 +255,7 @@ Translation is yours to coordinate, and its workers translate:
 
 Assistant only: you are this translation's orchestrator, and its requests go to workers, each a subagent you start: translate none of them yourself. When orchestrate names translation, and whenever a translation worker ends, run run --run <id>: its next says how many workers to start, and start gives each worker's one-line prompt, which you give that worker as written, changing nothing. Start them to run beside each other, or one after another when you can't run subagents at the same time, and do what run says next. Each worker translates and saves the requests DazedTL hands it, declines the ones it won't translate, and ends with one line saying how many it saved and declined. When only declined requests remain, don't report them as a blocker: Progress shows them to the user, who has them translated another way. Report next_action as waiting for the declined lines, finish all independent work, then wait with run --run <id> --wait <minutes> until they are saved. DazedTL makes no translation API calls in this mode unless the user approves one for declined lines.
 
-Live API or API Batch: if no API connection is saved, finish all independent work first, then ask the user to add one in DazedTL's Settings. Inspect the run and its quote with run --run <id>; don't read requests merely to check them. Only the user approves spending, with the button on DazedTL's Progress tab, which starts the run; you can't start a run they haven't approved there. Tell them the estimate is ready there and report that as the progress blocker, finish all independent work, then wait with run --run <id> --wait <minutes> until it starts. Each new organize or compile replaces the estimate waiting for approval, so prepare one only when its inputs or the API settings changed. DazedTL runs the job; while it works, continue independent work such as images and fitting or injection tools. To wait, use run --run <id> --wait <minutes>, which returns when the run finishes or changes state, with a command timeout longer than the wait, instead of polling repeatedly. Resume saved jobs the user approved with start --run <id>. If the connection cannot run Batch, or a Batch run fails, prepare a Live quote for the remaining work and ask the user to approve it; never replace Batch with Live silently. Reconcile uncertain submissions before any retry; use attach-batch only with the matching provider job ID. Prepare a new remaining-work quote for failed requests. Do not ask the user to return to the app or copy another prompt at routine phase boundaries.{review}
+Live API or API Batch: if no API connection is saved, finish all independent work first, then ask the user to add one in DazedTL's Settings. Inspect the run and its quote with run --run <id>; don't read requests merely to check them. Only the user approves spending, with the button on DazedTL's Progress tab, which starts the run; you can't start a run they haven't approved there. Tell them the estimate is ready there and report that as the progress blocker, finish all independent work, then wait with run --run <id> --wait <minutes> until it starts. Each new organize or compile replaces the estimate waiting for approval, so prepare one only when its inputs or the API settings changed. DazedTL runs the job; while it works, the images worker orchestrate names beside it goes on. To wait, use run --run <id> --wait <minutes>, which returns when the run finishes or changes state, with a command timeout longer than the wait, instead of polling repeatedly. Resume saved jobs the user approved with start --run <id>. If the connection cannot run Batch, or a Batch run fails, prepare a Live quote for the remaining work and ask the user to approve it; never replace Batch with Live silently. Reconcile uncertain submissions before any retry; use attach-batch only with the matching provider job ID. Prepare a new remaining-work quote for failed requests. Do not ask the user to return to the app or copy another prompt at routine phase boundaries.{review}
 
 This project uses the new DazedTL app as its state and execution owner. Keep the app open. Use this helper for project operations instead of the legacy Len CLI commands named in historical references:
 
@@ -292,13 +292,16 @@ def brief(inputs, phase, *, worker=None, alone=None, answer=None):
             " translation with Len's maintained game-translation skills. The session"
             " that started you is the translation's orchestrator, which does none of a"
             " phase's work: do all of this phase's and none of another's, and start no"
-            " workers or subagents of your own."
+            " workers or subagents of your own. You can't ask or tell the user anything"
+            " yourself: where a step says to tell the user something, put it in your"
+            " last line, which the orchestrator passes on."
         )
         finish = f"{command} finish --phase {phase} --worker {worker}"
     elif alone is not None:
         who = (
             f"You do the {phase} phase of this game's translation yourself, as you"
-            f" told DazedTL: {alone}"
+            f" told DazedTL: {alone} Where a step says to tell the user something,"
+            " tell them yourself."
         )
         finish = f"{command} finish --phase {phase}"
     else:
@@ -306,7 +309,8 @@ def brief(inputs, phase, *, worker=None, alone=None, answer=None):
             "With Thorough investigation on, you, the orchestrator, coordinate this"
             " phase yourself: setup.md's Three-pass discovery starts its three"
             " discovery subagents, and you check and write the result yourself."
-            " Start no other workers for it."
+            " Start no other workers for it. Where a step says to tell the user"
+            " something, tell them yourself."
         )
         finish = f"{command} finish --phase {phase}"
     texts = {
@@ -340,7 +344,7 @@ Skill: {json.dumps(inputs.skill, ensure_ascii=False)}{setup}
 
 {texts[phase](inputs)}
 
-{_ending(phase, finish, inputs.update, own=worker is None and alone is None)}
+{_ending(phase, finish, inputs.update, own=worker is None)}
 
 Additional project instructions:
 {_instructions(selected)}
@@ -390,7 +394,7 @@ def _instructions(selected):
 # What every phase's worker works by, printed with each brief.
 WORKER_RULES = """Start by inspecting saved state, artifacts, existing Git branches and runs: the phases before yours saved the work you build on. Reuse valid work. When resuming, check the game files against Git and any saved hashes before trusting earlier notes, since a crash can undo a finished step such as a canary restore; restore and recheck anything changed, and record only checks whose output you saw. Do not re-submit in-flight work or regenerate reviewed translations merely because a session resumed.
 
-Work autonomously through this phase. You can't ask or tell the user anything yourself: where a step says to tell the user something, put it in your last line, which the orchestrator passes on. Never ask for routine confirmations, permission to continue, or checks you could make or record yourself. When any check needs something you cannot do, use the mechanical alternative, record the remaining check as pending in status.md and continue; neither is a look at the game.
+Work autonomously through this phase. Never ask for routine confirmations, permission to continue, or checks you could make or record yourself. When any check needs something you cannot do, use the mechanical alternative, record the remaining check as pending in status.md and continue; neither is a look at the game.
 
 The user's assistant plan pays for this work, so keep it economical. Prefer scripts and the helper over reading or pasting large files, and don't reread files already in context.
 
@@ -403,7 +407,8 @@ Use the helper your line names for project operations instead of the legacy Len 
 
 def _ending(phase, finish, update, own=False):
     """How a phase reports progress and ends: its end report, which
-    orchestrate reads; *own* is a phase the orchestrator does itself."""
+    orchestrate reads; *own* is a phase the pasted session does itself, the
+    thorough investigation or one it does alone."""
     progress = PROGRESS[phase]
     if update is not None and phase == "extraction":
         first = "Send your first progress report, with extraction active, right after your first state read and before any other work"
@@ -418,10 +423,10 @@ def _ending(phase, finish, update, own=False):
         "checks": ", and mark qa complete only as the steps above say",
     }.get(phase, f", and mark {progress} complete once its work is saved")
     if own:
-        # The thorough investigation, which the orchestrator coordinates.
         return (
             f"{first}{complete}.\n\nWhen this phase's work is saved, run `{finish}`,"
-            " then go on with orchestrate."
+            " then go on with orchestrate. When the work cannot continue without the"
+            " user, finish all independent work first, then ask them yourself."
         )
     return (
         f"{first}{complete}.\n\n"
@@ -472,6 +477,13 @@ def _extraction(inputs):
         if inputs.update is not None
         else ""
     )
+    who = (
+        "The requests go to translation workers the orchestrator starts, so"
+        " translate none yourself."
+        if inputs.options["mode"] == "agent"
+        else "DazedTL sends the requests through the user's API connection once the"
+        " user approves the estimate, so translate none yourself."
+    )
     stale = (
         f"Run {inputs.stale['run']}, the newest translation run, was organized"
         f" {inputs.stale['why']}: organize your units again, as step 2 says, with"
@@ -485,11 +497,20 @@ def _extraction(inputs):
 1. Run census, which counts every piece of {source} text in the original game itself, and wait for its run. What it counts is the scope: every map, event, scene, database entry, script and plugin the game loads, including ones that look unused; it leaves out plugins the game's plugin list turns off or lists again. Never leave text out because of its content; scope is not yours to decide. If census lists archives it can't read, decode them with Len's tools into a folder in the game and run census --decoded <folder>. Then, before you write the extractor, take {measure}: its numbers are the widths the injection phase fits to, and the room it finds for a label or a name is the max_characters of its units below.
 2. Write Len's extractor for this engine as code and save everything in scope as source units in the format units-format prints: one unit per message the player reads at once, with lines the engine stores separately, such as RPG Maker's consecutive 401 commands, joined by newlines; IDs your injector maps back, scene and group keys in play order, each line's kind, the speaker the engine's own evidence names (nameplates, face or speaker codes) or null, and literal protected tokens and layout bounds. Make each scene one whole event or conversation as the player plays it, such as an event page or a dialogue controller, never one of its blocks, and its group the file or area it plays in, since organize keeps a scene's lines together. Accept also refuses a line that changes its source's backslash control codes, such as \\C[2], or the scopes they open and close, as Guided does, whether a unit lists them or not, and one that changes a name in a code's argument, such as \\fn[...] or \\SE[...]; only a ruby may be translated or left out. Never inherit the previous speaker or infer identity or gender from speech style; unknown speakers are valid. Apart from requests you translate or review yourself, move game text only with scripts: never paste, retype, summarize or quote {source} or translated game text in your replies or in files you write by hand. Run {claims.organize_command()}, adding --complete once the units cover the census, as API estimates require. It groups the lines into requests, compiles the run and replies with counts; when it names text that isn't extracted, fix the extractor and organize again, using the locations in census-uncovered.json. Extract too the lines its coverage counts as unsent, which hold Japanese punctuation but no letters, such as 「……」 or ！？, and which census-uncovered.json lists under unsent until units hold them; DazedTL writes them itself without a request, as Guided does. Text players never see, such as file names, internal names, comments, script code and another language's translation table, can be set aside only by rules in .dazedtl/len-method/work/scope-rules.json: version 1, rules of kind, field and reason (asset_name, identifier, comment, script_code, not_displayed or other_language), each optionally limited to files matching a path pattern (file) or to exact runs (values), such as a script format's {source} command words. Dialogue, choices and names in formats DazedTL reads itself can't be set aside, nor can comment lines a game's plugins show players, such as RPG Maker choice help (field {HELP_SEGMENT}): extract each comment's lines as one unit and leave the marker line above them as the game wrote it, since the plugin finds them by it. Keep the units file unchanged while its run is in use. Each request carries up to 8 lines played just before it in its scene and group as context, never across a field table, so units need no scene or line notes.
 
-The requests go to translation workers the orchestrator starts, so translate none yourself."""
+{who}"""
 
 
 def _images(inputs):
-    return """Images: translate them through DazedTL's Images steps rather than Len's manual image pipeline; images --status says which step comes next, and the steps resume where they stopped. images --scan indexes the game's images, decrypting encrypted ones. When images --status finds no folder of loose images because the game keeps them in archives, decode those archives with Len's tools into a folder in the game, the folder census --decoded reads if you decoded the text there too, and run images --scan --root <folder>; the other steps then read and write that folder. images --investigate saves a task file and the report path it expects: follow the task to find the images with text players read, then save the report. Your recommendations become the list. images --translate makes editable copies of the listed images and saves the translation task, which carries the image skill and the local inpainting tools; follow it and save its report. Change only the text and the pixels it covers. Report an image you can't or won't edit as skipped, with the reason; it stays out of the patch. images --apply puts the translated, reviewed images into the game, encrypted as the game expects, and its checkpoint takes the files it changed into the patch. If they went into a decoded folder the game doesn't read loose, pack only the applied images with Len's tools into a small patch archive the game loads over its own, such as KiriKiri's patch.xp3 (Len's image reference says how), and add it to the runtime manifest; rebuild the game's own archive only when the game loads no patch archive. Repeat until images --status reports done. The app records image progress from these steps, so leave image records out of your progress reports; images is a phase of its own. Keep each decoded image in its own format and name, since images --apply writes it back that way. Only if images --scan can't read the game's images even after you decode them, follow Len's image reference and report images in your progress records."""
+    update = (
+        "Game update: run images --scan first, since the new version may bring"
+        " images of its own and images --status reads the last scan.\n\n"
+        if inputs.update is not None
+        else ""
+    )
+    return (
+        update
+        + """Images: translate them through DazedTL's Images steps rather than Len's manual image pipeline; images --status says which step comes next, and the steps resume where they stopped. images --scan indexes the game's images, decrypting encrypted ones. When images --status finds no folder of loose images because the game keeps them in archives, decode those archives with Len's tools into a folder in the game, the folder census --decoded reads if you decoded the text there too, and run images --scan --root <folder>; the other steps then read and write that folder. images --investigate saves a task file and the report path it expects: follow the task to find the images with text players read, then save the report. Your recommendations become the list. images --translate makes editable copies of the listed images and saves the translation task, which carries the image skill and the local inpainting tools; follow it and save its report. Change only the text and the pixels it covers. Report an image you can't or won't edit as skipped, with the reason; it stays out of the patch. images --apply puts the translated, reviewed images into the game, encrypted as the game expects, and its checkpoint takes the files it changed into the patch. If they went into a decoded folder the game doesn't read loose, pack only the applied images with Len's tools into a small patch archive the game loads over its own, such as KiriKiri's patch.xp3 (Len's image reference says how), and add it to the runtime manifest; rebuild the game's own archive only when the game loads no patch archive. Repeat until images --status reports done. The app records image progress from these steps, so leave image records out of your progress reports; images is a phase of its own. Keep each decoded image in its own format and name, since images --apply writes it back that way. Only if images --scan can't read the game's images even after you decode them, follow Len's image reference and report images in your progress records."""
+    )
 
 
 def _injection(inputs):
@@ -521,16 +542,21 @@ def _checks(inputs):
     )
     handed = (
         "Where a step below says to translate text through your extraction and"
-        " injection steps, extract and organize it as the extraction phase does,"
-        " then finish: the orchestrator has it translated and written, and starts"
-        " this phase again."
+        " injection steps, extract it as the extraction phase does and run"
+        f" `{claims.organize_command(complete=True)}`, then finish: the"
+        " orchestrator has it translated and written, and starts this phase"
+        " again."
     )
     if review_focus(inputs.options):
         playtest_text = "leave `text-qa` problems, its findings in translated text, to text QA, which reviews them"
-        qa = """Text QA's review is the orchestrator's, which coordinates its reviewers; the rest of QA's steps are this phase's. For RPG Maker MV/MZ and VX Ace, after injection and any playtest, run qa --prepare, then shorten the plugin labels qa lists as squeezed on the game's screens and translate the never-translated text it counts as untranslated through your extraction and injection steps, as its next step says. On other engines, before qa --prepare, also run Text QA's text-only checks. Then, while qa --status names a review or findings to apply, finish: the orchestrator reviews the task and applies its findings, and starts this phase again. For MV/MZ, once QA's findings are applied, run playtest --run --wait 20 again and fix what it finds the same way; text problems it counts as waiting go to QA's next round, which the orchestrator reviews, so finish and it starts this phase again to play again, as playtest's next step says. DazedTL keeps the qa phase open until the playtest settles; then report its problems and coverage. DazedTL shows QA's stage and counts on Progress from its task, so report the qa phase without QA counts. Mark qa complete once QA's findings are applied, or nothing waits to be applied, and its other checks are done."""
+        qa = f"""Text QA's review is the orchestrator's, which coordinates its reviewers; the rest of QA's steps are this phase's. For RPG Maker MV/MZ and VX Ace, after injection and any playtest, run qa --prepare, then shorten the plugin labels qa lists as squeezed on the game's screens and translate the never-translated text it counts as untranslated through your extraction and injection steps, as its next step says. Then, while qa --status names a review or findings to apply, finish: the orchestrator reviews the task and applies its findings, and starts this phase again. For MV/MZ, once QA's findings are applied, run playtest --run --wait 20 again and fix what it finds the same way; text problems it counts as waiting go to QA's next round, which the orchestrator reviews, so finish and it starts this phase again to play again, as playtest's next step says. DazedTL keeps the qa phase open until the playtest settles; then report its problems and coverage. DazedTL shows QA's stage and counts on Progress from its task, so report the qa phase without QA counts. On other engines, before qa --prepare, also run Text QA's text-only checks. {CHECK_STEP} Mark qa complete once QA's findings are applied, or nothing waits to be applied, and its other checks are done."""
     else:
         playtest_text = "correct `text-qa` problems, its findings in translated text, yourself with correction receipts and write them into the game again"
-        qa = "The project's Options turn Text QA's review off, so never run qa --prepare. For MV/MZ, run playtest --run --wait 20 again after your corrections and fix what it finds the same way. DazedTL keeps the qa phase open until the playtest settles; then report its problems and coverage. On every engine, run only Text QA's mechanical checks after injection and any playtest. Mark qa complete once they are done."
+        qa = (
+            "The project's Options turn Text QA's review off, so never run qa --prepare. For MV/MZ, run playtest --run --wait 20 again after your corrections and fix what it finds the same way. DazedTL keeps the qa phase open until the playtest settles; then report its problems and coverage. On every engine, run only Text QA's mechanical checks after injection and any playtest. "
+            + CHECK_STEP
+            + " Mark qa complete once they are done."
+        )
     update = (
         "\n\nGame update: of screen proof's points, this phase takes 2 and 3 again."
         if inputs.update is not None
@@ -541,7 +567,7 @@ def _checks(inputs):
 {handed}
 
 1. Inject and verify the actual installed game, then take {check}, before Text QA. Keep the runtime manifest complete: every file the patch changes or adds, which checkpoints take into the patch. Complete targeted structural, source/live and runtime QA, and record a check you can't make as pending, never as passed. For RPG Maker MV/MZ, the release playtest is DazedTL's too: after injection, run playtest --run --wait 20, which checks the game's files and plays it in a hidden window without writing to it, and read the report playtest --report names. Each problem names its fix: translate `plugin-files` and `translate` problems, {source} a plugin or the game's data still holds, through your extraction and injection steps; {playtest_text}; and a `game` problem is {fixes} Run it again with --stops FILE for places its report lists as not reached when you know the event or map that leads there. Report anything still out of reach as a coverage gap; never ask the user to play.
-2. {qa} {CHECK_STEP}
+2. {qa}
 3. When the patch carries a BepInEx plugin, which looks the game's text up as it runs, run hook-probes after the last export, start the game once so the plugin's self-test answers, as a launch-check look that starts the game does, its report saying whether it answered, and run hook-probes --check. Fix every line it names in the plugin's store, start the game and check again, as after any change to the export or the plugin; state's probes holds what it found. Then go on, and say in your report what it found, each line you couldn't fix, and why when it couldn't be judged.
 4. Once QA's corrections are in, take {prove}, and fix what it finds that is the translation's; once nothing changes the build anymore, {finished} Neither the playtest nor a runtime hook's probes stand in for it, nor it for them."""
 

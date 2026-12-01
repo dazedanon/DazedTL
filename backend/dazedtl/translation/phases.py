@@ -131,6 +131,17 @@ def progress_reopened(workspace, project_id, names):
     )
 
 
+def update_applied(workspace, project_id):
+    """Reopens what an applied official update leaves to do: its text is
+    extracted again, and the phases after it reopen, images among them,
+    since the new version may bring images of its own."""
+    reopened(
+        workspace,
+        project_id,
+        [phase for phase in ORDER[ORDER.index("extraction") :] if phase in BRIEFED],
+    )
+
+
 def update(workspace, project_id):
     """The official update whose task the prompt last built was, or None."""
     with _held(workspace, project_id) as record:
@@ -171,6 +182,11 @@ def take(workspace, project_id, phase, options, *, worker=None, alone=None):
                 )
             state.update(holder=_SESSION, since=workers.now(), alone=reason)
             return _answered(state)
+        if phase == "investigation" and options["thorough_investigation"]:
+            raise ValueError(
+                "With Thorough investigation on, the orchestrator coordinates the"
+                f" investigation itself and no worker takes it. {STOP}"
+            )
         name = claims.worker_name(worker)
         _usable(state, phase, name)
         if holder and holder != name:
@@ -407,12 +423,14 @@ def _move(record, phase, phases, facts, command):
         and ends[-1]["state"] == "done"
         and ends[-1]["at"] > (state.get("reopened") or "")
     ):
-        # Reported done, but its work is missing: a start that saved
-        # nothing counts as a restart, while a reopened phase starts again
-        # freely.
-        state.setdefault("released", []).append(
-            {"worker": ends[-1]["worker"], "at": workers.now(), "unsaved": True}
-        )
+        # Reported done, but its work is missing. A start that saved nothing,
+        # an extraction that organized no run, counts as a restart; a run
+        # that only needs organizing again, in the project's mode or for its
+        # workers, starts the phase again freely, as a reopened phase does.
+        if facts.translation["state"] == "missing":
+            state.setdefault("released", []).append(
+                {"worker": ends[-1]["worker"], "at": workers.now(), "unsaved": True}
+            )
         state["reopened"] = workers.now()
     if _restarts(record, state) >= RESTARTS:
         return reply | {
