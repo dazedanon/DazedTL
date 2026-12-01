@@ -1727,7 +1727,6 @@ class Translation:
                 progress.get("phases"),
                 self.translation_facts(project_id, project),
                 lambda: self.review_state(project_id) if self.review_state else None,
-                progress.get("updated_at"),
             ),
             helper_command(self.workspace, project_id),
             answer,

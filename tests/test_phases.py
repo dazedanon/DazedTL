@@ -34,15 +34,12 @@ class Clock:
         self.at += timedelta(**delta)
 
 
-def facts(
-    progress=None, translation="missing", review="done", options=OPTIONS, reported=None
-):
+def facts(progress=None, translation="missing", review="done", options=OPTIONS):
     return phases.Facts(
         options,
         progress or {},
         {"state": translation, "run": "run-1", "mode": "agent"},
         lambda: {"step": review},
-        reported,
     )
 
 
@@ -212,13 +209,12 @@ class Phases(unittest.TestCase):
     def test_an_update_names_the_images_of_a_job_begun_before_end_reports(self):
         """Catches the update of a job its session finished before the end
         reports giving no worker the new version's images, which the
-        progress report leaves done."""
+        progress report leaves done however often it is written again."""
         options = {**OPTIONS, "include_images": True}
         done = dict.fromkeys(
             ("preparation", "extraction", "images", "injection", "qa", "patch"),
             "complete",
         )
-        reported = self.clock()
         phases.update_applied(self.workspace, "game")
         phases.copied(self.workspace, "game", "1.1", by_user=True)
         # The progress report reopens extraction and the phases after it but
@@ -228,21 +224,23 @@ class Phases(unittest.TestCase):
             **dict.fromkeys(("extraction", "injection", "qa", "patch"), "pending"),
         }
 
-        def move(at=reported):
+        def move():
             return phases.next_move(
                 self.workspace,
                 "game",
-                facts(progress, "done", options=options, reported=at),
+                facts(progress, "done", options=options),
                 COMMAND,
             )
 
-        self.assertEqual(move()["phase"], "extraction")
-        name = move()["start"][0]["worker"]
-        phases.take(self.workspace, "game", "extraction", options, worker=name)
-        phases.finish(self.workspace, "game", "extraction", options, worker=name)
-        self.assertEqual(move()["phase"], "images")
-        # A session that went on and reported since has done it.
-        self.assertEqual(move(self.clock())["phase"], "injection")
+        for phase in ("extraction", "images"):
+            started = move()
+            self.assertEqual(started["phase"], phase)
+            name = started["start"][0]["worker"]
+            phases.take(self.workspace, "game", phase, options, worker=name)
+            phases.finish(self.workspace, "game", phase, options, worker=name)
+            # Its worker's reports leave images complete.
+            progress[phase] = "complete"
+        self.assertEqual(move()["phase"], "injection")
 
     def test_a_run_organized_again_in_another_mode_is_no_restart(self):
         """Catches an orchestrator that tells the user to copy the prompt

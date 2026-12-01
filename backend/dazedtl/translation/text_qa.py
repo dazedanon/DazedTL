@@ -574,7 +574,9 @@ class TextQA:
         if translation.project(project_id)[0].get("method") == "len":
             from . import phases
 
-            phases.reopened(translation.workspace, project_id, ["checks", "patch"])
+            phases.reopened(
+                translation.workspace, project_id, ["checks", "patch"], unreported=True
+            )
         if native is None:
             units_qa.correct(
                 translation,

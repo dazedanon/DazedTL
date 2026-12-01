@@ -100,11 +100,14 @@ def copied(workspace, project_id, update, *, by_user):
             record["copied"] = workers.now()
 
 
-def reopened(workspace, project_id, names):
+def reopened(workspace, project_id, names, *, unreported=False):
     """Reopens *names*, phases whose work no longer covers the game, so a
     worker does them again: only after a done report, which a later one
     then replaces. A phase before one whose worker is at work stays done,
-    since that worker made the change and carries it through."""
+    since that worker made the change and carries it through. An
+    *unreported* reopening is one the progress report does not mirror, such
+    as an update's of images or Text QA's apply's of the checks, so only an
+    end report ends it, even for a job begun before the end reports."""
     with _held(workspace, project_id) as record:
         phases = record["phases"]
         held = [name for name in ORDER if (phases.get(name) or {}).get("holder")]
@@ -112,7 +115,10 @@ def reopened(workspace, project_id, names):
         for name in names:
             if ORDER.index(name) < last:
                 continue
-            phases.setdefault(name, {})["reopened"] = workers.now()
+            state = phases.setdefault(name, {})
+            state["reopened"] = workers.now()
+            if unreported:
+                state["unreported"] = True
 
 
 def progress_reopened(workspace, project_id, names):
@@ -139,6 +145,7 @@ def update_applied(workspace, project_id):
         workspace,
         project_id,
         [phase for phase in ORDER[ORDER.index("extraction") :] if phase in BRIEFED],
+        unreported=True,
     )
 
 
@@ -245,7 +252,7 @@ def finish(workspace, project_id, phase, options, *, worker=None, blocked=None):
             # Why the session did it itself, which the record keeps.
             end["alone"] = state["alone"]
         state.setdefault("ends", []).append(end)
-        for key in ("holder", "since", "alone"):
+        for key in ("holder", "since", "alone", "unreported"):
             state.pop(key, None)
     return {
         "role": "worker" if worker is not None else "orchestrator",
@@ -308,15 +315,14 @@ def next_move(workspace, project_id, facts, command, answer=None):
 
 class Facts:
     """What the app's own records say of a job, which orchestrate reads:
-    the project's *options*, the phases its *progress* report marks and when
-    it was *reported*, its newest *translation* run
-    (Translation.translation_facts) and a function giving Text QA's *review*
-    step, asked only once the phases before it are done."""
+    the project's *options*, the phases its *progress* report marks, its
+    newest *translation* run (Translation.translation_facts) and a function
+    giving Text QA's *review* step, asked only once the phases before it are
+    done."""
 
-    def __init__(self, options, progress, translation, review, reported=None):
+    def __init__(self, options, progress, translation, review):
         self.options = options
         self.progress = progress or {}
-        self.reported = reported
         self.translation = translation
         self._review = review
         self._step = None
@@ -376,12 +382,10 @@ def _done(record, phase, facts):
         last = ends[-1]
         return last["state"] == "done" and last["at"] > reopened
     # Done by a session before the end reports, as its progress report
-    # says, unless reopened since that report: an update reopens images, and
-    # Text QA's apply the checks, which the progress report leaves done.
+    # says, unless reopened where that report does not show it: an update
+    # reopens images, and Text QA's apply the checks, which it leaves done.
     progress = facts.progress.get(PROGRESS[phase])
-    if progress in {"complete", "out_of_scope"} and not _later(
-        reopened, facts.reported
-    ):
+    if progress in {"complete", "out_of_scope"} and not state.get("unreported"):
         return True
     # An investigation an older prompt's session finished, which reported
     # it as part of extraction, before organizing a run.
@@ -586,19 +590,6 @@ def _named(state):
         if state.get("holder") == _SESSION
         else state.get("holder")
     )
-
-
-def _later(stamp, than):
-    """Whether the record time *stamp* is later than *than*, the progress
-    report's, or there is a *stamp* and no report time."""
-    if not stamp:
-        return False
-    if not than:
-        return True
-    try:
-        return datetime.fromisoformat(stamp) > datetime.fromisoformat(than)
-    except TypeError, ValueError:
-        return True
 
 
 def _when(stamp):
