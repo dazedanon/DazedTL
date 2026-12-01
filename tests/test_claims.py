@@ -329,6 +329,11 @@ class ClaimsTests(unittest.TestCase):
         self.assertIn("--index 1", alone["next"])
         with self.assertRaisesRegex(ValueError, "translated by the session"):
             self.service.next_request(self.identity, run, "worker-1")
+        held = self.service.request(self.identity, run, 0)["request"]
+        with self.assertRaisesRegex(ValueError, "translated by the session"):
+            self.service.accept(
+                self.identity, run, held["id"], self.receipt(held), "worker-1"
+            )
         for index in (1, 0):
             told = self.service.run(self.identity, run)
             self.assertIn(f"--index {index}", told["next"])

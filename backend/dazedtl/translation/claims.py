@@ -373,7 +373,8 @@ def saving(store, job, request_id, worker, first):
     """Who saves a receipt of *request_id* (accept), checked before it is
     saved: in a handed-out run a *first* translation comes only from the
     worker holding the request, or the one that held it before, or from the
-    session that works alone; a correction from anyone. Returns what the
+    session that works alone; a correction from anyone but a worker of a run
+    its session translates alone, which saves nothing more. Returns what the
     receipt's provenance adds."""
     if not handed(job):
         if worker is not None:
@@ -385,6 +386,10 @@ def saving(store, job, request_id, worker, first):
         if name
         else {}
     )
+    if name and job.get("alone"):
+        # The user's word to work alone wins: what its workers still hold
+        # is the session's to translate.
+        _usable(store, job)
     if not first:
         return added
     run = job["id"]
@@ -822,6 +827,10 @@ def _workers(job):
     characters = job["hand_out"].get("characters") or {}
     view = []
     for name, record in (job.get("workers") or {}).items():
+        if not record.get("run_started"):
+            # A name a copy of the declined-requests prompt kept, whose
+            # assistant has not asked for its brief.
+            continue
         held = next(
             (
                 (identity, row)
