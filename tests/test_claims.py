@@ -316,6 +316,33 @@ class ClaimsTests(unittest.TestCase):
             "request", self.service.next_request(self.identity, run, "translator-1")
         )
 
+    def test_a_session_told_to_work_alone_translates_what_its_workers_left(self):
+        # A user who says "work alone" mid-run must not be overruled: the
+        # session saves requests with request and accept, its workers stop,
+        # and the requests they still hold are the session's last, never
+        # left untranslated as if the run were done.
+        run = self.organized(units("a", "b"))["id"]
+        self.service.brief(self.identity, run, worker="worker-1")
+        alone = self.service.brief(
+            self.identity, run, alone="The user said: work alone."
+        )
+        self.assertIn("--index 1", alone["next"])
+        with self.assertRaisesRegex(ValueError, "translated by the session"):
+            self.service.next_request(self.identity, run, "worker-1")
+        for index in (1, 0):
+            told = self.service.run(self.identity, run)
+            self.assertIn(f"--index {index}", told["next"])
+            request = self.service.request(self.identity, run, index)["request"]
+            self.service.accept(
+                self.identity, run, request["id"], self.receipt(request)
+            )
+        told = self.service.run(self.identity, run)
+        self.assertEqual(told["status"], "complete")
+        self.assertIn(
+            "The user said: work alone.",
+            " ".join(claims.feedback(self.service.jobs.store, self.identity)),
+        )
+
     def test_a_request_continuing_saved_lines_prints_their_english(self):
         # A worker continuing a scene without the lines before it: the next
         # part of a split scene quotes them with the English saved for them,

@@ -2528,7 +2528,7 @@ Additional project instructions:
             if not any(row["state"] == "declined" for row in job["states"].values()):
                 raise ValueError("No declined requests remain in this run.")
             _record, project = self.project(project_id)
-            name = claims.translator_name(job)
+            name = claims.translator(self.jobs.store, job)
             handoff = (
                 claims.worker_prompt(
                     helper_command(self.workspace, project_id), run_id, name, name

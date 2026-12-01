@@ -172,15 +172,17 @@ def report(store, job, command) -> dict[str, Any]:
     states = job["states"]
     if job.get("alone"):
         # A request a worker still holds is its to save, so the session
-        # reads past it.
+        # reads past it while another waits, and then translates it too:
+        # the first receipt saved counts.
         after = _stall_after(job)
+        pending = [
+            (n, row)
+            for n, row in enumerate(states.values())
+            if row["state"] == "pending"
+        ]
         index = next(
-            (
-                n
-                for n, row in enumerate(states.values())
-                if row["state"] == "pending" and not _holder(job, row, after=after)
-            ),
-            None,
+            (n for n, row in pending if not _holder(job, row, after=after)),
+            pending[0][0] if pending else None,
         )
         return {
             "role": "translator",
@@ -212,9 +214,9 @@ def report(store, job, command) -> dict[str, Any]:
             "next": f"Every request of run {run} is saved; go on with your prompt's"
             " next step.",
         }
-    holding = [row for row in view if row["holds"] and not row["stalled"]]
+    holding = _holding(job)
     free = _free_groups(job)
-    names = _names(job, min(_at_once(job) - len(holding), len(free)))
+    names = _names(job, min(_at_once(job) - holding, len(free)))
     if names:
         return {
             "role": "orchestrator",
@@ -234,12 +236,12 @@ def report(store, job, command) -> dict[str, Any]:
             + " Translate nothing yourself. When a worker ends, run"
             f" `{command} run --run {run}` again and do what it says.",
         }
-    if holding:
+    if holding or any(row["state"] == "pending" for row in states.values()):
         return {
             "role": "orchestrator",
             "workers": view,
             "next": (
-                f"{len(holding)} {'worker holds' if len(holding) == 1 else 'workers hold'}"
+                f"{holding} {'worker holds' if holding == 1 else 'workers hold'}"
                 f" requests of run {run}; start no more. When one ends, run"
                 f" `{command} run --run {run}` again and do what it says. If a"
                 " worker you started has ended while it still holds a request,"
@@ -271,11 +273,15 @@ def worker_prompt(command, run, name, helper=""):
     )
 
 
-def translator_name(job):
-    """The name the declined-requests prompt gives its worker, which is also
-    its AI helper's label: each copy of the prompt names a new one, so what
-    an earlier copy's worker declined goes to the next."""
-    return _names(job, 1, "translator")[0]
+def translator(store, job):
+    """The name a copy of the declined-requests prompt gives its worker,
+    which is also its AI helper's label, kept in the run's record so the
+    next copy names another: what one copy's worker declined goes to the
+    next."""
+    with _held(store, job) as current:
+        name = _names(current, 1, "translator")[0]
+        workers.register(current.setdefault("workers", {}), name, name)
+    return name
 
 
 def brief(store, job, plan_of, command, *, worker=None, helper=None, alone=None):
@@ -319,11 +325,7 @@ def brief(store, job, plan_of, command, *, worker=None, helper=None, alone=None)
         label = workers.register(trial, name, helper)
         # The orchestrator's workers at once; one on another helper takes
         # only declined requests, beside them.
-        holding = sum(
-            not stalled and not _unbudgeted(found, holder)
-            for holder, _id, stalled in _holds(current)
-            if holder != name
-        )
+        holding = _holding(current, name)
         if not _unbudgeted(trial, name) and holding >= _at_once(current):
             raise ValueError(
                 f"{holding} workers hold requests of run {run}, as many as it takes"
@@ -341,7 +343,9 @@ def brief(store, job, plan_of, command, *, worker=None, helper=None, alone=None)
         "run_id": run,
         "role": "worker",
         "worker": name,
-        "brief": _rules(command, plan, run, name),
+        "brief": _rules(
+            command, plan, run, name, _unbudgeted(current["workers"], name)
+        ),
         "guidance": _context(plan, chosen)[1],
         **_printed(current, plan, chosen, command, name),
     }
@@ -657,7 +661,7 @@ def _choose(job, name, label):
         holder = _holder(job, row, after=after)
         if holder == name:
             return identity
-        if holder:
+        if holder and row["state"] == "pending":
             taken.add(groups.get(identity))
     last = max(
         (
@@ -718,14 +722,21 @@ def _holder(job, row, *, after=None, stalled=False):
     return holder
 
 
-def _holds(job):
-    """Each held request as (holder, request ID, whether it stalled)."""
+def _holding(job, besides=None):
+    """How many of the orchestrator's workers, other than *besides*, hold a
+    request now: those AT_ONCE counts. A worker on another helper works
+    beside them, and one that went quiet holds nothing."""
+    found = job.get("workers") or {}
     after = _stall_after(job)
-    return [
-        (row["assigned_to"], identity, _holder(job, row, after=after) is None)
-        for identity, row in job["states"].items()
-        if _holder(job, row, stalled=True)
-    ]
+    return len(
+        {
+            holder
+            for row in job["states"].values()
+            if (holder := _holder(job, row, after=after))
+            and holder != besides
+            and not _unbudgeted(found, holder)
+        }
+    )
 
 
 def _stall_after(job):
@@ -782,7 +793,7 @@ def _free_groups(job):
     taken = {
         groups.get(identity)
         for identity, row in job["states"].items()
-        if _holder(job, row, after=after)
+        if row["state"] == "pending" and _holder(job, row, after=after)
     }
     return {
         groups.get(identity)
@@ -936,7 +947,7 @@ def _printed(job, plan, identity, command, name):
     }
 
 
-def _rules(command, plan, run, name=None):
+def _rules(command, plan, run, name=None, declined_only=False):
     """What a worker, or the session that works alone, translates by."""
     source = run_source(plan["configuration"])
     target = plan["configuration"]["language"]
@@ -975,9 +986,15 @@ def _rules(command, plan, run, name=None):
         )
     return (
         f"{pair_note(source, target)}You are DazedTL worker {name}, translating"
-        f" requests of run {run} of this game's Assistant only translation. The"
-        " session that started you translates nothing: you translate the"
-        " requests DazedTL hands you, one at a time, and nothing else. Change"
+        + (
+            f" the requests of run {run} that workers on another AI helper"
+            " declined, in this game's Assistant only translation. You"
+            if declined_only
+            else f" requests of run {run} of this game's Assistant only"
+            " translation. The session that started you translates nothing: you"
+        )
+        + " translate the requests DazedTL hands you, one at a time, and nothing"
+        " else. Change"
         " nothing else in the project, and read no other request or game file."
         "\n\n`guidance` holds what every request of this run shares, printed"
         " once: the instructions, glossary, references and the rest of the"
