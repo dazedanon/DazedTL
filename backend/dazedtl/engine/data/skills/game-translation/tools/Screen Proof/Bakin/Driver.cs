@@ -22,7 +22,7 @@ using Yukar.Engine;
 internal static class ProofDriver {
     const BindingFlags F = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
     static bool armed, shotDue; static int frame, step, wait, phase, lineIndex; static string shotName, root, output;
-    static string[] steps, lines; static StreamWriter log, messages, labels;
+    static string[] steps, lines; static string shownKind, shownText; static StreamWriter log, messages, labels;
     static readonly List<string> pictures = new List<string>();
     static Dictionary<string, string> savesBefore;
     // The room of a box a picture confirmed, from proof/rooms.txt (box TAB pixels).
@@ -136,6 +136,9 @@ internal static class ProofDriver {
         }
         var shown = new HashSet<string>();
         foreach (var l in Open()) foreach (var o in l.LayoutDrawer.ParseNodes()) Walk(screen, l.LayoutNode.Name, o, shown);
+        // A dialogue or message step's own text, in the panel it shows it in: the panel's text is
+        // drawn by the message window, not the panel's renderer, so Walk does not see it.
+        if (shownKind != null) { var p = Panel(shownKind); if (p.drawer != null) { Note(p.box, p.font, p.scale, p.width, p.max, shownText, Widest(p, shownText), screen); shown.Add(p.box); } }
         labels.Flush();
         if (picture) foreach (var box in shown) { pictures.Add(file + "\t" + Escape(box)); boxes[box].pictured = true; }
         Say((picture ? "shot " : "recorded ") + screen + ", boxes " + shown.Count);
@@ -165,20 +168,25 @@ internal static class ProofDriver {
     static void Measure(string[] f) {
         if (f.Length < 3) return;
         var text = Text(f[2]); var p = Panel(f[0]); if (p.drawer == null) return;
+        float widest = Widest(p, text);
+        float room, r; room = rooms.TryGetValue(p.box, out r) ? r : p.width;
+        messages.WriteLine(string.Join("\t", Escape(f[0]), Escape(f[1]), Escape(p.box), Escape(text), widest.ToString("0.#"), room.ToString("0.#")));
+        Note(p.box, p.font, p.scale, p.width, p.max, text, widest, null);
+    }
+    static float Widest(PanelInfo p, string text) {
         var reader = new MessageReader(Game);
         var s = Game.replaceForFormat(text, Guid.Empty);
         var e = reader.createMessageEntry(s, Game);
         if (p.fontObject != null) Call(e, "setDefaultFont", p.fontObject, p.fontRom);
         float widest = 0;
         for (int i = 0; i < e.lineCount; i++) widest = Math.Max(widest, e.measureStringSingleLine(p.drawer, p.scale, i).X);
-        float room, r; room = rooms.TryGetValue(p.box, out r) ? r : p.width;
-        messages.WriteLine(string.Join("\t", Escape(f[0]), Escape(f[1]), Escape(p.box), Escape(text), widest.ToString("0.#"), room.ToString("0.#")));
-        Note(p.box, p.font, p.scale, p.width, p.max, text, widest, null);
+        return widest;
     }
     static void Run(string[] f) {
         string kind = f[0], arg = f.Length > 3 ? f[3] : "";
         shotName = f.Length > 1 ? f[1] : ""; wait = f.Length > 2 ? int.Parse(f[2]) : 0; shotDue = shotName != "";
         Say("step " + kind + " " + shotName);
+        shownKind = kind == "dialogue" || kind == "message" ? kind : null; shownText = shownKind != null ? Text(arg) : null;
         switch (kind) {
             case "wait": break;
             case "close": Close(); break;
@@ -221,7 +229,7 @@ internal static class ProofDriver {
         }
     }
     static IEnumerable<LayoutManager> Roots() {
-        var r = new List<LayoutManager>(); if (Menu != null) { r.Add(Menu.shop); r.AddRange(Menu.layouts); r.Add(Menu.eventLayout); r.Add(Menu.toast); }
+        var r = new List<LayoutManager>(); if (Menu != null) { r.Add(Menu.shop); r.AddRange(Menu.layouts); r.Add(Menu.eventLayout); r.Add(Menu.toast); r.Add(Menu.dialogue); r.Add(Menu.message); }
         r.AddRange(Game.freeLayouts); return r.Where(x => x != null).Distinct();
     }
     static IEnumerable<LayoutManager> Open() {
