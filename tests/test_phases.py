@@ -242,6 +242,21 @@ class Phases(unittest.TestCase):
             progress[phase] = "complete"
         self.assertEqual(move()["phase"], "injection")
 
+    def test_an_update_an_older_session_finished_leaves_only_its_images(self):
+        """Catches a new prompt sending a job back to extraction after a
+        session of the old prompt carried out an update and reported every
+        phase complete."""
+        options = {**OPTIONS, "include_images": True}
+        phases.update_applied(self.workspace, "game")
+        progress = dict.fromkeys(
+            ("preparation", "extraction", "images", "injection", "qa", "patch"),
+            "complete",
+        )
+        move = phases.next_move(
+            self.workspace, "game", facts(progress, "done", options=options), COMMAND
+        )
+        self.assertEqual(move["phase"], "images")
+
     def test_a_run_organized_again_in_another_mode_is_no_restart(self):
         """Catches an orchestrator that tells the user to copy the prompt
         again after the user changed the mode twice, as if extraction had

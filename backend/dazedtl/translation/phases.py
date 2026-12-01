@@ -139,14 +139,19 @@ def progress_reopened(workspace, project_id, names):
 
 def update_applied(workspace, project_id):
     """Reopens what an applied official update leaves to do: its text is
-    extracted again, and the phases after it reopen, images among them,
-    since the new version may bring images of its own."""
+    extracted again, and the phases after it reopen, as the progress report
+    shows them; and images, which that report leaves done, since the new
+    version may bring images of its own."""
     reopened(
         workspace,
         project_id,
-        [phase for phase in ORDER[ORDER.index("extraction") :] if phase in BRIEFED],
-        unreported=True,
+        [
+            phase
+            for phase in ORDER[ORDER.index("extraction") :]
+            if phase in BRIEFED and phase != "images"
+        ],
     )
+    reopened(workspace, project_id, ["images"], unreported=True)
 
 
 def update(workspace, project_id):
