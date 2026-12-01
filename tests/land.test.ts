@@ -520,7 +520,10 @@ test("a landing's review record holds its evaluation, or the criteria its author
     [["translated --game choice-help+"], /an empty name is no game variant/],
     [["translated --app"], /names --app; leave it out/],
     [["live --work logs"], /names --work; leave it out/],
-    [["translated --nope x"], /takes --game and --from once each, not --nope/],
+    [
+      ["translated --nope x"],
+      /takes --game and --from and --slow-git-init once each, not --nope/,
+    ],
     [["translated --game mz --game mv"], /once each, not --game/],
     [["live --upgrade-from"], /gives --upgrade-from no value/],
     [["live --game mz"], /takes --upgrade-from once each/],

@@ -16,6 +16,7 @@ import {
 } from "./testkit/display.mjs";
 import { groupRuns, spawnGroup, stopGroup } from "./testkit/group.mjs";
 import { gameName, makeGame, variants } from "./testkit/games.mjs";
+import { slowGit } from "./testkit/slow-git.mjs";
 import { helperCommand, scenarios } from "./testkit/scenarios.mjs";
 import { checkout, previousRelease } from "./testkit/checkout.mjs";
 import {
@@ -25,12 +26,15 @@ import {
 } from "./testkit/options.mjs";
 
 const usage = `Usage:
-  node scripts/scenario.mjs <scenario> [--game <variants>] [--from <ref>] [--app] [--work <dir>]
+  node scripts/scenario.mjs <scenario> [--game <variants>] [--from <ref>] [--slow-git-init <seconds>] [--app] [--work <dir>]
   node scripts/scenario.mjs list
   node scripts/scenario.mjs app|stop|clean --work <dir>
   node scripts/scenario.mjs provider --work <dir> '<mode JSON>'
   node scripts/scenario.mjs drive --work <dir> text|click|click-prefix|call|eval|shot|size ...
-  node scripts/scenario.mjs live [--work <empty folder>] [--upgrade-from <tag> | previous]`;
+  node scripts/scenario.mjs live [--work <empty folder>] [--upgrade-from <tag> | previous]
+
+--slow-git-init gives the app a Git that waits that long as it starts a
+repository, to catch what runs meanwhile (scripts/testkit/slow-git.mjs).`;
 // The options each command but building a scenario takes.
 /** @type {Record<string, Record<string, "value" | "flag">>} */
 const commandOptions = {
@@ -133,6 +137,7 @@ async function openApp(state) {
     profile: state.profile,
     tag: state.tag,
     log: path.join(state.work, "logs/app.log"),
+    ahead: state.ahead,
     env: {
       ...env,
       // The OpenAI preset reaches the stand-in, which offers Batch offline;
@@ -248,6 +253,15 @@ async function build(name) {
       pid: 0,
     },
     variants: (option("--game") || scenario.game || "mz").split("+"),
+    // Folders of stand-in programs the app finds before the system's own.
+    ahead: given.includes("--slow-git-init")
+      ? [
+          slowGit(
+            path.join(work, "slow-git"),
+            Number(option("--slow-git-init")),
+          ),
+        ]
+      : [],
     app: null,
     display: null,
   };

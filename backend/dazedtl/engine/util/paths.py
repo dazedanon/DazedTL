@@ -342,18 +342,23 @@ def normalize_game_tool_gitignore_text(
 def game_git_set_up(game_root: str | Path) -> bool:
     """Whether the game's Git is set up: it has a repository whose current
     branch has a commit, as Git setup makes. One holding only DazedTL's record
-    of the original files, or the empty one a stopped record left, has none.
+    of the original files, the empty one a stopped record left, or one Git is
+    still making, whose folder has no HEAD yet, has none: the record of the
+    original files makes its own in the background, while requests read this.
     Until it is set up, the game's .gitignore leaves out DazedTL's rules and
     Len's work block, which serve that history, so saving guidance changes no
     file a record of the original files holds, and a write makes no
     checkpoint. Read from two files, for requests and polls."""
     git = Path(game_root) / ".git"
-    if not git.exists():
-        return False
+    if git.is_file():
+        # It points at a repository elsewhere, which is set up.
+        return True
     try:
         head = (git / "HEAD").read_text(encoding="utf-8", errors="replace").strip()
+    except FileNotFoundError:
+        return False
     except OSError:
-        # A `.git` file points at a repository elsewhere, which is set up.
+        # A repository whose HEAD can't be read is not one to take for none.
         return True
     if not head.startswith("ref: "):
         return True

@@ -97,10 +97,12 @@ export function appEnvironment(base, env, platform = process.platform) {
 
 /**
  * Starts the app of the checkout at `root` on `profile` and waits for its
- * window. `tag` marks its processes; `env` adds variables such as a display.
- * Resolves its process and the DevTools and inspector ports it took.
+ * window. `tag` marks its processes; `env` adds variables such as a display;
+ * `ahead` names folders of stand-in programs, such as a slow Git, which the
+ * app finds before any other. Resolves its process and the DevTools and
+ * inspector ports it took.
  * @param {{ root: string, profile: string, tag: string, log: string,
- *   env?: Record<string, string>, args?: string[] }} options
+ *   env?: Record<string, string>, args?: string[], ahead?: string[] }} options
  */
 export async function startApp({
   root,
@@ -109,6 +111,7 @@ export async function startApp({
   log,
   env = {},
   args = [],
+  ahead = [],
 }) {
   if (running(tag).length)
     throw new Error(`The app of ${tag} is already running.`);
@@ -126,9 +129,11 @@ export async function startApp({
     Object.keys(variables).find((name) => name.toUpperCase() === "PATH") ||
     "PATH";
   // The backend checks plugin scripts with Node, as START provides it.
-  variables[key] = [path.dirname(process.execPath), variables[key]].join(
-    path.delimiter,
-  );
+  variables[key] = [
+    ...ahead,
+    path.dirname(process.execPath),
+    variables[key],
+  ].join(path.delimiter);
   // The log keeps earlier starts' output; this start's follows it.
   const from = fs.existsSync(log) ? fs.statSync(log).size : 0;
   const started = () => fs.readFileSync(log).subarray(from).toString("utf8");

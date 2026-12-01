@@ -82,6 +82,7 @@ export const scenarioOptions = Object.freeze({
   "--work": "value",
   "--game": "value",
   "--from": "value",
+  "--slow-git-init": "value",
   "--app": "flag",
 });
 
