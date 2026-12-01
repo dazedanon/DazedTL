@@ -187,14 +187,17 @@ def _plan(repo: Path, refs: dict[str, str], old: str, new: str) -> tuple[dict[st
     branches = [ref for ref in refs if ref != ORIGINALS_REF]
     reword: set[str] = set()
     others: set[str] = set()
-    order: list[str] = []
-    commits: dict[str, _Commit] = {}
-    for group in ([ORIGINALS_REF] if ORIGINALS_REF in refs else [], branches):
-        if not group:
-            continue
-        listed, read = _history(repo, [refs[ref] for ref in group])
-        order += [name for name in listed if name not in commits]
-        commits.update(read)
+    listed, commits = _history(repo, list(refs.values()))
+    # An update's commit names the record it was made from, and no record
+    # names a branch's commit, so the records' commits are rebuilt first.
+    records: set[str] = set()
+    reached = [refs[ORIGINALS_REF]] if ORIGINALS_REF in refs else []
+    while reached:
+        name = reached.pop()
+        if name not in records:
+            records.add(name)
+            reached.extend(commits[name].parents)
+    order = [name for name in listed if name in records] + [name for name in listed if name not in records]
     for ref in branches:
         current = True
         for name in _first_parents(commits, refs[ref]):
@@ -258,31 +261,36 @@ def _write_commits(repo: Path, made: Mapping[str, bytes]) -> None:
         raise UserFacingGitError("Git stored the reworded commits under other ids; nothing was changed.")
 
 
-def _shape(repo: Path, tip: str) -> list[str]:
-    """What must stay of a history: each commit's tree, people, dates and
-    number of parents, in order."""
-    return _run_git(
+def _shape(repo: Path, tips: list[str]) -> list[str]:
+    """What must stay of the history `tips` reach: each commit's tree,
+    people, dates and number of parents, in order."""
+    listed = _run_git(
         repo,
         "log",
         "--topo-order",
         "--date=raw",
         "--format=%T%x00%an%x00%ae%x00%ad%x00%cn%x00%ce%x00%cd%x00%p",
-        tip,
+        *tips,
         "--",
     ).stdout.splitlines()
+    # The parents' own ids change; how many there are does not.
+    return [line.rpartition("\x00")[0] + "\x00" + str(len(line.rpartition("\x00")[2].split())) for line in listed]
 
 
-def _same_shape(repo: Path, before: str, after: str) -> bool:
-    def counted(lines):
-        # The parents' own ids changed; how many there are did not.
-        return [line.rpartition("\x00")[0] + "\x00" + str(len(line.rpartition("\x00")[2].split())) for line in lines]
+def _refs(repo: Path) -> dict[str, tuple[str, str]]:
+    """Every ref of the repository with the object it names and, for a
+    symbolic one, the ref it stands for, from one Git call."""
+    listed = _run_git(repo, "for-each-ref", "--format=%(refname)%00%(objectname)%00%(symref)").stdout
+    return {
+        name: (commit, symbolic)
+        for name, commit, symbolic in (line.split("\x00") for line in listed.splitlines() if line.count("\x00") == 2)
+    }
 
-    return counted(_shape(repo, before)) == counted(_shape(repo, after))
 
-
-def _ref(repo: Path, ref: str) -> str:
-    found = _run_git(repo, "rev-parse", "--verify", "--quiet", ref + "^{commit}", check=False)
-    return found.stdout.strip() if found.returncode == 0 else ""
+def _update_refs(repo: Path, note: str, lines: list[str]) -> None:
+    """Git's `update-ref --stdin` commands `lines`, all of them or none."""
+    if lines:
+        _run_git(repo, "update-ref", "-m", note, "--stdin", input_text="".join(line + "\n" for line in lines))
 
 
 def _own_records(repo: Path, commits: Mapping[str, str], labels: tuple[str, str]) -> None:
@@ -318,19 +326,24 @@ def _forward(repo: Path, path: Path, document: dict, follow: Follow | None) -> N
     _own_records(repo, commits, labels)
     if follow is not None:
         follow(commits, labels)
-    for kept, tip in document["kept"].items():
-        if _ref(repo, kept) != tip:
-            _run_git(repo, "update-ref", kept, tip)
+    current = _refs(repo)
     note = f"relabel: version {labels[0]} to {labels[1]}"
+    moves = []
     for ref in _order(document):
         before, after = document["refs"][ref]
-        current = _ref(repo, ref)
-        if current == before and before != after:
-            _run_git(repo, "update-ref", "-m", note, ref, after, before)
-        elif current != after and not _descends(repo, current, after):
+        tip = current.get(ref, ("", ""))[0]
+        if tip == before and before != after:
+            moves.append(f"update {ref} {after} {before}")
+        elif tip != after and not _descends(repo, tip, after):
             raise UserFacingGitError(
                 f"{ref} changed while its version was relabelled; nothing was changed. Try again."
             )
+    # The translation branch moves last and by itself: until it has, the
+    # relabel is undone, and from then on finished.
+    last = [moves.pop()] if moves and moves[-1].startswith(f"update {document['translation']} ") else []
+    keeps = [f"update {kept} {tip}" for kept, tip in document["kept"].items() if current.get(kept, ("", ""))[0] != tip]
+    _update_refs(repo, note, keeps + moves)
+    _update_refs(repo, note, last)
     _write_json_atomic(_asset_state_path(repo, "", _RECORD), document)
     system.unlink(path, missing_ok=True)
 
@@ -338,13 +351,17 @@ def _forward(repo: Path, path: Path, document: dict, follow: Follow | None) -> N
 def _backward(repo: Path, path: Path, document: dict, follow: Follow | None) -> None:
     """Puts the refs and the records back as they were before the relabel."""
     commits, labels = document["commits"], (document["from"], document["to"])
-    for ref in reversed(_order(document)):
-        before, after = document["refs"][ref]
-        if before != after and _ref(repo, ref) == after:
-            _run_git(repo, "update-ref", "-m", "relabel: undone", ref, before, after)
-    for kept, tip in document["kept"].items():
-        if _ref(repo, kept) == tip:
-            _run_git(repo, "update-ref", "-d", kept, tip)
+    current = _refs(repo)
+    moves = [
+        f"update {ref} {before} {after}"
+        for ref, (before, after) in ((ref, document["refs"][ref]) for ref in reversed(_order(document)))
+        if before != after and current.get(ref, ("", ""))[0] == after
+    ]
+    # The translation branch first and by itself, as it moved last.
+    first = [moves.pop(0)] if moves and moves[0].startswith(f"update {document['translation']} ") else []
+    _update_refs(repo, "relabel: undone", first)
+    drops = [f"delete {kept} {tip}" for kept, tip in document["kept"].items() if current.get(kept, ("", ""))[0] == tip]
+    _update_refs(repo, "relabel: undone", moves + drops)
     reverse = {after: before for before, after in commits.items()}
     if follow is not None:
         follow(reverse, (labels[1], labels[0]))
@@ -385,7 +402,7 @@ def settle_relabel(game_root: str | Path, follow: Follow | None = None) -> str |
             system.unlink(path, missing_ok=True)
             return None
         branch = document["translation"]
-        if _descends(game, _ref(game, branch), document["refs"][branch][1]):
+        if _descends(game, _refs(game).get(branch, ("", ""))[0], document["refs"][branch][1]):
             _forward(game, path, document, follow)
             return "finished"
         _backward(game, path, document, follow)
@@ -442,10 +459,11 @@ def relabel_version(game_root: str | Path, version: str, follow: Follow | None =
         raise UserFacingGitError("This game's version is being relabelled already. Wait for it to finish.")
     with lock:
         branch = "refs/heads/" + status.translation_branch
+        listed = _refs(repo)
         refs = {
             ref: tip
             for ref, tip in (
-                (ORIGINALS_REF, _ref(repo, ORIGINALS_REF)),
+                (ORIGINALS_REF, listed.get(ORIGINALS_REF, ("", ""))[0]),
                 ("refs/heads/" + ORIGINAL_BRANCH, status.original_commit),
                 (branch, status.translation_commit),
             )
@@ -459,15 +477,16 @@ def relabel_version(game_root: str | Path, version: str, follow: Follow | None =
                 "Record the version with operation git_setup."
             )
         _write_commits(repo, made)
-        for before, after in moving.values():
-            if not _same_shape(repo, before, after):
-                raise UserFacingGitError(
-                    "The reworded history would differ in more than its labels; nothing was changed."
-                )
+        if _shape(repo, [before for before, _after in moving.values()]) != _shape(
+            repo, [after for _before, after in moving.values()]
+        ):
+            raise UserFacingGitError(
+                "The reworded history would differ in more than its labels; nothing was changed."
+            )
         path = _asset_state_path(repo, "", _JOURNAL)
         stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
         folder, count = KEPT_REFS + stamp, 1
-        while _run_git(repo, "for-each-ref", "--count=1", folder + "/").stdout.strip():
+        while any(name.startswith(folder + "/") for name in listed):
             count += 1
             folder = f"{KEPT_REFS}{stamp}-{count}"
         names = {ORIGINALS_REF: "originals", branch: "translation"}
@@ -484,7 +503,7 @@ def relabel_version(game_root: str | Path, version: str, follow: Follow | None =
                 if before != after
             },
             "commits": commits,
-            "published": _published(repo, commits),
+            "published": _published(listed, commits),
         }
         _write_json_atomic(path, document)
         try:
@@ -493,22 +512,20 @@ def relabel_version(game_root: str | Path, version: str, follow: Follow | None =
             # Once the translation branch has moved the relabel stands, and
             # the next settle finishes what is left; a process ended here is
             # settled from the journal too.
-            if not _descends(repo, _ref(repo, branch), moving[branch][1]):
+            if not _descends(repo, _refs(repo).get(branch, ("", ""))[0], moving[branch][1]):
                 _backward(repo, path, document, follow)
             raise
     return _result(old, new, commits, document["kept"], document["published"])
 
 
-def _published(repo: Path, commits: Mapping[str, str]) -> list[str]:
-    """The remote-tracking branches still at a commit the relabel rewrote,
-    read from the repository alone."""
-    listed = _run_git(
-        repo, "for-each-ref", "--format=%(refname:short)%00%(objectname)%00%(symref)", "refs/remotes"
-    ).stdout.splitlines()
+def _published(listed: Mapping[str, tuple[str, str]], commits: Mapping[str, str]) -> list[str]:
+    """The remote-tracking branches among the repository's refs `listed`
+    (`_refs`) still at a commit the relabel rewrote."""
+    remotes = "refs/remotes/"
     return sorted(
-        name
-        for name, commit, symbolic in (line.split("\x00") for line in listed if line.count("\x00") == 2)
-        if commit in commits and not symbolic
+        name.removeprefix(remotes)
+        for name, (commit, symbolic) in listed.items()
+        if name.startswith(remotes) and commit in commits and not symbolic
     )
 
 

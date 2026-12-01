@@ -45,14 +45,28 @@ def git(game, *arguments, check=True):
     ).stdout
 
 
-def game(name, version=UNVERSIONED):
-    """A game set up as an assistant sets one up, under `version`."""
+def game(name):
+    """A game that states no version, set up as an assistant sets one up.
+    Each is a copy of one setup, whose Git launches Windows starts slowly."""
+    base = temporary / "base"
+    if not base.exists():
+        shutil.copytree(root / "tests/fixtures/mz-game", base)
+        original_files.ensure_found(base)
+        original_files.record(base, original_files.PREPARED, UNVERSIONED)
+        setup_git(LenProject(base), version=UNVERSIONED, current_is_untranslated=True)
     folder = temporary / name
-    shutil.copytree(root / "tests/fixtures/mz-game", folder)
-    original_files.ensure_found(folder)
-    original_files.record(folder, original_files.PREPARED, version)
-    setup_git(LenProject(folder), version=version, current_is_untranslated=True)
+    shutil.copytree(base, folder)
     return folder
+
+
+def copied(folder, name):
+    """A copy of a game and of its project's records, under `name`."""
+    copy = temporary / name
+    system.remove_tree(copy, missing_ok=True)
+    system.remove_tree(workspace_of(copy), missing_ok=True)
+    shutil.copytree(folder, copy)
+    shutil.copytree(workspace_of(folder), workspace_of(copy))
+    return copy
 
 
 def write(folder, name, raw, action="export_selected"):
@@ -242,15 +256,21 @@ assert (
     == "Cafe Quest | TL: DazedAnon"
 )
 # A twin that is never relabelled, to compare what an undo and a go back do.
-twin = temporary / "twin"
-shutil.copytree(kept, twin)
-shutil.copytree(workspace, workspace_of(twin))
+twin = copied(kept, "twin")
 
 # A process ended at any write is settled by the next start: undone before
-# the translation branch moved, finished after it, never between.
-stops = temporary / "stops"
-shutil.copytree(kept, stops)
-shutil.copytree(workspace, workspace_of(stops))
+# the translation branch moved, finished after it, never between. A game
+# with two records outside Git, one in its project and one in its folder.
+start = game("start")
+system.write_json(
+    workspace_of(start) / "translation/projects" / PROJECT / "lifecycle.json",
+    {"git": {"original_commit": git(start, "rev-parse", "original").strip()}},
+)
+system.write_json(
+    start / ".dazedtl/launch-check/record.json",
+    {"checkpoint": git(start, "rev-parse", "HEAD").strip()},
+)
+stops = copied(start, "stops")
 
 
 class Ended(BaseException):
@@ -270,6 +290,12 @@ def settled(folder):
             {**document, "at": "", "kept": sorted(document["kept"].values())}
         )
     return listing, saved
+
+
+def journal(folder):
+    return next(
+        (folder / ".git/dazedtl/version-update").glob("*-relabel.json")
+    ).read_text(encoding="utf-8")
 
 
 def ending_at(count, folder):
@@ -312,51 +338,50 @@ def ending_at(count, folder):
 
 
 old = settled(stops)
-finished = temporary / "finished"
-shutil.copytree(stops, finished)
-shutil.copytree(workspace_of(stops), workspace_of(finished))
-checkpoint_records.relabel(records(finished), "1.00")
-new = settled(finished)
-new = (
-    new[0].replace(str(finished), str(stops)),
-    {k.replace("finished", "stops"): v for k, v in new[1].items()},
-)
-assert old != new
-outcomes = []
-for count in range(1, 60):
+states, outcomes = [], []
+for count in range(1, 30):
     done = ending_at(count, stops)
     if not done:
         # Ended before its journal was written, it changed nothing.
         outcome = "untouched"
         if checkpoint_records.unsettled(stops):
             outcome = checkpoint_records.settle(records(stops))
-            assert outcome in {"finished", "undone"}, (count, outcome)
         outcomes.append(outcome)
     assert not checkpoint_records.unsettled(stops), count
-    state = settled(stops)
-    assert state in (old, new), (count, outcomes)
-    assert (state == new) == (done or outcome == "finished"), (count, outcomes)
-    assert not git(stops, "status", "--porcelain"), count
+    states.append(settled(stops))
     if done:
         break
-    if state == new:
+    if outcome == "finished":
         # Start again from the game as it was.
-        system.remove_tree(stops)
-        system.remove_tree(workspace_of(stops))
-        shutil.copytree(twin, stops)
-        shutil.copytree(workspace_of(twin), workspace_of(stops))
-        assert settled(stops) == old, count
-assert done and count > 12, count
-assert outcomes.count("undone") > 8 and outcomes.count("finished") >= 2, outcomes
-assert outcomes[:2] == ["untouched", "untouched"], outcomes
+        stops = copied(start, "stops")
+    else:
+        assert states[-1] == old, (count, outcomes)
+# The whole relabel's state is the only other one a stop may leave.
+new = states[-1]
+assert done and new != old and not git(stops, "status", "--porcelain")
+assert [state == new for state in states[:-1]] == [
+    outcome == "finished" for outcome in outcomes
+], outcomes
+# Its writes in order: the new commits, the journal, the record of the
+# original's assets, the two records, every ref but the branch, the branch,
+# its lasting record, and the journal's removal.
+assert outcomes == ["untouched"] * 2 + ["undone"] * 5 + ["finished"] * 2, outcomes
+# Git moves several refs one by one, so a stop there can leave some moved:
+# the journal still undoes them while the branch has not moved.
+stops = copied(start, "stops")
+assert not ending_at(6, stops)
+git(
+    stops,
+    "update-ref",
+    "refs/heads/original",
+    json.loads(journal(stops))["refs"]["refs/heads/original"][1],
+)
+assert checkpoint_records.settle(records(stops)) == "undone"
+assert settled(stops) == old
 # A failure, unlike an ended process, is put back before it is raised.
 with patch.object(
     checkpoint_records.system, "write_bytes", side_effect=OSError("disk full")
 ):
-    system.remove_tree(stops)
-    system.remove_tree(workspace_of(stops))
-    shutil.copytree(twin, stops)
-    shutil.copytree(workspace_of(twin), workspace_of(stops))
     try:
         checkpoint_records.relabel(records(stops), "1.00")
     except OSError:
@@ -384,10 +409,10 @@ assert UNVERSIONED in git(kept, "log", "--all", "--format=%B"), (
     "the history as it was is kept"
 )
 for ref, lines in before.items():
+    assert UNVERSIONED in "".join(lines), ref
     assert shape(kept, ref) == [line.replace(UNVERSIONED, "1.00") for line in lines], (
         ref
     )
-    assert shape(kept, ref) != lines, ref
 assert "Translator" in "".join(
     before["main"]
 ) and "2026-11-29T10:00:00+09:00" in "".join(before["main"])
@@ -508,7 +533,7 @@ refused(unset, "1.00", "operation git_setup")
 
 # A game with an earlier recorded version and an update after it: only the
 # current version is relabelled, and the earlier one's label is refused.
-updated = game("updated", "1.0")
+updated = game("updated")
 write(updated, "data/Map001.json", b'{"line": 1}')
 release_folder = temporary / "release"
 shutil.copytree(root / "tests/fixtures/mz-game", release_folder)
@@ -570,16 +595,19 @@ others = {
         saved(4, "version_apply", {"version": "2.0-wrong"}, "f" * 32),
     )
 }
-assert [entry.version for entry in version_history(updated)] == ["2.0-wrong", "1.0"]
+assert [entry.version for entry in version_history(updated)] == [
+    "2.0-wrong",
+    UNVERSIONED,
+]
 earlier = {
     ref: git(updated, "rev-parse", ref).strip()
     for ref in ("original~1", "main~3", original_files.REF + "~1")
 }
 earlier_timeline = checkpoint_history.timeline(updated)
-refused(updated, "1.0", "already the label of another version", "game update")
+refused(updated, UNVERSIONED, "already the label of another version", "game update")
 result = checkpoint_records.relabel(records(updated), "2.0")
 assert result["changed"], result
-assert [entry.version for entry in version_history(updated)] == ["2.0", "1.0"]
+assert [entry.version for entry in version_history(updated)] == ["2.0", UNVERSIONED]
 now = read_repository(updated)[0]
 done = json.loads(update.read_text(encoding="utf-8"))["result"]
 assert done["version"] == now.original_version == "2.0", done
@@ -617,7 +645,6 @@ assert "2.0-wrong" not in git(
 # says a force-push is needed, and nothing is fetched or pushed.
 remote = temporary / "remote.git"
 published = game("published")
-write(published, "data/Map001.json", b'{"line": 1}')
 git(temporary, "init", "-q", "--bare", str(remote))
 git(published, "remote", "add", "origin", str(remote))
 git(published, "push", "-q", "origin", "main", "original")
