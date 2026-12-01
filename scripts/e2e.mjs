@@ -588,12 +588,18 @@ async function liveJourney() {
   await step("The assistant investigates event text sources", async () => {
     await page.click("2Context");
     await page.click(/^Event text sources/);
-    // Copying the task records the same handoff, without the clipboard.
-    const { text } = await page.call("guided_skill", {
+    // Copying the task records the same handoff, without the clipboard; the
+    // session it is pasted into starts the worker its line names, which gets
+    // the task's text from the helper.
+    const { text: lines } = await page.call("guided_skill", {
       project_id: (await page.call("workspace_snapshot")).application.project
         .id,
       name: "advanced",
     });
+    const worker = JSON.parse(
+      helper(/You are DazedTL worker \S+\. Run `([^`]+)`/.exec(lines)[1]),
+    );
+    const text = worker.brief;
     const command = /Read this request first: `([^`]+)`/.exec(text)[1];
     // PowerShell's form quotes each argument.
     projectHelper = command.replace(/ '?event-text'?$/, "");
@@ -650,6 +656,8 @@ async function liveJourney() {
     const { findings: applied } = JSON.parse(helper(`${command} --apply`));
     if (applied.enabled.join() !== "CODE355655,CODE356,CODE108")
       throw new Error(`The findings enabled ${applied.enabled.join()}.`);
+    // The worker ends the task as the reply to its line says.
+    helper(/`([^`]+ --finish)`/.exec(worker.next)[1]);
     await page.click(/^Source choices/);
     await page.click(/^MV plugin commands/);
     const details = `document.querySelector(".translation-source-detail details").open = true`;
