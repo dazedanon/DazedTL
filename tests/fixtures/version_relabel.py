@@ -65,8 +65,10 @@ def workspace_of(folder) -> Path:
     return temporary / (folder.name + "-workspace")
 
 
-def records(folder):
-    return checkpoint_records.Records(folder, workspace_of(folder), PROJECT)
+def records(folder, texts=None):
+    """The game's project; `texts` is a Guided project's folder of text
+    batches."""
+    return checkpoint_records.Records(folder, workspace_of(folder), PROJECT, texts)
 
 
 def shape(folder, ref):
@@ -191,6 +193,9 @@ system.write_json(
     kept / ".dazedtl/plugin-work/state.json",
     {"receipts": [{"id": "r1", "commit": third}, {"id": "r2", "commit": fourth}]},
 )
+# A text batch's receipt, which History's Undo reads.
+batch = workspace / "engine/workflows/native/text-publications/b1/receipt.json"
+system.write_json(batch, {"state": "complete", "commit": third, "parent": second})
 # A record escaped as json.dumps escapes by default, with a label of its own.
 (kept / ".dazedtl/launch-check").mkdir()
 (kept / ".dazedtl/launch-check/record.json").write_text(
@@ -351,7 +356,7 @@ with patch.object(
 assert settled(stops) == old and not checkpoint_records.unsettled(stops)
 
 # The relabel itself.
-result = checkpoint_records.relabel(records(kept), "1.00")
+result = checkpoint_records.relabel(records(kept, batch.parents[2]), "1.00")
 assert result["changed"] and (result["previous"], result["version"]) == (
     UNVERSIONED,
     "1.00",
@@ -430,6 +435,11 @@ receipts = json.loads(
     (kept / ".dazedtl/plugin-work/state.json").read_text(encoding="utf-8")
 )["receipts"]
 assert [row["commit"] for row in receipts] == [moved[third], moved[fourth]]
+assert json.loads(batch.read_text(encoding="utf-8")) == {
+    "state": "complete",
+    "commit": moved[third],
+    "parent": moved[second],
+}
 look = json.loads(
     (kept / ".dazedtl/launch-check/record.json").read_text(encoding="utf-8")
 )
