@@ -52,6 +52,17 @@ class PrintedLines(unittest.TestCase):
                 assistant.printed(None, line, "brief"),
                 ["brief", "--run", "r1", "--worker", "w-1"],
             )
+        # A phase's worker line, which the scripted orchestrator starts its
+        # phase workers by, reads the same way.
+        phase = system.shell_note(windows=True) + claims.prompt_line(
+            system.shell_command(arguments, windows=True),
+            "checks-1",
+            "brief --phase checks --worker checks-1",
+        )
+        self.assertEqual(
+            assistant.printed(None, phase, "brief"),
+            ["brief", "--phase", "checks", "--worker", "checks-1"],
+        )
 
 
 if __name__ == "__main__":
