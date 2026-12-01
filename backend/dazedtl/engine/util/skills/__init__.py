@@ -14,6 +14,7 @@ from util.skills.setup import (
     rpgmaker_qa_skill_parts,
     load_walkthrough_skill,
     skills_dir,
+    with_on_screen,
 )
 from util.skills.system import (
     custom_skill_path_for_game,
@@ -47,4 +48,5 @@ __all__ = [
     "sanitize_custom_skill_stem",
     "skills_dir",
     "validate_game_skills_migration",
+    "with_on_screen",
 ]

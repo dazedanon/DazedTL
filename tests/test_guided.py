@@ -2944,7 +2944,7 @@ class GuidedTests(unittest.TestCase):
             "engine_schema": schema,
         }
 
-        def skill(*_, thorough, first_look):
+        def skill(*_, thorough, first_look, **__):
             self.first_look = first_look
             return (
                 "Investigate this game in three passes."

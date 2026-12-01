@@ -288,6 +288,8 @@ class TranslationEngine:
         from util.project_preparation import rpgmaker_layout
         from util.skills import load_generic_project_setup, load_project_setup
 
+        from dazedtl.translation.launch_gate import on_screen
+
         from .game_write import write_game
 
         project = self.project(source, options)
@@ -324,6 +326,7 @@ class TranslationEngine:
                     "Collect source speakers without paid API calls in Assistant only mode."
                 ),
                 thorough=options["thorough_investigation"],
+                on_screen=on_screen(layout["engine"], "screen-proof"),
             )
             if layout
             else load_generic_project_setup(
