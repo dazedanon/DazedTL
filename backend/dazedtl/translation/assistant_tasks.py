@@ -530,22 +530,27 @@ def _standing(record, row, work, command, task, outdated):
     held = phases.waiting(record, work, command, record.get("counted") or "")
     if held:
         return {"state": "with_assistant", **facts, **held}
+    # What the orchestrator passes on once its worker ended; a session that
+    # did a task pasted whole reports on it itself.
+    report = (
+        " Pass the worker's own report on to the user in full: it holds what"
+        " changed and what needs their review."
+        if record.get("brief")
+        else " Tell the user what changed and what needs their review."
+    )
     stale = outdated()
     if stale:
         return {
             "state": "outdated",
             **facts,
-            "next": f"DazedTL reads {work.name} outdated: {stale} Pass the worker's own"
-            " report on to the user in full, and tell them to copy the task again in"
-            " DazedTL to have it done again.",
+            "next": f"DazedTL reads {work.name} outdated: {stale}{report} Tell them"
+            " to copy the task again in DazedTL to have it done again.",
         }
     if not row["unfinished"]:
         return {
             "state": "done",
             **facts,
-            "next": f"{work.name} is done: its results are saved. Pass the worker's own"
-            " report on to the user in full: it holds what changed and what needs"
-            " their review.",
+            "next": f"{work.name} is done: its results are saved.{report}",
         }
     standing = {
         "state": "results_saved"
@@ -559,6 +564,7 @@ def _standing(record, row, work, command, task, outdated):
             " does the task itself: no worker takes it."
         }
     ends = record.get("ends") or []
+    missing = ""
     if (
         ends
         and ends[-1]["state"] == "done"
@@ -570,11 +576,17 @@ def _standing(record, row, work, command, task, outdated):
             {"worker": ends[-1]["worker"], "at": workers.now(), "unsaved": True}
         )
         record["reopened"] = workers.now()
+        missing = (
+            f"Its worker reported {work.name} done, but DazedTL has not seen all"
+            " its results. "
+        )
     capped = phases.stopped(record, work, record.get("counted") or "")
     if capped:
         return standing | capped
     line = phases.start(record, record.get("workers", {}), work, row["kind"], command)
+    # The user's next Copy tells this worker to stop if it never started.
+    record["named"] = line["worker"]
     return standing | {
         "start": [{"kind": row["kind"]} | line],
-        "next": phases.starting(command, task),
+        "next": missing + phases.starting(command, task),
     }
