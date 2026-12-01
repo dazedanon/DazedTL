@@ -8,3 +8,4 @@
 ### Changed
 
 - **Assistant-led:** your assistant now hands each part of the work, and in Assistant only the translation too, to subagents of its own.
+- **Guided steps:** your assistant now hands each copied task, except Text QA and a thorough Names & glossary task, to a subagent of its own.
