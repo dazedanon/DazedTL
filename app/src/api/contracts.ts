@@ -1668,6 +1668,24 @@ export type QaRequest = {
   notes: number;
 };
 
+/** A worker of an Assistant only run handed to workers (claims). */
+export type RunWorker = {
+  worker: string;
+  helper: string;
+  holds: string | null;
+  since: string | null;
+  stalled: boolean;
+  saved: number;
+  characters: number;
+  run_over: boolean;
+};
+
+/** A worker the orchestrator starts, with its one-line prompt. */
+export type WorkerStart = {
+  worker: string;
+  prompt: string;
+};
+
 export type TranslationJob = {
   id: string;
   project_id: string;
@@ -1703,6 +1721,10 @@ export type TranslationJob = {
   batches: TranslationBatch[];
   issues: TranslationIssue[];
   qa_requests?: QaRequest[];
+  role?: "orchestrator" | "translator";
+  next?: string;
+  workers?: RunWorker[];
+  start?: WorkerStart[];
 };
 
 export type ProgressMetric = {
@@ -2440,6 +2462,32 @@ export type RequestPreview = {
   total: number;
   request: PreparedRequest;
   result: RequestResult | null;
+};
+
+/** A request as a worker reads it: without the context fields every
+request of its run shares, which its brief printed once. */
+export type WorkerRequest = {
+  index: number;
+  total: number;
+  id: string;
+  sources: Record<string, string>;
+  fingerprint: string;
+  constraints: Record<string, unknown>;
+  context: Record<string, unknown>;
+};
+
+/** The helper's brief, next, and accept or decline under a worker's name
+(claims): its role, its next move and the request it holds. */
+export type WorkerReply = {
+  run_id: string;
+  role: "worker" | "translator";
+  next: string;
+  worker?: string;
+  saved?: string;
+  brief?: string;
+  guidance?: Record<string, unknown>;
+  request?: WorkerRequest;
+  delivered?: string;
 };
 
 export type PreparedHandoff = {
@@ -3792,6 +3840,7 @@ export type TranslationOrganizeRequest = {
   input_path: string;
   complete?: boolean;
   resend_cold?: boolean;
+  hand_out?: string;
 };
 
 export type RunRequest = {
@@ -3831,6 +3880,8 @@ export type TranslationAcceptRequest = {
   run_id: string;
   batch_id: string;
   input_path: string;
+  worker?: string;
+  then_next?: boolean;
 };
 
 export type TranslationDeclineRequest = {
@@ -3838,6 +3889,29 @@ export type TranslationDeclineRequest = {
   run_id: string;
   batch_id: string;
   reason: string;
+  worker?: string;
+};
+
+/** A worker's brief by its name, with the AI helper it runs on, or the
+reason the session translates the run alone. */
+export type TranslationBriefRequest = {
+  project_id: string;
+  run_id: string;
+  worker?: string;
+  helper?: string;
+  alone?: string;
+};
+
+export type TranslationNextRequest = {
+  project_id: string;
+  run_id: string;
+  worker: string;
+};
+
+export type RunBatchRequest = {
+  project_id: string;
+  run_id: string;
+  batch_id: string;
 };
 
 export type TranslationReviewRequest = {
@@ -4423,6 +4497,15 @@ export type RpcContract = {
   };
   translation_run: { request: RunRequest; response: TranslationJob };
   translation_request: { request: RunRequestChoice; response: RequestPreview };
+  translation_brief: {
+    request: TranslationBriefRequest;
+    response: WorkerReply;
+  };
+  translation_next: { request: TranslationNextRequest; response: WorkerReply };
+  translation_release_request: {
+    request: RunBatchRequest;
+    response: TranslationJob;
+  };
   translation_requests: { request: RunRequest; response: RunRequestState[] };
   translation_results: { request: RunRequest; response: TranslationResults };
   translation_backups: { request: ProjectRequest; response: BackupCatalog };
@@ -4455,11 +4538,11 @@ export type RpcContract = {
   };
   translation_accept: {
     request: TranslationAcceptRequest;
-    response: TranslationJob;
+    response: TranslationJob | WorkerReply;
   };
   translation_decline: {
     request: TranslationDeclineRequest;
-    response: TranslationJob;
+    response: TranslationJob | WorkerReply;
   };
   translation_finish: { request: RunRequest; response: TranslationJob };
   translation_reestimate: { request: RunRequest; response: TranslationJob };

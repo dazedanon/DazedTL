@@ -11,7 +11,7 @@ from pathlib import PurePosixPath
 from .files import digest, project_path, read_json
 from .project import WORK
 from .requests import result_value, scene_list
-from .results import unsent_line
+from .results import left_lines, unsent_line
 
 VERSION = 1
 PLANS = WORK + "/work/plans/"
@@ -94,6 +94,39 @@ EXAMPLE = {
         },
     ],
 }
+
+
+def holders(requests):
+    """The ID of the request of *requests* that holds each unit, by unit ID."""
+    return {unit: row["id"] for row in requests for unit in row["sources"]}
+
+
+def delivered(quoted, holders, states, requests, results):
+    """The translation a run saved for the earlier lines *quoted*, in order,
+    or None unless each has one (DELIVERED): each line is held by a request
+    of the run (*holders*, *requests* by ID) that its record's *states* show
+    accepted, and that request's receipt in *results* translates it, as
+    Guided passes a Live chunk's English on only when every line of it was
+    translated. A Live run sends it with a request that quotes those lines
+    (runner.Runner.delivered), and a worker of a run handed out reads it
+    with the request (claims)."""
+    receipts, lines = {}, []
+    for unit in quoted:
+        holder = holders.get(unit)
+        if holder is None or states[holder]["state"] != "accepted":
+            return None
+        if holder not in receipts:
+            request = requests[holder]
+            value = results.get(request)
+            receipts[holder] = value and (
+                value["translations"],
+                left_lines(request, value),
+            )
+        saved = receipts[holder]
+        if not saved or unit in saved[1] or not saved[0][unit].strip():
+            return None
+        lines.append(saved[0][unit])
+    return lines
 
 
 def _named(problem, identities):

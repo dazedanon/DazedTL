@@ -5,7 +5,7 @@ worker, which helpers may take a piece one of them declined, and whether
 the work went one piece at a time.
 
 Text QA's reviewers (util.qa) and an Assistant only run's translators
-(dazedtl.translation.hand_out) hold their pieces by these rules, each in a
+(dazedtl.translation.claims) hold their pieces by these rules, each in a
 record of its own: a map of each worker's record by name, and on each piece
 its holder, `assigned_to` since `assigned_at`, and the helpers that declined
 it, `declined_helpers`. A worker is any session that names itself; this

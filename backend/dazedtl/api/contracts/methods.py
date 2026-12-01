@@ -120,6 +120,7 @@ from dazedtl.api.contracts.translation import (
     TranslationState,
     UpdateTask,
     WordSpacing,
+    WorkerReply,
 )
 from dazedtl.api.contracts.workspace import (
     AppState,
@@ -415,6 +416,8 @@ class TranslationOrganizeRequest(TypedDict):
     input_path: str
     complete: NotRequired[bool]
     resend_cold: NotRequired[bool]
+    # The policy that hands an Assistant only run's requests to workers.
+    hand_out: NotRequired[str]
 
 
 class RunRequest(TypedDict):
@@ -455,6 +458,9 @@ class TranslationAcceptRequest(TypedDict):
     run_id: str
     batch_id: str
     input_path: str
+    # The worker saving it, and whether to print its next request.
+    worker: NotRequired[str]
+    then_next: NotRequired[bool]
 
 
 class TranslationDeclineRequest(TypedDict):
@@ -462,6 +468,30 @@ class TranslationDeclineRequest(TypedDict):
     run_id: str
     batch_id: str
     reason: str
+    worker: NotRequired[str]
+
+
+class TranslationBriefRequest(TypedDict):
+    """A worker's brief by its name, with the AI helper it runs on, or the
+    reason the session translates the run alone."""
+
+    project_id: str
+    run_id: str
+    worker: NotRequired[str]
+    helper: NotRequired[str]
+    alone: NotRequired[str]
+
+
+class TranslationNextRequest(TypedDict):
+    project_id: str
+    run_id: str
+    worker: str
+
+
+class RunBatchRequest(TypedDict):
+    project_id: str
+    run_id: str
+    batch_id: str
 
 
 class TranslationReviewRequest(TypedDict):
@@ -1035,6 +1065,12 @@ METHODS: dict[str, Method] = {
     "translation_organize": Method(TranslationOrganizeRequest, TranslationJob),
     "translation_run": Method(RunRequest, TranslationJob, refresh=False),
     "translation_request": Method(RunRequestChoice, RequestPreview, refresh=False),
+    # A run's requests handed to workers (translation/claims).
+    "translation_brief": Method(TranslationBriefRequest, WorkerReply, refresh=False),
+    "translation_next": Method(TranslationNextRequest, WorkerReply, refresh=False),
+    "translation_release_request": Method(
+        RunBatchRequest, TranslationJob, refresh=False
+    ),
     "translation_requests": Method(RunRequest, list[RunRequestState], refresh=False),
     "translation_results": Method(RunRequest, TranslationResults, refresh=False),
     "translation_backups": Method(ProjectRequest, BackupCatalog, refresh=False),
@@ -1060,8 +1096,12 @@ METHODS: dict[str, Method] = {
     ),
     "translation_start": Method(TranslationStartRequest, TranslationJob),
     "translation_stop": Method(TranslationStopRequest, TranslationJob),
-    "translation_accept": Method(TranslationAcceptRequest, TranslationJob),
-    "translation_decline": Method(TranslationDeclineRequest, TranslationJob),
+    "translation_accept": Method(
+        TranslationAcceptRequest, TranslationJob | WorkerReply
+    ),
+    "translation_decline": Method(
+        TranslationDeclineRequest, TranslationJob | WorkerReply
+    ),
     "translation_finish": Method(RunRequest, TranslationJob),
     # A waiting estimate priced again or prepared again with current settings.
     "translation_reestimate": Method(RunRequest, TranslationJob),

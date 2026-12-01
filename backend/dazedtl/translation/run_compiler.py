@@ -16,7 +16,15 @@ from dazedtl.settings.execution import worker_secret
 from dazedtl.settings.language_pair import run_source
 from dazedtl.storage import write_json
 
-from . import census, name_codes, organize, progress_report, skill_users, unit_results
+from . import (
+    census,
+    claims,
+    name_codes,
+    organize,
+    progress_report,
+    skill_users,
+    unit_results,
+)
 from .compilation import batch_sources, compile_requests
 from .files import evidence, project_path, read_json, verify_evidence
 from .jobs import RunStore, now
@@ -377,6 +385,10 @@ def _organize(engine, workspace, job, plan, progress):
         if frozen.get("delivered") == organize.DELIVERED
         and frozen["configuration"]["mode"] != "agent"
         else None,
+        # An Assistant only run handed to workers keeps what its claims
+        # need, and the lines each request quotes, whose saved English a
+        # worker reads with it.
+        handed=claims.planned(frozen, units, value, preceding),
     )
     return {"run": run, "summary": summary}
 
@@ -392,6 +404,7 @@ def compile_run(
     reused=None,
     converted=None,
     preceding=None,
+    handed=None,
 ):
     """Compiles the source plan into a new run and returns its ID. A run that
     finishes another run's declined requests quotes only what has no saved
@@ -402,7 +415,10 @@ def compile_run(
     it writes itself (organize.unsent), which its export writes, and
     ``preceding`` the earlier lines each request quotes (organize.layout),
     whose delivered translation its Live run sends with it
-    (organize.DELIVERED)."""
+    (organize.DELIVERED), and ``handed`` what a run whose requests go to
+    workers keeps (claims.planned).
+
+    A new run replaces an older run's claims (claims.organized)."""
     project_id, root, selected = (
         job["project_id"],
         Path(plan["source"]),
@@ -522,6 +538,9 @@ def compile_run(
         value["converted"] = converted
     if finishes:
         value.update(label="Declined requests", finishes=finishes)
+    if handed:
+        value.update(handed)
     run = store.create(project_id, value, estimate)
+    claims.organized(workspace, project_id, run)
     progress_report.refresh(workspace, project_id, engine, value)
     return run["id"]

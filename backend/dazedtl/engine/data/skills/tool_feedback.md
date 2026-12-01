@@ -8,7 +8,7 @@ The user posts it in DazedTL's Discord, where other users read it too, so it hol
 - The problems that cost the most time, tokens or quality first. Leave out problems of the game itself that no tool could solve, and slips of your own that DazedTL could not have prevented.
 - Count problems met earlier in this translation too: read what the game's assistant notes and your status notes say went wrong, when they exist.
 - When nothing went wrong, say so in How it went and write None in the other parts.
-</cover>
+{{RUNS}}</cover>
 
 <never>
 - Game text beyond a few words: name the file, map, event or plugin instead of quoting its lines.

@@ -10,8 +10,9 @@ game's Japanese as source units and organize them into a run, with
 --complete saying they cover all of it, as an API run needs, and --miss ID
 leaving out the unit with that ID, as an extractor that misses a line players
 read), translate
-[--requests N] (answer the run's requests in order, the first N only when
-given), write (write every saved translation into the game, checking that
+[--requests N] (as the run's orchestrator, start the workers run names and
+answer as each one the requests it is handed, the first N only when given),
+write (write every saved translation into the game, checking that
 the choice labels and help markers the game finds by their Japanese stay),
 images (index the game's images and investigate them, recommending each
 whose file name starts with text_), archived-images (decode a WOLF game's
@@ -56,6 +57,7 @@ import hashlib
 import io
 import json
 import re
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -66,6 +68,10 @@ from PIL import Image
 
 # The engine's helpers, for the WolfDawn build bundled for this system.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "backend/dazedtl/engine"))
+
+# The input every organize command the orchestrator's prompt prints carries
+# (translation/claims organize_command).
+HAND_OUT = "worker-runs-v1"
 
 JAPANESE = re.compile(r"[぀-ヿ一-鿿]")
 # Japanese punctuation, such as 「」 or ！？: the starting prompt has an
@@ -720,7 +726,12 @@ class Assistant:
             encoding="utf-8",
         )
         organized = self.helper(
-            "organize", "--input", f"{WORK}/source-units.json", "--complete"
+            "organize",
+            "--input",
+            f"{WORK}/source-units.json",
+            "--complete",
+            "--hand-out",
+            HAND_OUT,
         )
         self.remember(run=organized.get("run", organized)["id"])
         self.translate(phase=False)
@@ -968,7 +979,15 @@ class Assistant:
             json.dumps({"version": 1, "units": self.units(miss)}, ensure_ascii=False),
             encoding="utf-8",
         )
-        command = ["organize", "--input", f"{WORK}/source-units.json"]
+        # As the orchestrator's prompt organizes, handing the requests to
+        # workers.
+        command = [
+            "organize",
+            "--input",
+            f"{WORK}/source-units.json",
+            "--hand-out",
+            HAND_OUT,
+        ]
         if not complete:
             organized = self.helper(*command)
         else:
@@ -1006,31 +1025,66 @@ class Assistant:
         self.remember(run=organized.get("run", organized)["id"])
 
     def translate(self, requests=None, phase=True):
-        """Answers the run's requests without a saved translation, reporting
-        the translation phase first unless `phase` is false."""
+        """Translates the run as an orchestrator does, reporting the
+        translation phase first unless `phase` is false: asks run for the
+        workers to start and works as each through the line run prints for
+        it, the first `requests` requests only when given; returns the run."""
         if phase:
             self.report("translation")
         run = self.remembered()["run"]
-        index, total = 0, 1
-        while index < total and (requests is None or index < requests):
-            out = self.work / f"request-{index}.json"
-            self.helper(
-                "request", "--run", run, "--index", str(index), "--output", str(out)
-            )
-            reply = json.loads(out.read_text(encoding="utf-8"))
-            total, request = reply["total"], reply["request"]
-            # Organizing again keeps the translations of unchanged requests.
-            if request.get("accepted") or reply.get("result"):
-                index += 1
-                continue
+        left = requests
+        reply = self.helper("run", "--run", run)
+        if reply.get("role") != "orchestrator":
+            raise SystemExit(f"run names no orchestrator: {reply.get('next')}")
+        while reply.get("start") and left != 0:
+            for start in reply["start"]:
+                left = self.worker(start["prompt"], left)
+                if left == 0:
+                    break
+            reply = self.helper("run", "--run", run)
+        return reply
+
+    def printed(self, text, word):
+        """The helper arguments of the command in backticks in *text* whose
+        subcommand is *word*, after the project the helper command names."""
+        for command in re.findall(r"`([^`]+)`", text):
+            parts = shlex.split(command)
+            if "--project" in parts:
+                parts = parts[parts.index("--project") + 2 :]
+                if parts and parts[0] == word:
+                    return parts
+        raise SystemExit(f"No {word} command in: {text}")
+
+    def worker(self, prompt, left):
+        """Works as the worker *prompt* starts: runs its brief, then
+        translates each request a reply prints and saves it with the accept
+        command the reply gives, which prints the next, until a reply says
+        to stop or `left` requests are saved; returns how many are left."""
+        result = subprocess.run(
+            [*self.command, *self.printed(prompt, "brief")],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            check=False,
+        )
+        if result.returncode:
+            # A worker its brief refuses, as when no request waits for it,
+            # stops at once.
+            return left
+        reply = json.loads(result.stdout)
+        guidance = reply.get("guidance") or {}
+        while "request" in reply and left != 0:
+            request = reply["request"]
             # A line whose name codes the request shows as names is answered
             # with the names, as a model reading them writes it.
-            shown = request["context"].get("actor_names", {})
+            shown = {**guidance, **request["context"]}.get("actor_names", {})
             translations = {
                 key: named(self.answer(key, value), shown.get(key, {}).get("codes", {}))
                 for key, value in request["sources"].items()
             }
-            receipt = self.work / f"receipt-{index}.json"
+            accept = self.printed(reply["next"], "accept")
+            receipt = self.game / accept[accept.index("--input") + 1]
+            receipt.parent.mkdir(parents=True, exist_ok=True)
             receipt.write_text(
                 json.dumps(
                     {
@@ -1041,17 +1095,13 @@ class Assistant:
                 ),
                 encoding="utf-8",
             )
-            self.helper(
-                "accept",
-                "--run",
-                run,
-                "--batch",
-                request["id"],
-                "--input",
-                receipt.relative_to(self.game).as_posix(),
+            if left is not None:
+                left -= 1
+            # A worker asked for no more stops after saving its last.
+            reply = self.helper(
+                *(part for part in accept if left != 0 or part != "--next")
             )
-            index += 1
-        return self.helper("run", "--run", run)
+        return left
 
     def write(self, whole=False):
         self.report("injection")

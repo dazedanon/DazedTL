@@ -4,8 +4,9 @@ copies or saves to post in DazedTL's Discord.
 
 This module owns it whole. `closing` ends each method's last assistant task
 with the helper's `feedback` command, which prints `show`: the one
-instruction, engine/data/skills/tool_feedback.md, rendered with the limit
-and commands, and any feedback saved before. `save` checks what a program
+instruction, engine/data/skills/tool_feedback.md, rendered with the limit,
+the commands and what DazedTL's records say of how the translation's
+requests were shared out among workers, and any feedback saved before. `save` checks what a program
 can tell is private or malformed and saves the rest as PATH, which `read`
 gives the app. PATH sits in `.dazedtl/`, which the game's Git ignores but
 for a few shared files (util/paths GAME_TOOL_GITIGNORE_BLOCK), and which no
@@ -66,15 +67,25 @@ def closing(command):
     )
 
 
-def show(root, command):
+def show(root, command, runs=()):
     """The instruction for the helper's `feedback` command, given that
-    command, and the feedback saved before, if any."""
+    command and what DazedTL's records say of each Assistant only run's
+    workers (claims.feedback), and the feedback saved before, if any."""
     text = load_clipboard_skill("tool_feedback.md")
     for name, value in (
         ("LIMIT", f"{LIMIT:,}"),
         ("DRAFT", DRAFT),
         ("SAVE", f"{command} --input {DRAFT}"),
         ("SHOW", command),
+        (
+            "RUNS",
+            "- How the translation's requests were shared out, which DazedTL"
+            " recorded as: "
+            + " ".join(runs)
+            + " Say so in How it went, in your own words.\n"
+            if runs
+            else "",
+        ),
     ):
         text = text.replace("{{" + name + "}}", value)
     saved = read(root)

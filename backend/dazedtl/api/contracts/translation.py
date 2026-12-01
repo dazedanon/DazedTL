@@ -115,6 +115,28 @@ class QaRequest(TypedDict):
     notes: int
 
 
+class RunWorker(TypedDict):
+    """A worker of an Assistant only run handed to workers (claims)."""
+
+    worker: str
+    # The AI helper it runs on, whose declines it shares.
+    helper: str
+    # The request it holds, since when, and whether it stopped answering.
+    holds: str | None
+    since: str | None
+    stalled: bool
+    saved: int
+    characters: int
+    run_over: bool
+
+
+class WorkerStart(TypedDict):
+    """A worker the orchestrator starts, with its one-line prompt."""
+
+    worker: str
+    prompt: str
+
+
 class TranslationJob(TypedDict):
     id: str
     project_id: str
@@ -162,6 +184,13 @@ class TranslationJob(TypedDict):
     batches: list[TranslationBatch]
     issues: list[TranslationIssue]
     qa_requests: NotRequired[list[QaRequest]]
+    # Only from the helper's run, accept and decline of an Assistant only
+    # run: who the caller is and its next move, and for the orchestrator of
+    # a run handed to workers its workers and those to start (claims).
+    role: NotRequired[Literal["orchestrator", "translator"]]
+    next: NotRequired[str]
+    workers: NotRequired[list[RunWorker]]
+    start: NotRequired[list[WorkerStart]]
 
 
 class ProgressMetric(TypedDict):
@@ -1019,6 +1048,37 @@ class RequestPreview(TypedDict):
     total: int
     request: PreparedRequest
     result: RequestResult | None
+
+
+class WorkerRequest(TypedDict):
+    """A request as a worker reads it: without the context fields every
+    request of its run shares, which its brief printed once."""
+
+    index: int
+    total: int
+    id: str
+    sources: dict[str, str]
+    fingerprint: str
+    constraints: dict[str, object]
+    context: dict[str, object]
+
+
+class WorkerReply(TypedDict):
+    """The helper's brief, next, and accept or decline under a worker's name
+    (claims): its role, its next move and the request it holds."""
+
+    run_id: str
+    role: Literal["worker", "translator"]
+    next: str
+    worker: NotRequired[str]
+    # The request accept saved.
+    saved: NotRequired[str]
+    brief: NotRequired[str]
+    # The context fields every request of the run shares, printed once.
+    guidance: NotRequired[dict[str, object]]
+    request: NotRequired[WorkerRequest]
+    # The English saved for the earlier lines the request quotes.
+    delivered: NotRequired[str]
 
 
 class PreparedHandoff(TypedDict):

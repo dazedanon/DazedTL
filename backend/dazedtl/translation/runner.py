@@ -19,7 +19,7 @@ from dazedtl.storage import write_json
 from .batch_refusals import advance, outline, started
 from .files import digest, read_json
 from .jobs import finished_message, unsaved_message
-from .organize import DELIVERED
+from .organize import DELIVERED, delivered, holders
 from .refusals import (
     MESSAGE as REFUSAL_MESSAGE,
 )
@@ -31,7 +31,7 @@ from .refusals import (
     refused,
 )
 from .requests import delivered_params, from_provider, provider_sources
-from .results import Results, kept, left_lines
+from .results import Results, kept
 
 # A Batch collection accepts thousands of responses in one pass, and each save
 # rewrites the whole record, so it saves at most this often and once at the
@@ -181,39 +181,18 @@ class Runner:
 
     def delivered(self, identity):
         """The translation this run delivered for the earlier lines a request
-        quotes (organize.DELIVERED), in order, or None unless each has one,
-        as Guided passes a Live chunk's English on only when every line of it
-        was translated: each line is held by a request accepted before it,
-        since Live sends its requests in plan order, and its receipt
-        translates it. It joins the
+        quotes (organize.delivered): each is held by a request accepted
+        before it, since Live sends its requests in plan order. It joins the
         request only at send time, so the request's fingerprint and compiled
         payload stay the bytes the user approved."""
         quoted = self.preceding.get(identity)
         if not quoted:
             return None
         if self.holders is None:
-            self.holders = {
-                unit: row["id"]
-                for row in self.plan["requests"]
-                for unit in row["sources"]
-            }
-        receipts, lines = {}, []
-        for unit in quoted:
-            holder = self.holders.get(unit)
-            if holder is None or self.job["states"][holder]["state"] != "accepted":
-                return None
-            if holder not in receipts:
-                request = self.requests[holder]
-                value = self.results.get(request)
-                receipts[holder] = value and (
-                    value["translations"],
-                    left_lines(request, value),
-                )
-            saved = receipts[holder]
-            if not saved or unit in saved[1] or not saved[0][unit].strip():
-                return None
-            lines.append(saved[0][unit])
-        return lines
+            self.holders = holders(self.plan["requests"])
+        return delivered(
+            quoted, self.holders, self.job["states"], self.requests, self.results
+        )
 
     def accept(self, identity, response):
         request = self.requests[identity]

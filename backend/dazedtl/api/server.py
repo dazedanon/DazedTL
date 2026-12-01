@@ -1119,6 +1119,7 @@ def routes(app):
         "compile",
         "organize",
         "run",
+        "brief",
         "request",
         "requests",
         "results",
@@ -1142,6 +1143,15 @@ def routes(app):
             getattr(app.translation, name),
             lambda value, _params: value,
         )
+    # A worker's next request, and a request a worker holds handed back.
+    methods["translation_next"] = (
+        app.translation.next_request,
+        lambda value, _params: value,
+    )
+    methods["translation_release_request"] = (
+        app.translation.release_request,
+        lambda value, _params: value,
+    )
     for name in ("state", "list", "update", "preview"):
         methods["images_" + name] = (
             getattr(app.images, name),

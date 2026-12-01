@@ -38,6 +38,7 @@ from dazedtl.storage import write_bytes, write_json
 from . import (
     backups,
     checkpoint_records,
+    claims,
     delivery,
     exchange,
     hook_probes,
@@ -852,7 +853,7 @@ class Translation:
             opening = f"Official update {json.dumps(update, ensure_ascii=False)} is applied to this game. Translate the text it added or changed and deliver a verified local patch again using Len's maintained game-translation skills."
             resume = f"""
 
-Game update: preparation is done and the update keeps it, so after step 1's state read continue from step 4, without checking the untouched game, recording the original, setting up Git, running the canary or investigating again. Run census again, since the scope is now the new version's text. Reuse your extractor and injector in .dazedtl/len-method/work, adapting them to anything the update changed, extract the updated game's units with current source mappings and run organize --complete: requests whose lines and context are unchanged keep their translations, so only new and changed requests are left. {approval} Then {"translate its images as step 9 says, " if images else ""}inject, run QA and the playtest, run the probes where the patch carries a BepInEx plugin, look at the updated build with launch-check --step final, package the patch and give tool feedback, as steps {injection} to {feedback} say. Of screen proof's points, step {qa} takes 2 and 3 again, and step 4 takes 1 only where the update changed a font or a layout."""
+Game update: preparation is done and the update keeps it, so after step 1's state read continue from step 4, without checking the untouched game, recording the original, setting up Git, running the canary or investigating again. Run census again, since the scope is now the new version's text. Reuse your extractor and injector in .dazedtl/len-method/work, adapting them to anything the update changed, extract the updated game's units with current source mappings and run {claims.organize_command(complete=True)}: requests whose lines and context are unchanged keep their translations, so only new and changed requests are left. {approval} Then {"translate its images as step 9 says, " if images else ""}inject, run QA and the playtest, run the probes where the patch carries a BepInEx plugin, look at the updated build with launch-check --step final, package the patch and give tool feedback, as steps {injection} to {feedback} say. Of screen proof's points, step {qa} takes 2 and 3 again, and step 4 takes 1 only where the update changed a font or a layout."""
             first = "extraction"
         return f"""{pair_note(source, target)}{opening}
 
@@ -886,8 +887,8 @@ After a connection failure, inspect state and the relevant run before retrying a
 2. Before modifying runtime game files yourself, run operation record_original and wait for its saved job to complete. DazedTL keeps the original game's files in the game's own Git repository, under refs/dazedtl/originals, and records them itself before its first write to the game. Do not create full workspace copies, timestamped checkpoint directories or ZIPs inside .dazedtl. Keep existing older backups in .dazedtl/backups; never manually edit or prune them. Investigate the engine and adapt Len's tools in .dazedtl/len-method/work. RPG Maker uses operation rpgmaker_prepare, which also installs or takes out GameUpdate, Forge and TL Inspector as the project's options choose. For VX Ace it first converts Data into ace_json, the files you translate and write, and sets an archive beside Game.exe aside in .dazedtl/ace, since the game reads nothing else while it is there. For {gameupdate_engine_names("and")}, run operation gameupdate, which installs GameUpdate so players can update the patch, or takes it out when the options leave it out; GameUpdate copies the patch over the game and takes out a WOLF game's Data.wolf, so ship WOLF data loose in Data, never a repacked Data.wolf. Other engines keep their native preparation and byte-preservation rules.
 3. Prepare a complete runtime patch-file manifest and establish Git through operation git_setup, supplying the actual game version, manifest, and untranslated-source attestation after inspecting the game. Existing baselines and branches must be reused. Never place {target} on original. DazedTL records the prepared game's files in Git too, for source mappings. Do not invent a source release number; use {UNVERSIONED} when no official label exists. That label is a placeholder: ask the user for the game's version before the game is first published, and once they give it, correct the label with operation relabel_version and that version, which rewords the commits that carry it, keeps every checkpoint and saved record in step and never pushes. If it reports published branches that now need a force-push, tell the user and leave that to them. Then prove the delivery path with the skill's canary before bulk translation: write a few strings the game shows as soon as it is open, such as its title and title menu, through the real injection path, verify that they read back from the installed files and survive the engine's round trip, and while they are installed run launch-check --step canary with --text for each. Open the picture it saves and record with --looked each text you read in it, or --looked with none; the window's title is reported and shows none of them. Judge what it reports: fix a delivery that doesn't reach the game and look again; after the second look, tell the user what you couldn't fix or DazedTL couldn't look at, and go on. Then restore the game byte for byte, checked against hashes saved before the canary.
 4. Complete the shared setup investigation. Keep glossary, context and voice guidance in their shared files; preserve user edits. Record what runtime substitutions stand for, such as \\N[1] or \\V[3] or the engine's equivalents, in game.md, which every request carries. Then run census, which counts every piece of {source} text in the original game itself, and wait for its run. What it counts is the scope: every map, event, scene, database entry, script and plugin the game loads, including ones that look unused; it leaves out plugins the game's plugin list turns off or lists again. Never leave text out because of its content; scope is not yours to decide. If census lists archives it can't read, decode them with Len's tools into a folder in the game and run census --decoded <folder>. Then, before extraction, take {measure}: its numbers are the widths step {injection} fits to, and the room it finds for a label or a name is the max_characters of its units at step 5.
-5. Write Len's extractor for this engine as code and save everything in scope as source units in the format units-format prints: one unit per message the player reads at once, with lines the engine stores separately, such as RPG Maker's consecutive 401 commands, joined by newlines; IDs your injector maps back, scene and group keys in play order, each line's kind, the speaker the engine's own evidence names (nameplates, face or speaker codes) or null, and literal protected tokens and layout bounds. Make each scene one whole event or conversation as the player plays it, such as an event page or a dialogue controller, never one of its blocks, and its group the file or area it plays in, since organize keeps a scene's lines together. Accept also refuses a line that changes its source's backslash control codes, such as \\C[2], or the scopes they open and close, as Guided does, whether a unit lists them or not, and one that changes a name in a code's argument, such as \\fn[...] or \\SE[...]; only a ruby may be translated or left out. Never inherit the previous speaker or infer identity or gender from speech style; unknown speakers are valid. Apart from requests you translate or review yourself, move game text only with scripts: never paste, retype, summarize or quote {source} or translated game text in your replies or in files you write by hand. Run organize --input <project-relative units file>, adding --complete once the units cover the census, as API estimates require. It groups the lines into requests, compiles the run and replies with counts; when it names text that isn't extracted, fix the extractor and organize again, using the locations in census-uncovered.json. Extract too the lines its coverage counts as unsent, which hold Japanese punctuation but no letters, such as 「……」 or ！？, and which census-uncovered.json lists under unsent until units hold them; DazedTL writes them itself without a request, as Guided does. Text players never see, such as file names, internal names, comments, script code and another language's translation table, can be set aside only by rules in .dazedtl/len-method/work/scope-rules.json: version 1, rules of kind, field and reason (asset_name, identifier, comment, script_code, not_displayed or other_language), each optionally limited to files matching a path pattern (file) or to exact runs (values), such as a script format's {source} command words. Dialogue, choices and names in formats DazedTL reads itself can't be set aside, nor can comment lines a game's plugins show players, such as RPG Maker choice help (field {HELP_SEGMENT}): extract each comment's lines as one unit and leave the marker line above them as the game wrote it, since the plugin finds them by it. Keep the units file unchanged while its run is in use. Each request carries up to 8 lines played just before it in its scene and group as context, never across a field table, so units need no scene or line notes.
-6. Assistant only: read request --run <id> --index <n>, translate with your own session using every context field, perform the source-checked dialogue pass, and save a JSON receipt with request_sha256 and translations. Use accept --run <id> --batch <id> --input <project-relative receipt>. If you won't translate a request, run decline --run <id> --batch <id> --reason <one line without game text> instead of softening, shortening or leaving out lines, and go on with the next; declining is the only way not to translate something, and its lines stay in scope. When only declined requests remain, don't report them as a blocker: Progress shows them to the user, who has another model translate them. Report next_action as waiting for the declined lines, finish all independent work, then wait with run --run <id> --wait <minutes> until they are saved. DazedTL makes no translation API calls in this mode unless the user approves one for declined lines. Follow the user's delegation instructions.
+5. Write Len's extractor for this engine as code and save everything in scope as source units in the format units-format prints: one unit per message the player reads at once, with lines the engine stores separately, such as RPG Maker's consecutive 401 commands, joined by newlines; IDs your injector maps back, scene and group keys in play order, each line's kind, the speaker the engine's own evidence names (nameplates, face or speaker codes) or null, and literal protected tokens and layout bounds. Make each scene one whole event or conversation as the player plays it, such as an event page or a dialogue controller, never one of its blocks, and its group the file or area it plays in, since organize keeps a scene's lines together. Accept also refuses a line that changes its source's backslash control codes, such as \\C[2], or the scopes they open and close, as Guided does, whether a unit lists them or not, and one that changes a name in a code's argument, such as \\fn[...] or \\SE[...]; only a ruby may be translated or left out. Never inherit the previous speaker or infer identity or gender from speech style; unknown speakers are valid. Apart from requests you translate or review yourself, move game text only with scripts: never paste, retype, summarize or quote {source} or translated game text in your replies or in files you write by hand. Run {claims.organize_command()}, adding --complete once the units cover the census, as API estimates require. It groups the lines into requests, compiles the run and replies with counts; when it names text that isn't extracted, fix the extractor and organize again, using the locations in census-uncovered.json. Extract too the lines its coverage counts as unsent, which hold Japanese punctuation but no letters, such as 「……」 or ！？, and which census-uncovered.json lists under unsent until units hold them; DazedTL writes them itself without a request, as Guided does. Text players never see, such as file names, internal names, comments, script code and another language's translation table, can be set aside only by rules in .dazedtl/len-method/work/scope-rules.json: version 1, rules of kind, field and reason (asset_name, identifier, comment, script_code, not_displayed or other_language), each optionally limited to files matching a path pattern (file) or to exact runs (values), such as a script format's {source} command words. Dialogue, choices and names in formats DazedTL reads itself can't be set aside, nor can comment lines a game's plugins show players, such as RPG Maker choice help (field {HELP_SEGMENT}): extract each comment's lines as one unit and leave the marker line above them as the game wrote it, since the plugin finds them by it. Keep the units file unchanged while its run is in use. Each request carries up to 8 lines played just before it in its scene and group as context, never across a field table, so units need no scene or line notes.
+6. Assistant only: you are this translation's orchestrator, and its requests go to workers, each a subagent you start: translate none of them yourself. After organize, and whenever a worker ends, run run --run <id>: its next says how many workers to start, and start gives each worker's one-line prompt, which you give that worker as written, changing nothing. Start them to run beside each other, or one after another when you can't run subagents at the same time, and do what run says next. Each worker translates and saves the requests DazedTL hands it, declines the ones it won't translate, and ends with one line saying how many it saved and declined. When only declined requests remain, don't report them as a blocker: Progress shows them to the user, who has them translated another way. Report next_action as waiting for the declined lines, finish all independent work, then wait with run --run <id> --wait <minutes> until they are saved. DazedTL makes no translation API calls in this mode unless the user approves one for declined lines. The user's instructions decide whether other agents take part: when the user tells you to work alone, or you can't start subagents at all, run brief --run <id> --alone "<the user's words, or why you can't>" instead, and translate the run yourself as it prints.
 7. Live API or API Batch: if no API connection is saved, finish all independent work first, then ask the user to add one in DazedTL's Settings. Inspect the run and its quote with run --run <id>; don't read requests merely to check them. Only the user approves spending, with the button on DazedTL's Progress tab, which starts the run; you can't start a run they haven't approved there. Tell them the estimate is ready there and report that as the progress blocker, finish all independent work, then wait with run --run <id> --wait <minutes> until it starts. Each new organize or compile replaces the estimate waiting for approval, so prepare one only when its inputs or the API settings changed. DazedTL runs the job; while it works, continue independent work such as images and fitting or injection tools. To wait, use run --run <id> --wait <minutes>, which returns when the run finishes or changes state, with a command timeout longer than the wait, instead of polling repeatedly. Resume saved jobs the user approved with start --run <id>. If the connection cannot run Batch, or a Batch run fails, prepare a Live quote for the remaining work and ask the user to approve it; never replace Batch with Live silently. Reconcile uncertain submissions before any retry; use attach-batch only with the matching provider job ID. Prepare a new remaining-work quote for failed requests. Do not ask the user to return to the app or copy another prompt at routine phase boundaries.
 8. Save translation records and report progress after each saved milestone, before waits, and at least every ten minutes. Use progress --input <project-relative report> for the maintained Len progress format. Routine progress reporting is lightweight. DazedTL saves your changes to the game in its Git history itself, as checkpoints: each operation that writes the game, each progress report for the phase you were in and each run's end. Don't commit them yourself. Keep detailed evidence in status.md. Translation counts, source-checked review, images, injection, runtime QA and packaging are separate. Check every accepted line mechanically with scripts: IDs, protected tokens, layout bounds and untranslated text. Review accepted requests with review only after actually checking them, and any qa_notes they carry, against the {source}; review the ones you are willing to read, record the rest as not reviewed in status.md, and go on. Preserve intentional ambiguity in the translation; retain any unresolved blocker in status.md. Fingerprints are evidence, not counters to fabricate. For a correction, include the current result_sha256 as replaces_sha256 in the receipt and use accept again. It archives the previous result and invalidates affected review/QA; ordinary retries cannot overwrite accepted translations.{images}
 {injection}. Get the translations with results --run <id>, which writes them by line ID to a file, and inject from that file with scripts. For RPG Maker, first measure the game's message and help windows as text-fitting describes (width, faceWidth, listWidth, noteWidth, messageRows), then confirm the widths you find on screen. {layout} For VX Ace, which that check can't play, use the widths screen proof measured at step 4, since its scripts often change the stock windows' {ace_widths}. Then write all five confirmed widths as JSON and save that file's project-relative path as widths with operation line_widths, which also fits text you wrote earlier to them, and put each message's lines in the commands that held its {source}, stage translated JSON and use operation write_rpgmaker with matching source, translated and output paths (or with backup_id, a commit of refs/dazedtl/originals or a backup from backups, naming the saved original the source path is read from). This preserves _original, refuses unsafe structural remapping and fits the text to the saved Line widths, laying each message out over its own commands, so don't wrap it yourself; shorten the text its result lists under misfits, which a window of fixed height cuts off, join the words of each plugin command or note tag it lists under split_commands as the helper's word-spacing describes, and write that file again. After an official source update, use rebase_rpgmaker with the current expected_original_commit when old metadata needs rebasing; it requires source bytes matching that exact original-branch file. Ordinary corrections keep their existing {source}. Other engines retain native source/injection sidecars, fit using the actual engine/renderer and use their own verified reconstruction tools. Record unresolved extraction explicitly. {launch_gate.PROOF_CHANGE}
@@ -1481,6 +1482,7 @@ Additional project instructions:
         finishes=None,
         method=None,
         resend_cold=False,
+        hand_out=None,
     ):
         """Starts the operation that compiles a run. Only drafts, ownership
         and the settings the run freezes are read here: compiling, pricing and
@@ -1490,7 +1492,8 @@ Additional project instructions:
         does a Manual project's (*method* MANUAL), which runs in it whatever
         mode Assistant-led saved. An organize with *resend_cold* sends again
         the lines a request sent without the lines before them
-        (unit_results.COLD)."""
+        (unit_results.COLD), and one with *hand_out* hands an Assistant only
+        run's requests to workers (claims)."""
         if self.jobs.running(project_id, "operation"):
             # An assistant whose command timed out may organize again.
             preparing = next(
@@ -1579,6 +1582,10 @@ Additional project instructions:
                 # Lines a request sent without the lines before them are
                 # packed again; an organize frozen without it keeps them.
                 frozen["resend"] = unit_results.COLD
+            # An Assistant only run's requests go to workers only when the
+            # organize command says so, as the orchestrator's prompt's do; a
+            # run frozen without the policy is the session's.
+            frozen.update(claims.frozen(cfg["mode"], hand_out))
         job = self.jobs.store.create(
             project_id,
             {
@@ -1625,16 +1632,21 @@ Additional project instructions:
             batch_provider = self.engine.batch_supported(cfg)
         return cfg, batch_provider
 
-    def organize(self, project_id, input_path, complete=False, resend_cold=False):
+    def organize(
+        self, project_id, input_path, complete=False, resend_cold=False, hand_out=None
+    ):
         """Starts compiling a run from the lines Len's extractor saved, so the
         assistant never reads or rewrites the game's text to group it; the
         helper waits for the run. With *resend_cold*, the lines a request
         sent without the lines before them are translated again with them
-        (unit_results.cold)."""
+        (unit_results.cold); with *hand_out*, the policy the orchestrator's
+        prompt names, an Assistant only run's requests go to workers
+        (claims)."""
         if type(complete) is not bool:
             raise ValueError("Say whether the line inventory is complete.")
         if type(resend_cold) is not bool:
             raise ValueError("Say whether to send cold lines again.")
+        claims.frozen("agent", hand_out)
         _record, project = self.project(project_id)
         if project.read()["options"]["mode"] != "agent" and not complete:
             raise ValueError(
@@ -1645,6 +1657,7 @@ Additional project instructions:
             "organize",
             {"input_path": input_path, "complete": complete},
             resend_cold=resend_cold,
+            hand_out=hand_out,
         )
 
     def organize_manual(self, project_id, input_path, mode):
@@ -1786,12 +1799,52 @@ Additional project instructions:
             verify_compilation(self.engine, self.workspace, project_id, plan, index)
 
     def run(self, project_id, run_id):
+        """The run as its view, and for an Assistant only run who the caller
+        is and its next move (claims)."""
         self.jobs.reconcile()
         job = self.jobs.store.record(run_id, project_id)
         waiting = job["status"] == "ready" and job["quote"] is not None
         return self.jobs.store.view(
             job, self.jobs.store.newest_estimate(project_id) if waiting else ""
+        ) | claims.report(
+            self.jobs.store, job, helper_command(self.workspace, project_id)
         )
+
+    def brief(self, project_id, run_id, worker=None, helper=None, alone=None):
+        """The helper's `brief --run`: a worker's rules, what every request of
+        its run shares and its first request, or with *alone* the rules the
+        session translates the run by itself (claims)."""
+        job = self.jobs.store.record(run_id, project_id)
+        return claims.brief(
+            self.jobs.store,
+            job,
+            lambda: self.jobs.store.load(run_id, project_id)[1],
+            helper_command(self.workspace, project_id),
+            worker=worker,
+            helper=helper,
+            alone=alone,
+        )
+
+    def next_request(self, project_id, run_id, worker):
+        """The helper's `next --run --worker`: the worker's next request."""
+        job = self.jobs.store.record(run_id, project_id)
+        if not claims.handed(job):
+            raise ValueError(f"Run {run_id} is not handed to workers.")
+        return claims.claim(
+            self.jobs.store,
+            job,
+            lambda: self.jobs.store.load(run_id, project_id)[1],
+            helper_command(self.workspace, project_id),
+            worker,
+        )
+
+    def release_request(self, project_id, run_id, batch_id):
+        """The helper's `release --run --batch`: a request a worker holds goes
+        back to the run's queue at once."""
+        claims.release(
+            self.jobs.store, self.jobs.store.record(run_id, project_id), batch_id
+        )
+        return self.run(project_id, run_id)
 
     def request(self, project_id, run_id, index=None, request_sha256=None):
         """One request of the run by its index, or by its request_sha256,
@@ -2060,8 +2113,34 @@ Additional project instructions:
         self.jobs.store.stop(run_id, project_id)
         return self.run(project_id, run_id)
 
-    def accept(self, project_id, run_id, batch_id, input_path):
+    def accept(
+        self, project_id, run_id, batch_id, input_path, worker=None, then_next=False
+    ):
+        """Saves an assistant's receipt for a request of the run. In a run
+        handed to workers, a first translation comes only from the *worker*
+        holding the request, whose reply, with *then_next*, prints its next
+        request (claims)."""
+        if then_next and worker is None:
+            raise ValueError("Name the worker whose next request to print.")
         self.idle(project_id)
+        with claims.locked(run_id):
+            job = self._accept(project_id, run_id, batch_id, input_path, worker)
+        command = helper_command(self.workspace, project_id)
+        if worker is None:
+            return self.jobs.store.view(job) | claims.report(
+                self.jobs.store, job, command
+            )
+        return claims.after_saving(
+            self.jobs.store,
+            job,
+            lambda: self.jobs.store.load(run_id, project_id)[1],
+            command,
+            batch_id,
+            worker,
+            then_next,
+        )
+
+    def _accept(self, project_id, run_id, batch_id, input_path, worker):
         job, plan = self.jobs.store.load(run_id, project_id)
         if plan["kind"] != "translation":
             raise ValueError("Result receipts belong to translation runs.")
@@ -2092,8 +2171,11 @@ Additional project instructions:
             and reused.get(fingerprint, {}).get("id") == batch_id
             and (index is None or plan["requests"][index]["fingerprint"] != fingerprint)
         ):
+            provenance.update(
+                claims.saving(self.jobs.store, job, batch_id, worker, first=False)
+            )
             self.correct_reused(project_id, job, plan, receipt, provenance)
-            return self.jobs.store.view(job)
+            return job
         if index is None:
             raise ValueError(
                 "The receipt must bind translations to this request_sha256."
@@ -2112,6 +2194,16 @@ Additional project instructions:
             raise ValueError(
                 "The receipt must bind translations to this request_sha256."
             )
+        # Who may save it, and what its provenance names (claims).
+        provenance.update(
+            claims.saving(
+                self.jobs.store,
+                job,
+                batch_id,
+                worker,
+                first="replaces_sha256" not in receipt and not results.get(request),
+            )
+        )
         if "replaces_sha256" in receipt:
             results.correct(
                 request,
@@ -2121,13 +2213,13 @@ Additional project instructions:
             )
         else:
             results.accept(request, receipt["translations"], provenance)
-        job["states"][batch_id] = {"state": "accepted", "message": ""}
+        job["states"][batch_id] = claims.saved(job, batch_id, worker)
         finished = all(row["state"] == "accepted" for row in job["states"].values())
         if finished:
             job.update(status="complete", message=finished_message(job))
         self.jobs.store.save(job)
         self.receipt_saved(project_id, plan, finished)
-        return self.jobs.store.view(job)
+        return job
 
     def receipt_saved(self, project_id, plan, finished):
         """Brings Progress up to a saved receipt, and checkpoints the game
@@ -2367,10 +2459,15 @@ Additional project instructions:
         job = self.declined_record(project_id, run_id)
         return job, self.jobs.store.load(run_id, project_id)[1]
 
-    def decline(self, project_id, run_id, batch_id, reason):
+    def decline(self, project_id, run_id, batch_id, reason, worker=None):
         """Sets aside a request the assistant won't translate, so it carries
-        on and another model can finish it."""
+        on and another model can finish it; in a run handed to workers, the
+        request its *worker* holds, or one no worker holds (claims)."""
         self.idle(project_id)
+        with claims.locked(run_id):
+            return self._decline(project_id, run_id, batch_id, reason, worker)
+
+    def _decline(self, project_id, run_id, batch_id, reason, worker):
         job, plan = self.declined_run(project_id, run_id)
         if (
             not isinstance(reason, str)
@@ -2387,6 +2484,18 @@ Additional project instructions:
         # A saved result that holds a refusal note is none (Results.get).
         if Results(plan["source"]).get(request):
             raise ValueError("This request already has a saved translation.")
+        if claims.handed(job):
+            reply = claims.decline(
+                self.jobs.store,
+                job,
+                helper_command(self.workspace, project_id),
+                batch_id,
+                worker,
+                reason.strip(),
+            )
+            return self.run(project_id, run_id) if reply is None else reply
+        if worker is not None:
+            raise ValueError(f"Run {run_id} is not handed to workers.")
         job["states"][batch_id] = {"state": "declined", "message": reason.strip()}
         job["message"] = declined_message(job)
         self.jobs.store.save(job)
@@ -2410,8 +2519,30 @@ Additional project instructions:
 
     def translator_prompt(self, project_id, run_id):
         """A prompt for another assistant that translates only the declined
-        requests, through the same helper and receipts."""
+        requests, through the same helper and receipts: in a run handed to
+        workers, a worker's line naming another AI helper, which the
+        declined requests go to (claims)."""
         job, plan = self.declined_run(project_id, run_id)
+        if claims.handed(job):
+            if not any(row["state"] == "declined" for row in job["states"].values()):
+                raise ValueError("No declined requests remain in this run.")
+            _record, project = self.project(project_id)
+            handoff = (
+                claims.worker_prompt(
+                    helper_command(self.workspace, project_id),
+                    run_id,
+                    claims.translator_name(job),
+                    "<the name of the AI helper you run on>",
+                )
+                + "\n\n"
+                + LOOPBACK_NOTE
+                + "\n"
+            )
+            path = project_path(
+                project.root, WORK + "/translator-handoff.md", exists=False
+            )
+            write_bytes(path, handoff.encode("utf-8"))
+            return {"handoff": handoff, "path": str(path)}
         declined = [
             (index, row["id"])
             for index, row in enumerate(plan["requests"])
@@ -2579,7 +2710,9 @@ If you won't translate a request, skip it and go on; it stays declined. Use the 
         _record, project = self.project(project_id)
         if input_path is None:
             return tool_feedback.show(
-                project.root, helper_command(self.workspace, project_id, "feedback")
+                project.root,
+                helper_command(self.workspace, project_id, "feedback"),
+                claims.feedback(self.jobs.store, project_id),
             )
         return tool_feedback.save(project.root, input_path, self.secrets())
 

@@ -11,6 +11,7 @@ import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
+from dazedtl.translation.claims import POLICY as HAND_OUT
 from dazedtl.translation.launch_gate import STEPS as LAUNCH_STEPS
 from dazedtl.translation.organize import EXAMPLE as UNITS_EXAMPLE
 from dazedtl.translation.service import OPERATIONS
@@ -620,12 +621,21 @@ def main():
         help="Only after auditing that the units cover every line in scope",
     )
     organize.add_argument(
+        "--hand-out",
+        choices=(HAND_OUT,),
+        help="Hand an Assistant only run's requests to workers, each a subagent the "
+        "session that organizes it starts; your prompt says when to give it",
+    )
+    organize.add_argument(
         "--resend-cold",
         action="store_true",
         help="Translate again the lines whose translation came from a request sent without the lines before it in its group, as organizes before DazedTL added that context sent them; a corrected or imported line keeps its translation, and later organizes keep the new ones",
     )
     for name in (
         "run",
+        "brief",
+        "next",
+        "release",
         "stop",
         "start",
         "request",
@@ -642,6 +652,10 @@ def main():
                 "start": "Resume a run the user approved in DazedTL",
                 "results": "Write the run's accepted translations by line ID to a file for injection; replies with counts only",
                 "decline": "Assistant only: set aside a request you won't translate so another model can finish it",
+                "brief": "Assistant only: a worker's rules, what the run's requests share and its first request, "
+                "under the worker's name; or the rules for translating the run in this session",
+                "next": "Assistant only: the next request of a worker's run",
+                "release": "Assistant only: hand a request a worker holds back to the run at once",
             }.get(name),
         )
         child.add_argument("--run", required=True)
@@ -667,7 +681,35 @@ def main():
                 help="A request of this run, or an earlier one whose lines organize kept for it, as its progress export row names it",
             )
             child.add_argument("--output", type=Path)
-        if name in {"accept", "decline", "review", "resolve-uncertain"}:
+        if name == "brief":
+            caller = child.add_mutually_exclusive_group(required=True)
+            caller.add_argument("--worker", metavar="NAME")
+            caller.add_argument(
+                "--alone",
+                metavar="WHY",
+                help="One line: the user's words telling you to work alone, or why you can't start subagents",
+            )
+            child.add_argument(
+                "--helper",
+                metavar="LABEL",
+                help="With --worker: the AI helper this worker runs on, when not the one of the session that started it",
+            )
+        if name == "next":
+            child.add_argument("--worker", metavar="NAME", required=True)
+        if name in {"accept", "decline"}:
+            child.add_argument(
+                "--worker",
+                metavar="NAME",
+                help="The worker saving or declining a request it holds",
+            )
+        if name == "accept":
+            child.add_argument(
+                "--next",
+                action="store_true",
+                dest="then_next",
+                help="With --worker: print the worker's next request",
+            )
+        if name in {"accept", "decline", "review", "resolve-uncertain", "release"}:
             child.add_argument("--batch", required=True)
         if name == "decline":
             child.add_argument(
@@ -917,7 +959,31 @@ def main():
                 params["complete"] = args.complete
                 if args.resend_cold:
                     params["resend_cold"] = True
-            if args.command in {"accept", "decline", "review", "resolve-uncertain"}:
+                if args.hand_out:
+                    params["hand_out"] = args.hand_out
+            if args.command == "release":
+                method = "translation_release_request"
+            if args.command == "brief":
+                if args.helper is not None and args.worker is None:
+                    parser.error("--helper goes with --worker")
+                for key in ("worker", "helper", "alone"):
+                    if getattr(args, key) is not None:
+                        params[key] = getattr(args, key)
+            if args.command == "next":
+                params["worker"] = args.worker
+            if args.command in {"accept", "decline"} and args.worker is not None:
+                params["worker"] = args.worker
+            if args.command == "accept" and args.then_next:
+                if args.worker is None:
+                    parser.error("--next goes with --worker")
+                params["then_next"] = True
+            if args.command in {
+                "accept",
+                "decline",
+                "review",
+                "resolve-uncertain",
+                "release",
+            }:
                 params["batch_id"] = args.batch
             if args.command == "decline":
                 params["reason"] = args.reason

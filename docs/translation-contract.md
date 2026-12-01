@@ -89,22 +89,21 @@ Scope is mechanical: DazedTL counts the original game's Japanese text itself, fr
 
 ## Source plan
 
-Organize writes and compiles the plan.
-A plan written by hand compiles the same way with `compile --input`, `plan-format` prints a minimal one, and [requests.py](../backend/dazedtl/translation/requests.py) holds the validator; compile refuses a plan organize wrote, since only organize knows what it kept from earlier requests.
+A plan written by hand compiles the same way with `compile --input`, `plan-format` prints a minimal one, and [requests.py](../backend/dazedtl/translation/requests.py) holds the validator; compile refuses organize's own plans, which leave out what organize kept from earlier requests.
 
 | Field | Contract |
 | --- | --- |
-| version | 2 for new source plans. Saved runs with unversioned inputs remain readable and resume while their frozen requests are unchanged. |
-| complete | True only when the selected scope's entire planned corpus has been independently audited. API quoting requires this. |
-| inputs | Unique project-relative source and guidance files. Use immutable source exports, not a store whose translation columns will change. |
-| batches | Ordered coherent batches, each with a stable unique id and an ID-to-Japanese sources object. |
+| version | 2 for new source plans; saved runs with unversioned inputs still resume. |
+| complete | True only once the scope's whole corpus was independently audited, as API quoting requires. |
+| inputs | Unique project-relative source and guidance files: immutable source exports, not a store whose translation columns change. |
+| batches | Ordered coherent batches, each with a stable unique id and ID-to-Japanese sources. |
 
 - Every batch needs `kinds` and `speakers` with exactly the IDs of its `sources`, by the rules for [source units](#source-units); narration may name a known narrator without becoming dialogue, and unknown speakers never raise review flags.
 - A batch may add `source_context`, `scene_context`, an `instruction_key` from the field templates, and `constraints` by source ID: `tokens`, `max_lines` and `max_characters`; pixel fitting stays with the engine's renderer.
-- Optional `qa_notes` map source IDs to short notes, 1 to 2,000 characters, about a concrete ambiguity that could change meaning, gender, perspective or a plot fact; every mode gets them as uncertain context, and they appear beside the saved translations.
-- Keep occurrence identity and scene order; an exchange that spans requests carries the surrounding source of its scene.
-- The compiled run holds the full instructions, glossary and speaker guidance, field instructions and source context, and for API requests the exact provider payload and settings; source is never silently truncated.
-- Tracked sources bind to their original-branch blobs and other inputs to their bytes, so a changed source version, guidance, context or scope needs a new plan before new paid work; saved plans, results and approvals are never rewritten.
+- Optional `qa_notes` map source IDs to short notes, 1 to 2,000 characters, about a concrete ambiguity that could change meaning, gender, perspective or a plot fact; every mode sends them as uncertain context, shown beside the saved translations.
+- Keep occurrence identity and scene order; an exchange split across requests carries its scene's surrounding source.
+- Compiled requests hold their full context, and an API request its exact payload; source is never truncated.
+- Tracked sources bind to their original-branch blobs and other inputs to their bytes, so a changed source, guidance, context or scope needs a new plan before paid work; saved plans, results and approvals are never rewritten.
 
 ## Results and corrections
 
@@ -115,6 +114,7 @@ A plan written by hand compiles the same way with `compile --input`, `plan-forma
 - An API run keeps a rejected line in its source text and accepts the rest of its request ([results](../backend/dazedtl/translation/results.py) `kept`); a request with no passing line fails, and nothing is sent again by itself.
 - A correction supplies `replaces_sha256` equal to the current `result_sha256`: the previous result is archived, and review, injection and QA of the changed lines become pending.
   A line organize kept from an earlier request is corrected through the run that kept it (`reused_request` in [service](../backend/dazedtl/translation/service.py)).
+- A run organized with `--hand-out worker-runs-v1` accepts a first translation only from the worker holding the request (`accept --worker`), or after `brief --alone` ([claims](../backend/dazedtl/translation/claims.py)).
 - An ordinary retry can't overwrite an accepted translation; record a source-checked `review` only after doing it, and never regenerate hashes to make stale work count as current.
 - Accepted records live under `.dazedtl/len-method/work/accepted`, with their correction history; one checked under older refusal rules is read again under current ones.
 - `results --run ID` writes the run's translations by line ID to `.dazedtl/len-method/work/results/ID.json`, with the cleanup and automatic lint fixes Guided gives every line, while the accepted record keeps each translation as accepted.
@@ -125,6 +125,7 @@ A plan written by hand compiles the same way with `compile --input`, `plan-forma
 
 In Assistant only, `decline --run ID --batch ID --reason TEXT` sets aside a request the assistant won't translate, so it carries on with the rest; the reason is one line of at most 300 characters, without game text.
 Decline rather than soften, shorten or leave out lines; accept refuses a refusal note in place of a line.
+A run handed to workers gives a declined request only to a worker on another AI helper.
 Progress then offers the user an API estimate or a prompt for another assistant to translate only those requests, and either way the translations land in the same accepted store.
 
 ## API execution and recovery

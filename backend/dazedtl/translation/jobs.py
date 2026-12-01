@@ -325,6 +325,9 @@ class RunStore:
                 for index, row in enumerate(plan.get("requests", []))
                 if row["context"].get("qa_notes")
             ],
+            # What a run whose requests go to workers claims them by
+            # (claims), beside the plan, which a claim never reads.
+            **({"hand_out": plan["hand_out"]} if plan.get("hand_out") else {}),
             "quote": quote,
             "approval_token": uuid.uuid4().hex if quote is not None else "",
             "approved": False,
