@@ -1048,7 +1048,11 @@ class Assistant:
         """The helper arguments of the command in backticks in *text* whose
         subcommand is *word*, after the project the helper command names."""
         for command in re.findall(r"`([^`]+)`", text):
-            parts = shlex.split(command)
+            try:
+                parts = shlex.split(command)
+            except ValueError:
+                # Not a command, such as Windows' shell note's code block.
+                continue
             if "--project" in parts:
                 parts = parts[parts.index("--project") + 2 :]
                 if parts and parts[0] == word:
