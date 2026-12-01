@@ -288,7 +288,9 @@ def _refs(repo: Path) -> dict[str, tuple[str, str]]:
 
 
 def _update_refs(repo: Path, note: str, lines: list[str]) -> None:
-    """Git's `update-ref --stdin` commands `lines`, all of them or none."""
+    """Git's `update-ref --stdin` commands `lines` in one call: all of them
+    or, when Git refuses one, none. A Git ended midway can leave some refs
+    moved, which the journal settles."""
     if lines:
         _run_git(repo, "update-ref", "-m", note, "--stdin", input_text="".join(line + "\n" for line in lines))
 
