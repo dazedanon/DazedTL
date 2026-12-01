@@ -4,6 +4,11 @@ tells an assistant to, and game text moves only through DazedTL's operations.
 
     python scripts/testkit/assistant.py STEP --helper-json HELPER --game GAME
     python scripts/testkit/assistant.py edit-images --game GAME --request FILE [--error ID]...
+    python scripts/testkit/assistant.py task-worker --helper-json HELPER --game GAME --line LINES
+
+task-worker plays the worker a copied Guided task's lines LINES start: it
+runs the line they give it and prints the task's text and the helper
+arguments that finish the task, which the scenario runs once it did the work.
 
 orchestrate plays the session the starting prompt is pasted into: it runs
 orchestrate and starts each worker it names as a process of its own, worker
@@ -1116,23 +1121,9 @@ class Assistant:
         return reply
 
     def printed(self, text, word):
-        """The helper arguments of the command in backticks in *text* whose
-        subcommand is *word*, after the project the helper command names. A
-        fenced block, such as the PowerShell note a line opens with on
-        Windows, holds no such command and goes first, since its fences'
-        backticks would pair the others wrongly."""
-        text = re.sub(r"```.*?```", "", text, flags=re.DOTALL)
-        for command in re.findall(r"`([^`]+)`", text):
-            try:
-                parts = shlex.split(command)
-            except ValueError:
-                # Not a command, such as Windows' shell note's code block.
-                continue
-            if "--project" in parts:
-                parts = parts[parts.index("--project") + 2 :]
-                if parts and parts[0] == word:
-                    return parts
-        raise SystemExit(f"No {word} command in: {text}")
+        """The helper arguments of the command in *text* whose subcommand is
+        *word* (printed)."""
+        return printed(text, word)
 
     def worker(self, prompt, left):
         """Works as the worker *prompt* starts: runs its brief, then
@@ -1626,6 +1617,41 @@ def reply(identity, source, target="English"):
     )
 
 
+def printed(text: str, word: str) -> list[str]:
+    """The helper arguments of the first command in backticks in *text*
+    whose subcommand is *word*, after the project the helper command names.
+    A fenced block, such as the PowerShell note a line opens with on
+    Windows, holds no such command and goes first, since its fences'
+    backticks would pair the others wrongly."""
+    text = re.sub(r"```.*?```", "", text, flags=re.DOTALL)
+    for command in re.findall(r"`([^`]+)`", text):
+        try:
+            parts = shlex.split(command)
+        except ValueError:
+            # Not a command, such as Windows' shell note's code block.
+            continue
+        if "--project" in parts:
+            parts = parts[parts.index("--project") + 2 :]
+            if parts and parts[0] == word:
+                return parts
+    raise SystemExit(f"No {word} command in: {text}")
+
+
+def task_worker(command: list[str], copied: str) -> dict:
+    """Starts the worker a copied Guided task's lines name, as the session
+    they are pasted into does, and works as it: runs the one line its
+    orchestrator gives it and returns the task's text it printed, `brief`,
+    and the helper arguments that finish the task, `finish`, from what that
+    reply says next."""
+    reply = helper(command, *printed(copied, "task"))
+    if reply.get("role") != "worker" or not reply.get("brief"):
+        raise SystemExit(f"The task's worker got no text: {reply}")
+    finish = printed(reply["next"], "task")
+    if "--finish" not in finish:
+        raise SystemExit(f"The task's text names no end: {reply['next']}")
+    return {"brief": reply["brief"], "finish": finish}
+
+
 def helper(command: list[str], *args: str) -> dict:
     """The project helper's reply to *args*."""
     result = subprocess.run(
@@ -1699,6 +1725,7 @@ def main() -> None:
             "feedback",
             "orchestrate",
             "worker",
+            "task-worker",
         ],
     )
     parser.add_argument("--helper-json")
@@ -1750,6 +1777,13 @@ def main() -> None:
         parser.error(f"{args.step} needs --helper-json")
     if args.step == "feedback":
         print(feedback(json.loads(args.helper_json), args.game))
+        return
+    if args.step == "task-worker":
+        # A copied Guided task's worker, given the lines its Copy handed out.
+        if not args.line:
+            parser.error("task-worker needs --line, the copied lines")
+        worker = task_worker(json.loads(args.helper_json), args.line)
+        print(json.dumps(worker, ensure_ascii=False))
         return
     assistant = Assistant(json.loads(args.helper_json), args.game)
     knobs = [

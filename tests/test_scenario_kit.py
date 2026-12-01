@@ -4,9 +4,12 @@
 import importlib.util
 import unittest
 from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 from dazedtl import system
 from dazedtl.translation import claims
+from dazedtl.translation.assistant_tasks import AssistantTasks
 
 KIT = Path(__file__).resolve().parents[1] / "scripts/testkit/assistant.py"
 
@@ -63,6 +66,42 @@ class PrintedLines(unittest.TestCase):
             assistant.printed(None, phase, "brief"),
             ["brief", "--phase", "checks", "--worker", "checks-1"],
         )
+
+    def test_a_copied_tasks_lines_read_the_same_in_windows_and_posix_forms(self):
+        """Catches the scripted worker of a Guided task finding no task
+        command in the lines its Copy hands out, or none that finishes the
+        task in what the reply to it says next, on Windows, where the
+        commands are PowerShell's and a worker's line opens with the note's
+        fenced block."""
+        printed = kit().printed
+        for windows in (True, False):
+            with (
+                TemporaryDirectory() as folder,
+                patch.object(
+                    system,
+                    "_windows",
+                    lambda value, windows=windows: windows if value is None else value,
+                ),
+            ):
+                tasks = AssistantTasks(folder)
+                lines = tasks.copied(
+                    "0123456789abcdef0123456789abcdef",
+                    {"kind": "plugins", "requestId": "r", "expects": []},
+                    "The task's text.",
+                    by_user=True,
+                )
+                self.assertEqual("```" in lines, windows)
+                self.assertEqual(
+                    printed(lines, "task"),
+                    ["task", "--kind", "plugins", "--worker", "plugins-1"],
+                )
+                reply = tasks.task(
+                    "0123456789abcdef0123456789abcdef", "plugins", worker="plugins-1"
+                )
+                self.assertEqual(
+                    printed(reply["next"], "task"),
+                    ["task", "--kind", "plugins", "--worker", "plugins-1", "--finish"],
+                )
 
 
 if __name__ == "__main__":

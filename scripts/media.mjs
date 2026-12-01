@@ -455,8 +455,8 @@ try {
       await clickShown(page, "Copy plugin task");
       await wait(page.waitText("Task copied."));
       await pause(1800);
-      // The copied task, answered as the user's assistant answers it, while
-      // the window keeps drawing.
+      // The copied task, answered as the user's assistant's worker answers
+      // it, while the window keeps drawing.
       const task = await page.call("plugins_action", {
         project_id: project.id,
         action: "plugin_task",
@@ -464,7 +464,7 @@ try {
       const [assistant, ...options] = pluginAssistant(
         state,
         project.id,
-        task.request,
+        task.text,
       );
       await wait(promisify(execFile)(assistant, options));
       await wait(page.waitText("ready to apply"));

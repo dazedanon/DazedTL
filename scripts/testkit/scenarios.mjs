@@ -64,13 +64,13 @@ export const helperCommand = (state, project) =>
     project,
   );
 
-/** The scripted assistant answering the Plugin files task `request`, as a
- * pythonCommand. */
-export const pluginAssistant = (state, project, request) =>
+/** The scripted worker of the Plugin files task whose Copy handed out
+ * `lines`, as a pythonCommand. */
+export const pluginAssistant = (state, project, lines) =>
   pythonCommand(
     state,
     path.join(import.meta.dirname, "plugin_assistant.py"),
-    request,
+    lines,
     "--game",
     state.game,
     "--helper-json",
@@ -337,10 +337,12 @@ const guidedWidths = [
   async ({ page, state }) => {
     const project_id = (await page.call("workspace_snapshot")).application
       .project.id;
-    const { text } = await page.call("guided_skill", {
+    const { text: lines } = await page.call("guided_skill", {
       project_id,
       name: "wrap",
     });
+    const worker = await taskWorker(page, state, lines);
+    const { text } = worker;
     // The report's identity fields, as the task shows them.
     const report = JSON.parse(/```json\n([\s\S]*?)\n```/.exec(text)[1]);
     const { budgets, boxes } = await layoutCheck(page, state, askedWidths);
@@ -386,6 +388,7 @@ const guidedWidths = [
         ([key, value]) => saved[key] === value,
       );
     });
+    await worker.finish();
     console.log(`\n  Saved widths: ${JSON.stringify(widths)}`);
   },
 ];
@@ -604,17 +607,41 @@ const unitsQa = [
 ];
 
 const plugins = [
-  "Translate and apply Plugin files as an assistant does",
+  "Translate and apply Plugin files as an assistant does, after its first worker's session ended and the task was copied again",
   async ({ page, state }) => {
     const project = (await page.call("workspace_snapshot")).application.project;
-    // What the task's Copy hands the assistant, without the clipboard.
-    const task = await page.call("plugins_action", {
-      project_id: project.id,
-      action: "plugin_task",
-    });
-    if (!task.request)
-      throw new Error(`Plugin files has no task: ${task.message}`);
-    runPython(pluginAssistant(state, project.id, task.request));
+    // What the task's Copy hands out, without the clipboard.
+    const copy = async () => {
+      const task = await page.call("plugins_action", {
+        project_id: project.id,
+        action: "plugin_task",
+      });
+      if (!task.request)
+        throw new Error(`Plugin files has no task: ${task.message}`);
+      return task.text;
+    };
+    // A worker takes the task, and its session ends before its report.
+    const gone = await taskWorker(page, state, await copy());
+    // The final check's assistant asks the helper for what is left: it gets
+    // the task's text, and the worker keeps the task.
+    const asked = await helper(page, state, "plugins", "--task");
+    if (!asked.text?.includes("Read the request JSON: "))
+      throw new Error(`plugins --task gave no task's text: ${asked.text}`);
+    const held = await helper(page, state, "task", "--kind", "plugins");
+    if (!held.holder)
+      throw new Error(`plugins --task freed the worker: ${held.next}`);
+    // Copied again, a second worker finishes it, and the first is told to
+    // stop when it comes back.
+    runPython(pluginAssistant(state, project.id, await copy()));
+    const stopped = await gone.finish().then(
+      () => "",
+      (error) => String(error.stderr || error),
+    );
+    if (!stopped.includes("You were released. Stop"))
+      throw new Error(`The first worker was not told to stop: ${stopped}`);
+    const done = await helper(page, state, "task", "--kind", "plugins");
+    if (done.state !== "done")
+      throw new Error(`Plugin files reads ${done.state}: ${done.next}`);
     const applied = await page.call("plugins_action", {
       project_id: project.id,
       action: "apply",
@@ -913,6 +940,32 @@ const batch = [
     },
   ],
 ];
+
+/**
+ * Starts the worker a copied Guided task's `lines` name, as the session they
+ * are pasted into does (assistant.py task-worker), and returns the task's
+ * text that worker reads, with `finish`, which ends the task as its worker
+ * does once the work is saved.
+ */
+async function taskWorker(page, state, lines) {
+  const worker = JSON.parse(
+    await assistant(page, state, "task-worker", "--line", lines),
+  );
+  return {
+    text: worker.brief,
+    finish: () => helper(page, state, ...worker.finish),
+  };
+}
+
+/** Answers the image editing task whose Copy handed out `lines` as its
+ * scripted worker, failing the images whose IDs are in `errors`; returns
+ * its request. */
+async function editTask(page, state, lines, errors = []) {
+  const worker = await taskWorker(page, state, lines);
+  const request = editImages(state, worker.text, errors);
+  await worker.finish();
+  return request;
+}
 
 /** Runs the scripted Assistant-led assistant's `step`. */
 async function assistant(page, state, step, ...args) {
@@ -3029,10 +3082,13 @@ const imagesRevised = () => {
         // An exclusion is a finding that leaves the image unticked, not a
         // skip, so the user can still tick the image and translate it.
         const [id] = Object.keys(revisionNotes);
-        investigateImages(
+        const investigation = await taskWorker(
+          page,
+          state,
           await copyTask(page, state, "Copy investigation task"),
-          id,
         );
+        investigateImages(investigation.text, id);
+        await investigation.finish();
         await until("the investigation's findings", async () => {
           const row = await imageRow(page, id);
           return row?.classification === "excluded" && row.state !== "skipped";
@@ -3043,7 +3099,8 @@ const imagesRevised = () => {
         if (selection.length)
           throw new Error(`The investigation ticked ${selection.join(", ")}.`);
         await tickImage(page, lettered[0]);
-        const request = editImages(
+        const request = await editTask(
+          page,
           state,
           await copyTask(page, state, "Copy translation task (1)"),
         );
@@ -3120,7 +3177,9 @@ const imagesRevised = () => {
     [
       "Copy revision task (2) in the footer sends both notes in one task",
       async ({ page, state }) => {
-        const text = await copyTask(page, state, "Copy revision task (2)");
+        // The task's text, which its worker reads.
+        revisionTask = await copyTask(page, state, "Copy revision task (2)");
+        const { text } = await taskWorker(page, state, revisionTask);
         const request = /using request (.+?\.json)\./.exec(text)?.[1];
         const { assets } = JSON.parse(fs.readFileSync(request, "utf8"));
         const sent = Object.fromEntries(
@@ -3131,7 +3190,6 @@ const imagesRevised = () => {
         for (const [id, note] of Object.entries(revisionNotes))
           if (!text.includes(`- ${id}: ${note}`))
             throw new Error(`The copied task does not list ${id}'s note.`);
-        revisionTask = text;
         await compareImage(page, lettered[0]);
         await until("the sent note's hint", async () =>
           (await compareText(page)).includes("Sent to your assistant"),
@@ -3144,7 +3202,8 @@ const imagesRevised = () => {
       "The assistant revises the applied image and fails the other; the answered note joins its revision history",
       async ({ page, state }) => {
         const [revised, failed] = Object.keys(revisionNotes);
-        revision = editImages(state, revisionTask, [failed]);
+        // Its worker, asking again under its name, gets the same text.
+        revision = await editTask(page, state, revisionTask, [failed]);
         await until("the revised image to read Ready to apply", async () => {
           return (await imageRow(page, revised))?.state === "ready";
         });
@@ -3351,7 +3410,8 @@ export const scenarios = {
           await page.click(/^Images\b/);
           await page.waitText(lettered[0]);
           await tickImage(page, lettered[0]);
-          const request = editImages(
+          const request = await editTask(
+            page,
             state,
             await copyTask(page, state, "Copy translation task (1)"),
           );
@@ -4136,10 +4196,11 @@ export const scenarios = {
         "The assistant takes the setup task's first look at the untouched game, with the command the task names",
         async ({ page, state }) => {
           await page.click("2Context");
-          const task = await copyTask(
+          // The task's worker reads its text through the line the copy gives.
+          const { text: task } = await taskWorker(
             page,
             state,
-            "Copy names & glossary task",
+            await copyTask(page, state, "Copy names & glossary task"),
           );
           if (!task.includes("LAUNCH --step untouched"))
             throw new Error("The setup task has no first look to take.");

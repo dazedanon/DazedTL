@@ -1,23 +1,28 @@
-"""Plays the assistant of a copied Plugin files task, for test scenarios: it
-answers each request the project helper returns until the task is complete,
-finding every occurrence players see, or latent, and translating it in the
-file's working copy with a small dictionary of the fixture games' Japanese.
+"""Plays the worker of a copied Plugin files task, for test scenarios: given
+the lines the task's Copy handed out, it runs the one its orchestrator gives
+the worker, reads the request the task's text it prints names, and answers
+each request the project helper returns until the task is complete, finding
+every occurrence players see, or latent, and translating it in the file's
+working copy with a small dictionary of the fixture games' Japanese; then it
+finishes the task as that reply says.
 
-    python scripts/testkit/plugin_assistant.py REQUEST --game GAME --helper-json HELPER
+    python scripts/testkit/plugin_assistant.py LINES --game GAME --helper-json HELPER
 
-REQUEST is the request file the copied task names; GAME is the game folder.
-HELPER is a JSON list: the project helper's command without its subcommand.
+LINES is the copied text; GAME is the game folder. HELPER is a JSON list:
+the project helper's command without its subcommand.
 """
 
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "backend"))
 
-from dazedtl import system
+from assistant import helper as run_helper
+from assistant import task_worker
 from dazedtl.plugins.documents import Documents, replace_leaf
 from dazedtl.translation.files import digest
 
@@ -127,29 +132,31 @@ def translate(request, game, documents):
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=str(__doc__).split("\n", 1)[0])
-    parser.add_argument("request", type=Path)
+    parser.add_argument("lines")
     parser.add_argument("--game", type=Path, required=True)
     parser.add_argument("--helper-json", required=True)
     args = parser.parse_args()
     helper = json.loads(args.helper_json)
+    worker = task_worker(helper, args.lines)
+    named = re.search(
+        r"^Read the request JSON: (.+\.json)$", worker["brief"], re.MULTILINE
+    )
+    if not named:
+        raise SystemExit("The task's text names no request.")
     documents = Documents()
     stages = {"investigation": investigate, "translation": translate}
-    path, answered = args.request, []
+    path, answered = Path(named[1]), []
     for _ in range(6):
         request = json.loads(path.read_text(encoding="utf-8"))
         if request["kind"] not in stages:
             raise SystemExit(f"The scripted assistant can't answer {request['kind']}.")
         stages[request["kind"]](request, args.game, documents)
         answered.append(request["kind"])
-        reply = json.loads(
-            system.run(
-                [*helper, "plugins", "--continue-request", request["requestId"]],
-                check=True,
-                capture_output=True,
-                encoding="utf-8",
-            ).stdout
+        reply = run_helper(
+            helper, "plugins", "--continue-request", request["requestId"]
         )
         if reply.get("stage") == "complete":
+            run_helper(helper, *worker["finish"])
             print(json.dumps({"stage": "complete", "answered": answered}))
             return
         path = Path(reply["request"])
