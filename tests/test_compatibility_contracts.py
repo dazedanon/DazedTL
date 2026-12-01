@@ -4261,6 +4261,7 @@ def parse(codeList, i, headerString, jaString):
         with TemporaryDirectory() as temporary:
             game = Path(temporary)
             (game / ".git").mkdir()
+            (game / ".git/HEAD").write_text("1" * 40, encoding="utf-8")
             with patch(
                 "util.version_update.git_workflow.read_checkout",
                 return_value=checkout(game, "CHERRY_PICK_HEAD"),
@@ -4417,6 +4418,7 @@ def parse(codeList, i, headerString, jaString):
             game = Path(temporary)
             for folder in ("data", "gameupdate", ".git"):
                 (game / folder).mkdir()
+            (game / ".git/HEAD").write_text("1" * 40, encoding="utf-8")
             (game / "gameupdate/patch.ps1").write_text(
                 "# GameUpdate\n", encoding="utf-8"
             )
@@ -4439,7 +4441,7 @@ def parse(codeList, i, headerString, jaString):
                     engine.game_update(game, defaults, "save", "fixture-patch")
                 self.assertEqual(
                     sorted(path.name for path in game.rglob("*")),
-                    [".git", "data", "gameupdate", "patch.ps1"],
+                    [".git", "HEAD", "data", "gameupdate", "patch.ps1"],
                 )
                 read.return_value = checkout(game)
                 game_write._statuses.clear()

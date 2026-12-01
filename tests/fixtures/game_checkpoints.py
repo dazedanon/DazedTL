@@ -82,6 +82,16 @@ legacy = game("legacy-glossary")
 # nothing, and the background record it starts lets it through once done.
 answering = game_write.requesting.set(True)
 try:
+    # A repository Git is still making has its folder and no HEAD yet, as
+    # the background record's own is just after a game opens. That is no Git
+    # setup either: Copy starting prompt once took it for one, named
+    # .gitignore and was refused until the record finished.
+    starting = game("starting")
+    (starting / ".git").mkdir()
+    with engine.context():
+        language_pair.choose(starting, DEFAULT_SOURCE, "English")
+        engine.prepare(starting, DEFAULTS)
+    assert not (starting / ".gitignore").exists()
     # Saving the game notes moves no legacy root file, so it names none and
     # records nothing; it once named every one and waited for the record.
     with engine.context():
