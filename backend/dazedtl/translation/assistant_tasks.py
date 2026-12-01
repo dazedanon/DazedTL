@@ -71,6 +71,7 @@ TITLES = {
 HOLDING = (
     "brief",
     "named",
+    "proposed",
     "counted",
     "holder",
     "since",
@@ -198,11 +199,16 @@ class AssistantTasks:
                         )
                 state["counted"] = workers.now()
                 state.pop("brief", None)
+                state.pop("proposed", None)
                 if not handoff.get("coordinator"):
                     path = self.root / project_id / (kind + ".txt")
                     system.write_text(path, text)
                     state["brief"] = str(path)
                     handed = self._lines(project_id, kind, state)
+            elif not state.get("holder"):
+                # The assistant that asked does what is left itself, from the
+                # text it got: no worker takes the user's older copy now.
+                state.pop("brief", None)
             tasks[kind] = (
                 _rebased(record, lambda path: _in_game(path, game)) if game else record
             ) | state
@@ -346,10 +352,26 @@ class AssistantTasks:
                 " DazedTL, or its copy was pasted whole into a session, which does"
                 f" it itself. {phases.STOP}"
             )
+        if (
+            worker is not None
+            and record.get("holder") != worker
+            and not any(
+                row.get("worker") == worker for row in record.get("released") or []
+            )
+        ):
+            capped = phases.stopped(record, work, record.get("counted") or "")
+            if capped:
+                raise ValueError(f"{capped['next']}. {phases.STOP}")
+        try:
+            text = system.read_text(record["brief"])
+        except OSError as exc:
+            raise ValueError(
+                f"The text of {work.name} is gone from DazedTL's workspace: ask the"
+                f" user to copy the task again in DazedTL. {phases.STOP}"
+            ) from exc
         asked = phases.hold(
             record, record.setdefault("workers", {}), work, worker=worker, alone=alone
         )
-        text = system.read_text(record["brief"])
         if asked:
             text += (
                 f"\n\nThis task stopped before on what it needed from the user:"
@@ -507,6 +529,30 @@ def _named(record, kind, command):
     return line
 
 
+def _proposed(record, kind, command):
+    """The line of the worker a status reply tells the orchestrator to start
+    for the task *kind*: the one the last reply named, while it has not asked
+    for the text, so asking again names no new worker; else a new name."""
+    name = record.get("proposed")
+    if (
+        name
+        and name not in record.get("workers", {})
+        and not any(
+            row.get("worker") == name
+            for row in (record.get("ends") or []) + (record.get("released") or [])
+        )
+    ):
+        return {
+            "worker": name,
+            "prompt": claims.prompt_line(
+                command, name, f"{_work(kind).brief} --worker {name}"
+            ),
+        }
+    line = _named(record, kind, command)
+    record["proposed"] = line["worker"]
+    return line
+
+
 def _work(kind):
     """The task *kind* as a piece of work one worker holds (phases)."""
     task = f"task --kind {kind}"
@@ -549,9 +595,6 @@ def _standing(record, row, work, command, task, outdated):
         **({"finished_at": row["finishedAt"]} if "finishedAt" in row else {}),
         **({"validation": row["validation"]} if "validation" in row else {}),
     }
-    held = phases.waiting(record, work, command, record.get("counted") or "")
-    if held:
-        return {"state": "with_assistant", **facts, **held}
     # What the orchestrator passes on once its worker ended; a session that
     # did a task pasted whole reports on it itself.
     report = (
@@ -560,6 +603,22 @@ def _standing(record, row, work, command, task, outdated):
         if record.get("brief")
         else " Tell the user what changed and what needs their review."
     )
+    holder = record.get("holder")
+    if holder and not row["unfinished"] and not record.get("alone"):
+        # Every result is saved while its worker has not ended: it has only
+        # its report left.
+        return {
+            "state": "done",
+            **facts,
+            "holder": holder,
+            "since": record["since"],
+            "next": f"{work.name} is done: its results are saved. When {holder}"
+            f" ends, pass its own report on to the user in full: it holds what"
+            " changed and what needs their review.",
+        }
+    held = phases.waiting(record, work, command, record.get("counted") or "")
+    if held:
+        return {"state": "with_assistant", **facts, **held}
     stale = outdated()
     if stale:
         return {
@@ -605,7 +664,7 @@ def _standing(record, row, work, command, task, outdated):
     capped = phases.stopped(record, work, record.get("counted") or "")
     if capped:
         return standing | capped
-    line = _named(record, row["kind"], command)
+    line = _proposed(record, row["kind"], command)
     return standing | {
         "start": [{"kind": row["kind"]} | line],
         "next": missing + phases.starting(command, task),

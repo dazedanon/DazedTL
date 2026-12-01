@@ -249,6 +249,38 @@ class HandedTaskTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "held by plugins-2"):
             self.task(worker=again)
 
+    def test_the_orchestrator_is_told_what_the_record_says(self):
+        """Catches an orchestrator sent to start workers it needs no more:
+        a task an assistant's own call took over, one whose worker saved
+        everything but has not ended, one capped, or the same question
+        asked twice naming two workers."""
+        self.copy()
+        self.assertEqual(self.started(), self.started())
+        # Capped, no new name takes the text.
+        for _ in range(2):
+            self.task(worker=self.started())
+            self.task(release=True)
+        with self.assertRaisesRegex(ValueError, "ended twice without a report"):
+            self.task(worker="plugins-99")
+        # The final check's assistant took over what is left: no worker
+        # takes the user's older copy.
+        self.copy()
+        named = self.started()
+        self.copy(by_user=False)
+        self.assertIn("pasted whole", self.task()["next"])
+        with self.assertRaisesRegex(ValueError, "not copied for a worker"):
+            self.task(worker=named)
+        # A worker that saved every result is done; it has its report left.
+        self.copy()
+        self.task(worker=self.started())
+        self.report.write_text("{}", encoding="utf-8")
+        later = time.time() + 5
+        os.utime(self.report, (later, later))
+        done = self.task()
+        self.assertEqual(done["state"], "done")
+        self.assertIn("holder", done)
+        self.assertNotIn("start", done)
+
     def test_an_assistants_copy_gets_the_text_and_frees_no_worker(self):
         """Catches the final check's assistant, whose helper call records a
         copy of Plugin files, releasing a running worker, resetting its own
@@ -260,8 +292,9 @@ class HandedTaskTests(unittest.TestCase):
         self.task(release=True)
         self.task(worker=self.started())
         self.task(release=True)
+        counted = self.tasks._load(PROJECT)["plugins"]["counted"]
         self.copy(by_user=False)
-        self.assertIn("ended twice", self.task()["next"])
+        self.assertEqual(self.tasks._load(PROJECT)["plugins"]["counted"], counted)
         # The worker that held it still prints the user's copy.
         self.copy()
         self.assertEqual(self.task(worker=self.started())["brief"], TEXT)
