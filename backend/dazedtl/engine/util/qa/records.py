@@ -10,11 +10,10 @@ from pathlib import Path
 from typing import Any
 
 from util import rpgmaker_blocks as blocks
+from util import workers
 from util.qa.schema import (
-    DEFAULT_HELPER,
     REVIEW_STAGES,
     QAResultError,
-    _utc_now,
     read_breaks,
 )
 from util.qa.storage import _read_json
@@ -32,30 +31,18 @@ def _result_declines(result: dict[str, Any]) -> set[str]:
 
 
 def _helper_of(checkpoint: dict[str, Any], worker: str) -> str:
-    return str(
-        ((checkpoint.get("workers") or {}).get(worker) or {}).get("helper")
-        or DEFAULT_HELPER
-    )
+    return workers.helper_of(checkpoint.get("workers") or {}, worker)
 
 
 def _register_worker(
     checkpoint: dict[str, Any], worker: str, helper: str | None
 ) -> str:
-    """Record the worker as seen and return its helper, which it keeps."""
-    record = checkpoint.setdefault("workers", {}).setdefault(
-        worker, {"bundles": 0, "seconds": 0.0}
-    )
-    named = " ".join(str(helper or "").split()).casefold()
-    if len(named) > 60:
-        raise ValueError("A helper name is one short line")
-    if named and record.get("helper", named) != named:
-        raise ValueError(
-            f"{worker} runs on the {record['helper']} helper; give a worker on "
-            "another helper a name of its own"
-        )
-    record["helper"] = record.get("helper") or named or DEFAULT_HELPER
-    record["last_seen"] = _utc_now()
-    return record["helper"]
+    """Record the worker as seen and return its helper, which it keeps
+    (util.workers register), with the counts acceptance keeps of its
+    bundles and their time."""
+    found = checkpoint.setdefault("workers", {})
+    found.setdefault(worker, {"bundles": 0, "seconds": 0.0})
+    return workers.register(found, worker, helper)
 
 
 def _split_notice(row: dict[str, Any]) -> str:

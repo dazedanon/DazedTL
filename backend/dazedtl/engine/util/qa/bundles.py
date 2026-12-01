@@ -10,6 +10,7 @@ from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
+from util import workers
 from util.qa.fitting import correction_problems
 from util.qa.records import LINE_TARGETS, _bundle_row, _helper_of, _item_targets
 from util.qa.schema import (
@@ -473,8 +474,9 @@ def _split_declined(
     instead. The worker that declined is the bundle's holder unless named.
     """
     worker = worker or str(row.get("assigned_to") or "") or "unnamed reviewer"
-    helper = _helper_of(checkpoint, worker)
-    declined_helpers = sorted({*(row.get("declined_helpers") or []), helper})
+    declines = workers.declined(
+        row, worker, _helper_of(checkpoint, worker), {"reasons": reasons}
+    )
     origin = row.get("origin") or row["id"]
     number = _next_number(checkpoint, stage, origin)
     items, remaining = _partition(bundle, reasons, number)
@@ -484,16 +486,12 @@ def _split_declined(
     return _add_row(root, checkpoint, stage, split, {
         "status": (
             "set-aside"
-            if len(declined_helpers) >= DECLINES_TO_SET_ASIDE else "pending"
+            if len(declines["declined_helpers"]) >= DECLINES_TO_SET_ASIDE
+            else "pending"
         ),
         "origin": origin,
         **({"follow_up": True} if row.get("follow_up") else {}),
-        "declined_by": sorted({*(row.get("declined_by") or []), worker}),
-        "declined_helpers": declined_helpers,
-        "declines": [
-            *(row.get("declines") or []),
-            {"worker": worker, "helper": helper, "reasons": reasons},
-        ],
+        **declines,
         **({"round": row.get("round")} if stage == "editorial" else {}),
     }), remaining
 

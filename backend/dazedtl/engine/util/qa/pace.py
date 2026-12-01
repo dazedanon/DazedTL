@@ -4,10 +4,11 @@ task's status, and its reports."""
 from __future__ import annotations
 
 from collections.abc import Iterable
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from util import workers
 from util.qa.bundles import _check_counts
 from util.qa.interface import interface_capture
 from util.qa.schema import REVIEW_STAGES
@@ -28,17 +29,6 @@ from util.rpgmaker_qa_preflight import (
     with_kept,
 )
 
-# A bundle whose worker has not been seen this long, or three times a typical
-# bundle's time when longer, has stalled; the next idle worker takes it.
-STALL_MINIMUM_SECONDS = 20 * 60
-# Workers seen this recently are active, and reviews in this much of QA's
-# latest work measure how many bundles it reviews at once.
-ACTIVE_WORKER_SECONDS = 30 * 60
-
-# QA's latest work reviews one bundle at a time while others wait when it held
-# this many bundles and fewer than this many were in review at once.
-ONE_AT_A_TIME_BUNDLES = 3
-ONE_AT_A_TIME_BELOW = 1.5
 # Seconds one review target takes, by stage, until the task has measured it.
 DEFAULT_SECONDS_PER_ITEM = {"screen": 5.0, "deep": 60.0, "sweep": 4.0, "editorial": 30.0}
 
@@ -78,32 +68,18 @@ def _seconds_per_item(checkpoint: dict[str, Any], stage: str) -> float:
 
 def _stall_after(checkpoint: dict[str, Any], stage: str) -> float:
     timed = _reviewed_seconds(checkpoint.get(stage, {}).get("bundles", []))
-    typical = _median([seconds for seconds, _count in timed]) if timed else 0.0
-    return max(STALL_MINIMUM_SECONDS, 3 * typical)
+    return workers.stall_after([seconds for seconds, _count in timed])
 
 
 def _stalled(checkpoint: dict[str, Any], stage: str, row: dict[str, Any]) -> bool:
-    if row["status"] != "assigned" or not row.get("assigned_at"):
-        return False
-    seen = (checkpoint.get("workers") or {}).get(row.get("assigned_to") or "", {})
-    last = max(
-        datetime.fromisoformat(row["assigned_at"]),
-        datetime.fromisoformat(seen.get("last_seen") or row["assigned_at"]),
+    return row["status"] == "assigned" and workers.stalled(
+        row, checkpoint.get("workers") or {}, _stall_after(checkpoint, stage)
     )
-    idle = (datetime.now(UTC) - last).total_seconds()
-    return idle > _stall_after(checkpoint, stage)
 
 
 def _pace(checkpoint: dict[str, Any], now: datetime) -> tuple[float, int]:
     """How many bundles QA reviewed at once in its latest work, on average,
-    and how many bundles that work held.
-
-    Reviewers are counted by the bundles they held, not the names they used:
-    one session taking turns under two names reviews one bundle at a time.
-    The window ends at the latest review, so a pause leaves the pace as QA
-    last worked; idle time between bundles inside it slows the pace, as it
-    slows QA.
-    """
+    and how many bundles that work held (util.workers pace)."""
     spans = []
     for stage in REVIEW_STAGES:
         for row in (checkpoint.get(stage) or {}).get("bundles", []):
@@ -116,31 +92,13 @@ def _pace(checkpoint: dict[str, Any], now: datetime) -> tuple[float, int]:
             else:
                 continue
             spans.append((datetime.fromisoformat(row["assigned_at"]), end))
-    if not spans:
-        return 0.0, 0
-    latest = max(end for _start, end in spans)
-    recent = [
-        span for span in spans
-        if span[1] > latest - timedelta(seconds=ACTIVE_WORKER_SECONDS)
-    ]
-    start = max(
-        latest - timedelta(seconds=ACTIVE_WORKER_SECONDS),
-        min(begin for begin, _end in recent),
-    )
-    window = (latest - start).total_seconds()
-    reviewing = sum((end - max(begin, start)).total_seconds() for begin, end in recent)
-    return (reviewing / window if window > 0 else 1.0), len(recent)
+    return workers.pace(spans)
 
 
 def _estimate(checkpoint: dict[str, Any]) -> dict[str, Any]:
     """The work left by stage and the engine's estimate of its time."""
     now = datetime.now(UTC)
-    active = sorted(
-        name for name, worker in (checkpoint.get("workers") or {}).items()
-        if worker.get("last_seen")
-        and (now - datetime.fromisoformat(worker["last_seen"])).total_seconds()
-        <= ACTIVE_WORKER_SECONDS
-    )
+    active = workers.active(checkpoint.get("workers") or {}, now)
     remaining = {}
     for stage in REVIEW_STAGES:
         state = checkpoint.get(stage) or {}
@@ -179,9 +137,7 @@ def _estimate(checkpoint: dict[str, Any]) -> dict[str, Any]:
         "workers": active,
         "in_review_at_once": round(at_once, 1),
         # Bundles waited while reviewers took them one after another.
-        "one_at_a_time": waiting
-        and recent >= ONE_AT_A_TIME_BUNDLES
-        and at_once < ONE_AT_A_TIME_BELOW,
+        "one_at_a_time": workers.one_at_a_time(waiting, at_once, recent),
         "eta_seconds": round(seconds / (at_once or 1)) if measured else None,
     }
 

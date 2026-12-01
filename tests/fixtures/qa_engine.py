@@ -15,11 +15,10 @@ sys.path.insert(0, str(root / "backend/dazedtl/engine"))
 
 from util import rpgmaker_qa as qa
 from util import rpgmaker_script_strings as script_strings
-from util import system
+from util import system, workers
 from util.qa import advance as qa_advance
 from util.qa import briefs as qa_briefs
 from util.qa import claims as qa_claims
-from util.qa import pace as qa_pace
 from util.qa import prepare as qa_prepare
 from util.qa import records as qa_records
 from util.qa import schema as qa_schema
@@ -829,10 +828,10 @@ assert FOREST_NOTE not in {
     for evidence in item.get("screen_evidence") or []
 }
 # A worker that stops answering loses its bundle to the next idle one.
-qa_pace.STALL_MINIMUM_SECONDS = 0
+workers.STALL_MINIMUM_SECONDS = 0
 stalled = qa.next_bundle(task, "sweep-slow")
 row = qa.next_bundle(task, "sweep-a")
-qa_pace.STALL_MINIMUM_SECONDS = 20 * 60
+workers.STALL_MINIMUM_SECONDS = 20 * 60
 assert row["id"] == stalled["id"] and row["reassigned_from"] == "sweep-slow", row
 (family,) = bundle_of(row)["items"]
 assert sorted(row["current"] for row in family["candidates"]) == [

@@ -10,7 +10,7 @@ from typing import Any
 
 from util import rpgmaker_blocks as blocks
 from util import rpgmaker_qa_glossary as glossary_rules
-from util import system
+from util import system, workers
 from util.game_settings import load_language_pair
 from util.prompt_pair import pair_note
 from util.qa import units, voice
@@ -31,7 +31,6 @@ from util.qa.schema import (
     SCREEN_RESULT_SCHEMA,
     SUMMARY_LIMIT,
     SWEEP_RESULT_SCHEMA,
-    _utc_now,
     show_breaks,
 )
 from util.qa.scope import _assigned_scenes, _declined_scope
@@ -169,7 +168,7 @@ def brief(task_dir: str | Path, role: str, worker: str = "") -> str:
         with _task_lock(root):
             _root, _task, checkpoint = _load_task(root)
             _register_worker(checkpoint, worker, None)
-            checkpoint["workers"][worker]["run_started"] = _utc_now()
+            workers.start_run(checkpoint["workers"], worker)
             _atomic_write_json(root / "checkpoint.json", checkpoint)
     root, task, _checkpoint = _load_task(task_dir)
     _intro, sections, focus = _skill_sections(task)

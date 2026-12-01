@@ -6,6 +6,7 @@ import copy
 from pathlib import Path
 from typing import Any
 
+from util import workers
 from util.qa.acceptance import accept_result
 from util.qa.advance import _advance_unlocked
 from util.qa.briefs import _decision_line, render_bundle
@@ -125,13 +126,16 @@ def accept_text(
     worker = worker or str(_bundle_row(checkpoint, bundle_id)[1].get("assigned_to") or "")
     if not worker:
         return text + "Name your worker to claim the next bundle.\n"
-    started = str((checkpoint.get("workers") or {}).get(worker, {}).get("run_started") or "")
-    reviewed = sum(
-        row["status"] == "accepted" and row.get("assigned_to") == worker
-        and str(row.get("accepted_at") or "") >= started
-        for stage in REVIEW_STAGES for row in checkpoint[stage]["bundles"]
+    reviewed = workers.run_spent(
+        (checkpoint.get("workers") or {}).get(worker, {}),
+        (
+            (row.get("accepted_at"), 1)
+            for stage in REVIEW_STAGES for row in checkpoint[stage]["bundles"]
+            if row["status"] == "accepted" and row.get("assigned_to") == worker
+        ),
+        RUN_BUNDLES,
     )
-    if started and reviewed >= RUN_BUNDLES:
+    if reviewed is not None:
         return text + (
             f"This run has reviewed {reviewed} bundles: stop now and end with your "
             "one-line report; a fresh run continues.\n"
@@ -181,7 +185,7 @@ def _next_unlocked(
             return copy.deepcopy(pending), False
         if pending["status"] != "pending":
             raise ValueError(f"{bundle_id} is {pending['status']}, not waiting")
-        if helper in (pending.get("declined_helpers") or []):
+        if not workers.may_take(pending, helper):
             raise ValueError(
                 f"{worker} runs on the {helper} helper, which declined {bundle_id}; "
                 "only a worker on another helper can claim it"
@@ -202,7 +206,7 @@ def _next_unlocked(
                 return copy.deepcopy(row), False
         eligible = [
             (name, row) for name in stages for row in checkpoint[name]["bundles"]
-            if helper not in (row.get("declined_helpers") or [])
+            if workers.may_take(row, helper)
             and worker not in (row.get("authors") or [])
             and worker not in (row.get("independent_of") or [])
         ]
@@ -290,7 +294,7 @@ def _decline(
             f"{bundle_id} checks lines screened already; its reviewer declines "
             "items in its result"
         )
-    if helper in (row.get("declined_helpers") or []):
+    if not workers.may_take(row, helper):
         raise ValueError(f"A worker on the {helper} helper declined {bundle_id}")
     bundle = _read_json(Path(row["path"]))
     reasons = _declined_items(bundle, {"declined": declined})

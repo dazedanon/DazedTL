@@ -63,11 +63,6 @@ DECLINE_REASON_LIMIT = 300
 # sentence the user reads on the Text QA page; `evidence` keeps the reasoning.
 SUMMARY_LIMIT = 120
 
-# Workers on one AI helper share its boundaries, so what one of them declined
-# goes only to workers on another helper; a worker names its helper when it
-# runs on a different one than the coordinator.
-DEFAULT_HELPER = "default"
-
 # Bundles that need no more review; a split bundle's items moved to new ones
 # when a worker declined some of them before anyone reviewed it.
 FINISHED_STATUSES = frozenset({"accepted", "set-aside", "split"})

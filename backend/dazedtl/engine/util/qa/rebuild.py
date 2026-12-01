@@ -18,7 +18,6 @@ from util.qa.records import _bundle_row
 from util.qa.schema import (
     BUNDLE_SCHEMA,
     CHECKPOINT_SCHEMA,
-    DEFAULT_HELPER,
     DEFAULT_SCREEN_CHAR_BUDGET,
     DEFAULT_SCREEN_ITEM_LIMIT,
     FINISHED_STATUSES,
@@ -40,6 +39,7 @@ from util.qa.storage import (
     recorded_layout,
 )
 from util.qa.validation import _validate_screen_result
+from util.workers import DEFAULT_HELPER
 
 
 def rebuild_deep_from_screen(
