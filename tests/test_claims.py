@@ -254,6 +254,11 @@ class ClaimsTests(unittest.TestCase):
         ):
             with self.assertRaisesRegex(ValueError, f"replaced by run {newer}"):
                 refused()
+        # Start over sets every run's work aside, so its workers stop too.
+        self.service.brief(self.identity, newer, worker="worker-1")
+        claims.started_over(self.profile, self.identity)
+        with self.assertRaisesRegex(ValueError, "started over"):
+            self.service.next_request(self.identity, newer, "worker-1")
 
     def test_a_declined_request_goes_only_to_a_worker_on_another_helper(self):
         # A refusal loop burns usage: what a worker declined never returns

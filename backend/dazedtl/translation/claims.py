@@ -130,12 +130,20 @@ def planned(compile_record, units, plan, preceding):
 
 def organized(workspace, project_id, run):
     """Records *run*, just created, as the project's newest translation run,
-    which replaces an older run's claims (replaced_by). A run that finishes
+    which replaces an older run's claims (ended). A run that finishes
     another's declined requests replaces nothing."""
     if run.get("finishes"):
         return
     system.write_json(
         _newest(workspace, project_id), {"run": run["id"], "created": run["created"]}
+    )
+
+
+def started_over(workspace, project_id):
+    """Ends the claims of every run of the project, whose work Start over
+    set aside (ended)."""
+    system.write_json(
+        _newest(workspace, project_id), {"run": None, "created": workers.now()}
     )
 
 
@@ -182,12 +190,9 @@ def report(store, job, command) -> dict[str, Any]:
                 " prompt says."
             ),
         }
-    newer = replaced_by(store, job)
-    if newer:
-        return {
-            "role": "orchestrator",
-            "next": REPLACED_FOR_SESSION.format(old=run, new=newer, command=command),
-        }
+    why = ended(store, job, command)
+    if why:
+        return {"role": "orchestrator", "next": why[1]}
     view = _workers(job)
     if all(row["state"] == "accepted" for row in states.values()):
         return {
@@ -361,14 +366,9 @@ def saving(store, job, request_id, worker, first):
     if not first:
         return added
     run = job["id"]
-    newer = replaced_by(store, job)
-    if newer:
-        raise ValueError(
-            REPLACED.format(old=run, new=newer)
-            if name
-            else f"Run {run} was replaced by run {newer}: save first translations"
-            " through that run."
-        )
+    why = ended(store, job, "")
+    if why:
+        raise ValueError(why[0] if name else why[1])
     row = job["states"][request_id]
     if name is None:
         if job.get("alone"):
@@ -518,10 +518,13 @@ def feedback(store, project_id):
             for record in (job.get("workers") or {}).values()
         )
         alone = (job.get("alone") or {}).get("reason")
+        workers_told = f"handed to {started} {'worker' if started == 1 else 'workers'}"
         if alone:
-            told = f"translated by the session itself, which said: {alone}"
+            told = (
+                f"{workers_told}, then " if started else ""
+            ) + f'translated by the session itself, which gave as its reason "{alone}"'
         elif handed(job):
-            told = f"handed to {started} {'worker' if started == 1 else 'workers'}"
+            told = workers_told
         elif any(row["state"] == "accepted" for row in job["states"].values()):
             told = "organized without handing requests to workers"
         else:
@@ -530,30 +533,40 @@ def feedback(store, project_id):
     return lines
 
 
-REPLACED = (
-    "Run {old} was replaced by run {new}. Stop and end with your one-line report."
-)
-REPLACED_FOR_SESSION = (
-    "Run {old} was replaced by run {new}: run `{command} run --run {new}` and do"
-    " what it says."
-)
-
-
-def replaced_by(store, job):
-    """The newer translation run of the project that replaced *job*, whose
-    claims it ends: organizing again, an update's organize or a switch to an
-    API mode makes one. None while *job* is the newest."""
+def ended(store, job, command):
+    """Why *job*'s claims ended, as what its worker is told and what the
+    session is told, given the helper's *command*; None while they stand. A
+    newer translation run of the project replaces them, as organizing again,
+    an update's organize or a switch to an API mode makes one, and so does
+    Start over, which set the run's work aside."""
     try:
         newest = read_json(_newest(store.workspace, job["project_id"]), limit=4096)
     except ValueError, OSError:
         return None
     if (
-        isinstance(newest, dict)
-        and newest.get("run") != job["id"]
-        and str(newest.get("created") or "") > job["created"]
+        not isinstance(newest, dict)
+        or newest.get("run") == job["id"]
+        or str(newest.get("created") or "") <= job["created"]
     ):
-        return newest["run"]
-    return None
+        return None
+    run, newer = job["id"], newest.get("run")
+    stop = "Stop and end with your one-line report."
+    if not newer:
+        return (
+            f"The project was started over after run {run} began. {stop}",
+            (
+                f"The project was started over after run {run} began: begin again"
+                " as your prompt says."
+            ),
+        )
+    prefix = f"{command} " if command else ""
+    return (
+        f"Run {run} was replaced by run {newer}. {stop}",
+        (
+            f"Run {run} was replaced by run {newer}: run `{prefix}run --run {newer}`"
+            " and do what it says."
+        ),
+    )
 
 
 def _newest(workspace, project_id):
@@ -585,9 +598,9 @@ def _held(store, job):
 
 def _usable(store, job):
     """Refuses a worker's command on a run it may no longer work in."""
-    newer = replaced_by(store, job)
-    if newer:
-        raise ValueError(REPLACED.format(old=job["id"], new=newer))
+    why = ended(store, job, "")
+    if why:
+        raise ValueError(why[0])
     if job.get("alone"):
         raise ValueError(
             f"Run {job['id']} is translated by the session that started it: {STOP}."

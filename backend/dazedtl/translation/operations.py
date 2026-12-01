@@ -19,6 +19,7 @@ from dazedtl.storage import staging_folder, write_json
 
 from . import (
     backups,
+    claims,
     hook_probes,
     launch_check,
     launch_gate,
@@ -822,7 +823,9 @@ def _execute(engine, workspace, job, plan, stopped, progress, resources):
             publications=plan.get("publications"),
         )
         # The engine the assistant identified, when it last called and its
-        # last report belong to the attempt set aside.
+        # last report belong to the attempt set aside, as do the claims of
+        # its runs' workers.
+        claims.started_over(workspace, job["project_id"])
         records = Path(workspace) / "translation/projects" / job["project_id"]
         for name in ("engine.json", "assistant.json"):
             system.unlink(records / name, missing_ok=True)
