@@ -3386,15 +3386,18 @@ export const scenarios = {
       [
         "The assistant translates the archived images and packs them again",
         async ({ page, state }) => {
-          const project_id = (await page.call("workspace_snapshot")).application
-            .project.id;
-          const { handoff } = await page.call("translation_prepare", {
-            project_id,
-          });
-          if (!handoff.includes("images --scan --root <folder>"))
-            throw new Error(
-              "The starting prompt names no decoded image folder.",
-            );
+          // The images phase's brief, which its worker reads.
+          const { brief } = await helper(
+            page,
+            state,
+            "brief",
+            "--phase",
+            "images",
+            "--worker",
+            "images-1",
+          );
+          if (!brief.includes("images --scan --root <folder>"))
+            throw new Error("The images brief names no decoded image folder.");
           console.log(
             `\n  ${(await assistant(page, state, "archived-images")).trim().replaceAll("\n", "\n  ")}`,
           );

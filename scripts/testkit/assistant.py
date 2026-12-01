@@ -195,7 +195,15 @@ class Assistant:
         """Reports `phase` active, or with `done` complete, as a complete
         report carries preparation and extraction complete once they are
         behind it, which the app's progress record keeps."""
-        order = ("preparation", "extraction", "translation", "injection", "qa", "patch")
+        order = (
+            "preparation",
+            "extraction",
+            "translation",
+            "images",
+            "injection",
+            "qa",
+            "patch",
+        )
         phases = {
             name: "complete"
             for name in ("preparation", "extraction")
