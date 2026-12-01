@@ -182,18 +182,20 @@ class AssistantTasks:
             }
             handed = text
             if by_user:
-                if state.get("holder"):
-                    phases.free(state, _work(kind))
-                # The worker an earlier copy named that never asked for the
-                # text is told to stop when it does: this copy names another.
-                named = state.pop("named", None)
-                if named and not any(
-                    row.get("worker") == named
-                    for row in (state.get("ends") or []) + (state.get("released") or [])
-                ):
-                    state.setdefault("released", []).append(
-                        {"worker": named, "at": workers.now()}
-                    )
+                # The holder, and every worker an earlier copy or reply named
+                # that never asked for the text, is told the user copied the
+                # task again when it next asks: this copy names another.
+                if state.get("holder") and phases.free(state, _work(kind)):
+                    state["released"][-1]["copied"] = True
+                for named in state.pop("named", None) or []:
+                    if not any(
+                        row.get("worker") == named
+                        for row in (state.get("ends") or [])
+                        + (state.get("released") or [])
+                    ):
+                        state.setdefault("released", []).append(
+                            {"worker": named, "at": workers.now(), "copied": True}
+                        )
                 state["counted"] = workers.now()
                 state.pop("brief", None)
                 if not handoff.get("coordinator"):
@@ -212,10 +214,7 @@ class AssistantTasks:
         orchestrator's lines, which start its first worker."""
         command = helper_command(self.workspace, project_id)
         task = f"{command} task --kind {kind}"
-        worker = phases.start(
-            state, state.get("workers", {}), _work(kind), kind, command
-        )
-        state["named"] = worker["worker"]
+        worker = _named(state, kind, command)
         game = self.game(project_id)
         return (
             f"This is one user-requested DazedTL Guided Workflow task, {TITLES[kind]}"
@@ -230,7 +229,9 @@ class AssistantTasks:
             f" nothing:\n\n{worker['prompt']}\n\n"
             f"When it ends, run `{task}` and do what its next says. Then pass the"
             " subagent's own report on to the user in full, since it holds what"
-            " changed and what needs their review.\n\n"
+            " changed and what needs their review. If it ends saying the user copied"
+            " the task again, stop and tell the user so: the session they pasted"
+            " the newer copy into does the task.\n\n"
             "The user's instructions decide whether other agents take part: when the"
             " user tells you to work alone, or you can't start subagents at all, run"
             f" `{task} --alone \"<the user's words, or why you can't>\"` instead, do"
@@ -282,6 +283,16 @@ class AssistantTasks:
             record = tasks.get(kind, {})
             before = repr(record)
             reply: dict[str, Any] = {"role": "orchestrator", "kind": kind}
+            if worker is not None and any(
+                row.get("worker") == worker and row.get("copied")
+                for row in record.get("released") or []
+            ):
+                # Its orchestrator's lines say to stop on this, since the
+                # session the newer copy went to does the task.
+                raise ValueError(
+                    f"You were released. {phases.STOP[:-1]} saying the user copied"
+                    " the task again."
+                )
             if release:
                 reply["released"] = phases.free(record, work)
                 reply["next"] = (
@@ -485,6 +496,17 @@ def _unfinished(row):
     return False
 
 
+def _named(record, kind, command):
+    """The line of a worker to start for the task *kind*, whose *record*
+    this is, with a name no worker has had and no copy or reply has given
+    out, so two sessions never start workers of one name; the user's next
+    Copy tells it to stop if it never asked for the text."""
+    taken = {**record.get("workers", {}), **dict.fromkeys(record.get("named") or [])}
+    line = phases.start(record, taken, _work(kind), kind, command)
+    record.setdefault("named", []).append(line["worker"])
+    return line
+
+
 def _work(kind):
     """The task *kind* as a piece of work one worker holds (phases)."""
     task = f"task --kind {kind}"
@@ -583,9 +605,7 @@ def _standing(record, row, work, command, task, outdated):
     capped = phases.stopped(record, work, record.get("counted") or "")
     if capped:
         return standing | capped
-    line = phases.start(record, record.get("workers", {}), work, row["kind"], command)
-    # The user's next Copy tells this worker to stop if it never started.
-    record["named"] = line["worker"]
+    line = _named(record, row["kind"], command)
     return standing | {
         "start": [{"kind": row["kind"]} | line],
         "next": missing + phases.starting(command, task),

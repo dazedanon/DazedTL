@@ -236,9 +236,18 @@ class HandedTaskTests(unittest.TestCase):
         second = self.copy()
         self.assertIn("worker plugins-1.", first)
         self.assertIn("worker plugins-2.", second)
-        with self.assertRaisesRegex(ValueError, "You were released. Stop"):
+        self.assertIn("If it ends saying the user copied the task again, stop", first)
+        with self.assertRaisesRegex(
+            ValueError, "You were released. Stop .* the user copied the task again"
+        ):
             self.task(worker="plugins-1")
+        # The first session's orchestrator, asking what is next, is never told
+        # to start the name the second session's lines gave out.
+        again = self.started()
+        self.assertNotEqual(again, "plugins-2")
         self.assertEqual(self.task(worker="plugins-2")["brief"], TEXT)
+        with self.assertRaisesRegex(ValueError, "held by plugins-2"):
+            self.task(worker=again)
 
     def test_an_assistants_copy_gets_the_text_and_frees_no_worker(self):
         """Catches the final check's assistant, whose helper call records a
