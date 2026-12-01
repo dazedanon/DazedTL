@@ -214,6 +214,9 @@ system.write_json(
 notes = kept / ".dazedtl/len-method/work/git-setup-args.json"
 notes.parent.mkdir(parents=True)
 system.write_json(notes, {"version": UNVERSIONED, "translation_commit": tip})
+# Nor is a copy of game files an older DazedTL backed up there.
+backup = kept / ".dazedtl/backups/b1/data/Map001.json"
+system.write_json(backup, {"commit": tip, "game_version": UNVERSIONED})
 assert not git(kept, "status", "--porcelain"), git(kept, "status")
 assert release.current(delivery, kept)
 
@@ -222,7 +225,14 @@ timeline = checkpoint_history.timeline(kept)
 assert [version["version"] for version in timeline["versions"]] == [UNVERSIONED]
 untouched = {
     path: path.read_bytes()
-    for path in (run / "job.json", run / "plan.json", notes, archive, tracked)
+    for path in (
+        run / "job.json",
+        run / "plan.json",
+        notes,
+        backup,
+        archive,
+        tracked,
+    )
 }
 # The window title leaves the placeholder out, read fresh and through the
 # read every write of the game reuses.
@@ -506,8 +516,60 @@ shutil.copytree(root / "tests/fixtures/mz-game", release_folder)
 record = original_files.record(
     updated, original_files.PREPARED, "2.0-wrong", folder=release_folder, named=True
 )
-apply_official_update(updated, release_folder, "2.0-wrong", prepared_record=record)
+applied = apply_official_update(
+    updated, release_folder, "2.0-wrong", prepared_record=record
+)
 write(updated, "data/Map001.json", b'{"line": 2}')
+# The update's saved operations, which the Checkpoints tab reads: it offers a
+# finished update again once its result names another version than Git
+# does, and applying it again would record the old label over the new one.
+runs = workspace_of(updated) / "translation/runs"
+
+
+def saved(number, action, result, project=PROJECT):
+    job = runs / (str(number) * 32) / "job.json"
+    system.write_json(
+        job,
+        {
+            "version": 1,
+            "project_id": project,
+            "kind": "operation",
+            "action": action,
+            "status": "complete",
+            "result": result,
+        },
+    )
+    return job
+
+
+staged = saved(1, "stage_update", {"version": "2.0-wrong", "original": record})
+update = saved(
+    2,
+    "version_apply",
+    {
+        "complete": True,
+        "version": applied.version,
+        "original_commit": applied.original_commit,
+        "translation_commit": applied.translation_commit,
+    },
+)
+# An undo's outcome shows beside the checkpoint it made, by its commit.
+undone = saved(
+    5,
+    "checkpoint_undo",
+    {"files": 1, "commit": git(updated, "rev-parse", "HEAD").strip()},
+)
+# Any other operation's result says what it made then, as another
+# project's update does of its own game.
+others = {
+    job: job.read_bytes()
+    for job in (
+        saved(
+            3, "package", {"commit": applied.translation_commit, "version": "2.0-wrong"}
+        ),
+        saved(4, "version_apply", {"version": "2.0-wrong"}, "f" * 32),
+    )
+}
 assert [entry.version for entry in version_history(updated)] == ["2.0-wrong", "1.0"]
 earlier = {
     ref: git(updated, "rev-parse", ref).strip()
@@ -518,6 +580,21 @@ refused(updated, "1.0", "already the label of another version", "game update")
 result = checkpoint_records.relabel(records(updated), "2.0")
 assert result["changed"], result
 assert [entry.version for entry in version_history(updated)] == ["2.0", "1.0"]
+now = read_repository(updated)[0]
+done = json.loads(update.read_text(encoding="utf-8"))["result"]
+assert done["version"] == now.original_version == "2.0", done
+assert done["original_commit"] == now.original_commit, done
+assert done["translation_commit"] != applied.translation_commit, done
+assert json.loads(staged.read_text(encoding="utf-8"))["result"] == {
+    "version": "2.0",
+    "original": original_files.prepared_record(updated).commit,
+}
+assert json.loads(undone.read_text(encoding="utf-8"))["result"] == {
+    "files": 1,
+    "commit": now.translation_commit,
+}
+for job, raw in others.items():
+    assert job.read_bytes() == raw, job
 assert earlier == {ref: git(updated, "rev-parse", ref).strip() for ref in earlier}, (
     "an earlier version's commits changed"
 )

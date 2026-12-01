@@ -29,12 +29,16 @@ the project's JSON records, a string that is exactly a rewritten commit's id
 becomes the new id, and a field that holds the game's version label
 (`LABEL_FIELDS`) the new label. Only those bytes change, so a record named by
 its digest still names the same work. A record is one of the project's files
-in the workspace, a delivery's sidecar, a text batch's receipt, or a file of
-DazedTL's own in the game's folder that Git does not track. Left as they
-are: the game's tracked files, since no tree may change; the assistant's
-work folder, which is the assistant's; a saved run, whose plan is frozen
-under its digest and whose result says what it made then; and a delivery's
-ZIP and its name, which a rename would make read as changed.
+in the workspace, a delivery's sidecar, a text batch's receipt, the saved
+result of a game update's or a checkpoint's operation, which the Checkpoints
+tab compares with the game's Git, to tell a finished update from one to
+review again and to show an undo's outcome beside its checkpoint, or a file
+of DazedTL's own in the game's folder that Git does not track. Left as they
+are: the game's tracked files, since no tree may change; the folders of the
+game's `.dazedtl` that hold the assistant's work or copies of game files
+(`_NOT_RECORDS`); every other saved run, whose result says what it made
+then, and every run's plan, frozen under its digest; and a delivery's ZIP
+and its name, which a rename would make read as changed.
 """
 
 import json
@@ -151,15 +155,61 @@ _LABELLED = (
     rb'("(?:' + "|".join(LABEL_FIELDS).encode() + rb')"\s*:\s*)',
     rb'("version_update"\s*:\s*\{[^{}]*?"version"\s*:\s*)',
 )
+# A game update's operations call the version they staged, compared or
+# applied `version` in their saved results.
+_UPDATE_LABELLED = (*_LABELLED, rb'("version"\s*:\s*)')
 # A JSON string that is an object id and nothing else.
 _ID = re.compile(rb'(?<!\\)"([0-9a-f]{40}|[0-9a-f]{64})"')
 
 
-def _record_files(records) -> Iterator[Path]:
-    """Each JSON record of the project that can name a checkpoint or the
-    game's version label (the module's account says which are left out)."""
+def _not_records():
+    """The folders of a game's `.dazedtl` that hold no record of DazedTL's:
+    the assistant's work, backups from before original files were kept in
+    Git, and what Start over set aside, the last two copies of game files."""
+    from dazedtl.foreign_work import ARCHIVE
+
     from .project import WORK
 
+    return {WORK, ".dazedtl/backups", ARCHIVE}
+
+
+def _compared_results(records) -> Iterator[tuple[Path, tuple[bytes, ...]]]:
+    """The saved results of the project's operations that the Checkpoints tab
+    compares with the game's Git, each with its label fields: a game
+    update's (versionState.ts `versionSession`), and a go back's, an undo's
+    or a saved checkpoint's, whose outcome shows beside the checkpoint it
+    made (checkpoints.ts `reportsBeside`)."""
+    for path in sorted((records.workspace / "translation/runs").glob("*/job.json")):
+        if path.is_symlink() or path.parent.is_symlink():
+            continue
+        try:
+            job = json.loads(system.read_bytes(path))
+        except OSError, ValueError:
+            continue
+        action = job.get("action") if isinstance(job, dict) else None
+        if (
+            isinstance(action, str)
+            and job.get("project_id") == records.project_id
+            and job.get("kind") == "operation"
+        ):
+            if action == "stage_update" or action.startswith("version_"):
+                yield path, _UPDATE_LABELLED
+            elif action.startswith("checkpoint"):
+                yield path, _LABELLED
+
+
+def _record_files(records) -> Iterator[tuple[Path, tuple[bytes, ...]]]:
+    """Each JSON record of the project that can name a checkpoint or the
+    game's version label (the module's account says which are left out),
+    with the fields that hold the label there."""
+    for path in _own_records(records):
+        yield path, _LABELLED
+    if records.workspace is not None and records.project_id:
+        yield from _compared_results(records)
+
+
+def _own_records(records) -> Iterator[Path]:
+    left_out = _not_records()
     if records.workspace is not None and records.project_id:
         for folder in ("translation/projects", "deliveries"):
             yield from sorted(
@@ -183,7 +233,7 @@ def _record_files(records) -> Iterator[Path]:
             name
             for name in folders
             if not (here / name).is_symlink()
-            and (here / name).relative_to(records.root).as_posix() != WORK
+            and (here / name).relative_to(records.root).as_posix() not in left_out
         )
         for name in sorted(names):
             path = here / name
@@ -212,14 +262,14 @@ def _renamed(records, commits: Mapping[str, str], labels: tuple[str, str]) -> No
         ).encode()
         for plain in (True, False)
     }
-    for path in _record_files(records):
+    for path, fields in _record_files(records):
         try:
             raw = system.read_bytes(path)
         except FileNotFoundError:
             continue
         updated = _ID.sub(moved, raw)
         for old, new in spellings.items():
-            for field in _LABELLED:
+            for field in fields:
                 updated = re.sub(
                     field + re.escape(old) + rb"(?=\s*[,}\]])",
                     lambda found, new=new: found.group(1) + new,
