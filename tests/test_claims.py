@@ -262,28 +262,52 @@ class ClaimsTests(unittest.TestCase):
 
     def test_a_declined_request_goes_only_to_a_worker_on_another_helper(self):
         # A refusal loop burns usage: what a worker declined never returns
-        # to its AI helper, and Progress counts it declined as before.
-        run = self.organized(units("a"))["id"]
+        # to its AI helper, and Progress counts it declined as before. The
+        # declined-requests prompt's worker translates only those, however
+        # many, since nothing would start another after its budget.
+        with patch.object(claims, "RUN_CHARACTERS", 1):
+            run = self.organized(units("a", "b", "c", "d"))["id"]
         self.service.brief(self.identity, run, worker="worker-1")
-        reply = self.service.decline(
-            self.identity, run, "a/0", "Not for this helper", "worker-1"
-        )
-        self.assertIn("next --run", reply["next"])
-        self.assertEqual(self.service.run(self.identity, run)["declined_units"], 1)
-        with self.assertRaisesRegex(ValueError, "No request of run .* waits"):
-            self.service.brief(self.identity, run, worker="worker-2")
+        for request in ("a/0", "b/0"):
+            reply = self.service.decline(
+                self.identity, run, request, "Not for this helper", "worker-1"
+            )
+            self.assertIn("next --run", reply["next"])
+            if request == "a/0":
+                self.service.next_request(self.identity, run, "worker-1")
+        self.assertEqual(self.service.run(self.identity, run)["declined_units"], 2)
         prompt = self.service.translator_prompt(self.identity, run)["handoff"]
-        self.assertIn(f"brief --run {run} --worker translator-1 --helper", prompt)
+        self.assertIn(
+            f"brief --run {run} --worker translator-1 --helper translator-1", prompt
+        )
         other = self.service.brief(
-            self.identity, run, worker="translator-1", helper="Other helper"
+            self.identity, run, worker="translator-1", helper="translator-1"
         )
         self.assertEqual(other["request"]["id"], "a/0")
+        first = self.service.request(self.identity, run, 0)["request"]
+        reply = self.service.accept(
+            self.identity, run, "a/0", self.receipt(first), "translator-1", True
+        )
+        self.assertEqual(reply["request"]["id"], "b/0")
+        reply = self.service.decline(
+            self.identity, run, "b/0", "Not for this one either", "translator-1"
+        )
+        self.assertNotIn(
+            "request", self.service.next_request(self.identity, run, "translator-1")
+        )
+        for name in ("worker-2", "worker-3"):
+            held = self.service.brief(self.identity, run, worker=name)["request"]
+            self.assertIn(held["id"], {"c/0", "d/0"})
+            request = self.service.request(self.identity, run, held["index"])
+            self.service.accept(
+                self.identity, run, held["id"], self.receipt(request["request"]), name
+            )
         self.assertEqual(self.service.run(self.identity, run)["declined_units"], 1)
         # Once an API estimate translated it, the run is done: no worker
         # takes it again and the orchestrator waits for nothing.
         finishing = self.prepared(self.service.finish(self.identity, run))
         _job, frozen = self.service.jobs.store.load(finishing["id"])
-        declined = frozen["requests"][0]
+        declined = next(row for row in frozen["requests"] if row["id"] == "b/0")
         self.service.accept(
             self.identity, finishing["id"], declined["id"], self.receipt(declined)
         )

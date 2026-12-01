@@ -14,8 +14,12 @@ the run its brief starts and its budget, when a request whose worker went
 quiet goes to the next one, and which helpers may take a request one of
 them declined ([util.workers]). This module adds what a translation run
 needs: a worker keeps one group of requests in play order, a name gets one
-run, at most AT_ONCE work at once, and a newer run replaces an older one's
-claims.
+run, at most AT_ONCE work at once, and a newer run, or Start over, ends an
+older run's claims. A worker on another AI helper than the orchestrator's,
+as the declined-requests prompt starts one, takes only what the
+orchestrator's workers declined, and with no orchestrator of its own to
+start a fresh one, its run has no budget: one paste of that prompt
+translates the declined requests, as before the hand-out.
 
 A run is handed out only when organize froze POLICY in it, from one input,
 `organize --hand-out` (organize_command), which only the prompts that name
@@ -167,8 +171,15 @@ def report(store, job, command) -> dict[str, Any]:
     run = job["id"]
     states = job["states"]
     if job.get("alone"):
+        # A request a worker still holds is its to save, so the session
+        # reads past it.
+        after = _stall_after(job)
         index = next(
-            (n for n, row in enumerate(states.values()) if row["state"] == "pending"),
+            (
+                n
+                for n, row in enumerate(states.values())
+                if row["state"] == "pending" and not _holder(job, row, after=after)
+            ),
             None,
         )
         return {
@@ -252,7 +263,7 @@ def report(store, job, command) -> dict[str, Any]:
 def worker_prompt(command, run, name, helper=""):
     """A worker's one-line prompt, which the orchestrator gives it as
     written; *helper* names an AI helper other than the orchestrator's."""
-    label = f' --helper "{helper}"' if helper else ""
+    label = f" --helper {helper}" if helper else ""
     return (
         f"{system.shell_note()}You are DazedTL worker {name}. Run"
         f" `{command} brief --run {run} --worker {name}{label}` and follow what"
@@ -261,7 +272,9 @@ def worker_prompt(command, run, name, helper=""):
 
 
 def translator_name(job):
-    """The name the declined-requests prompt gives its worker."""
+    """The name the declined-requests prompt gives its worker, which is also
+    its AI helper's label: each copy of the prompt names a new one, so what
+    an earlier copy's worker declined goes to the next."""
     return _names(job, 1, "translator")[0]
 
 
@@ -297,26 +310,31 @@ def brief(store, job, plan_of, command, *, worker=None, helper=None, alone=None)
     with _held(store, job) as current:
         _usable(store, current)
         found = current.setdefault("workers", {})
-        if found.get(name, {}).get("run_started"):
+        if found.get(name, {}).get("run_started") and not _unbudgeted(found, name):
             raise ValueError(
                 f"Worker {name} already had its run in run {run}, and a name gets"
                 f" one run: {STOP}."
             )
+        trial = {**found, name: dict(found.get(name) or {})}
+        label = workers.register(trial, name, helper)
+        # The orchestrator's workers at once; one on another helper takes
+        # only declined requests, beside them.
         holding = sum(
-            not stalled for holder, _id, stalled in _holds(current) if holder != name
+            not stalled and not _unbudgeted(found, holder)
+            for holder, _id, stalled in _holds(current)
+            if holder != name
         )
-        if holding >= _at_once(current):
+        if not _unbudgeted(trial, name) and holding >= _at_once(current):
             raise ValueError(
                 f"{holding} workers hold requests of run {run}, as many as it takes"
                 f" at once: {STOP}."
             )
-        trial = {**found, name: dict(found.get(name) or {})}
-        label = workers.register(trial, name, helper)
         chosen = _choose(current, name, label)
         if chosen is None:
             raise ValueError(f"No request of run {run} waits for a new worker: {STOP}.")
         current["workers"] = trial
-        workers.start_run(trial, name)
+        if not trial[name].get("run_started"):
+            workers.start_run(trial, name)
         _assign(current, chosen, name)
     plan = plan_of()
     return {
@@ -546,7 +564,7 @@ def ended(store, job, command):
     if (
         not isinstance(newest, dict)
         or newest.get("run") == job["id"]
-        or str(newest.get("created") or "") <= job["created"]
+        or str(newest.get("created") or "") < job["created"]
     ):
         return None
     run, newer = job["id"], newest.get("run")
@@ -627,10 +645,11 @@ def _next(store, job, name):
 
 def _choose(job, name, label):
     """The request a worker on *label* gets: the one it holds; else a
-    declined one its helper may take; else the next waiting request of the
-    group it last saved in, so a conversation stays with one worker in
-    play order; else the first waiting request of a group no other worker
-    holds. A request whose holder went quiet waits again (util.workers)."""
+    declined one its helper may take; else, for a worker on the
+    orchestrator's helper, the next waiting request of the group it last
+    saved in, so a conversation stays with one worker in play order, or the
+    first waiting request of a group no other worker holds. A request whose
+    holder went quiet waits again (util.workers)."""
     groups = job["hand_out"].get("groups") or {}
     after = _stall_after(job)
     taken = set()
@@ -658,6 +677,10 @@ def _choose(job, name, label):
     for identity, row in waiting:
         if row["state"] == "declined":
             return identity
+    if label != workers.DEFAULT_HELPER:
+        # A worker on another helper translates what was declined, nothing
+        # the orchestrator's workers take.
+        return None
     pending = [identity for identity, row in waiting if row["state"] == "pending"]
     for group in ([last] if last is not None and last not in taken else []) + [None]:
         for identity in pending:
@@ -720,8 +743,19 @@ def _stall_after(job):
     )
 
 
+def _unbudgeted(found, name):
+    """Whether the worker *name* of the run's *found* workers runs with no
+    budget: a worker on another AI helper than the orchestrator's, which
+    takes only declined requests and has no orchestrator to start a fresh
+    one."""
+    return workers.helper_of(found, name) != workers.DEFAULT_HELPER
+
+
 def _spent(job, name):
-    """The source characters *name*'s run saved, once at its budget."""
+    """The source characters *name*'s run saved, once at its budget; None
+    for a worker that runs with none (_unbudgeted)."""
+    if _unbudgeted(job.get("workers") or {}, name):
+        return None
     record = (job.get("workers") or {}).get(name) or {}
     characters = job["hand_out"].get("characters") or {}
     spent = workers.run_spent(

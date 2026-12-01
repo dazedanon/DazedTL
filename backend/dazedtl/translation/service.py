@@ -2523,16 +2523,15 @@ Additional project instructions:
         workers, a worker's line naming another AI helper, which the
         declined requests go to (claims)."""
         job, plan = self.declined_run(project_id, run_id)
-        if claims.handed(job):
+        # A run its session translates alone takes this prompt as before.
+        if claims.handed(job) and not job.get("alone"):
             if not any(row["state"] == "declined" for row in job["states"].values()):
                 raise ValueError("No declined requests remain in this run.")
             _record, project = self.project(project_id)
+            name = claims.translator_name(job)
             handoff = (
                 claims.worker_prompt(
-                    helper_command(self.workspace, project_id),
-                    run_id,
-                    claims.translator_name(job),
-                    "<the name of the AI helper you run on>",
+                    helper_command(self.workspace, project_id), run_id, name, name
                 )
                 + "\n\n"
                 + LOOPBACK_NOTE

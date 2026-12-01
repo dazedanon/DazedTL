@@ -89,6 +89,7 @@ Scope is mechanical: DazedTL counts the original game's Japanese text itself, fr
 
 ## Source plan
 
+Organize writes and compiles the plan.
 A plan written by hand compiles the same way with `compile --input`, `plan-format` prints a minimal one, and [requests.py](../backend/dazedtl/translation/requests.py) holds the validator; compile refuses organize's own plans, which leave out what organize kept from earlier requests.
 
 | Field | Contract |
@@ -114,7 +115,7 @@ A plan written by hand compiles the same way with `compile --input`, `plan-forma
 - An API run keeps a rejected line in its source text and accepts the rest of its request ([results](../backend/dazedtl/translation/results.py) `kept`); a request with no passing line fails, and nothing is sent again by itself.
 - A correction supplies `replaces_sha256` equal to the current `result_sha256`: the previous result is archived, and review, injection and QA of the changed lines become pending.
   A line organize kept from an earlier request is corrected through the run that kept it (`reused_request` in [service](../backend/dazedtl/translation/service.py)).
-- A run organized with `--hand-out worker-runs-v1` accepts a first translation only from the worker holding the request (`accept --worker`), or after `brief --alone` ([claims](../backend/dazedtl/translation/claims.py)).
+- A run organized with `--hand-out worker-runs-v1` accepts a first translation only from the request's worker (`accept --worker`), or after `brief --alone` ([claims](../backend/dazedtl/translation/claims.py)).
 - An ordinary retry can't overwrite an accepted translation; record a source-checked `review` only after doing it, and never regenerate hashes to make stale work count as current.
 - Accepted records live under `.dazedtl/len-method/work/accepted`, with their correction history; one checked under older refusal rules is read again under current ones.
 - `results --run ID` writes the run's translations by line ID to `.dazedtl/len-method/work/results/ID.json`, with the cleanup and automatic lint fixes Guided gives every line, while the accepted record keeps each translation as accepted.
@@ -125,7 +126,7 @@ A plan written by hand compiles the same way with `compile --input`, `plan-forma
 
 In Assistant only, `decline --run ID --batch ID --reason TEXT` sets aside a request the assistant won't translate, so it carries on with the rest; the reason is one line of at most 300 characters, without game text.
 Decline rather than soften, shorten or leave out lines; accept refuses a refusal note in place of a line.
-A run handed to workers gives a declined request only to a worker on another AI helper.
+Runs organized with `--hand-out` offer declined requests only to workers on another AI helper.
 Progress then offers the user an API estimate or a prompt for another assistant to translate only those requests, and either way the translations land in the same accepted store.
 
 ## API execution and recovery
