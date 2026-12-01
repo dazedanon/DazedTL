@@ -274,6 +274,18 @@ class ClaimsTests(unittest.TestCase):
         )
         self.assertEqual(other["request"]["id"], "a/0")
         self.assertEqual(self.service.run(self.identity, run)["declined_units"], 1)
+        # Once an API estimate translated it, the run is done: no worker
+        # takes it again and the orchestrator waits for nothing.
+        finishing = self.prepared(self.service.finish(self.identity, run))
+        _job, frozen = self.service.jobs.store.load(finishing["id"])
+        declined = frozen["requests"][0]
+        self.service.accept(
+            self.identity, finishing["id"], declined["id"], self.receipt(declined)
+        )
+        self.assertIn("is saved", self.service.run(self.identity, run)["next"])
+        self.assertNotIn(
+            "request", self.service.next_request(self.identity, run, "translator-1")
+        )
 
     def test_a_request_continuing_saved_lines_prints_their_english(self):
         # A worker continuing a scene without the lines before it: the next

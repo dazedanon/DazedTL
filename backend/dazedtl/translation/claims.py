@@ -154,6 +154,8 @@ def report(store, job, command) -> dict[str, Any]:
     workers and the ones to start."""
     if job["kind"] != "translation" or job["mode"] != "agent":
         return {}
+    # A declined request another run translated since reads as saved.
+    job = store.settled(job)
     run = job["id"]
     states = job["states"]
     if job.get("alone"):
@@ -264,7 +266,7 @@ def brief(store, job, plan_of, command, *, worker=None, helper=None, alone=None)
     reason the session translates the run itself, which the record keeps,
     and the rules it translates by."""
     if (worker is None) == (alone is None):
-        raise ValueError("Name the worker, or say why you work alone.")
+        raise ValueError("Name the worker the brief is for.")
     if job["kind"] != "translation" or job["mode"] != "agent":
         raise ValueError("Only Assistant only runs are translated by workers.")
     run = job["id"]
@@ -573,9 +575,10 @@ def locked(run):
 @contextmanager
 def _held(store, job):
     """The run's record, read again and saved once the block ends, unless it
-    refused (locked)."""
+    refused (locked); a declined request another run translated since reads
+    as saved (RunStore.settled), so no worker takes it."""
     with locked(job["id"]):
-        current = store.record(job["id"], job["project_id"])
+        current = store.settled(store.record(job["id"], job["project_id"]))
         yield current
         store.save(current)
 

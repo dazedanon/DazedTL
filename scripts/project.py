@@ -682,7 +682,7 @@ def main():
             )
             child.add_argument("--output", type=Path)
         if name == "brief":
-            caller = child.add_mutually_exclusive_group(required=True)
+            caller = child.add_mutually_exclusive_group()
             caller.add_argument("--worker", metavar="NAME")
             caller.add_argument(
                 "--alone",
@@ -964,6 +964,8 @@ def main():
             if args.command == "release":
                 method = "translation_release_request"
             if args.command == "brief":
+                if args.worker is None and args.alone is None:
+                    parser.error("brief needs --worker NAME")
                 if args.helper is not None and args.worker is None:
                     parser.error("--helper goes with --worker")
                 for key in ("worker", "helper", "alone"):
