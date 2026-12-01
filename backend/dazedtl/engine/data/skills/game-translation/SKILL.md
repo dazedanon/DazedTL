@@ -154,7 +154,7 @@ For native/binary formats, retain equivalent source and injection sidecars in th
 The handoff explicitly names **Assistant only**, **Live API** or **API Batch**.
 Keep that choice visible in the opening update and resume notes.
 Direct work uses the coding assistant's access and plan limits; DazedTL makes no translation API calls.
-Under DazedTL, the session the prompt is pasted into is the orchestrator: workers it starts as subagents translate the requests, and it translates none itself unless the user tells it to work alone or it can't start subagents, which it tells the helper.
+In Assistant only under DazedTL, the session the prompt is pasted into is the orchestrator: workers it starts as subagents translate the requests, and it translates none itself unless the user tells it to work alone or it can't start subagents, which it tells the helper.
 Read `references/direct-workflow.md` for batching, context reuse and validation cadence.
 
 API Batch work reads `references/api-batch.md` first.
