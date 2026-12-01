@@ -320,16 +320,22 @@ def write_project_json(root, relative, value):
 
 def size(count, of=None):
     """How many bytes *count* is, as "300.5 MB"; with *of*, how much of that
-    total it is, both in the total's unit, as "1.2 of 2.2 GB"."""
+    total it is, both in the total's unit, as "14.7 of 104.9 MB". Such an
+    amount in GB or more has two decimals, as "1.23 of 2.20 GB", so while a
+    file is written it moves about as often as one in MB does, instead of
+    once every 100 MB."""
     total, scale = count if of is None else of, 1
     for unit in ("bytes", "KB", "MB", "GB", "TB"):
         if total < 1000 or unit == "TB":
             break
         total /= 1000
         scale *= 1000
+    decimals = 2 if of is not None and scale >= 1_000_000_000 else 1
 
     def shown(value):
-        return f"{value:,.0f}" if unit == "bytes" else f"{value / scale:.1f}"
+        if unit == "bytes":
+            return f"{value:,.0f}"
+        return f"{value / scale:.{decimals}f}"
 
     return (
         f"{shown(count)} {unit}"

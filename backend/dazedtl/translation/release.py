@@ -329,7 +329,7 @@ def archive_stem(name, engine):
 
 # A file this big takes a second or more to compress, at the 25 to 50 MB a
 # second deflate writes, so while it is written its message also says how
-# much of it is, as "37/163 · data/data.rbpack · 1.2 of 2.2 GB", which keeps
+# much of it is, as "37/163 · data/data.rbpack · 1.23 of 2.20 GB", which keeps
 # the strip moving and the worker's stall watch fed. A smaller file is gone
 # before such an amount could be read, and says only its name.
 BIG_FILE = 50_000_000

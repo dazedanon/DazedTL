@@ -1,0 +1,3 @@
+{
+  "description": "Three game files whose paths crowd a ZIP build's progress strip: a long name without spaces, a name of wide capitals and a deep Japanese path. Each holds a few bytes; grow one in the game copy past 50 MB, or past 1 GB, to see a big file's amount beside its path."
+}

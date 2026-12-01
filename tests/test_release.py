@@ -21,7 +21,7 @@ from dazedtl.compatibility.translation import (
 )
 from dazedtl.storage import write_json
 from dazedtl.translation.assistant_release import AssistantRelease, PackageRefusal
-from dazedtl.translation.files import digest, evidence, read_json
+from dazedtl.translation.files import digest, evidence, read_json, size
 from dazedtl.translation.game_update import ABSENT, GameUpdate
 from dazedtl.translation.git_status_cache import RepositoryStatusCache
 from dazedtl.translation.operations import (
@@ -214,6 +214,12 @@ class ReleaseTests(unittest.TestCase):
                 said[:7],
                 ["1/4 · data/Map001.json"]
                 + [f"2/4 · data/data.rbpack · {n}.0 of 5.0 KB" for n in range(6)],
+            )
+            # A GB file's amount moved only every 100 MB, about 4 s, so the
+            # strip looked stopped; it moves with each 10 MB, as an MB one does.
+            self.assertNotEqual(
+                size(1_230_000_000, of=2_200_000_000),
+                size(1_240_000_000, of=2_200_000_000),
             )
             # A long path is cut at its start to 36 columns, a wide character
             # taking two and a capital one and a half, never its amount or
