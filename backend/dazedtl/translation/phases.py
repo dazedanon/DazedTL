@@ -308,14 +308,15 @@ def next_move(workspace, project_id, facts, command, answer=None):
 
 class Facts:
     """What the app's own records say of a job, which orchestrate reads:
-    the project's *options*, the phases its *progress* report marks, its
-    newest *translation* run (Translation.translation_facts) and a function
-    giving Text QA's *review* step, asked only once the phases before it are
-    done."""
+    the project's *options*, the phases its *progress* report marks and when
+    it was *reported*, its newest *translation* run
+    (Translation.translation_facts) and a function giving Text QA's *review*
+    step, asked only once the phases before it are done."""
 
-    def __init__(self, options, progress, translation, review):
+    def __init__(self, options, progress, translation, review, reported=None):
         self.options = options
         self.progress = progress or {}
+        self.reported = reported
         self.translation = translation
         self._review = review
         self._step = None
@@ -374,10 +375,13 @@ def _done(record, phase, facts):
     if ends:
         last = ends[-1]
         return last["state"] == "done" and last["at"] > reopened
-    # Its work, a session before the end reports did, reopens in the
-    # progress report too, which that session keeps.
+    # Done by a session before the end reports, as its progress report
+    # says, unless reopened since that report: an update reopens images, and
+    # Text QA's apply the checks, which the progress report leaves done.
     progress = facts.progress.get(PROGRESS[phase])
-    if progress in {"complete", "out_of_scope"}:
+    if progress in {"complete", "out_of_scope"} and not _later(
+        reopened, facts.reported
+    ):
         return True
     # An investigation an older prompt's session finished, which reported
     # it as part of extraction, before organizing a run.
@@ -582,6 +586,19 @@ def _named(state):
         if state.get("holder") == _SESSION
         else state.get("holder")
     )
+
+
+def _later(stamp, than):
+    """Whether the record time *stamp* is later than *than*, the progress
+    report's, or there is a *stamp* and no report time."""
+    if not stamp:
+        return False
+    if not than:
+        return True
+    try:
+        return datetime.fromisoformat(stamp) > datetime.fromisoformat(than)
+    except TypeError, ValueError:
+        return True
 
 
 def _when(stamp):

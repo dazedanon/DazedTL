@@ -1716,7 +1716,7 @@ class Translation:
         _record, project = self.project(project_id)
         selected = {**project.read()["options"], "mode": self.run_mode(project)}
         try:
-            progress = self.engine.progress(project.root, selected)["phases"]
+            progress = self.engine.progress(project.root, selected)
         except ValueError, OSError, TypeError, KeyError:
             progress = {}
         return phases.next_move(
@@ -1724,9 +1724,10 @@ class Translation:
             project_id,
             phases.Facts(
                 selected,
-                progress,
+                progress.get("phases"),
                 self.translation_facts(project_id, project),
                 lambda: self.review_state(project_id) if self.review_state else None,
+                progress.get("updated_at"),
             ),
             helper_command(self.workspace, project_id),
             answer,
