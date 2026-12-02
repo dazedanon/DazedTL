@@ -359,7 +359,13 @@ def write_rpgmaker_json(
     write_messages(source_doc, result, language)
     fit = fit_written(result, output.name, layout) if layout is not None else {}
     kept = (
-        carry(result, json.loads(previous_bytes.decode("utf-8-sig")), list(corrections))
+        len(
+            carry(
+                result,
+                json.loads(previous_bytes.decode("utf-8-sig")),
+                list(corrections),
+            )
+        )
         if corrections and previous_bytes is not None
         else 0
     )

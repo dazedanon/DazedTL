@@ -51,7 +51,11 @@ from util.qa.storage import (
     recorded_layout,
     task_rules,
 )
-from util.rpgmaker_qa_manifest import build_manifest, document_inventory
+from util.rpgmaker_qa_manifest import (
+    build_manifest,
+    document_inventory,
+    resolve_pointer,
+)
 from util.rpgmaker_qa_verify import verify_manifest
 
 
@@ -242,12 +246,15 @@ def correction_map(
     return document
 
 
-def carry(document: Any, game: Any, operations: list[dict]) -> int:
+def carry(
+    document: Any, game: Any, operations: list[dict]
+) -> list[dict[str, Any]]:
     """Keeps in *document*, a data file about to be written over the game's
     copy *game*, in place, each Text QA correction *game* holds on a line
-    *document* gives as Text QA corrected it; returns how many lines kept
-    one. A writer's staged text, such as Assistant-led's, holds none of
-    QA's corrections, which live only in the game's files.
+    *document* gives as Text QA corrected it; returns, for each line that
+    kept one, what *document* held at each pointer the correction wrote. A
+    writer's staged text, such as Assistant-led's, holds none of QA's
+    corrections, which live only in the game's files.
 
     *operations* are the corrections QA's applies wrote into the file
     (correction_map), oldest first, each with its task's rules version as
@@ -258,7 +265,7 @@ def carry(document: Any, game: Any, operations: list[dict]) -> int:
     game as changed, as after any other write; so does a line whose
     correction was undone, restored or replaced in the game since."""
     if game is None or not operations:
-        return 0
+        return []
     lines: dict[tuple[str, ...], list[dict]] = {}
     for operation in operations:
         place = (
@@ -295,7 +302,7 @@ def carry(document: Any, game: Any, operations: list[dict]) -> int:
         except (ValueError, KeyError, IndexError, TypeError):
             return None
 
-    kept = 0
+    kept: list[dict[str, Any]] = []
     for corrections in lines.values():
         corrections = [row for row in corrections if same_source(row)]
         held = next(
@@ -316,10 +323,15 @@ def carry(document: Any, game: Any, operations: list[dict]) -> int:
             found = writes(document, held, row["expected"])
             if found is None:
                 continue
+            kept.append(
+                {
+                    pointer: copy.deepcopy(resolve_pointer(document, pointer))
+                    for pointer, _replacement in found
+                }
+            )
             keep_corrected_texts(document, [held], int(held["rules"]))
             for pointer, replacement in found:
                 _set_pointer(document, pointer, replacement)
-            kept += 1
             break
     return kept
 

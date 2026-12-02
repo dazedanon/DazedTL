@@ -665,7 +665,12 @@ def _batch_corrections(folder, row):
         saved = read_json(path)
     except OSError, ValueError:
         saved = None
-    if not (isinstance(saved, dict) and saved.get("version") == CORRECTIONS_VERSION):
+    if not (
+        isinstance(saved, dict)
+        and saved.get("version") == CORRECTIONS_VERSION
+        and type(saved.get("rules")) is int
+        and isinstance(saved.get("operations"), list)
+    ):
         try:
             root, task, _checkpoint = qa.read_task(row["task"])
             document = read_json(root / "findings.json")
@@ -1235,8 +1240,12 @@ def prepare_publication(plan):
     candidates, outputs, restored, sources, written = {}, {}, None, {}, {}
     # Files whose game copy, edits and all, Apply keeps.
     kept_edits = set()
+    # Each file's hash without the Text QA corrections an Apply keeps in it,
+    # so those alone read as no later edit.
+    qa_only = {}
     if action == "export_selected":
         from util.qa.apply import _render_json_like, carry
+        from util.qa.records import _set_pointer
         from util.rpgmaker_blocks import restore_conditions
         from util.rpgmaker_locale import write_locale
 
@@ -1289,16 +1298,26 @@ def prepare_publication(plan):
             # output gives as QA corrected them, laid out as QA wrote them.
             if corrections.get(name):
                 game = project_path(root, (prefix / name).as_posix(), exists=False)
-                if carry(
+                raw = game.read_bytes() if game.exists() else None
+                kept = carry(
                     document,
-                    decode_json(game.read_bytes()) if game.exists() else None,
+                    None if raw is None else decode_json(raw),
                     corrections[name],
-                ):
+                )
+                if kept and raw is not None:
                     fitted = (
                         engine_json(document)
                         if fitted is not None
                         else _render_json_like(output, document)
                     )
+                    # The game's copy with those lines as this output gives
+                    # them, which is the last Apply's when no other edit was
+                    # made there since.
+                    held = decode_json(raw)
+                    for line in kept:
+                        for pointer, value in line.items():
+                            _set_pointer(held, pointer, value)
+                    qa_only[name] = digest(_render_json_like(raw, held))
             if fitted is not None:
                 candidates[(prefix / name).as_posix()] = fitted
                 written[name] = digest(fitted)
@@ -1478,13 +1497,14 @@ def prepare_publication(plan):
         change = {
             **{key: row[key] for key in ("path", "before", "after", "size")},
             "destination": str(root / row["path"]),
-            # An Apply that leaves a file as the game holds it, such as one
-            # keeping Text QA's corrections, replaces none of its edits.
+            # An Apply that leaves a file as the game holds it replaces none
+            # of its edits, and the Text QA corrections it keeps are none.
             "later_edits": action == "export_selected"
             and name in previous
             and name not in kept_edits
             and row["before"] != row["after"]
-            and not as_applied(receipt, name, row["before"]),
+            and not as_applied(receipt, name, row["before"])
+            and not as_applied(receipt, name, qa_only.get(name)),
         }
         if action in COMPARED:
             # A file a batch added compares with none.

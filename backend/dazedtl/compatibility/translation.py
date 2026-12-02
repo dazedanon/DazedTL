@@ -1223,7 +1223,11 @@ class TranslationEngine:
         )
         fit = fit_written(result, output.name, layout)
         held = _file_corrections(root, output, corrections)
-        kept = carry(result, read_json(output), held) if held and output.exists() else 0
+        kept = (
+            len(carry(result, read_json(output), held))
+            if held and output.exists()
+            else 0
+        )
         with write_game(root, paths=[relative]) as game:
             if _run_git(root, "rev-parse", "original").stdout.strip() != commit:
                 raise ValueError("The original branch changed during source rebasing.")

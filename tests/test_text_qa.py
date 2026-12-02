@@ -928,8 +928,15 @@ class TextQATests(unittest.TestCase):
 
             batch("qa_apply")
             self.assertEqual(wand(), corrected)
-            # Guided's Apply of the same output again keeps it, and leaves the
-            # file as it is, with no edits to warn of.
+            # Guided's Apply of other lines' new text keeps it, and warns of
+            # no later edit, since the correction it keeps is none.
+            raw = translated.read_bytes()
+            document = json.loads(raw)
+            document["events"][1]["pages"][0]["list"][8]["parameters"][0] = "Go!"
+            translated.write_bytes(_render_json_like(raw, document))
+            row = apply()
+            self.assertEqual((wand(), row["later_edits"]), (corrected, False))
+            # Applied again, it leaves the file as it is.
             row = apply()
             self.assertEqual(
                 (wand(), row["before"], row["later_edits"]),
@@ -938,9 +945,11 @@ class TextQATests(unittest.TestCase):
             # So does the injection run again.
             kept = write(said, text.qa_corrections(folder))
             self.assertEqual((wand(), kept.get("text_qa_kept")), (corrected, 1))
-            self.assertTrue(
-                list((folder / "text-publications").glob("*/corrections.json"))
-            )
+            # The batch's corrections, read from its task, are kept beside
+            # it; a damaged record is read from the task again.
+            [saved] = (folder / "text-publications").glob("*/corrections.json")
+            saved.write_text('{"version": 1, "rules": 5}', "utf-8")
+            self.assertEqual(len(text.qa_corrections(folder)["Map001.json"]), 1)
             # A correction undone in the game stays out.
             batch("qa_undo")
             write(said, text.qa_corrections(folder))
@@ -964,5 +973,5 @@ class TextQATests(unittest.TestCase):
                     json.loads(output.read_text(encoding="utf-8")),
                     text.qa_corrections(folder)["Map001.json"],
                 ),
-                0,
+                [],
             )
