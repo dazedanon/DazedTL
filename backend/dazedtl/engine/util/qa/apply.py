@@ -3,6 +3,7 @@ data, and the regression check after."""
 
 from __future__ import annotations
 
+import copy
 import json
 import os
 import re
@@ -50,7 +51,7 @@ from util.qa.storage import (
     recorded_layout,
     task_rules,
 )
-from util.rpgmaker_qa_manifest import build_manifest
+from util.rpgmaker_qa_manifest import build_manifest, document_inventory
 from util.rpgmaker_qa_verify import verify_manifest
 
 
@@ -239,6 +240,88 @@ def correction_map(
     }
     document["content_sha256"] = _sha256(_canonical_bytes(document))
     return document
+
+
+def carry(document: Any, game: Any, operations: list[dict]) -> int:
+    """Keeps in *document*, a data file about to be written over the game's
+    copy *game*, in place, each Text QA correction *game* holds on a line
+    *document* gives as Text QA corrected it; returns how many lines kept
+    one. A writer's staged text, such as Assistant-led's, holds none of
+    QA's corrections, which live only in the game's files.
+
+    *operations* are the corrections QA's applies wrote into the file
+    (correction_map), oldest first, each with its task's rules version as
+    `rules`. A line keeps the latest of them that *game* holds
+    while *document* gives it the same source, by QA's identity of a line,
+    and a text one of its corrections replaced. Any other text there, such as
+    a translation that changed since, is written as it is, and QA reads the
+    game as changed, as after any other write; so does a line whose
+    correction was undone, restored or replaced in the game since."""
+    if game is None or not operations:
+        return 0
+    lines: dict[tuple[str, ...], list[dict]] = {}
+    for operation in operations:
+        place = (
+            (operation["pointer"],)
+            if operation.get("kind") == "show-text"
+            else tuple(operation["live_pointers"])
+        )
+        lines.setdefault(place, []).append(operation)
+    # The lines *document* holds, by each rules version's identities, read
+    # before anything is kept.
+    identities = {
+        rules: {
+            record["identity"]
+            for record in document_inventory(
+                copy.deepcopy(document), operations[0]["file"], "release", rules
+            )[0]
+        }
+        for rules in {int(operation["rules"]) for operation in operations}
+    }
+
+    def same_source(operation: dict) -> bool:
+        # A header without a nameplate record is read by its parameters.
+        if not operation.get("identity"):
+            return operation.get("kind") == "show-text"
+        return operation["identity"] in identities[int(operation["rules"])]
+
+    def writes(target: Any, operation: dict, expected: Any):
+        """What *operation* writes into *target* holding *expected*, or None
+        when *target* holds another text there."""
+        try:
+            return _operation_writes(
+                target, {**operation, "expected": expected, "also_expected": []}
+            )
+        except (ValueError, KeyError, IndexError, TypeError):
+            return None
+
+    kept = 0
+    for corrections in lines.values():
+        corrections = [row for row in corrections if same_source(row)]
+        held = next(
+            (
+                row
+                for row in reversed(corrections)
+                if writes(game, row, row["replacement"]) is not None
+            ),
+            None,
+        )
+        if held is None:
+            continue
+        tried: list[Any] = [held["replacement"]]
+        for row in corrections:
+            if row["expected"] in tried:
+                continue
+            tried.append(row["expected"])
+            found = writes(document, held, row["expected"])
+            if found is None:
+                continue
+            keep_corrected_texts(document, [held], int(held["rules"]))
+            for pointer, replacement in found:
+                _set_pointer(document, pointer, replacement)
+            kept += 1
+            break
+    return kept
 
 
 def _has_suspicious_length_ratio(source: Any, live: Any) -> bool:

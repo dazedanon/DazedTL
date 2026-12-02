@@ -316,7 +316,9 @@ def fit_written(document, filename: str, layout) -> dict:
     }
 
 
-def write_rpgmaker_json(source: Path, translated: Path, output: Path, layout=None) -> dict:
+def write_rpgmaker_json(
+    source: Path, translated: Path, output: Path, layout=None, corrections=()
+) -> dict:
     """Validate staged text and atomically write one file with preserved sources.
 
     Each text of a message or scrolling text keeps its own source
@@ -324,11 +326,14 @@ def write_rpgmaker_json(source: Path, translated: Path, output: Path, layout=Non
     (write_messages), and System.json the locale Guided's Apply writes
     (preserve_originals), for the language *layout* names. With *layout*, the
     game's Line widths (util.rpgmaker_rewrap.Layout), the text is fitted to
-    them as it is written (see fit_written). Plugin
+    them as it is written (see fit_written). The Text QA *corrections* of
+    the file that the game holds stay on the lines the staged text gives as
+    QA corrected them (util/qa/apply `carry`), counted as `text_qa_kept`. Plugin
     commands and note tags whose translation splits on spaces into more
     arguments than their source are listed beside the misfits
     (util.word_spacing.split_changes)."""
     from util.len_translation import _write_atomic
+    from util.qa.apply import carry
     from util.word_spacing import LISTED, split_changes
 
     if output.suffix.lower() != ".json":
@@ -353,6 +358,11 @@ def write_rpgmaker_json(source: Path, translated: Path, output: Path, layout=Non
     )
     write_messages(source_doc, result, language)
     fit = fit_written(result, output.name, layout) if layout is not None else {}
+    kept = (
+        carry(result, json.loads(previous_bytes.decode("utf-8-sig")), list(corrections))
+        if corrections and previous_bytes is not None
+        else 0
+    )
     split = [
         {"file": output.name, **row} for row in split_changes(source_doc, result)
     ]
@@ -366,6 +376,7 @@ def write_rpgmaker_json(source: Path, translated: Path, output: Path, layout=Non
         **fit,
         "split_commands": split[:LISTED],
         "split_count": len(split),
+        **({"text_qa_kept": kept} if kept else {}),
     }
 
 
