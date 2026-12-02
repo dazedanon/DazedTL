@@ -411,7 +411,7 @@ def reply(item: dict, built: dict, raw: dict | None, error: str | None = None) -
             built["sent"][target], built["protected"][target], replacements, line
         )
         translation = strip_speaker_prefix(
-            restore_script_codes(line, replacements, escape_orphan_backslashes=True)
+            restore_script_codes(line, replacements, as_written=True)
         )
         return {"valid": not issues, "translation": translation, "issues": issues}
     from dazedtl.translation.requests import LINE_KEYS, from_provider, result_value

@@ -377,12 +377,66 @@ class TranslationTests(unittest.TestCase):
         self.assertEqual(output, {**good, "wolf": sources["wolf"]})
         self.assertEqual(list(failing), ["wolf"])
 
+    def test_a_stray_backslash_is_written_as_the_game_draws_it(self):
+        # Guided restored a stray slash before a name doubled, \Kanade, which
+        # MV/MZ draw as a backslash where the Japanese drew none. Each slash
+        # pair the source drew stays, its codes stay byte for byte, and a
+        # value Guided cached in the doubled form is written so too.
+        from util.runtime_text import (
+            protect_script_codes,
+            restore_script_codes,
+            written_orphan_backslashes,
+        )
+
+        for source, reply, written in [
+            # The Alvatia line: the slash after the face codes draws nothing.
+            (
+                "\\F[k5]\\AA[F]\\カナデさん……。",
+                "{0}{1}{2}Kanade-san...",
+                "\\F[k5]\\AA[F]Kanade-san...",
+            ),
+            # A deliberate drawn backslash and a real code after a stray slash.
+            ("\\\\ヘレン\\C[1]だ。", "{0}Helen {1}it is.", "\\\\Helen \\C[1]it is."),
+            ("\\ヘレン\\C[1]だ。", "{0}Helen {1}it is.", "Helen \\C[1]it is."),
+            # An odd run of three draws one backslash.
+            ("\\\\\\ヘレン", "{0}Helen", "\\\\Helen"),
+        ]:
+            with self.subTest(source=source):
+                _protected, replacements = protect_script_codes(source)
+                placeholders = list(replacements)
+                self.assertEqual(
+                    restore_script_codes(
+                        reply.format(*placeholders), replacements, as_written=True
+                    ),
+                    written,
+                )
+        # A Guided value cached before the fix, and any spelling the code
+        # check accepts, is written as the game draws it; a line kept in its
+        # source is left as it is.
+        source = "\\F[k5]\\AA[F]\\カナデさん……。"
+        for cached in [
+            "\\F[k5]\\AA[F]\\\\Kanade-san...",
+            "\\F[k5]\\AA[F]\\Kanade-san...",
+            "\\F[k5]\\AA[F]Kanade-san...",
+        ]:
+            self.assertEqual(
+                written_orphan_backslashes(source, cached),
+                "\\F[k5]\\AA[F]Kanade-san...",
+            )
+        self.assertEqual(written_orphan_backslashes(source, source), source)
+        # A deliberate drawn backslash stays.
+        self.assertEqual(
+            written_orphan_backslashes("\\\\ヘレン", "\\\\Helen"), "\\\\Helen"
+        )
+
     def test_results_export_lines_as_guided_cleans_every_reply_line(self):
         # Assistant-led exported curly apostrophes, 「」, 。 and stray っ that
-        # Guided's reply cleanup writes as ', ", . and nothing, and a slash
-        # before a name, which MV/MZ read as an unknown code once translated,
-        # where Guided writes it escaped. The game is MV/MZ, whose text reads
-        # backslash codes, so its export is pinned byte for byte.
+        # Guided's reply cleanup writes as ', ", . and nothing, and a stray
+        # slash before a name, which MV/MZ read as an unknown code once
+        # translated. It was then written doubled, which MV/MZ draw as a
+        # backslash the source never drew, so it is left out, as the source's
+        # slash draws nothing. The game is MV/MZ, whose text reads backslash
+        # codes, so its export is pinned byte for byte.
         (self.game / "data").mkdir()
         (self.game / "data/System.json").write_text("{}", "utf-8")
         (self.game / "js").mkdir()
@@ -422,7 +476,7 @@ class TranslationTests(unittest.TestCase):
             "quote": '"Wait!" she said.',
             "stop": "Let's rest here.",
             "sokuon": "Ah, look at 【P0】.",
-            "slash": "\\\\Helen has come.",
+            "slash": "Helen has come.",
         }
 
         def exported(quotes=True):

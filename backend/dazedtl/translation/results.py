@@ -29,10 +29,11 @@ HISTORY = WORK + "/work/accepted-history/"
 # also its repair of small kana left in a line (util/target_text
 # stranded_kana). An export written by older rules is written again, and
 # only a line whose translation differs from its old one written by these
-# rules is new. Escaping a slash before a name (escaped_orphan_backslashes)
-# keeps version 3, so a line of a version 3 export it changes is new and is
-# written into the game again, which shows nothing of that name until then;
-# so does keeping that escape to games whose text reads backslash codes
+# rules is new. Writing a stray slash before a name as the game gets it
+# (written_orphan_backslashes) keeps version 3, so a line of a version 3
+# export it changes is new and is written into the game again, which until
+# then shows that name swallowed as a code or after a drawn backslash; so
+# did keeping that rule to games whose text reads backslash codes
 # (Results.codes), so a game of another engine gets its single slash back.
 EXPORT_VERSION = 3
 # The progress export: an index of parts, each the units of PART_REQUESTS
@@ -365,20 +366,21 @@ def game_line(source, text, target, quotes=True, protected=(), codes=True):
     corner brackets as quotes when *quotes*, *protected* tokens kept as they
     are, then, in a game whose text reads backslash codes (*codes*, as
     Results.codes decides), with a slash its source holds before text no
-    code names escaped, as Guided restores it (util/runtime_text
-    `escaped_orphan_backslashes`), then with the automatic lint fixes Guided
+    code names written as the game gets it, without the slash that draws
+    nothing, as Guided restores it (util/runtime_text
+    `written_orphan_backslashes`), then with the automatic lint fixes Guided
     gives a new translation (rpgmaker_qa_lint `normalize`), which read no
     code and fit every engine's text. A line given back as its source stays
     as it is, as Guided keeps such a line."""
     from util.rpgmaker_qa_lint import normalize
-    from util.runtime_text import escaped_orphan_backslashes
+    from util.runtime_text import written_orphan_backslashes
     from util.target_text import translated_line
 
     if text == source:
         return text
     line = translated_line(text, target, quotes, protected)
     if codes:
-        line = escaped_orphan_backslashes(source, line)
+        line = written_orphan_backslashes(source, line)
     return normalize(source, line, target)
 
 

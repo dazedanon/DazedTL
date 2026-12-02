@@ -537,7 +537,7 @@ from util.runtime_text import (
     _escaped_orphan_backslash, _mask_mapped_control_codes, _format_scope_signature,
     extract_control_codes, validate_control_codes, protect_script_codes,
     restore_script_codes, _reprotect_cached_codes, split_protected_codes,
-    without_protected_codes,
+    without_protected_codes, written_orphan_backslashes,
 )
 
 
@@ -6557,16 +6557,21 @@ def translateAI(text, history, config, filename=None, pbar=None, lock=None,
                 cached_result = None
 
         if cached_result is not None:
-            # Older cached dialogue predates glyph normalization. Repair it at
-            # the output boundary as well, without another paid provider call.
+            # Older cached dialogue predates glyph normalization, and a
+            # stray slash cached before 2026-12 is escaped as a drawn
+            # backslash. Repair both at the output boundary as well, without
+            # another paid provider call.
             if isinstance(cached_result, list):
                 cached_result = [
-                    normalize_dialogue_typography(v, config.language)
-                    for v in cached_result
+                    normalize_dialogue_typography(
+                        written_orphan_backslashes(source, v), config.language
+                    )
+                    for source, v in zip(source_values, cached_result)
                 ]
             else:
                 cached_result = normalize_dialogue_typography(
-                    cached_result, config.language
+                    written_orphan_backslashes(clean_tItem, cached_result),
+                    config.language,
                 )
             if queue_for_batch:
                 _record_batch_collect_stats(
@@ -7061,7 +7066,7 @@ def translateAI(text, history, config, filename=None, pbar=None, lock=None,
                         final_translations[j] = restore_script_codes(
                             final_translations[j],
                             all_replacements[j],
-                            escape_orphan_backslashes=True,
+                            as_written=True,
                         )
 
                 # Cache before expansion; key is Japanese-only, so value must match.
@@ -7099,7 +7104,7 @@ def translateAI(text, history, config, filename=None, pbar=None, lock=None,
                 final_translations = restore_script_codes(
                     final_translations,
                     all_replacements[0],
-                    escape_orphan_backslashes=True,
+                    as_written=True,
                 )
             
             formatted_output = last_raw_translation
