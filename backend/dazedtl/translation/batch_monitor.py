@@ -8,7 +8,7 @@ from datetime import UTC, datetime
 from dazedtl.compatibility import batch_control
 from dazedtl.compatibility.batch_continuation import BatchContinuationError
 from dazedtl.compatibility.openrouter_batch import ResultsUnavailable
-from dazedtl.compatibility.preparations import temporary
+from dazedtl.compatibility.preparations import sent_nothing, temporary
 from dazedtl.compatibility.process_view import saved
 
 # Worker states after which this monitor finishes a run's saved Batches.
@@ -116,8 +116,14 @@ class BatchMonitor:
             # map's dialogue and its variables; a plan saved without its
             # phase may hold any.
             phases = {other_workflow.get("phase"), workflow.get("phase")}
-            if other_workflow.get("id") == workflow.get("id") and (
-                len(phases) == 1 or None in phases
+            if (
+                other_workflow.get("id") == workflow.get("id")
+                and (len(phases) == 1 or None in phases)
+                # One that ended before it sent anything translates nothing.
+                and not (
+                    other.get("status") in {"failed", "canceled"}
+                    and sent_nothing(other, self.backend.manual.folder(other_id))
+                )
             ):
                 return True
         return False

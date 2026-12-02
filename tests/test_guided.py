@@ -15,6 +15,7 @@ from dazedtl.api.contracts.runs import RunEstimate
 from dazedtl.api.contracts.validation import _close_contracts
 from dazedtl.compatibility import original_files
 from dazedtl.compatibility.game_write import write_game
+from dazedtl.compatibility.run_evidence import Evidence
 from dazedtl.languages import load_language_pair
 from dazedtl.projects.store import Projects
 from dazedtl.settings import openrouter
@@ -3467,6 +3468,37 @@ class GuidedTests(unittest.TestCase):
             }
         }
         self.assertIs(self.guided.resume(self.identity, "approved-live"), resumable)
+        # A newer run that failed or was canceled before it sent anything owns
+        # nothing, though its plan reserves its estimate's requests; one that
+        # sent a request, or can still go on, would pay for those lines again.
+        self.backend.saved_run_configuration = Mock(
+            return_value={"workflow": {"id": self.native["id"]}}
+        )
+        folder = self.backend.manual.folder("newer")
+        write_json(
+            folder / "plan.json",
+            {"dazedtl_reserved_sources": [{"index": 0, "source": {"0": "薬"}}]},
+        )
+        evidence = Evidence(folder, "translate")
+        for status, owns in (("failed", False), ("canceled", False), ("stopped", True)):
+            newer["status"] = status
+            if owns:
+                with self.assertRaisesRegex(ValueError, "newer approved run owns"):
+                    self.guided.resume(self.identity, "approved-live")
+            else:
+                self.assertIs(
+                    self.guided.resume(self.identity, "approved-live"), resumable
+                )
+        newer["status"] = "failed"
+        evidence.local.filename, evidence.local.sources = "Items.json", ["line"]
+        evidence.prepared({"messages": []}, "submitted")
+        with self.assertRaisesRegex(ValueError, "newer approved run owns"):
+            self.guided.resume(self.identity, "approved-live")
+        newer.update(status="canceled", mode="batch")
+        (folder / "log/dazedtl-process.sqlite3").unlink()
+        write_json(folder / "log/batch_history.json", {"batches": [{"id": "b1"}]})
+        with self.assertRaisesRegex(ValueError, "newer approved run owns"):
+            self.guided.resume(self.identity, "approved-live")
         self.backend.manual.jobs.pop(newer["id"])
         self.backend.manual.jobs.pop(resumable["id"])
         discarded = []
