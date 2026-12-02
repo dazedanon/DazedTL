@@ -98,33 +98,30 @@ LEFT_OUT_STEP = (
 # that Text QA's review of an RPG Maker game leaves out (outside).
 OUTSIDE_STEP = (
     "outside counts the units your run translated that Text QA's review "
-    "leaves out, since it reads only text written into the game's data files "
-    "with its source kept, and names the files that hold them, such as text a "
-    "plugin reads from files of its own. "
-    "Check them before reporting the qa phase complete; here qa --check "
-    "checks only those. " + CHECK_STEP
+    "leaves out and names the files that hold them: it reads only text "
+    "written into the game's data files with its source kept, only what the "
+    "project's Options choose and none of what DazedTL keeps itself, such as "
+    "the game's title, so text a plugin reads from files of its own lies "
+    "outside it. Check them before reporting the qa phase complete; here qa "
+    "--check checks only those. " + CHECK_STEP
 )
 
 
 def beyond_review(
     rows: list[dict[str, Any]],
-    sources: list[str],
-    entries: list[dict[str, Any]],
+    inside: set[str],
+    where: dict[str, set[str]],
     language: str,
 ) -> dict[str, list[str]]:
     """The units of export *rows* (results `exported_translations`) that
     Text QA's review of an RPG Maker game leaves out, by unit ID: those
-    holding a run of source text no line of its inventory holds (*sources*,
-    its records' sources), as the census compares text. Each with the files
-    the census *entries* find those runs in, none for text the census never
-    saw. Lines DazedTL writes itself (organize `unsent`) count as none."""
+    holding a run of source text, as the census compares text, that no line
+    of its inventory holds (*inside*, those lines' runs). Each with the
+    files the census finds those runs in (*where*, by run), none for text
+    the census never saw. Lines DazedTL writes itself (organize `unsent`)
+    count as none."""
     from .census import runs
 
-    inside = {run for text in sources for run in runs(text, language)}
-    where: dict[str, set[str]] = {}
-    for entry in entries:
-        for run in entry["runs"]:
-            where.setdefault(run, set()).add(entry["file"])
     found = {}
     for row in rows:
         if row.get("converted"):
@@ -288,9 +285,10 @@ class TextQA:
         # The last Assistant-led project's never-translated sources and
         # census scope, by the files they are read from.
         self.reported: tuple[Any, Any] | None = None
-        # The units its run translated that its review leaves out, and how
-        # many qa --check hits of them wait, by the files they are read from.
-        self.beyond_read: tuple[Any, Any] | None = None
+        # What the review leaves out of an Assistant-led RPG Maker game's
+        # translation and the reads it is found from, each by the files it
+        # is read from (kept), and how many qa --check hits of it wait.
+        self.reads: dict[str, tuple[Any, Any]] = {}
         self.hits_read: tuple[Any, Any] | None = None
 
     def untranslated_texts(self, project_id, native, task) -> list[dict[str, str]]:
@@ -532,9 +530,10 @@ class TextQA:
     def beyond(self, project_id, task) -> dict[str, list[str]]:
         """The units an Assistant-led RPG Maker game's run translated that
         its prepared QA *task* leaves out (beyond_review), none without the
-        task's inventory; read again only once the inventory, the census or
-        the run's export changed."""
-        from .census import counted_language
+        task's inventory. The inventory and the census are each read again
+        only once they changed, and the units once either or the run's
+        export did."""
+        from .census import counted_language, runs
         from .operations import census_path
         from .results import exported_translations
 
@@ -542,30 +541,48 @@ class TextQA:
         root = translation.project(project_id)[1].root
         inventory = Path(task) / "inventory.json"
         census = census_path(translation.workspace, project_id)
-        key = (
-            project_id,
-            str(task),
-            *(
-                (stat.st_mtime_ns, stat.st_size)
-                if path.is_file() and (stat := path.stat())
-                else None
-                for path in (inventory, census)
-            ),
-            *units_qa.export_stamps(root),
+        stamps = [
+            (stat.st_mtime_ns, stat.st_size)
+            if path.is_file() and (stat := path.stat())
+            else None
+            for path in (inventory, census)
+        ]
+        if not stamps[0]:
+            return {}
+
+        def where():
+            """Each run the census counted, by the files holding it."""
+            counted = read_json(census) if stamps[1] else {}
+            found: dict[str, set[str]] = {}
+            for entry in counted.get("entries", []):
+                for run in entry["runs"]:
+                    found.setdefault(run, set()).add(entry["file"])
+            return counted_language(counted), found
+
+        language, files = self.kept("census", (str(census), stamps[1]), where)
+        inside = self.kept(
+            "inventory",
+            (str(inventory), stamps[0], language),
+            lambda: {
+                run
+                for record in read_json(inventory)["records"]
+                for run in runs(record["source"], language)
+            },
         )
-        saved = self.beyond_read
+        return self.kept(
+            "beyond",
+            (project_id, str(task), *stamps, *units_qa.export_stamps(root)),
+            lambda: beyond_review(exported_translations(root), inside, files, language),
+        )
+
+    def kept(self, slot, key, read):
+        """The value *read* gives, kept in *slot* while its inputs' *key*
+        stays the same."""
+        saved = self.reads.get(slot)
         if saved and saved[0] == key:
             return saved[1]
-        value: dict[str, list[str]] = {}
-        if key[2]:
-            counted = read_json(census) if key[3] else {}
-            value = beyond_review(
-                exported_translations(root),
-                [record["source"] for record in read_json(inventory)["records"]],
-                counted.get("entries", []),
-                counted_language(counted),
-            )
-        self.beyond_read = (key, value)
+        value = read()
+        self.reads[slot] = (key, value)
         return value
 
     def outside_state(self, project_id, task) -> dict[str, Any] | None:
@@ -668,11 +685,18 @@ class TextQA:
         state = self.outside_state(project_id, qa["task"])
         if not state or state.get("open") == 0:
             return ""
-        count = state["units"]
+        count, waiting = state["units"], state.get("open")
         return (
             f"Text QA's review leaves out {count:,} unit{'' if count == 1 else 's'} "
-            "your run translated; check them before reporting the qa phase "
-            "complete. " + OUTSIDE_STEP
+            "your run translated, "
+            + (
+                "which qa --check has not checked as they are"
+                if waiting is None
+                else f"and {waiting:,} qa --check hit{'' if waiting == 1 else 's'} "
+                "of them wait"
+            )
+            + "; run qa --status and do what its next says before reporting the "
+            "qa phase complete."
         )
 
     def folder(self, native) -> Path:
@@ -1092,7 +1116,9 @@ class TextQA:
         # done only once no hit of theirs waits.
         beyond = self.outside_state(project_id, task) if assistant and task else None
         if beyond and beyond.get("open") != 0 and step in {"applied", "nothing"}:
-            following = OUTSIDE_STEP
+            following = (
+                LEFT_OUT_STEP + " " if qa.get("left_out") else ""
+            ) + OUTSIDE_STEP
         # Guided's Plugin files shortens these; an Assistant-led assistant
         # writes the game's plugin files itself.
         labels = (

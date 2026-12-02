@@ -33,11 +33,11 @@ export function outsideNote(outside: QaOutside) {
     : "";
   const state =
     outside.open === undefined
-      ? "; your assistant runs them"
+      ? "; those checks haven't run yet"
       : outside.open
-        ? `; ${plural(outside.open, "problem")} ${outside.open === 1 ? "waits" : "wait"} for your assistant`
-        : "";
-  return `Text QA's review leaves out ${plural(outside.units, "line")} your assistant translated${files && `,${files}`}, which ${outside.units === 1 ? "gets" : "get"} its text-only checks instead${state}.`;
+        ? `; ${plural(outside.open, "problem")} ${outside.open === 1 ? "waits" : "wait"}`
+        : "; no problem waits";
+  return `The review leaves out ${plural(outside.units, "line")} your assistant translated${files && `,${files}`}, which ${outside.units === 1 ? "gets" : "get"} Text QA's text-only checks instead${state}.`;
 }
 
 export function TextQaTab({

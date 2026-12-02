@@ -1973,6 +1973,13 @@ const assistantQa = [
           `Text QA names no plugin text outside its review: ${JSON.stringify(status.outside)} ${status.next}`,
         );
       console.log(`  Outside the review: ${JSON.stringify(status.outside)}`);
+      // The Text QA tab says so too.
+      await page.click("Text QA");
+      await page.waitText(
+        `The review leaves out ${status.outside.units} line${status.outside.units === 1 ? "" : "s"} your assistant translated`,
+      );
+      await page.shot(path.join(state.work, "logs", "qa-outside.png"));
+      await page.click("Progress");
     },
   ],
   [
