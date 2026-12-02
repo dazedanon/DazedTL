@@ -6,13 +6,13 @@ from pathlib import Path
 
 from dazedtl.storage import write_json
 
-from .files import read_json
+from .files import RECORD_LIMIT, read_json
 
 
 def records(path):
     if not path.exists():
         return []
-    value = read_json(path, limit=200_000)
+    value = read_json(path, limit=RECORD_LIMIT)
     if (
         not isinstance(value, dict)
         or value.get("version") != 1

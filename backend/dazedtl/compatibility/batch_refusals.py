@@ -28,7 +28,7 @@ def records(root, *, details=False):
     if details:
         return [
             # Records before version 2 held every original request's params.
-            read_json(path, limit=None)
+            read_json(path)
             for path in sorted(folder.glob("*.json"))
             if not path.name.endswith(".summary.json")
         ]

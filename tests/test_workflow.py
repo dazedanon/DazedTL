@@ -1489,6 +1489,28 @@ class WorkflowTests(unittest.TestCase):
 
         touch(census_path(self.profile, self.identity), 5)
         self.assertFalse(self.service.state(self.identity)["coverage"]["stale"])
+        # A far larger game's census is past the 128 MB JSON reads stopped
+        # at, which left the page that reads this state a lone error.
+        stat = Path.stat
+
+        class Huge:
+            def __init__(self, info):
+                self.info, self.st_size = info, 4_000_000_000
+
+            def __getattr__(self, name):
+                return getattr(self.info, name)
+
+        touch(census_path(self.profile, self.identity), 6)
+        with patch.object(
+            Path,
+            "stat",
+            lambda path, **how: (
+                Huge(stat(path, **how))
+                if path.name == "census.json"
+                else stat(path, **how)
+            ),
+        ):
+            self.assertFalse(self.service.state(self.identity)["coverage"]["stale"])
         # Coverage an earlier DazedTL saved names no census: file times decide.
         saved = read_json(coverage_file)
         write_json(coverage_file, {k: v for k, v in saved.items() if k != "census_id"})

@@ -9,7 +9,7 @@ from dazedtl.compatibility import image_translation as native
 from dazedtl.freshness import Basis, compare
 from dazedtl.settings import language_pair
 from dazedtl.storage import write_json
-from dazedtl.translation.files import digest, project_path, read_json
+from dazedtl.translation.files import RECORD_LIMIT, digest, project_path, read_json
 
 
 class ImageNativeTranslation:
@@ -25,7 +25,7 @@ class ImageNativeTranslation:
         self.core.record(project_id)
         path = self._path(project_id)
         value = (
-            read_json(path, limit=8_000_000)
+            read_json(path, limit=RECORD_LIMIT)
             if path.exists()
             else {"version": 1, "runs": {}}
         )
@@ -56,8 +56,8 @@ class ImageNativeTranslation:
         )
         if not binding_path.is_file() or not exchange_path.is_file():
             raise ValueError("Export confirmed text first.")
-        binding = read_json(binding_path, limit=8_000_000)
-        payload = read_json(exchange_path, limit=8_000_000)
+        binding = read_json(binding_path, limit=RECORD_LIMIT)
+        payload = read_json(exchange_path, limit=RECORD_LIMIT)
         if binding.get("projectId") != project_id or payload != binding.get("payload"):
             raise ValueError(
                 "Export confirmed image text again before estimating a new translation run."
@@ -314,7 +314,9 @@ class ImageNativeTranslation:
             # The receipt binds this output to its exported source and scope;
             # changing the current exchange cannot redirect a historical run.
             work = self.core.workspace(project_id) / "native-editor"
-            current_binding = read_json(work / "exchange-request.json", limit=8_000_000)
+            current_binding = read_json(
+                work / "exchange-request.json", limit=RECORD_LIMIT
+            )
             if digest(current_binding) != digest(record["binding"]):
                 raise ValueError(
                     "The current image exchange differs from this saved run. Its outputs remain retained."

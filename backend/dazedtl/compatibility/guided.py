@@ -13,7 +13,7 @@ def file_titles(native):
     """Optional map names enrich selection without changing translation inputs."""
     path = Path(native["data"]) / "MapInfos.json"
     try:
-        if path.is_symlink() or path.stat().st_size > 8_000_000:
+        if path.is_symlink():
             return {}
         value = read_json(path)
         values = (

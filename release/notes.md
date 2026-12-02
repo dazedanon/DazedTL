@@ -12,4 +12,5 @@
 
 ### Fixed
 
+- **Translation:** very large games no longer stop with "Choose a regular JSON file within the supported size limit", and unreadable files are now named.
 - **Assistant-led:** Approve now waits until your assistant has finished preparing the text, so an approved run no longer stops with "Source or guidance changed".

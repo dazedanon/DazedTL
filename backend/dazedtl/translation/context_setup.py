@@ -8,7 +8,7 @@ from pathlib import Path
 from dazedtl.languages import ENGLISH
 from dazedtl.storage import write_json
 
-from .files import digest, project_path, read_json
+from .files import RECORD_LIMIT, digest, project_path, read_json
 from .playtest import layout_check
 
 REPORT = ".dazedtl/guided/context-findings.json"
@@ -58,7 +58,7 @@ def request(path, project_id, speaker_request, widths=None):
 
 def optional_record(path):
     try:
-        value = read_json(path, limit=200_000)
+        value = read_json(path, limit=RECORD_LIMIT)
         return value if isinstance(value, dict) else {}
     except OSError, ValueError:
         return {}
@@ -147,7 +147,7 @@ def inspect(
         return {**result, "layoutRejected": message}
 
     try:
-        report = read_json(path, limit=200_000)
+        report = read_json(path, limit=RECORD_LIMIT)
     except OSError:
         # Read again on the next poll, such as while the file is replaced.
         return result

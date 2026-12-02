@@ -486,7 +486,7 @@ class GuidedRuns:
             raise ValueError("The saved variable mappings cannot be symbolic links.")
         if not path.is_file():
             return {}, None
-        value = read_json(path, limit=10_000_000)
+        value = read_json(path)
         if not isinstance(value, dict) or any(
             not isinstance(key, str) or not isinstance(text, str)
             for key, text in value.items()

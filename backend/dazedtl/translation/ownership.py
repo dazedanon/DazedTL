@@ -2,12 +2,12 @@
 
 import os
 
-from .files import read_json
+from .files import MARKER_LIMIT, read_json
 
 
 def alive(workspace, pid, token):
     try:
-        current = read_json(workspace / "translation/owner.json", limit=4096)
+        current = read_json(workspace / "translation/owner.json", limit=MARKER_LIMIT)
     except ValueError, OSError:
         return False
     if current != {"pid": pid, "token": token} or not launched_by(pid):

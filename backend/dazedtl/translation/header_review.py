@@ -14,7 +14,7 @@ from pathlib import Path
 
 from dazedtl.storage import write_json
 
-from .files import decode_json, digest, project_path, read_json
+from .files import RECORD_LIMIT, decode_json, digest, project_path, read_json
 
 REPORT = ".dazedtl/guided/header-review.json"
 RECORD = ".dazedtl/guided/header-fixes.json"
@@ -216,7 +216,7 @@ def apply(source, data, headers, game):
     """Fix the headers the assistant's report fixes, writing them through
     `game`, the game-write gateway's write, and record every decision."""
     source, data = Path(source), Path(data)
-    report = read_json(project_path(source, REPORT), limit=2_000_000)
+    report = read_json(project_path(source, REPORT), limit=RECORD_LIMIT)
     flags = {(flag["file"], flag["pointer"]): flag for flag in headers["flags"]}
     if headers["total"] > len(flags):
         raise ValueError(
@@ -284,7 +284,7 @@ def apply(source, data, headers, game):
 def recorded(source):
     """The applied decisions, or None before any or when the record is unusable."""
     try:
-        record = read_json(project_path(source, RECORD), limit=2_000_000)
+        record = read_json(project_path(source, RECORD), limit=RECORD_LIMIT)
     except OSError, ValueError:
         return None
     if (

@@ -4,7 +4,7 @@ from pathlib import Path
 
 from dazedtl.storage import write_json
 
-from .files import digest, project_path, read_json
+from .files import RECORD_LIMIT, digest, project_path, read_json
 
 WORK = ".dazedtl/len-method"
 # The method of a Manual project's runs, which its plans name: the user's own
@@ -100,7 +100,7 @@ class ProjectWorkspace:
         clean view follows when the default changes."""
         if self.path.exists():
             raw = self.path.read_bytes()
-            value = read_json(self.path, limit=200_000)
+            value = read_json(self.path, limit=RECORD_LIMIT)
             if not isinstance(value, dict) or value.get("version") != 1:
                 raise ValueError(
                     "This translation project requires a compatible app version."
@@ -110,7 +110,7 @@ class ProjectWorkspace:
         selected = {**DEFAULTS, "mode": mode}
         legacy = project_path(self.root, WORK + "/project.json", exists=False)
         if legacy.exists():
-            old = read_json(legacy, limit=200_000)
+            old = read_json(legacy, limit=RECORD_LIMIT)
             if (
                 not isinstance(old, dict)
                 or old.get("version") not in {1, 2, 3}

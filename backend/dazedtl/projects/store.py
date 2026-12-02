@@ -150,7 +150,7 @@ def saved(workspace):
     if kept and kept[0] == key:
         return kept[1]
     try:
-        value = read_json(path, limit=None)
+        value = read_json(path)
         validate(value)
     except OSError, ValueError, UnicodeError:
         return []

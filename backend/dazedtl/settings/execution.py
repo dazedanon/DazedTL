@@ -3,7 +3,7 @@
 from typing import NamedTuple
 
 from dazedtl.compatibility import plamo
-from dazedtl.translation.files import read_json
+from dazedtl.translation.files import RECORD_LIMIT, read_json
 
 from . import effort, language_pair, opencode, openrouter, preferences, providers
 
@@ -278,7 +278,7 @@ def request_policy(settings, mode, choice=None):
 def saved_connections(workspace):
     """The connections Settings saved, read without the app's settings store
     by a worker or a reader outside it."""
-    value = read_json(workspace / "settings/settings.json", limit=8_000_000)
+    value = read_json(workspace / "settings/settings.json", limit=RECORD_LIMIT)
     if value.get("version") != 3:
         raise ValueError("Open this workspace in DazedTL before resuming the run.")
     return [item for item in value.get("connections", []) if isinstance(item, dict)]

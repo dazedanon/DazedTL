@@ -736,6 +736,8 @@ pre {
 .banner > .expandable-text {
   flex: 1;
   min-width: 0;
+  /* A file's path has no spaces to wrap at, and must read whole. */
+  overflow-wrap: anywhere;
 }
 .unsaved-dot,
 .update-dot {

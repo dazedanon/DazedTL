@@ -64,8 +64,8 @@ def started(root, batch_id):
 def load(path, batch_id, requests):
     """The saved journal, if it still belongs to this Batch and its requests."""
     # Records before version 2 held the params of every request in the Batch,
-    # about 26 KB each, so a large Batch's record can exceed the usual cap.
-    record = read_json(path, limit=None)
+    # about 26 KB each.
+    record = read_json(path)
     if record.get("version") == 2:
         # The clarified payloads are the only requests the journal sends; the
         # original Batch's own payloads stay with its run.

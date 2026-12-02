@@ -31,8 +31,9 @@ from .files import decode_json, digest
 FORMAT = "dazedtl-translation"
 VERSION = 1
 SUFFIXES = {".json", ".csv"}
-# A file this size holds every line of the largest games with room to spare;
-# a Manual load checks its units file against JSON_LIMIT itself.
+# What a file the user picks may hold, since nothing else says it is a
+# translation file before it is read whole; a 970-map game's units take about
+# 40 MB.
 LIMIT = 256_000_000
 # A line's fields: a source unit's, with its translation.
 FIELDS = organize.FIELDS | {"translation"}

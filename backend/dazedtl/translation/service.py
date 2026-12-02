@@ -57,7 +57,14 @@ from . import (
 )
 from .assistant_release import AssistantRelease, PackageRefusal
 from .compilation import verify_compilation
-from .files import digest, evidence, project_path, read_json, verify_evidence
+from .files import (
+    RECORD_LIMIT,
+    digest,
+    evidence,
+    project_path,
+    read_json,
+    verify_evidence,
+)
 from .game_update import GameUpdate
 from .helper_command import (
     CONNECTION,
@@ -407,7 +414,7 @@ class Translation:
     def drafts(self, identity):
         path = self.draft_path(identity)
         value = (
-            read_json(path, limit=4_000_000)
+            read_json(path, limit=RECORD_LIMIT)
             if path.exists()
             else {"options": None, "documents": {}}
         )
