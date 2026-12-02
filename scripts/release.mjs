@@ -482,7 +482,7 @@ async function release(version, push, approved) {
   const key = signingKey();
   if (push) checkRemote();
   step(process.execPath, ["scripts/test.mjs"]);
-  step(process.execPath, ["scripts/build.mjs"]);
+  step(process.execPath, ["scripts/build.mjs", "--check"]);
 
   // main moves to exactly the commit whose CI passed.
   const checked = git("rev-parse", "HEAD");

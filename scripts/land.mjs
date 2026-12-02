@@ -1361,7 +1361,10 @@ async function runChecks(deps, top, branch, time) {
 
   // The build is deterministic, so a failure is never run again.
   log("Running node scripts/build.mjs…");
-  const build = await run(top, process.execPath, ["scripts/build.mjs"]);
+  const build = await run(top, process.execPath, [
+    "scripts/build.mjs",
+    "--check",
+  ]);
   if (build.status !== 0)
     return outcome(
       1,

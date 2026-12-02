@@ -30,7 +30,7 @@ node scripts/start.mjs
 | Command | What it does |
 | --- | --- |
 | `node scripts/test.mjs` | Runs every Python and Node test within a 15-second budget; Linux window tests need `DAZEDTL_TEST_X_DISPLAY`, [KWin ones](../tests/test_hidden_display.py) `DAZEDTL_TEST_KWIN` ([why](../tests/test_launch_check.py)) |
-| `node scripts/build.mjs` | Checks formatting, lint (Oxlint, Ruff), types (Pyright, TypeScript), design tokens, generated API contracts, Windows path lengths and document word limits, then builds the renderer |
+| `node scripts/build.mjs` | Formats, then checks lint (Oxlint, Ruff), types (Pyright, TypeScript), design tokens, generated API contracts, Windows path lengths and document word limits; builds the renderer |
 | `node scripts/format.mjs` | Formats code with Prettier and Ruff, leaving the bundled engine, Markdown and JSON alone |
 
 To run one test module:
