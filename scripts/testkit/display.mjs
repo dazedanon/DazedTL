@@ -50,8 +50,8 @@ function lockGroup(number) {
 }
 
 /**
- * The display `DISPLAY` names when an Xvfb serves it, as under xvfb-run on
- * CI; never a desktop's own display, which a test window would draw on.
+ * The display `DISPLAY` names when an Xvfb serves it, as under xvfb-run;
+ * never a desktop's own display, which a test window would draw on.
  */
 export function virtualDisplay() {
   const number = /^:(\d+)(\.\d+)?$/.exec(process.env.DISPLAY || "")?.[1];

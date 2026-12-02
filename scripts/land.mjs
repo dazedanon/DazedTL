@@ -1,12 +1,10 @@
 // Lands a finished branch on dev from its worktree, one landing at a time:
 // formats it, merges dev in, runs the tests and build, fast-forwards the main
 // checkout's dev and pushes it to every mirror, deleting there the branches
-// branches.mjs says the mirrors no longer need. A branch that changes a path
-// land-lock.mjs's platformPaths marks first passes the CI jobs ci-wait.mjs's
-// landingJobs names on GitHub on Windows and Linux, without holding the lock;
-// every other branch lands without waiting for CI. All of CI then runs on
-// dev: the next landing says when it is red and goes on, and the session that
-// cuts the next release answers for a run still red. Runs on Linux and macOS.
+// branches.mjs says the mirrors no longer need. No landing waits for CI: the
+// push of dev runs CI's checks on Windows, the next landing says when they
+// are red and goes on, and the next release runs all of CI on Windows before
+// it ships (release.mjs). Runs on Linux and macOS.
 // A wait on the user's DazedTL or a slow landing lock is told to the user on
 // the desktop too, since agents run this in the background. Each landing carries a record of its evaluation by an agent
 // other than its author, or of its author's checked criteria where the
@@ -29,34 +27,14 @@
 // a limit: it exits 3 when dev moved after the hand-off's checks, so the
 // worker merges dev and hands off again, 4 at once while the user's DazedTL
 // runs from the main checkout, and 5 when the main checkout cannot take it
-// now, such as with uncommitted changes, while another session holds the lock
-// over 10 minutes, or while the hand-off's CI runs on GitHub or can't be
-// reached.
+// now, such as with uncommitted changes or while another session holds the
+// lock over 10 minutes.
 import fs from "node:fs";
 import path from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 import { setTimeout as sleep } from "node:timers/promises";
 import { parseArgs } from "node:util";
-import {
-  ciBranch,
-  ciRuns,
-  failedJobs,
-  failedRun,
-  firstFailure,
-  ghToken,
-  githubReader,
-  githubWriter,
-  landingJobs,
-  landingRun,
-  plainJob,
-  redDev,
-  rerunFailed,
-  startAgain,
-  unstarted,
-  waitForCI,
-  withOneRerun,
-  workflow,
-} from "./ci-wait.mjs";
+import { ghToken, githubReader, plainJob, redDev } from "./ci-wait.mjs";
 import { prune } from "./branches.mjs";
 import { NOTES } from "./changelog.mjs";
 import { generated } from "./contracts.mjs";
@@ -351,8 +329,8 @@ function missingE2e(sensitive, { e2e, whyNoE2e }, handOff = false) {
 }
 
 /**
- * Whether a commit of a branch adds nothing that a review or CI run of the
- * commit before it did not check: a merge of `dev`, whose commits were
+ * Whether a commit of a branch adds nothing that a review of the commit
+ * before it did not check: a merge of `dev`, whose commits were
  * checked as they landed, or the formatter's commit.
  * @param {ReturnType<typeof gitIn>} git
  * @param {string} parents the commit's parents, space-separated
@@ -586,7 +564,6 @@ const outcome = (
  *   run: (cwd: string, command: string, args: string[], timeout?: number) => Promise<{ status: number, output: string }>,
  *   processes: () => string,
  *   read: ((route: string) => Promise<any>) | null,
- *   write: ((route: string, request?: { method?: string, body?: unknown }) => Promise<any>) | null,
  *   wait: (ms: number) => Promise<unknown>,
  *   log: (line: string) => void,
  *   notify: (title: string, body: string) => void,
@@ -596,33 +573,21 @@ const outcome = (
  */
 
 /**
- * The GitHub mirror the main checkout's release/mirrors.json names, where CI
- * runs: its repository's owner/name for the API, and where to push to it as
- * mirrorTargets says. Null when it names none.
- * @param {ReturnType<typeof gitIn>} atMain
+ * Says what dev's CI last found wrong (redDev) on the GitHub mirror the
+ * main checkout's release/mirrors.json names; the landing goes on.
+ * @param {Deps} deps
  * @param {string} main
  */
-function githubSite(atMain, main) {
+async function warnRedDev({ read, log }, main) {
   const site = mirrors(main).find(
     (/** @type {{ type: string }} */ mirror) => mirror.type === "github",
   );
-  if (!site) return null;
-  const pushUrls = lines(
-    atMain(["remote", "get-url", "--push", "--all", "all"]).stdout,
-  );
-  return {
-    repo: new URL(site.url).pathname.replace(/^\/|\.git$/g, ""),
-    target: pushTargets([site], pushUrls)[0],
-  };
-}
-
-/** Says what dev's CI last found wrong (redDev); the landing goes on. */
-async function warnRedDev(/** @type {Deps} */ { read, log }, main) {
-  const site = githubSite(gitIn(main), main);
   if (!site || !read) return;
-  const { repo } = site;
   try {
-    const red = await redDev(read, repo);
+    const red = await redDev(
+      read,
+      new URL(site.url).pathname.replace(/^\/|\.git$/g, ""),
+    );
     if (!red) return;
     const { run, jobs } = red;
     const ended =
@@ -635,390 +600,6 @@ async function warnRedDev(/** @type {Deps} */ { read, log }, main) {
   } catch (error) {
     log(`Could not read dev's CI: ${reason(error)}`);
   }
-}
-
-/** GitHub's CI runs of landings alone, newest first. */
-const landingRuns = (/** @type {any} */ found) =>
-  ciRuns(found).filter(landingRun);
-
-/** How often, and how long, a landing looks for the CI run it started. */
-const ciStartPoll = 5000;
-const ciStartLimit = 3 * 60_000;
-const dispatchTries = 3;
-
-/**
- * The commits of a branch whose passed CI run stands for `tip`, newest
- * first: `tip`, then each first parent while the commit after it adds
- * nothing (addsNothing), down to the branch's newest commit of its own. So a
- * branch that merges dev again after its CI passed needs no second run.
- * @param {ReturnType<typeof gitIn>} git
- * @param {string} tip
- * @param {string} dev
- */
-export function ciCommits(git, tip, dev) {
-  /** @type {string[]} */
-  const commits = [];
-  const log = git([
-    "log",
-    "--first-parent",
-    "--max-count=50",
-    "--format=%H\t%P\t%s",
-    tip,
-  ]).stdout;
-  for (const line of lines(log)) {
-    const [hash, parents = "", subject = ""] = line.split("\t");
-    if (git(["merge-base", "--is-ancestor", hash, dev]).status === 0) break;
-    commits.push(hash);
-    if (
-      !addsNothing(git, parents, subject, dev) ||
-      resolved(git, hash, parents)
-    )
-      break;
-  }
-  return commits;
-}
-
-/**
- * Whether a merge holds more than Git merges by itself, such as a resolved
- * conflict, which no CI run of its parents checked.
- * @param {ReturnType<typeof gitIn>} git
- * @param {string} hash
- * @param {string} parents
- */
-function resolved(git, hash, parents) {
-  const merged = parents.split(" ");
-  if (merged.length < 2) return false;
-  // Git writes a tree even for a conflicting merge, markers and all.
-  const tree = lines(git(["merge-tree", "--write-tree", ...merged]).stdout)[0];
-  if (!tree) return true;
-  const differs = git(["diff", "--name-only", "-z", tree, hash]);
-  return (
-    differs.status !== 0 ||
-    differs.stdout
-      .split("\0")
-      .some((file) => file && !mergedByLanding.includes(file))
-  );
-}
-
-/**
- * The files mergeDev merges in its own way, which a plain merge of Git's
- * would leave conflicting: the release notes, merged by kind, and the
- * generated API contracts, written again.
- */
-export const mergedByLanding = [NOTES, ...generated];
-
-/**
- * What CI on GitHub says of a branch's commits (ciCommits): "passed" when a
- * run of any of them passed; else, from the newest landing's run of the
- * first, "running" or "failed"; else "running" while a landing's run of a
- * later one is; and "none" when there is no run to follow, such as a
- * cancelled one. Any other run builds more than a landing waits for, so only
- * its pass counts.
- * @param {(route: string) => Promise<any>} read
- * @param {string} repo
- * @param {string[]} commits
- * @returns {Promise<{ state: "passed" | "running" | "failed", run: any } | { state: "none", run: null }>}
- */
-async function ciStatus(read, repo, commits) {
-  let newest = null;
-  /** @type {any[]} */
-  let headRuns = [];
-  let running = null;
-  for (const [index, sha] of commits.entries()) {
-    const runs = ciRuns(
-      await read(`repos/${repo}/actions/runs?head_sha=${sha}&per_page=50`),
-    );
-    const passed = runs.find(
-      (run) => run.status === "completed" && run.conclusion === "success",
-    );
-    if (passed) return { state: "passed", run: passed };
-    const landing = runs.filter(landingRun);
-    if (index === 0) {
-      headRuns = landing;
-      newest = landing[0] ?? null;
-    }
-    running ??= landing.find((run) => run.status !== "completed") ?? null;
-  }
-  if (newest && newest.status !== "completed")
-    return { state: "running", run: newest };
-  if (newest && failedRun(newest) && !startAgain(headRuns))
-    return { state: "failed", run: newest };
-  // A run of an earlier commit, such as from before a merge of dev, stands
-  // if it passes, and a new one on the same branch would cancel it.
-  if (running) return { state: "running", run: running };
-  return { state: "none", run: null };
-}
-
-/**
- * @typedef {{ cwd: string, options: string[], site: NonNullable<ReturnType<typeof githubSite>>, branch: string }} CIBranch
- */
-
-/**
- * Pushes `sha` to GitHub as the landing's CI branch and starts CI on it.
- * Resolves the new run, looked for only when `find` says so, or the lines
- * saying why it did not start.
- * @param {Deps} deps
- * @param {CIBranch} where
- * @param {string} sha
- * @param {boolean} find
- * @returns {Promise<{ run: any } | { reason: string[] }>}
- */
-async function startCI(deps, { cwd, options, site, branch }, sha, find) {
-  const read = /** @type {NonNullable<Deps["read"]>} */ (deps.read);
-  const write = /** @type {NonNullable<Deps["write"]>} */ (deps.write);
-  const now = deps.now ?? Date.now;
-  const pushed = await deps.run(
-    cwd,
-    "git",
-    [
-      ...options,
-      "push",
-      "--force",
-      site.target.url,
-      `${sha}:refs/heads/${ciBranch(branch)}`,
-    ],
-    pushTimeout,
-  );
-  if (pushed.status !== 0)
-    return {
-      reason: [
-        tail(pushed.output, 5),
-        `Pushing ${sha.slice(0, 7)} to ${site.target.name} for CI failed.`,
-      ],
-    };
-  const route = `repos/${site.repo}/actions/runs?head_sha=${sha}&per_page=50`;
-  const known = new Set(
-    find ? landingRuns(await read(route)).map((run) => run.id) : [],
-  );
-  // GitHub can answer 422 for a ref pushed a moment ago, so a refused
-  // dispatch is sent again a few times.
-  for (let attempt = 1; ; attempt++)
-    try {
-      await write(
-        `repos/${site.repo}/actions/workflows/${path.basename(workflow)}/dispatches`,
-        { body: { ref: ciBranch(branch) } },
-      );
-      break;
-    } catch (error) {
-      if (attempt >= dispatchTries || !/ 422 /.test(reason(error))) throw error;
-      await deps.wait(ciStartPoll);
-    }
-  if (!find) return { run: null };
-  const since = now();
-  for (;;) {
-    const run = landingRuns(await read(route)).find(
-      (item) => !known.has(item.id),
-    );
-    if (run) return { run };
-    if (now() - since >= ciStartLimit)
-      return {
-        reason: [
-          `CI did not start on GitHub for ${sha.slice(0, 7)} within ${ciStartLimit / 60_000} minutes.`,
-        ],
-      };
-    await deps.wait(ciStartPoll);
-  }
-}
-
-/** Deletes the landing's CI branch from GitHub, if it is there. */
-async function dropCIBranch(
-  /** @type {Deps} */ deps,
-  /** @type {CIBranch} */ { cwd, options, site, branch },
-) {
-  const dropped = await deps.run(
-    cwd,
-    "git",
-    [
-      ...options,
-      "push",
-      site.target.url,
-      "--delete",
-      `refs/heads/${ciBranch(branch)}`,
-    ],
-    pushTimeout,
-  );
-  if (dropped.status !== 0 && !/remote ref does not exist/.test(dropped.output))
-    deps.log(
-      `Could not delete ${ciBranch(branch)} from ${site.target.name}; delete it there later:\n${tail(dropped.output, 5)}`,
-    );
-}
-
-/**
- * Has the branch at `tip`, which changes the `sensitive` paths that
- * platformSensitive marks, pass the CI jobs landingJobs names on GitHub on
- * Windows and Linux before it lands. A run that passed for it, or for the
- * commit it merged dev onto, stands; else it pushes `tip` to GitHub and starts
- * one, and a first failure gets one rerun of its failed jobs. With `follow` it waits for the outcome;
- * without, since --finish never waits long, it resolves mainBusy while CI
- * runs so the caller finishes again later. The pushed branch is deleted once
- * the outcome is known, and by a waiting landing however it ends. Resolves
- * null once CI passed, else the outcome that stops the landing, naming a
- * failed check in plain words.
- * @param {Deps} deps
- * @param {CIWhere} where
- * @returns {Promise<Outcome | null>}
- */
-export async function branchCI(deps, where) {
-  const { git, cwd, main, branch, options = [], follow } = where;
-  const site = githubSite(git, main);
-  if (!follow) {
-    const result = await ciOutcome(deps, where, site);
-    if (site && result?.code !== mainBusy)
-      await dropCIBranch(deps, { cwd, options, site, branch });
-    return result;
-  }
-  try {
-    return await ciOutcome(deps, where, site);
-  } finally {
-    if (site) await dropCIBranch(deps, { cwd, options, site, branch });
-  }
-}
-
-/**
- * @typedef {{ git: ReturnType<typeof gitIn>, cwd: string, main: string, branch: string, tip: string, sensitive: string[], options?: string[], follow: boolean, again: string }} CIWhere
- */
-
-/**
- * branchCI's outcome, leaving the pushed branch to it.
- * @param {Deps} deps
- * @param {CIWhere} where
- * @param {ReturnType<typeof githubSite>} site
- * @returns {Promise<Outcome | null>}
- */
-async function ciOutcome(
-  deps,
-  { git, cwd, branch, tip, sensitive, options = [], follow, again },
-  site,
-) {
-  const { read, write, log } = deps;
-  const short = tip.slice(0, 7);
-  // Trouble reaching GitHub clears by itself; --finish tries again later.
-  const unreached = follow ? 1 : mainBusy;
-  const retry = follow
-    ? "Nothing landed; land again."
-    : "Nothing changed; finish again later.";
-  const paths =
-    sensitive.length === 1
-      ? sensitive[0]
-      : `${sensitive[0]} and ${sensitive.length - 1} more`;
-  log(
-    `${branch} changes ${paths}, so it lands once these CI jobs pass on Windows and Linux (platformPaths in scripts/land-lock.mjs): ${landingJobs().join(", ")}. CI's other jobs run on dev once it landed.`,
-  );
-  if (!site)
-    return outcome(
-      1,
-      "release/mirrors.json names no GitHub mirror to run CI on; nothing landed.",
-    );
-  // The user's to fix, not the branch's: --finish tries again later.
-  if (!read || !write)
-    return outcome(
-      unreached,
-      "This needs CI on GitHub, and land.mjs has no GitHub token: sign in with gh auth login or set GH_TOKEN.",
-      retry,
-    );
-  /** @type {CIBranch} */
-  const where = { cwd, options, site, branch };
-  let result;
-  try {
-    let status = await ciStatus(
-      read,
-      site.repo,
-      ciCommits(git, tip, "refs/heads/dev"),
-    );
-    if (status.state === "none") {
-      const started = await startCI(deps, where, tip, follow);
-      if ("reason" in started)
-        return outcome(unreached, ...started.reason, retry);
-      // --finish comes back for the run it started.
-      if (!started.run)
-        return outcome(
-          mainBusy,
-          `CI started on Windows and Linux for ${short}; it lands once CI passes.`,
-          retry,
-        );
-      status = { state: "running", run: started.run };
-    }
-    const { run } = status;
-    if (status.state === "passed") result = { ok: true, run };
-    else if (follow)
-      result = await withOneRerun({
-        wait: (rerun) =>
-          waitForCI({
-            sha: tip,
-            branch: ciBranch(branch),
-            repository: site.repo,
-            read,
-            wait: deps.wait,
-            now: deps.now,
-            rerun: rerun ?? { id: run.id, attempt: run.run_attempt ?? 1 },
-            log,
-          }),
-        write,
-        repository: site.repo,
-        log,
-      });
-    else if (status.state === "running" || firstFailure(run)) {
-      if (status.state === "failed")
-        await rerunFailed({ run, write, repository: site.repo, log });
-      return outcome(
-        mainBusy,
-        `CI runs on Windows and Linux for ${short} before it lands: ${run.html_url}`,
-        retry,
-      );
-    } else
-      result = {
-        ok: false,
-        run,
-        failed: await failedJobs(read, site.repo, run),
-      };
-  } catch (error) {
-    return outcome(
-      unreached,
-      `Could not run CI on GitHub for ${short}: ${reason(error)}`,
-      retry,
-    );
-  }
-  const { run } = result;
-  if (result.ok) {
-    log(`CI passed for ${run.head_sha.slice(0, 7)}: ${run.html_url}`);
-    return null;
-  }
-  if (run?.status !== "completed")
-    return outcome(
-      unreached,
-      `${result.reason ?? "CI did not finish."} ${run?.html_url ?? ""}`.trim(),
-      retry,
-    );
-  const rerun = (run.run_attempt ?? 1) > 1 ? " after one rerun" : "";
-  const ended = unstarted(run)
-    ? "could not start"
-    : failedRun(run)
-      ? "failed"
-      : `ended as ${run.conclusion}`;
-  const checks = (result.failed ?? []).map(plainJob);
-  // A commit whose one run did not start gets a fresh one (startAgain).
-  if (
-    unstarted(run) &&
-    startAgain(
-      landingRuns(
-        await read(
-          `repos/${site.repo}/actions/runs?head_sha=${run.head_sha}&per_page=50`,
-        ).catch(() => null),
-      ),
-    )
-  )
-    return outcome(
-      unreached,
-      run.html_url,
-      `CI could not start for ${short}, which says nothing of the branch: ${again} for a fresh run.`,
-    );
-  // The plain line comes last, where a caller reading the tail sees it.
-  return outcome(
-    1,
-    run.html_url,
-    `Read the log with: gh run view ${run.id} --repo ${site.repo} --log-failed`,
-    `CI ${ended}${rerun} for ${short}, so nothing landed${checks.length ? `. Failed: ${checks.join("; ")}` : ""}. Fix it, then ${again}.`,
-  );
 }
 
 /** Refuses to run on Windows, saying so. */
@@ -1143,7 +724,7 @@ export async function land(cwd, deps, reviewFile) {
   const common = commonDir(git, top);
   const main = path.dirname(common);
   // The author's evaluation and E2E answer for the change that was checked,
-  // so they go by the branch before formatting; CI, below, by what lands.
+  // so they go by the branch before formatting.
   const changed = changedPaths(git, "refs/heads/dev", "HEAD");
   const untested =
     unevaluated(review, changed) ??
@@ -1160,41 +741,10 @@ export async function land(cwd, deps, reviewFile) {
     return unformatted.code;
   }
   time.lap("format");
-  // CI runs before the lock, so other landings go on during its minutes;
-  // what dev gains meanwhile merges in under the lock, as for any landing.
-  const sensitive = platformSensitive(
-    changedPaths(git, "refs/heads/dev", "HEAD"),
-  );
-  /** @type {string | undefined} */
-  let tested;
-  if (sensitive.length) {
-    // CI tests the branch with today's dev, which may hold fixes it needs,
-    // and only once the local checks pass, which take a minute, not ten.
-    const stopped =
-      (await mergeDev(git, top, deps.run, log)) ??
-      (await runChecks(deps, top, branch, time)) ??
-      (await branchCI(deps, {
-        git,
-        cwd: top,
-        main,
-        branch,
-        tip: git(["rev-parse", "HEAD"]).stdout.trim(),
-        sensitive,
-        follow: true,
-        again: `land ${branch} again`,
-      }));
-    if (stopped) return reported(deps, stopped, time);
-    time.lap("CI");
-    tested = git(["rev-parse", "HEAD"]).stdout.trim();
-  }
   const checked = git(["rev-parse", "HEAD"]).stdout.trim();
   return lockedRun(deps, git, { branch, worktree: top }, time, (tell) =>
-    underLock(
-      deps,
-      { top, main, branch, checked, tested },
-      time,
-      tell,
-      (range) => recordReview(deps, common, { branch, range, review }),
+    underLock(deps, { top, main, branch, checked }, time, tell, (range) =>
+      recordReview(deps, common, { branch, range, review }),
     ),
   );
 }
@@ -1501,7 +1051,7 @@ function landed(git, before, head, unpushed) {
 /**
  * The landing itself, while this session holds the lock.
  * @param {Deps} deps
- * @param {{ top: string, main: string, branch: string, checked: string, tested?: string }} where `checked` is the head the review and any branch CI covered, `tested` the one the local checks passed for before CI
+ * @param {{ top: string, main: string, branch: string, checked: string }} where `checked` is the head the review covered
  * @param {ReturnType<typeof timer>} time
  * @param {(line: string) => void} tell
  * @param {(range: string) => void} record records the review of a landed range
@@ -1509,7 +1059,7 @@ function landed(git, before, head, unpushed) {
  */
 async function underLock(
   deps,
-  { top, main, branch, checked, tested },
+  { top, main, branch, checked },
   time,
   tell,
   record,
@@ -1532,9 +1082,7 @@ async function underLock(
   time.lap("merge");
   if (head === before)
     return outcome(0, `dev already has every commit of ${branch}.`);
-  // Checks that passed before CI hold while dev brought nothing new.
-  const failed =
-    head === tested ? null : await runChecks(deps, top, branch, time);
+  const failed = await runChecks(deps, top, branch, time);
   if (failed) return failed;
 
   // The fast-forward rewrites the files the user's DazedTL runs from.
@@ -1875,29 +1423,12 @@ async function finishUnderLock(
         `The hand-off's head ${head.slice(0, 7)} does not build on its base ${base.slice(0, 7)}; nothing landed.`,
       );
     time.lap("verify");
-    // CI comes before the check that dev has not moved: dev moving while it
-    // runs needs no new run, since its pass stands once the worker merges dev.
+    // The hand-off names its E2E as a landing's record does.
     const changed = changedPaths(git, base, head);
-    const sensitive = platformSensitive(changed);
-    // The hand-off names its E2E as a landing's record does, before CI runs.
     const untested =
-      unevaluated(review, changed) ?? missingE2e(sensitive, review, true);
+      unevaluated(review, changed) ??
+      missingE2e(platformSensitive(changed), review, true);
     if (untested) return outcome(1, untested, "Nothing landed.");
-    if (sensitive.length) {
-      const stopped = await branchCI(deps, {
-        git,
-        cwd: main,
-        main,
-        branch,
-        tip: head,
-        sensitive,
-        options: sealed,
-        follow: false,
-        again: `hand ${branch} off again`,
-      });
-      if (stopped) return stopped;
-      time.lap("CI");
-    }
     const dev = out("rev-parse", "--verify", "refs/heads/dev");
     if (dev !== base)
       return outcome(
@@ -1964,7 +1495,6 @@ function realDeps() {
     processes: () =>
       spawnSync("ps", ["-eo", "args"], { encoding: "utf8" }).stdout ?? "",
     read: token ? githubReader({ token, log: console.log }) : null,
-    write: token ? githubWriter({ token }) : null,
     wait: sleep,
     log: (line) => console.log(line),
     notify: notifyDesktop,

@@ -1,11 +1,11 @@
 // Publishes a DazedTL release from the dev branch: runs the checks, signs a
 // manifest of every file, tags it and pushes it to every mirror. A stable
-// release fast-forwards main to dev and commits there, once every CI job has
-// passed for that commit on GitHub, files release/notes.md under its version in
-// CHANGELOG.md and publishes them as the tag's GitHub Release; a prerelease
-// such as 2.1.0-beta.1 is tagged on dev for the beta channel and leaves the
-// notes pending. It holds the landing lock
-// (scripts/land-lock.mjs) throughout, so no landing moves dev meanwhile.
+// release fast-forwards main to dev and commits there, once CI's full run on
+// Windows has passed for that commit on GitHub (requireCI), files
+// release/notes.md under its version in CHANGELOG.md and publishes them as
+// the tag's GitHub Release; a prerelease such as 2.1.0-beta.1 is tagged on
+// dev for the beta channel and leaves the notes pending. It holds the landing
+// lock (scripts/land-lock.mjs) throughout, so no landing moves dev meanwhile.
 //
 //   node scripts/release.mjs key               create the signing key, once
 //   node scripts/release.mjs 2.0.0 [--local] [--head <commit>]
@@ -18,16 +18,18 @@ import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
 import { execFileSync, spawnSync } from "node:child_process";
+import { setTimeout as sleep } from "node:timers/promises";
 import {
   ciRuns,
   githubReader,
   githubWriter,
   ghToken,
-  landingRun,
   plainJob,
+  runsQuery,
   skippedJobs,
   waitForCI,
   withOneRerun,
+  workflow,
 } from "./ci-wait.mjs";
 import { root } from "./dependencies.mjs";
 import { devMoved, gitIn, withLock } from "./land-lock.mjs";
@@ -189,18 +191,34 @@ function githubMirror() {
 }
 
 /**
- * Requires every job of the CI workflow to have passed on GitHub for
- * `commit`, pushing dev there first when GitHub does not have it there, so
- * main only moves to commits whose checks, live tests and scenarios passed on
- * Windows and Linux. A run still going is waited for; a first failed attempt
- * gets one rerun of its failed jobs, and a second failure, a cancelled run or
- * one that left a job out stops the release. A landing's run of the commit,
- * which leaves jobs out, never counts.
+ * The runs of CI that a release counts: those started by hand on dev, which
+ * run every job on Windows, where a push runs the checks alone.
+ * @param {string} commit
+ */
+const fullRuns = (commit) => ({
+  sha: commit,
+  branch: "dev",
+  event: "workflow_dispatch",
+});
+/** How many times, and how far apart, a refused start of CI is sent. */
+const startTries = 3;
+const startPause = 5000;
+
+/**
+ * Requires CI's full run on Windows (fullRuns) to have passed on GitHub for
+ * `commit`, so main only moves to commits whose checks, live tests and
+ * scenarios passed on Windows. A full run of the commit already there, from
+ * an earlier try of this release or started by hand, stands, so a commit's
+ * full run runs once; else it starts one on dev, pushing dev to `commit`
+ * there first when GitHub's dev is elsewhere. A run still going is waited
+ * for; a first failed attempt gets one rerun of its failed jobs, and a
+ * second failure, a cancelled run or one that left a job out stops the
+ * release.
  * @param {string} commit
  * @param {boolean} push
  * @param {{
  *   read?: (route: string) => Promise<any>,
- *   write?: (route: string) => Promise<unknown>,
+ *   write?: (route: string, request?: { body?: unknown }) => Promise<unknown>,
  *   wait?: (ms: number) => Promise<unknown>,
  *   now?: () => number,
  *   pushDev?: () => void,
@@ -216,26 +234,36 @@ export async function requireCI(commit, push, deps = {}) {
     read = githubReader({ token, log }),
     write = githubWriter({ token }),
     pushDev = () => step("git", ["push", remote, "dev"]),
-    wait,
+    wait = sleep,
     now,
   } = deps;
-  // A landing whose push of dev failed leaves GitHub its commit and its run.
   const runs = ciRuns(
     await read(
-      `repos/${repository}/actions/runs?head_sha=${commit}&per_page=50`,
+      `repos/${repository}/actions/runs?${runsQuery(fullRuns(commit))}&per_page=50`,
     ),
   );
-  if (
-    !(await read(`repos/${repository}/commits/${commit}`)) ||
-    (runs.length && runs.every(landingRun))
-  ) {
-    if (!push)
-      throw new Error(`Push dev to GitHub so CI can test ${short} first.`);
-    pushDev();
+  if (!runs.length) {
+    // A run started on dev builds whatever dev holds on GitHub then.
+    const dev = await read(`repos/${repository}/git/ref/heads/dev`);
+    if (dev?.object?.sha !== commit) {
+      if (!push)
+        throw new Error(`Push dev to GitHub so CI can test ${short} first.`);
+      pushDev();
+    }
+    await startFullRun(repository, write, wait);
+    log(`Started CI's full run on Windows for ${short}.`);
   }
   const result = await withOneRerun({
     wait: (rerun) =>
-      waitForCI({ sha: commit, repository, read, rerun, wait, now, log }),
+      waitForCI({
+        ...fullRuns(commit),
+        repository,
+        read,
+        rerun,
+        wait,
+        now,
+        log,
+      }),
     write,
     repository,
     log,
@@ -265,6 +293,30 @@ export async function requireCI(commit, push, deps = {}) {
       "This release owns the red build: fix it forward on dev or revert the commit that broke it, then release again.",
     ].join("\n"),
   );
+}
+
+/**
+ * Starts CI's full run on dev as GitHub holds it. GitHub can refuse with 422
+ * for a branch pushed a moment ago, so a refusal is sent again a few times.
+ * @param {string} repository
+ * @param {(route: string, request?: { body?: unknown }) => Promise<unknown>} write
+ * @param {(ms: number) => Promise<unknown>} wait
+ */
+async function startFullRun(repository, write, wait) {
+  for (let attempt = 1; ; attempt++)
+    try {
+      await write(
+        `repos/${repository}/actions/workflows/${path.basename(workflow)}/dispatches`,
+        { body: { ref: "dev" } },
+      );
+      return;
+    } catch (error) {
+      const refused = / 422 /.test(
+        error instanceof Error ? error.message : String(error),
+      );
+      if (attempt >= startTries || !refused) throw error;
+      await wait(startPause);
+    }
 }
 
 /**

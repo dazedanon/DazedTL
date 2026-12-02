@@ -4,9 +4,7 @@ what it saw as a record bound to the patch's files.
 
 The windows are real. On Windows they open on the desktop. On Linux they
 open on the X display DAZEDTL_TEST_X_DISPLAY names, a private one and never
-the desktop's, and are skipped without it: CI's Checks job runs them in a
-step of their own under xvfb-run, outside the suite's time budget, since
-starting and closing a dozen programs takes far longer on its runner.
+the desktop's, such as one xvfb-run starts, and are skipped without it.
 """
 
 import contextlib

@@ -1,7 +1,7 @@
 // Installs this checkout the way a user does and drives the running app
 // through a Guided journey, so a fresh Windows or Linux machine shows what
-// breaks before users do. CI runs it on both systems; see the live test in
-// docs/development.md.
+// breaks before users do. CI runs it on Windows before each release and the
+// release check on Linux; see the live test in docs/development.md.
 //
 // With --upgrade-from, the release at that tag, or the latest one before
 // this checkout's own with "previous", runs its own journey on the

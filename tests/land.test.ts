@@ -17,7 +17,6 @@ import {
 } from "../scripts/land-lock.mjs";
 import { spawnSync } from "node:child_process";
 import {
-  branchCI,
   finishHandOff,
   formatBranch,
   handOff,
@@ -32,7 +31,6 @@ import {
   onWindows,
 } from "../scripts/land.mjs";
 import { addRelease, notesTemplate } from "../scripts/changelog.mjs";
-import { landingJobs } from "../scripts/ci-wait.mjs";
 
 test("a landing waits for a live lock, takes over a dead or unrenewed one and tells the user of a long wait once", async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dazedtl-land-"));
@@ -773,18 +771,9 @@ test("a sandboxed worker hands off a checked branch without writing the main che
         findings: [],
       }),
     );
-  const pushed = () =>
-    gitIn(github)([
-      "rev-parse",
-      "-q",
-      "--verify",
-      "refs/heads/land/work",
-    ]).stdout.trim();
-  const stand = standInGitHub(
-    new URL(`file://${github}`).pathname.replace(/^\/|\.git$/g, ""),
-    pushed,
-    "success",
-  );
+  // The branches GitHub holds.
+  const onGitHub = () =>
+    gitIn(github)(["for-each-ref", "--format=%(refname)"]).stdout;
   // Git runs for real; the format, test, build and contract scripts pass.
   let appOpen = false;
   const logged: string[] = [];
@@ -798,8 +787,7 @@ test("a sandboxed worker hands off a checked branch without writing the main che
       appOpen
         ? `${path.join(main, "app", "node_modules", "electron")}/dist/electron .`
         : "",
-    read: stand.read,
-    write: stand.write,
+    read: null,
     wait: async () => {},
     log: (line: string) => logged.push(line),
     notify: () => {},
@@ -862,7 +850,7 @@ test("a sandboxed worker hands off a checked branch without writing the main che
   const named = { ...handoff, e2e: [...ran.e2e, "added-by-the-branch"] };
   fs.writeFileSync(handoffFile, JSON.stringify(named));
   // A record saying no evaluation was due lands no hand-off the evaluation
-  // rule marks, and starts no CI.
+  // rule marks.
   fs.writeFileSync(
     reviewFile,
     JSON.stringify({ reviewer: "none", head, criteria: ["Works"] }),
@@ -873,13 +861,7 @@ test("a sandboxed worker hands off a checked branch without writing the main che
     logged.join("\n"),
     /evaluation rule marks this branch \(saved data: scripts\/branches\.mjs\)/,
   );
-  assert.deepEqual(stand.writes, []);
   review(head);
-  // The hand-off changes a platform-sensitive path, so it lands once CI on
-  // GitHub passes: --finish starts it and is run again later.
-  assert.equal(await finish(), 5);
-  assert.equal(pushed(), head);
-  assert.deepEqual(stand.writes, ["workflows/ci.yml/dispatches"]);
   // A main checkout with changes of its own takes it later.
   fs.writeFileSync(path.join(main, "dev.txt"), "local\n");
   assert.equal(await finish(), 5);
@@ -890,9 +872,10 @@ test("a sandboxed worker hands off a checked branch without writing the main che
   assert.equal(await finish(), 1);
   fs.rmSync(path.join(main, "work.txt"));
   assert.equal(refs(), before);
-  assert.equal(pushed(), "");
 
-  // A branch a session left on a mirror goes once dev has its commits.
+  // A branch a session left on a mirror goes once dev has its commits. The
+  // hand-off changes a platform-sensitive path and lands with no CI of its
+  // own: GitHub gets dev alone.
   atMain(["push", "-q", mirror, `${base}:refs/heads/claude/stray`]);
   logged.length = 0;
   assert.equal(await finish(), 0, logged.join("\n"));
@@ -905,6 +888,7 @@ test("a sandboxed worker hands off a checked branch without writing the main che
     gitIn(mirror)(["for-each-ref", "--format=%(refname)"]).stdout,
     "refs/heads/dev\n",
   );
+  assert.equal(onGitHub(), "refs/heads/dev\n");
   assert.ok(
     logged.includes(
       "Deleted from Mirror the branches dev has or a Windows run left: claude/stray.",
@@ -928,8 +912,7 @@ test("a sandboxed worker hands off a checked branch without writing the main che
   );
   assert.equal(fs.existsSync(handoffFile), false);
 
-  // dev moving after the checks sends the worker back to merge it, but only
-  // once the hand-off's CI has passed, which then stands after that merge.
+  // dev moving after the checks sends the worker back to merge it.
   commit(clone, "scripts/setup.mjs", "more\n");
   // A platform-sensitive hand-off names the E2E its worker ran, or says why
   // none fits, before anything runs.
@@ -951,19 +934,16 @@ test("a sandboxed worker hands off a checked branch without writing the main che
   assert.equal(record().base, head);
   review(record().head);
   // --finish refuses a record naming neither, as one written before they
-  // were named, before CI starts.
+  // were named.
   const reasoned = record();
   const { e2e: _e2e, whyNoE2e: _why, ...unnamed } = reasoned;
   fs.writeFileSync(handoffFile, JSON.stringify(unnamed));
-  const dispatched = stand.writes.length;
   logged.length = 0;
   assert.equal(await finish(), 1);
   assert.match(logged.join("\n"), /its hand-off names each scenario/);
-  assert.equal(stand.writes.length, dispatched);
   fs.writeFileSync(handoffFile, JSON.stringify(reasoned));
   // This one changes no path the evaluation rule marks, a platform path
-  // alone, so a record of the criteria its worker checked lands it, once its
-  // CI passes.
+  // alone, so a record of the criteria its worker checked lands it.
   fs.writeFileSync(
     reviewFile,
     JSON.stringify({
@@ -973,7 +953,6 @@ test("a sandboxed worker hands off a checked branch without writing the main che
     }),
   );
   commit(main, "later.txt", "later\n");
-  assert.equal(await finish(), 5);
   logged.length = 0;
   assert.equal(await finish(), 3);
   assert.match(logged.join("\n"), /^dev moved since the hand-off's checks/m);
@@ -1143,72 +1122,15 @@ test("a branch gets an evaluation for each risk its paths or its author mark, wh
       );
 });
 
-/**
- * A stand-in GitHub whose dispatched CI runs end as `first`, failing unless
- * said, and pass on a rerun.
- */
-function standInGitHub(repo: string, pushed: () => string, first = "failure") {
-  const runs: any[] = [];
-  const writes: string[] = [];
-  // The job that fails, and dev's own runs, newest first.
-  const failing = { job: "Live test (windows-2025)" };
-  const dev: any[] = [];
-  const add = (
-    sha: string,
-    conclusion: string,
-    attempt: number,
-    branch = "land/work",
-  ) =>
-    runs.push({
-      id: runs.length + 1,
-      head_sha: sha,
-      head_branch: branch,
-      path: ".github/workflows/ci.yml",
-      status: "completed",
-      conclusion,
-      run_attempt: attempt,
-      html_url: `https://github.test/runs/${runs.length + 1}`,
-      created_at: new Date(1000 + runs.length).toISOString(),
-    });
-  const read = async (route: string) => {
-    if (route.includes("?branch=dev&")) return { workflow_runs: dev };
-    const sha = /head_sha=(\w+)/.exec(route)?.[1];
-    if (sha)
-      return { workflow_runs: runs.filter((run) => run.head_sha === sha) };
-    if (route.endsWith("/jobs?per_page=100"))
-      return {
-        jobs: [
-          { name: "Checks (ubuntu-24.04)", conclusion: "success" },
-          { name: failing.job, conclusion: "failure" },
-        ],
-      };
-    const id = Number(/runs\/(\d+)$/.exec(route)?.[1]);
-    return runs.find((run) => run.id === id) ?? null;
-  };
-  // Errors the next writes throw, as GitHub's refusals do.
-  const refusals: string[] = [];
-  const write = async (route: string, request?: { body?: any }) => {
-    writes.push(route.replace(`repos/${repo}/actions/`, ""));
-    const refused = refusals.shift();
-    if (refused) throw new Error(`GitHub answered ${refused} for ${route}.`);
-    if (route.endsWith("/dispatches")) add(pushed(), first, 1);
-    else Object.assign(runs.at(-1), { conclusion: "success", run_attempt: 2 });
-    assert.equal(request?.body?.ref ?? "land/work", "land/work");
-    return null;
-  };
-  return { runs, writes, refusals, failing, dev, add, read, write };
-}
-
-test("a platform-sensitive branch lands once CI on GitHub passes, after one rerun of a first failure, and never on red", async (t) => {
+test("a platform-sensitive branch lands on its local checks once its record names its end-to-end tests, and says when dev's CI is red", async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dazedtl-land-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const main = path.join(dir, "main");
   const work = path.join(dir, "work");
-  const mirror = path.join(dir, "github.git");
+  const github = path.join(dir, "github.git");
   fs.mkdirSync(main);
   const atMain = gitIn(main);
-  const git = gitIn(work);
-  gitIn(dir)(["init", "-q", "--bare", mirror]);
+  gitIn(dir)(["init", "-q", "--bare", github]);
   atMain(["init", "-q", "-b", "dev"]);
   atMain(["config", "user.name", "Test"]);
   atMain(["config", "user.email", "test@example.com"]);
@@ -1219,60 +1141,45 @@ test("a platform-sensitive branch lands once CI on GitHub passes, after one reru
     gitIn(top)(["commit", "-qm", `change ${file}`]);
     return gitIn(top)(["rev-parse", "HEAD"]).stdout.trim();
   };
-  const url = `file://${mirror}`;
   commit(
     main,
     "release/mirrors.json",
-    JSON.stringify([{ name: "GitHub", type: "github", url }]),
+    JSON.stringify([
+      { name: "GitHub", type: "github", url: `file://${github}` },
+    ]),
   );
   atMain(["worktree", "add", "-q", "-b", "work", work]);
-  const pushed = () =>
-    gitIn(mirror)([
-      "rev-parse",
-      "-q",
-      "--verify",
-      "refs/heads/land/work",
-    ]).stdout.trim();
-  const github = standInGitHub(
-    new URL(url).pathname.replace(/^\/|\.git$/g, ""),
-    pushed,
-  );
+  // dev's CI runs on GitHub, newest first, whose checks failed on Windows.
+  const devRuns: unknown[] = [];
+  const read = async (route: string) =>
+    route.includes("/jobs?")
+      ? { jobs: [{ name: "Checks (windows-2025)", conclusion: "failure" }] }
+      : { workflow_runs: devRuns };
   const logged: string[] = [];
-  const realGit = (cwd: string, args: string[]) => {
-    const ran = spawnSync("git", args, { cwd, encoding: "utf8" });
-    return { status: ran.status ?? 1, output: ran.stdout + ran.stderr };
-  };
-  // The scripts a landing ran and the CI runs it started, in order.
+  // The scripts a landing ran, in order.
   const ran: string[] = [];
   const deps = {
     // Git runs for real; the format, test and build scripts pass.
     run: async (cwd: string, command: string, args: string[]) => {
-      if (command === "git") return realGit(cwd, args);
-      ran.push(path.basename(args[0]));
-      return { status: 0, output: "" };
+      if (command !== "git") {
+        ran.push(path.basename(args[0]));
+        return { status: 0, output: "" };
+      }
+      const done = spawnSync("git", args, { cwd, encoding: "utf8" });
+      return { status: done.status ?? 1, output: done.stdout + done.stderr };
     },
     processes: () => "",
-    read: github.read,
-    write: (route: string, request?: { body?: any }) => {
-      if (route.endsWith("/dispatches")) ran.push("CI");
-      return github.write(route, request);
-    },
+    read,
     wait: async () => {},
     log: (line: string) => logged.push(line),
     notify: () => {},
     onStop: () => {},
   };
   const reviewFile = path.join(dir, "review.json");
-  const landReviewed = (head: string, e2e = ["live"]) => {
+  const landReviewed = (head: string, e2e: string[]) => {
     fs.writeFileSync(
       reviewFile,
-      JSON.stringify({
-        level: "high",
-        reviewer: "independent",
-        head,
-        e2e,
-        findings: [],
-      }),
+      JSON.stringify({ reviewer: "independent", head, e2e, findings: [] }),
     );
     logged.length = 0;
     return land(work, deps, reviewFile);
@@ -1280,27 +1187,26 @@ test("a platform-sensitive branch lands once CI on GitHub passes, after one reru
   const dev = () => atMain(["rev-parse", "dev"]).stdout.trim();
   // land.mjs refuses to run on Windows, before it reads anything.
   if (onWindows(() => {})) {
-    assert.equal(await landReviewed(dev()), 1);
-    assert.deepEqual(github.writes, []);
+    assert.equal(await landReviewed(dev(), ["live"]), 1);
+    assert.deepEqual(ran, []);
     return;
   }
 
-  const first = commit(work, "scripts/setup.mjs", "one\n");
+  const change = commit(work, "scripts/setup.mjs", "one\n");
   // Its record names the E2E its author ran, or says why none fits, before
   // anything runs.
-  assert.equal(await landReviewed(first, []), 1);
+  assert.equal(await landReviewed(change, []), 1);
   assert.match(
     logged.join("\n"),
     /platform-sensitive paths \(scripts\/setup\.mjs\)[^]*"whyNoE2e"/,
   );
-  assert.deepEqual(github.writes, []);
-  ran.length = 0;
-  // The last landing's scenarios failed on dev: this one says so before it
-  // lands, with the run, and goes ahead.
-  github.failing.job = "Scenarios moved (windows-2025)";
-  github.dev.push({
+  assert.deepEqual(ran, []);
+  // The last landing's checks failed on Windows: this one says so, with the
+  // run, and lands on its own checks, with no CI of its own.
+  const before = dev();
+  devRuns.push({
     id: 900,
-    head_sha: dev(),
+    head_sha: before,
     head_branch: "dev",
     path: ".github/workflows/ci.yml",
     status: "completed",
@@ -1308,142 +1214,15 @@ test("a platform-sensitive branch lands once CI on GitHub passes, after one reru
     html_url: "https://github.test/dev",
     created_at: new Date(0).toISOString(),
   });
-  const onDev = `CI on dev failed for ${dev().slice(0, 7)} (Scenarios moved on Windows): https://github.test/dev`;
-  // A full run of the commit, such as one started by hand, is neither
-  // followed while its scenarios run nor taken for the landing's when red.
-  github.add(first, "failure", 2, "work");
-  assert.equal(await landReviewed(first), 0, logged.join("\n"));
-  assert.equal(dev(), first);
-  assert.equal(logged[0], onDev);
-  assert.ok(
-    logged.includes(
-      "work changes scripts/setup.mjs, so it lands once these CI jobs pass on Windows and Linux (platformPaths in scripts/land-lock.mjs): Checks, Previous-release QA check, Live test, Upgrade test. CI's other jobs run on dev once it landed.",
-    ),
-    logged.join("\n"),
-  );
-  github.dev.length = 0;
-  github.failing.job = "Live test (windows-2025)";
-  assert.deepEqual(github.writes, [
-    "workflows/ci.yml/dispatches",
-    "runs/2/rerun-failed-jobs",
-  ]);
-  assert.equal(github.runs[1].head_sha, first);
-  assert.equal(pushed(), "");
-  // The local checks run before CI, and not again for the same head.
-  assert.deepEqual(ran, ["format.mjs", "test.mjs", "build.mjs", "CI"]);
-
-  // A failure after the rerun stops the landing and names the check, whichever
-  // job failed, on either system.
-  const red = commit(work, "scripts/setup.mjs", "two\n");
-  github.add(red, "failure", 2);
-  for (const job of landingJobs())
-    for (const [image, system] of [
-      ["windows-2025", "Windows"],
-      ["ubuntu-24.04", "Linux"],
-    ]) {
-      github.failing.job = `${job} (${image})`;
-      assert.equal(await landReviewed(red), 1);
-      assert.ok(
-        logged.includes(
-          `CI failed after one rerun for ${red.slice(0, 7)}, so nothing landed. Failed: ${job} on ${system}. Fix it, then land work again.`,
-        ),
-        logged.join("\n"),
-      );
-    }
-  assert.equal(dev(), first);
-  assert.equal(github.writes.length, 2);
-
-  // A merge of dev after CI passed needs no second run; --finish, which never
-  // waits, starts the rerun of a first failure and comes back later.
-  const check = (follow: boolean) =>
-    branchCI(deps, {
-      git,
-      cwd: work,
-      main,
-      branch: "work",
-      tip: git(["rev-parse", "HEAD"]).stdout.trim(),
-      sensitive: ["scripts/setup.mjs"],
-      follow,
-      again: "land work again",
-    });
-  github.add(commit(work, "scripts/setup.mjs", "three\n"), "success", 1);
-  commit(main, "other.txt", "other\n");
-  git(["merge", "-q", "--no-edit", "dev"]);
-  assert.equal(await check(true), null);
-  assert.equal(github.writes.length, 2);
-  github.add(commit(work, "scripts/setup.mjs", "four\n"), "failure", 1);
-  assert.equal((await check(false))?.code, 5);
+  assert.equal(await landReviewed(change, ["live"]), 0, logged.join("\n"));
+  assert.equal(dev(), change);
   assert.equal(
-    github.writes.at(-1),
-    `runs/${github.runs.length}/rerun-failed-jobs`,
+    logged[0],
+    `CI on dev failed for ${before.slice(0, 7)} (Checks on Windows): https://github.test/dev`,
   );
-  // A merge of dev while that rerun runs follows it rather than starting
-  // another run, which would cancel it.
-  Object.assign(github.runs.at(-1), {
-    status: "in_progress",
-    conclusion: null,
-  });
-  commit(main, "later.txt", "later\n");
-  git(["merge", "-q", "--no-edit", "dev"]);
-  const writes = github.writes.length;
-  assert.equal((await check(false))?.code, 5);
-  assert.equal(github.writes.length, writes);
-
-  // A run GitHub could not start gets a new one, and a dispatch refused
-  // just after the push is sent again; a landing that waits deletes its
-  // branch however it ends, and lacking a token, --finish comes back later.
-  const stuck = commit(work, "scripts/setup.mjs", "five\n");
-  github.add(stuck, "startup_failure", 1);
-  github.refusals.push("422", "500");
-  assert.equal((await check(true))?.code, 1);
-  assert.deepEqual(github.writes.slice(writes), [
-    "workflows/ci.yml/dispatches",
-    "workflows/ci.yml/dispatches",
-  ]);
-  assert.equal(pushed(), "");
-  // A second run that could not start, as with a broken workflow file, is
-  // the branch's to fix: --finish refuses instead of starting runs forever.
-  github.add(stuck, "startup_failure", 1);
-  const started = github.writes.length;
-  const unstartable = await check(false);
-  assert.equal(unstartable?.code, 1);
-  assert.match(unstartable?.report.at(-1) ?? "", /^CI could not start for /);
-  assert.equal(github.writes.length, started);
-  const unsigned = { ...deps, read: null, write: null };
+  assert.deepEqual(ran, ["format.mjs", "test.mjs", "build.mjs"]);
   assert.equal(
-    (
-      await branchCI(unsigned, {
-        git,
-        cwd: work,
-        main,
-        branch: "work",
-        tip: stuck,
-        sensitive: ["scripts/setup.mjs"],
-        follow: false,
-        again: "hand work off again",
-      })
-    )?.code,
-    5,
+    gitIn(github)(["for-each-ref", "--format=%(refname)"]).stdout,
+    "refs/heads/dev\n",
   );
-
-  // A merge of dev that resolves a conflict holds work no earlier run
-  // checked, so it gets a run of its own.
-  github.add(commit(work, "scripts/setup.mjs", "six\n"), "success", 1);
-  commit(main, "scripts/setup.mjs", "dev's\n");
-  git(["merge", "-q", "--no-edit", "dev"]);
-  fs.writeFileSync(path.join(work, "scripts/setup.mjs"), "both\n");
-  git(["commit", "-qam", "Merge dev"]);
-  const before = github.writes.length;
-  assert.equal((await check(false))?.code, 5);
-  assert.deepEqual(github.writes.slice(before), [
-    "workflows/ci.yml/dispatches",
-  ]);
-  // Release notes that mergeDev joins by itself are no resolution.
-  github.add(commit(work, "release/notes.md", "- branch\n"), "success", 1);
-  commit(main, "release/notes.md", "- dev\n");
-  git(["merge", "-q", "--no-edit", "dev"]);
-  fs.writeFileSync(path.join(work, "release/notes.md"), "- branch\n- dev\n");
-  git(["commit", "-qam", "Merge dev"]);
-  assert.equal(await check(false), null);
-  assert.equal(github.writes.length, before + 1);
 });

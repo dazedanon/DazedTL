@@ -295,7 +295,7 @@ export class Page {
    * app's main process at inspector port `inspect`. A window manager
    * maximizes a window a moment after it shows, so a click aimed before
    * that lands where a control was; Linux without the testkit's own compositor
-   * (DAZEDTL_TEST_MANAGED_WINDOW), as under CI's Xvfb, has no window manager
+   * (DAZEDTL_TEST_MANAGED_WINDOW), as under Xvfb, has no window manager
    * to wait for.
    * @param {{ root: string, inspect: number }} options
    */

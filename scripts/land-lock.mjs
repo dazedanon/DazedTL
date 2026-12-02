@@ -103,9 +103,10 @@ export const screenChanging = (changed) =>
 
 /**
  * The changed paths that make a landing platform-sensitive, so land.mjs lands
- * it only once its branch passes CI's landingJobs (ci-wait.mjs) on Windows
- * and Linux: what installs, starts and updates DazedTL, the platform layer
- * and the file and process handling that broke on one system before, game
+ * it only with a record naming the end-to-end tests its author ran, or why
+ * none fits, since none runs on Windows before CI's full run for the next
+ * release: what installs, starts and updates DazedTL, the platform layer and
+ * the file and process handling that broke on one system before, game
  * updates, programs the app and assistants run, and the live test, test
  * scenarios and CI themselves.
  * Add a path when a change outside these breaks on one system alone.
@@ -147,7 +148,7 @@ export const platformPaths = [
 
 /**
  * The paths of `changed`, relative to the repository's top, that
- * platformPaths marks; none for a change that lands without branch CI.
+ * platformPaths marks; none for a change that needs no end-to-end test named.
  * @param {string[]} changed
  */
 export const platformSensitive = (changed) =>
@@ -166,8 +167,9 @@ export const platformSensitive = (changed) =>
  * next run, and evaluations from 2026-11-05 to 12-02 caught no silent harm
  * there (user, 2026-12-02). A large change, such as a new screen or flow or
  * over about an hour of building, is marked by its author. What breaks on one
- * system alone (platformPaths) is left to branch CI on Windows and Linux, and
- * engine parsing to its tests. Add a path when a bug in one of these risks
+ * system alone (platformPaths) is left to the end-to-end tests its author
+ * names and CI's run on Windows before a release, and engine parsing to its
+ * tests. Add a path when a bug in one of these risks
  * got past a landing that changed none of them.
  * @type {{ risk: string, paths: RegExp[] }[]}
  */

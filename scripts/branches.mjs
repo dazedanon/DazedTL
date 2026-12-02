@@ -1,11 +1,10 @@
-// Keeps DazedTL's mirrors to the branches they are for: dev, main, the CI
-// branches land.mjs pushes and deletes (land/<branch>) and scratch branches
-// for a Windows run (run/<name>). Sessions once pushed their working branches
-// to the mirrors and left them there by the dozen, so two checks share this
-// rule: the pre-push hook in scripts/hooks, which setup.mjs installs, refuses
-// any other branch pushed to a mirror, and land.mjs, after pushing dev to a
-// mirror, deletes there each run/ branch a week old and each other branch dev
-// already has. See "Branches and releases" in docs/development.md.
+// Keeps DazedTL's mirrors to the branches they are for: dev, main and scratch
+// branches for a Windows run (run/<name>). Sessions once pushed their
+// working branches to the mirrors and left them there by the dozen, so two
+// checks share this rule: the pre-push hook in scripts/hooks, which setup.mjs
+// installs, refuses any other branch pushed to a mirror, and land.mjs, after
+// pushing dev to a mirror, deletes there each run/ branch a week old and each
+// other branch dev already has. See "Branches and releases" in docs/development.md.
 //
 //   node scripts/branches.mjs pre-push <remote> <url>
 //
@@ -26,7 +25,7 @@ const networkTimeout = 2 * 60_000;
 
 /** Whether the mirrors are for `branch`. */
 const mirrorBranch = (/** @type {string} */ branch) =>
-  branch === "dev" || branch === "main" || /^(land|run)\/./.test(branch);
+  branch === "dev" || branch === "main" || /^run\/./.test(branch);
 
 const lines = (/** @type {string} */ text) =>
   text
@@ -64,8 +63,8 @@ export function refusal(url, updates, folder) {
   });
   if (!refused.length) return null;
   return [
-    `Refused to push ${refused.join(", ")} to ${url}: DazedTL's mirrors hold only dev, main, land.mjs's land/ branches and run/ scratch branches.`,
-    "Land a finished branch with node scripts/land.mjs, as the dazedtl-land skill says: it pushes dev and runs the CI the branch needs.",
+    `Refused to push ${refused.join(", ")} to ${url}: DazedTL's mirrors hold only dev, main and run/ scratch branches.`,
+    "Land a finished branch with node scripts/land.mjs, as the dazedtl-land skill says: it pushes dev.",
     'For a Windows run, push the branch to GitHub as run/<name> and delete it after the run, as "CI" in docs/development.md says.',
   ].join("\n");
 }

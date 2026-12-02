@@ -1,83 +1,58 @@
-# Runs the build checks, behavior tests and previous-release QA check, then
-# installs DazedTL the way a downloaded ZIP is installed and drives it through
-# a translation, on Windows and Linux, updates the previous release's
-# translated project to this commit and builds the test scenarios listed below. See
-# "Checks", "Previous-release QA check", "Live test" and "Test scenarios" in
-# docs/development.md.
-#
-# It runs for what lands on dev and main, for release tags, pull requests and
-# once a week; run it on another branch by hand with:
+# Runs DazedTL's checks on Windows, which the machines that land and release
+# it, on Linux, can't. A push to dev and a pull request run the build checks
+# and behavior tests, and nobody waits for them. A run started by hand, as
+# scripts/release.mjs starts one on dev for each stable release and waits
+# for, also runs the previous-release QA check, installs DazedTL the way a
+# downloaded ZIP is installed and drives it through a translation, updates
+# the previous release's translated project to this commit and builds the
+# test scenarios listed below. See "CI" in docs/development.md; run it on
+# another branch by hand with:
 # gh workflow run CI --ref <branch>
-# scripts/land.mjs also dispatches it for a platform-sensitive branch before
-# landing it, as land/<branch>: a job whose `if` leaves out such a branch is
-# one no landing waits for, since it runs on dev once the branch landed. A
-# release needs every job (landingJobs in scripts/ci-wait.mjs and requireCI in
-# scripts/release.mjs).
 name: CI
 
 on:
   push:
-    branches: [dev, main]
-    tags: ["v*"]
+    branches: [dev]
   pull_request:
   workflow_dispatch:
-  schedule:
-    # Weekly, so changed runner images and pinned downloads show up even
-    # without new commits.
-    - cron: "17 5 * * 1"
 
 permissions:
   contents: read
 
 # Pushes that land on dev in quick succession share one run: the newest
-# cancels the one before, and its result covers their commits too.
+# cancels the one before, and its result covers their commits too. A run
+# started by hand is never cancelled by a push.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   checks:
-    name: Checks (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
+    name: Checks (windows-2025)
+    runs-on: windows-2025
     timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-2025, ubuntu-24.04]
     steps:
       # Downloaded ZIPs hold the committed line endings.
       - run: git config --global core.autocrlf false
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
       - run: node scripts/build.mjs --check
+      # The launch check's tests open real windows on the runner's desktop,
+      # inside the suite.
       - run: node scripts/test.mjs
         env:
-          # The runners are several times slower than a development machine,
-          # Windows most of all. Linux, which took 22 s on 2026-11-29, gets
-          # about twice its runtime; Windows, whose 2-core runner is CPU-bound
-          # and took 127-172 s with one commit ranging 141-168 s (2026-11-09),
-          # and 128-232 s once the launch check's window tests grew
-          # (2026-11-30), gets 270 s, the user's choice.
-          DAZEDTL_TEST_BUDGET: ${{ runner.os == 'Windows' && 270 || 45 }}
-      # The launch check's tests open real windows: on the desktop on
-      # Windows, inside the suite above, and here on a private X server, as
-      # a step of their own, since starting and closing a dozen programs
-      # takes this runner longer than the suite's budget leaves them.
-      - if: runner.os == 'Linux'
-        run: >
-          xvfb-run --auto-servernum --server-args="-screen 0 1280x800x24"
-          bash -c 'DAZEDTL_TEST_X_DISPLAY=$DISPLAY .venv/bin/python
-          -X warn_default_encoding -W error::EncodingWarning -I -B
-          -m unittest discover -s tests -t . -p test_launch_check.py'
+          # The runners are several times slower than a development machine:
+          # the 2-core runner is CPU-bound and took 127-172 s with one commit
+          # ranging 141-168 s (2026-11-09), and 128-232 s once the launch
+          # check's window tests grew (2026-11-30), so it gets 270 s, the
+          # user's choice.
+          DAZEDTL_TEST_BUDGET: 270
 
   qa-upgrade:
-    name: Previous-release QA check (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
+    name: Previous-release QA check (windows-2025)
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: windows-2025
     timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-2025, ubuntu-24.04]
     steps:
       - run: git config --global core.autocrlf false
       - uses: actions/checkout@v7
@@ -88,13 +63,10 @@ jobs:
       - run: node scripts/qa-upgrade.mjs
 
   live:
-    name: Live test (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
+    name: Live test (windows-2025)
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: windows-2025
     timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-2025, ubuntu-24.04]
     steps:
       - run: git config --global core.autocrlf false
       - uses: actions/checkout@v7
@@ -103,28 +75,19 @@ jobs:
         with:
           node-version-file: scripts/node-version
       - name: Live test
-        if: runner.os == 'Windows'
         run: node scripts/e2e.mjs --work "$env:RUNNER_TEMP\e2e"
-      - name: Live test
-        if: runner.os == 'Linux'
-        run: >-
-          xvfb-run --auto-servernum --server-args="-screen 0 1600x1000x24"
-          node scripts/e2e.mjs --work "$RUNNER_TEMP/e2e"
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: live-test-${{ matrix.os }}
+          name: live-test
           path: ${{ runner.temp }}/e2e/logs
           if-no-files-found: ignore
 
   upgrade:
-    name: Upgrade test (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
+    name: Upgrade test (windows-2025)
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: windows-2025
     timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-2025, ubuntu-24.04]
     steps:
       - run: git config --global core.autocrlf false
       - uses: actions/checkout@v7
@@ -135,44 +98,33 @@ jobs:
         with:
           node-version-file: scripts/node-version
       - name: Upgrade test
-        if: runner.os == 'Windows'
         run: >-
           node scripts/e2e.mjs --upgrade-from previous
           --work "$env:RUNNER_TEMP\upgrade"
-      - name: Upgrade test
-        if: runner.os == 'Linux'
-        run: >-
-          xvfb-run --auto-servernum --server-args="-screen 0 1600x1000x24"
-          node scripts/e2e.mjs --upgrade-from previous
-          --work "$RUNNER_TEMP/upgrade"
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: upgrade-test-${{ matrix.os }}
+          name: upgrade-test
           path: |
             ${{ runner.temp }}/upgrade/logs
             ${{ runner.temp }}/upgrade/previous/logs
           if-no-files-found: ignore
 
   scenarios:
-    name: Scenarios ${{ matrix.scenarios }} (${{ matrix.os }})
-    # They take most of a run's minutes and rarely catch what the other jobs
-    # don't, so a landing doesn't wait for them.
-    if: ${{ !startsWith(github.ref, 'refs/heads/land/') }}
-    runs-on: ${{ matrix.os }}
+    name: Scenarios ${{ matrix.scenarios }} (windows-2025)
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: windows-2025
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2025, ubuntu-24.04]
         # A scenario's options follow its name. scripts/testkit/ci.mjs says
-        # which scenarios run here, and gives each run's Windows seconds,
-        # medians of CI's job logs. The groups were packed from those, the
-        # longest run first, each into the group with the fewest seconds, then
-        # evened by moving and swapping runs, so the jobs end together. To add
-        # a run, put it in the shortest group `node scripts/testkit/ci.mjs`
-        # lists, with about 1.5 times its seconds on Linux until CI has timed
-        # it; when the groups drift about a minute apart, pack them again.
+        # which scenarios run here, and gives each run's seconds, medians of
+        # CI's job logs on Windows. The groups were packed from those, the longest run
+        # first, each into the group with the fewest seconds, then evened by
+        # moving and swapping runs, so the jobs end together. To add a run,
+        # put it in the shortest group `node scripts/testkit/ci.mjs` lists;
+        # when the groups drift about a minute apart, pack them again.
         scenarios:
           - assistant-launch-gate guided-launch-check
           - images images-revised images-released images-kirikiri assistant-written launch-checked assistant-widths
@@ -186,22 +138,12 @@ jobs:
           # The previous release, which builds the upgraded scenario.
           fetch-depth: 0
       - uses: ./.github/actions/setup
-      # Ubuntu restricts the browser sandbox to apps with an AppArmor profile,
-      # which START offers to add for an install; scenarios run the checkout.
-      - if: runner.os == 'Linux'
-        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      # The app opens on the runner's desktop.
       - name: Scenarios
         shell: bash
         env:
           SCENARIOS: ${{ matrix.scenarios }}
         run: |
-          # On Linux the app needs a display; on Windows it opens on the
-          # runner's desktop.
-          screen() {
-            if [ "$RUNNER_OS" = Linux ]; then
-              xvfb-run --auto-servernum --server-args="-screen 0 1600x1000x24" "$@"
-            else "$@"; fi
-          }
           # Each run is a scenario's name and the options after it.
           runs=()
           previous=""
@@ -216,7 +158,7 @@ jobs:
             run=${runs[$index]}
             # Word splitting gives the scenario its options.
             # shellcheck disable=SC2086
-            screen node scripts/scenario.mjs $run \
+            node scripts/scenario.mjs $run \
               --work "$RUNNER_TEMP/scenarios/$index-${run%% *}" ||
               failed="$failed, $run"
           done
@@ -224,6 +166,6 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: scenarios-${{ matrix.os }}-${{ strategy.job-index }}
+          name: scenarios-${{ strategy.job-index }}
           path: ${{ runner.temp }}/scenarios/*/logs
           if-no-files-found: ignore

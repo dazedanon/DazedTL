@@ -66,7 +66,6 @@ test("the push guard refuses only a branch the mirrors are not for, pushed to a 
   for (const allowed of [
     pushing("dev"),
     pushing("main"),
-    pushing("land/claude/x"),
     pushing("run/windows-check"),
     `refs/tags/v2.0.0 ${tip} refs/tags/v2.0.0 ${zero}`,
     `(delete) ${zero} refs/heads/claude/x ${tip}`,
@@ -110,10 +109,10 @@ test("Git runs the guard on a real push, which refuses a stray branch and lets t
   assert.notEqual(refused.status, 0);
   assert.match(refused.stderr, /Refused to push claude\/x/);
   assert.equal(heads().stdout, "");
-  for (const branch of ["dev", "land/claude/x", "run/check"])
+  for (const branch of ["dev", "run/check"])
     assert.equal(push(`HEAD:refs/heads/${branch}`).status, 0, branch);
   assert.equal(push("--delete", "refs/heads/run/check").status, 0);
-  assert.equal(heads().stdout, "refs/heads/dev\nrefs/heads/land/claude/x\n");
+  assert.equal(heads().stdout, "refs/heads/dev\n");
   // Any other remote takes any branch.
   const fork = path.join(dir, "fork.git");
   gitIn(dir)(["init", "-q", "--bare", fork]);
@@ -276,7 +275,6 @@ test("a landing deletes from a mirror the branches dev has and stale run/ branch
     [recent, "run/new"],
     // A Windows run of what landed may still be going.
     [merged, "run/landed"],
-    [work, "land/claude/work"],
     [evil, "claude/evil"],
     [base, "claude/locked"],
   ])
@@ -326,7 +324,6 @@ test("a landing deletes from a mirror the branches dev has and stale run/ branch
       "claude/locked",
       "dev",
       "fix/work",
-      "land/claude/work",
       "main",
       "run/landed",
       "run/new",

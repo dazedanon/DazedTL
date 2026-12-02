@@ -104,7 +104,7 @@ async function startProvider(state) {
 }
 
 /**
- * A display for the app on Linux: a private KWin, or the Xvfb display CI's
+ * A display for the app on Linux: a private KWin, or the Xvfb display
  * xvfb-run offers. Never the desktop's, so the app's window stays off it.
  */
 async function startScreen(state) {

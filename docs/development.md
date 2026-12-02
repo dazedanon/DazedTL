@@ -45,7 +45,6 @@ node --test --test-isolation=none tests/application.test.ts
   Near the end it prints where Python is waiting; [tests/run.py](../tests/run.py) explains its scheduling.
 - Python test modules share worker interpreters, so a test replacing modules in `sys.modules` uses `replaced_modules` from [tests/engine.py](../tests/engine.py).
 - Ruff and [platform_calls](../scripts/platform_calls.py) reject file and process calls going around the [platform layer](../backend/dazedtl/system.py), and text files opened without an encoding.
-- [Platform-sensitive](#ci) changes pass CI before landing.
 
 ### Thinking effort table
 
@@ -58,11 +57,13 @@ It reads the keys from the environment, prints what it would send and its cost c
 `node scripts/e2e.mjs` installs this checkout the way a user's downloaded ZIP is installed and drives the app through a Guided translation against a local stand-in provider; [its header](../scripts/e2e.mjs) lists what it checks.
 `--upgrade-from <tag>`, or `previous` for the latest stable release, instead updates an install of that release to this checkout, and `--work <empty folder>` keeps its logs, screenshots and diagnostics.
 
-On Linux it needs a display: CI runs it under `xvfb-run`, and on a desktop `node scripts/scenario.mjs live [--upgrade-from <tag>]` runs it in a private KWin, off your screen.
+On Linux it needs a display: `node scripts/scenario.mjs live [--upgrade-from <tag>]` runs it in a private KWin, off your screen.
 
 ## CI
 
-[CI](../.github/workflows/ci.yml) runs the build checks, the behavior tests, the [previous-release QA check](#previous-release-qa-check), the live test, the upgrade test and the [test scenarios](#test-scenarios) its matrix lists on Windows and Linux, for every push to `dev` and `main`, release tag and pull request, weekly, by hand, and without the scenarios for a branch [platformPaths](../scripts/land-lock.mjs) marks before it [lands](#landing).
+[CI](../.github/workflows/ci.yml) runs on Windows alone, since [landings](#landing) and the release check run its checks on Linux.
+Each push to `dev` and pull request runs the build checks and behavior tests, which nobody waits for; the next landing names a red run.
+A run started by hand, as each stable [release](#releasing) starts one, also runs the [previous-release QA check](#previous-release-qa-check), the live test, the upgrade test and the [test scenarios](#test-scenarios) its matrix lists.
 
 - **Wait for a commit's CI** with `node scripts/ci-wait.mjs <sha> [--branch <b>]`, never `gh run watch` or a `gh run list` loop: parallel sessions share GitHub's hourly API limit.
 - **Run what CI runs locally** with `node scripts/release-check.mjs`, in about three minutes on Linux, outside a sandbox.
@@ -104,8 +105,8 @@ A failure means a change made saved QA work stale: keep what names a task as it 
 
 ## Ace fixture
 
-[regenerate.py](../tests/fixtures/ace/regenerate.py) rebuilds the VX Ace fixture with Ruby 3.4 and RV2JSON, which setup doesn't install.
-The [Ace fixture workflow](../.github/workflows/ace-fixture.yml) runs it when the fixture or the Ace port changes on `dev` and fails when the committed files differ; run it on a branch with `gh workflow run ace-fixture.yml --ref <branch>`.
+[regenerate.py](../tests/fixtures/ace/regenerate.py) rebuilds the VX Ace fixture with Ruby 3.4 and RV2JSON, which setup doesn't install; its header says how.
+Run it after changing the fixture or the Ace port, and check that `git diff -- tests/fixtures/ace` shows only what you meant to change.
 
 ## README media
 
@@ -160,7 +161,7 @@ Test updater changes with both `patch.ps1` on Windows and `patch.sh` on Linux.
 ## Branches and releases
 
 Work on `dev`; `main` always holds the latest stable release, so a ZIP of `main` from any mirror is a release.
-The mirrors keep only these and short-lived `land/` and `run/` branches: a pre-push hook refuses others, and landings delete merged ones and week-old `run/` ones ([branches.mjs](../scripts/branches.mjs)).
+The mirrors keep only these and short-lived `run/` branches: a pre-push hook refuses others, and landings delete merged ones and week-old `run/` ones ([branches.mjs](../scripts/branches.mjs)).
 
 ### Contributing a change
 
@@ -176,15 +177,14 @@ A fix you found in a game but didn't code can go through the guide's [Share a fi
 One landing runs at a time, under a lock that a release also holds.
 
 - A branch that [evaluationDue](../scripts/land-lock.mjs) or its author marks lands only once a fresh evaluator passes it, as dazedtl-land's Evaluate step says; any other branch lands on its checks and the author's checked criteria.
-  land.mjs refuses a review record [readReview](../scripts/land.mjs) can't read, such as one without `e2e`, the scenarios and live test its author ran, or whose last evaluation failed without a re-check, a record saying no evaluation was due on a branch the rule marks, a branch with commits after its head other than merges of `dev` and the formatter's, and, like `--hand-off`, a platform-sensitive branch naming no run nor why and a fix commit of its own without [AGENTS.md](../AGENTS.md)'s trailers.
+  land.mjs refuses a review record [readReview](../scripts/land.mjs) can't read, such as one without `e2e`, the scenarios and live test its author ran, or whose last evaluation failed without a re-check, a record saying no evaluation was due on a branch the rule marks, a branch with commits after its head other than merges of `dev` and the formatter's, and, like `--hand-off`, a branch [platformPaths](../scripts/land-lock.mjs) marks naming no run nor why and a fix commit of its own without [AGENTS.md](../AGENTS.md)'s trailers.
   Each landed record joins `dazedtl-reviews.jsonl` in the shared Git directory with its branch and range; `node scripts/review-stats.mjs` reports what evaluations caught and the bugs that got past landings [exposureDays](../scripts/review-stats.mjs) active days old.
 - A failed test run runs once more after the machine's load drops; a pass then is reported as `Flaky:`, and a second failure stops the landing.
 - Both sides' [release notes](#release-notes) are joined, and conflicts only in the generated API contracts are resolved by writing them again.
   A branch that repeats a notes line `dev` already released stops on `release/notes.md`: keep only what's new.
 - Any other conflict stops it with exit code 2 and the merge in progress: resolve the listed files, commit and land again.
 - `Notice:` lines, also desktop notifications, say when your own DazedTL or another landing holds it up.
-- A [platform-sensitive](#ci) branch lands only once CI's [landingJobs](../scripts/ci-wait.mjs) pass.
-  All of CI then runs on `dev`: the next landing names a red run and goes on, and the session cutting the next release fixes or reverts it.
+- No landing waits for [CI](#ci): the next landing names a red run and goes on, and the next release runs all of CI first.
 
 A Discord intake worker, which may never write the main checkout, lands in two steps.
 It runs `node scripts/land.mjs --hand-off <dir> --e2e <run>` with the directory its prompt gives and each scenario it ran, or `--why-no-e2e <why>`: the same format, merge and checks against `origin`'s `dev`, leaving the branch as `handoff.bundle` and `handoff.json` there, with no evaluation, lock, app wait or push.
@@ -200,11 +200,11 @@ From a clean `dev`, once the [release check](#ci) passes on that commit:
 node scripts/release.mjs 2.0.1
 ```
 
-It waits for all of CI to pass on GitHub for that `dev` commit, rerunning failed jobs once, then fast-forwards `main`, files the [release notes](#release-notes), signs a manifest of every file, tags `v2.0.1`, pushes `main` and the tag to every mirror and publishes the notes as the tag's GitHub Release.
+It starts [CI](#ci)'s full run on Windows for that `dev` commit, unless one already ran, and waits for it to pass, rerunning failed jobs once, then fast-forwards `main`, files the [release notes](#release-notes), signs a manifest of every file, tags `v2.0.1`, pushes `main` and the tag to every mirror and publishes the notes as the tag's GitHub Release.
 If only the GitHub Release fails, `node scripts/release.mjs github 2.0.1` publishes it from the tag.
 A prerelease such as `2.1.0-beta.1` is tagged on `dev` for the Beta channel without waiting for CI, and `--local` stops before pushing.
 
-Release once user-visible work has landed: the session that finished it cuts the release without asking, with no review pass or manual real-game check, since CI on the release commit runs the release scenarios for MZ, MV and VX Ace.
+Release once user-visible work has landed: the session that finished it cuts the release without asking, with no review pass or manual real-game check, since the release check and CI's full run build the release scenarios for MZ, MV and VX Ace.
 A patch release follows only for a regression players hit.
 
 The release pushes to the mirrors in [release/mirrors.json](../release/mirrors.json) through one remote:
