@@ -187,15 +187,15 @@ def run_locked(workspace, identity, store):
                 # response and result, so only the first poll recovers.
                 runner.step(recover=not recovered)
                 recovered = True
+                # Republishing the report reads every saved result, and a
+                # Batch can wait for hours, so only a poll that changed a
+                # request republishes it. What was sent is collected whatever
+                # changed since; only work still to send, such as a chunk
+                # waiting for room, checks that the game still matches
+                # (current), on every poll it waits.
                 if runner.job["states"] != states:
                     progress(True)
                     states = runner.job["states"]
-                else:
-                    # Republishing the report reads every saved result, and a
-                    # Batch can wait for hours, so a poll that changed no
-                    # request only checks that the sources still match.
-                    verify_evidence(plan["source"], plan["evidence"])
-                    engine.verify_bindings(plan["source"], plan["original_bindings"])
                 if runner.job["status"] != "waiting":
                     return
                 for _ in range(25):

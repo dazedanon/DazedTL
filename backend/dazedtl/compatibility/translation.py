@@ -131,6 +131,26 @@ def with_dazedtl_files(source, manifest):
     return added(Path(source), manifest)
 
 
+def _file_corrections(root, output, corrections):
+    """The Text QA corrections of the game at *root*, by data file (text
+    `qa_corrections`), that its data file *output* holds."""
+    from util.project_preparation import rpgmaker_layout
+
+    layout = rpgmaker_layout(Path(root)) if corrections else None
+    if layout is None:
+        return []
+    try:
+        name = (
+            Path(output)
+            .resolve()
+            .relative_to(Path(layout["data_path"]).resolve())
+            .as_posix()
+        )
+    except ValueError:
+        return []
+    return corrections.get(name, [])
+
+
 def _takes_checkpoints(source):
     """Whether the game's Git is set up and its checkout can take work; one
     that can't, such as one mid-merge, keeps its changes for the operation's
@@ -1116,10 +1136,11 @@ class TranslationEngine:
         game.wrote(*((data / name).as_posix() for name in result["files"]))
         return result
 
-    def write_rpgmaker(self, root, source, translated, output):
+    def write_rpgmaker(self, root, source, translated, output, corrections=None):
         """Writes staged game JSON with its sources kept, its messages'
         full stops and spacing as Guided writes them, fitted to the game's
-        Line widths."""
+        Line widths, keeping the Text QA *corrections* the game holds
+        (`_file_corrections`)."""
         from util.len_originals import write_rpgmaker_json
 
         from dazedtl.translation.files import read_json
@@ -1131,15 +1152,26 @@ class TranslationEngine:
         relative = Path(output).resolve().relative_to(Path(root).resolve())
         with write_game(root, paths=[relative.as_posix()]) as game:
             result = write_rpgmaker_json(
-                Path(source), Path(translated), Path(output), self.line_layout(root)
+                Path(source),
+                Path(translated),
+                Path(output),
+                self.line_layout(root),
+                _file_corrections(root, output, corrections),
             )
             game.wrote(relative.as_posix())
         return {**result, "path": str(result["path"])}
 
     def rebase_rpgmaker(
-        self, root, source, translated, output, expected_original_commit
+        self,
+        root,
+        source,
+        translated,
+        output,
+        expected_original_commit,
+        corrections=None,
     ):
         from util.len_originals import fit_written, preserve_texts
+        from util.qa.apply import carry
         from util.rpgmaker_blocks import NOTES
         from util.version_update.git_workflow import _run_git
 
@@ -1190,6 +1222,12 @@ class TranslationEngine:
             language=layout.target,
         )
         fit = fit_written(result, output.name, layout)
+        held = _file_corrections(root, output, corrections)
+        kept = (
+            len(carry(result, read_json(output), held))
+            if held and output.exists()
+            else 0
+        )
         with write_game(root, paths=[relative]) as game:
             if _run_git(root, "rev-parse", "original").stdout.strip() != commit:
                 raise ValueError("The original branch changed during source rebasing.")
@@ -1200,6 +1238,7 @@ class TranslationEngine:
             "original_commit": commit,
             "original_blob": original_blob,
             **fit,
+            **({"text_qa_kept": kept} if kept else {}),
         }
 
     def runtime_paths(self, manifest):

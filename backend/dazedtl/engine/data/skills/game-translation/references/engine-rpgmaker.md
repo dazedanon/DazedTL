@@ -1345,6 +1345,7 @@ With `backup_id`, a commit of `refs/dazedtl/originals` or a backup, `source` nam
 `translated` must be a separate staged file.
 The operation also fits the text to the game's saved Line widths, laying each message out over its own commands, and lists under misfits what a window of fixed height cuts off; shorten those and write the file again.
 It also lists under `split_commands` the plugin commands and note tags whose translation a space split into more arguments; join their words as Word spacing (Codes 108 / 408) describes.
+It keeps the Text QA corrections the game holds on lines the staged text still gives as QA corrected them, counted as `text_qa_kept`, so a file can be written again after Text QA; a line staged with other English since is written as staged, and Text QA then reads the game as changed.
 Outside DazedTL, the engine script's `write-rpgmaker-json --source --translated --output` writes the same way without fitting; in a game DazedTL manages it refuses.
 Existing destination originals survive clean-baseline reinjection.
 Do not manufacture source from live English, or run an unadapted injector against the game before taking the snapshot.

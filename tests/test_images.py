@@ -161,7 +161,7 @@ class ImageTests(unittest.TestCase):
         self.adapter = FixtureImages()
         self.translation = SimpleNamespace(
             workspace=self.profile,
-            idle=lambda _: None,
+            idle=lambda *_: None,
             clean_drafts=lambda *_: None,
             writable=lambda _: None,
         )
@@ -1317,7 +1317,7 @@ class ImageTests(unittest.TestCase):
             write_json(lifecycle_path(profile, project["id"]), backup)
             translation = SimpleNamespace(
                 workspace=profile,
-                idle=lambda _: None,
+                idle=lambda *_: None,
                 clean_drafts=lambda *_: None,
                 writable=lambda _: None,
             )
@@ -1386,7 +1386,7 @@ class ImageFolderTests(unittest.TestCase):
             )
             translation = SimpleNamespace(
                 workspace=root / "profile",
-                idle=lambda _: None,
+                idle=lambda *_: None,
                 clean_drafts=lambda *_: None,
                 writable=lambda _: None,
             )
@@ -1506,7 +1506,7 @@ class AppliedImagePatchTests(unittest.TestCase):
         )
         translation = SimpleNamespace(
             workspace=root / "profile",
-            idle=lambda _: None,
+            idle=lambda *_: None,
             clean_drafts=lambda *_: None,
             writable=lambda _: None,
         )
@@ -1593,7 +1593,7 @@ class DecodedImagePatchTests(unittest.TestCase):
         )
         translation = SimpleNamespace(
             workspace=root / "profile",
-            idle=lambda _: None,
+            idle=lambda *_: None,
             clean_drafts=lambda *_: None,
             writable=lambda _: None,
         )
