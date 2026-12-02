@@ -1286,5 +1286,5 @@ class WaitTests(unittest.TestCase):
             ):
                 wait()
         jobs["o"]["action"] = "tool_run"
-        with self.assertRaisesRegex(ValueError, "phased run"):
+        with self.assertRaisesRegex(ValueError, "Guided run or tool action"):
             Translation.idle(service, "b")

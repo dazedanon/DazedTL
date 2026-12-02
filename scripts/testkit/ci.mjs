@@ -81,7 +81,7 @@ export const matrixRuns = {
   images: {
     windows: 207,
     catches:
-      "indexing or investigating thousands of images failing or taking too long",
+      "indexing or investigating thousands of images failing or taking too long, or refused beside an approved API Batch",
   },
   "images-revised": {
     windows: 36,

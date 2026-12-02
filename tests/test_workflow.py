@@ -283,6 +283,7 @@ class WorkflowTests(unittest.TestCase):
             adapter=SimpleNamespace(
                 allow_providers=False,
                 running=lambda: False,
+                operations=SimpleNamespace(running=lambda: False, jobs={}),
                 workflows=SimpleNamespace(projects={}),
                 validate_route=lambda _value: None,
             ),
@@ -2930,6 +2931,54 @@ class WorkflowTests(unittest.TestCase):
         write_json(self.game / manifest, ["source.json"])
         delivery.record(self.game, manifest, ["source.json"])
         self.assertIsNone(found())
+
+    def test_the_images_steps_go_on_beside_an_api_run_and_no_wait_asks_to_stop_it(
+        self,
+    ):
+        """Catches the images worker orchestrate starts beside an API Batch
+        refused for the run's whole wait, told to pause it, and then trying
+        to stop the paid run (the user's Alvatia run, 2026-12-02)."""
+        from dazedtl.images.service import ImageService
+
+        self.projects.choose_method(self.identity, "len")
+        selected = self.project.read()
+        self.service.save(
+            self.identity,
+            selected["revision"],
+            {**selected["options"], "mode": "batch"},
+        )
+        run = self.prepared(self.service.compile(self.identity, self.plan_path))
+        self.working(run["id"])
+        images = SimpleNamespace(jobs={}, translation=self.service, mutating=set())
+        stop = re.compile(r"(?i)\b(pause|stop|cancel)")
+        # The images change none of the run's inputs.
+        ImageService._idle(images, self.identity)
+        # What changes them waits for the run, and says so.
+        with self.assertRaisesRegex(ValueError, "translation run") as waits:
+            self.service.idle(self.identity)
+        self.assertNotRegex(str(waits.exception), stop)
+        # Nor does another game's Guided run hold them, as in Guided, whose
+        # Images task goes on beside its own Batch.
+        adapter = self.settings.adapter
+        with patch.object(adapter, "running", lambda: True):
+            ImageService._idle(images, self.identity)
+            with self.assertRaises(ValueError) as waits:
+                self.service.idle(self.identity)
+            self.assertNotRegex(str(waits.exception), stop)
+        # An operation, which writes the game, still holds them.
+        self.service.jobs.processes.clear()
+        operation = self.service.operation(self.identity, "census", {})
+        self.working(operation["id"])
+        with self.assertRaisesRegex(ValueError, "operation") as waits:
+            ImageService._idle(images, self.identity)
+        self.assertNotRegex(str(waits.exception), stop)
+        self.service.jobs.processes.clear()
+        with (
+            patch.object(adapter.operations, "running", lambda: True),
+            self.assertRaises(ValueError) as waits,
+        ):
+            ImageService._idle(images, self.identity)
+        self.assertNotRegex(str(waits.exception), stop)
 
     def test_an_api_run_answers_its_approval_and_keeps_later_questions(self):
         selected = self.project.read()
