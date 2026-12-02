@@ -545,6 +545,15 @@ class TranslationTests(unittest.TestCase):
             {name: row["state"] for name, row in current["states"].items()},
             {"partly": "accepted", "later": "accepted", "whole": "failed"},
         )
+        # The run said only "Review unresolved requests", which read as a
+        # provider failure, and Assistant-led's prompt then quoted the rest
+        # Live at about twice the Batch price.
+        self.assertEqual(current["status"], "failed")
+        self.assertEqual(
+            current["message"],
+            "1 request failed validation, so its lines were not saved; 2 others "
+            "are saved. Estimate its lines again in the same mode.",
+        )
         results = Results(self.game)
         self.assertEqual(
             results.get(rows[0])["translations"],

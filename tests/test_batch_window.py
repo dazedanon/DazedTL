@@ -731,7 +731,11 @@ class BatchWindowTests(unittest.TestCase):
             def sizes(job):
                 return [len(chunk["items"]) for chunk in job["batches"]]
 
-            failure = "Some returned translations failed validation. Later batches have not been submitted."
+            # A provider error, which said its translation failed validation.
+            failure = (
+                "Review unresolved requests before continuing. Later batches have "
+                "not been submitted; Resume sends them."
+            )
             # Guided holds 8 of the 12 tokens.
             earlier, provider = run("earlier", 4)
             self.assertEqual(sizes(step(earlier, provider)), [4])
