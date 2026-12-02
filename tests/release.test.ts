@@ -215,18 +215,22 @@ test("a release pushes main, dev and its tag to every mirror and reads each back
     assert.deepEqual(held(name, first), ours(first));
   const [main, dev] = ours(first);
 
-  // A mirror that refuses the push: the others still get everything.
+  // A mirror that refuses the push, at length: the others still get
+  // everything.
   const hook = path.join(bare("two"), "hooks", "pre-receive");
-  fs.writeFileSync(hook, "#!/bin/sh\necho refused by two >&2\nexit 1\n", {
-    mode: 0o755,
-  });
+  fs.writeFileSync(
+    hook,
+    "#!/bin/sh\necho refused by two >&2\nseq 20 >&2\nexit 1\n",
+    { mode: 0o755 },
+  );
   const second = release("1.0.1");
   const refused = pushMirrors(gitIn(checkout), checkout, second);
   assert.match(
     refused[0],
     /^ {2}two \(file:\/\/.+\) lacks main, dev and v1\.0\.1 as this checkout has them$/,
   );
-  // Git's words on why, the server's first and each ref it turned down.
+  // Git's words on why: the server's first, each ref it turned down, and only
+  // a few of the server's lines.
   const turnedDown = (ref: string) =>
     new RegExp(`! \\[remote rejected\\] +${ref} -> ${ref}`);
   for (const words of [
@@ -237,6 +241,7 @@ test("a release pushes main, dev and its tag to every mirror and reads each back
       refused.some((line) => line.match(words)),
       `${words} in:\n${refused.join("\n")}`,
     );
+  assert.ok(refused.filter((line) => /^ {4}remote:/.test(line)).length <= 8);
   assert.deepEqual(held("one", second), ours(second));
   assert.deepEqual(held("two", second), [main, dev, ""]);
 

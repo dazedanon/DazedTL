@@ -430,13 +430,18 @@ export function pushMirrors(gitAt, dir, refs) {
       gitAt(["rev-parse", "--verify", "--quiet", ref]).stdout.trim(),
     ]),
   );
-  /** What Git said of a failed run: its cause comes first, so all of it. */
-  const said = (/** @type {{ stdout: string, stderr: string }} */ run) =>
-    `${run.stderr}\n${run.stdout}`
+  /**
+   * What Git said of a failed run: all of its own lines, the cause first and
+   * each ref turned down, and no more than 8 of the server's.
+   */
+  const said = (/** @type {{ stdout: string, stderr: string }} */ run) => {
+    let server = 0;
+    return `${run.stderr}\n${run.stdout}`
       .split("\n")
       .filter((line) => line.trim())
-      .slice(0, 12)
+      .filter((line) => !line.startsWith("remote:") || ++server <= 8)
       .map((line) => `    ${line.trimEnd()}`);
+  };
   const problems = [];
   for (const target of mirrorTargets(gitAt, dir)) {
     const pushed = gitAt(["push", "--quiet", target.url, ...refs]);
