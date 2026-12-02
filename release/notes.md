@@ -12,5 +12,5 @@
 
 ### Fixed
 
-- **Playtest:** Menu screens and Equip stops no longer fail on games whose equip screen has no command window, and a part of a screen the tour can't reach is now named among its gaps.
+- **Playtest:** Menu screens and Equip stops no longer fail on games whose menu screens a plugin rebuilt.
 - **Translation:** very large games no longer stop with "Choose a regular JSON file within the supported size limit", and unreadable files are now named.
