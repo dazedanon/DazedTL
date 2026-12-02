@@ -1,7 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
-import { spawn, spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { root, runtime, requireNode } from "./dependencies.mjs";
+import { commonDir, gitIn } from "./land-lock.mjs";
 
 // One deadline covers discovery, both runtimes, fixtures, and teardown. CI's
 // slower runners set their own in DAZEDTL_TEST_BUDGET, in seconds. This is
@@ -28,18 +29,11 @@ const bytecode = path.join(runtime, "test-bytecode");
 // the same suite on this machine.
 const times = path.join(runtime, "test-times.json");
 if (!fs.existsSync(times)) {
-  const common = spawnSync(
-    "git",
-    ["rev-parse", "--path-format=absolute", "--git-common-dir"],
-    { cwd: root, encoding: "utf8", windowsHide: true },
-  );
-  const main = path.join(
-    path.dirname(common.stdout?.trim() || root),
-    ".runtime",
-    "test-times.json",
-  );
-  if (common.status === 0 && main !== times && fs.existsSync(main))
-    fs.copyFileSync(main, times);
+  const common = commonDir(gitIn(root), root);
+  const seed = path.join(path.dirname(common), ".runtime", "test-times.json");
+  // Without Git, or outside a repository, there is no `.git` to go by.
+  if (path.basename(common) === ".git" && fs.existsSync(seed))
+    fs.copyFileSync(seed, times);
 }
 
 // Both runtimes run at once; the frontend's report waits for Python's, which
