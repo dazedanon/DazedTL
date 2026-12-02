@@ -2196,7 +2196,7 @@ class TranslationTests(unittest.TestCase):
                         self.store.load(job["id"])[0]["states"]["refused"]["state"],
                         "queued",
                     )
-                    full[0] = False
+                # Changed while the window is still full, it waits for no room.
                 Runner(self.store, job["id"], provider, stale).step()
             current = self.store.load(job["id"])[0]
             self.assertEqual(provider.calls, 1)

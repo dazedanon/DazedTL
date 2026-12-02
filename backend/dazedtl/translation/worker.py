@@ -189,9 +189,10 @@ def run_locked(workspace, identity, store):
                 recovered = True
                 # Republishing the report reads every saved result, and a
                 # Batch can wait for hours, so only a poll that changed a
-                # request republishes it. A poll checks nothing else of the
-                # game: what was sent is collected whatever changed since,
-                # and only a send checks that the game still matches (current).
+                # request republishes it. What was sent is collected whatever
+                # changed since; only work still to send, such as a chunk
+                # waiting for room, checks that the game still matches
+                # (current), on every poll it waits.
                 if runner.job["states"] != states:
                     progress(True)
                     states = runner.job["states"]

@@ -3123,6 +3123,9 @@ class WorkflowTests(unittest.TestCase):
         (self.game / ".dazedtl/glossary.txt").write_text(
             "魔王 (Demon Lord)\n", encoding="utf-8"
         )
+        notes = ".dazedtl/skills/battle.md"
+        (self.game / notes).parent.mkdir(parents=True, exist_ok=True)
+        (self.game / notes).write_text("Battle lines stay short.\n", encoding="utf-8")
 
         def organized():
             operation = self.service.organize(self.identity, units, True)
@@ -3222,13 +3225,15 @@ class WorkflowTests(unittest.TestCase):
             [list(request["sources"]) for request in again["requests"]], [["b/1"]]
         )
 
-        # The glossary edited after the next run was sent leaves its lines
-        # the game's: it is collected and its report published.
+        # The glossary edited and the game's notes deleted after the next run
+        # was sent leave its lines the game's: it is collected and its report
+        # published.
         plan = approved_and_sent(next_run["run"])
-        self.assertIn(".dazedtl/glossary.txt", plan["evidence"])
+        self.assertLessEqual({".dazedtl/glossary.txt", notes}, set(plan["evidence"]))
         (self.game / ".dazedtl/glossary.txt").write_text(
             "勇者 (Hero)\n", encoding="utf-8"
         )
+        (self.game / notes).unlink()
         reports = len(self.engine.reports)
         resumed(next_run["run"])
         self.assertEqual(provider.calls, 2)

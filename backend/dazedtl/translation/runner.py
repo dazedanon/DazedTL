@@ -686,8 +686,16 @@ class Runner:
                 # still unsent, which fails, and waits for no room for it,
                 # while the job's responses and any clarification already
                 # sent are still collected and saved; it starts none either.
+                # Checking the game takes a while, so a poll checks it only
+                # while a clarification may still be unsent (its outline, or
+                # none yet after an interruption).
+                unsent = journaled and any(
+                    batch["state"] == "pending"
+                    for batch in chunk.get("clarification_batches")
+                    or [{"state": "pending"}]
+                )
                 try:
-                    retried = clarify(allow_submit=not (journaled and self.changed()))
+                    retried = clarify(allow_submit=not (unsent and self.changed()))
                 except Changed:
                     retried = {
                         "ready": True,

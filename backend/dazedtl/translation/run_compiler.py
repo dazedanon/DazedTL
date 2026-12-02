@@ -7,7 +7,7 @@ project helper, which share its one dispatch, keep their answers meanwhile.
 """
 
 import os
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from dazedtl import system
 from dazedtl.compatibility.batch_window import CHUNK_POLICY as BATCH_CHUNKS
@@ -188,19 +188,32 @@ def saved_coverage(workspace, project_id, root, state=None):
     return value
 
 
+# The game's guidance files, which a run binds beside its lines, and the
+# folder whose Markdown files are guidance too.
+GUIDANCE = (
+    ".dazedtl/glossary.txt",
+    ".dazedtl/reference-games.json",
+    ".dazedtl/skills/game.md",
+    ".dazedtl/skills/quirks.md",
+)
+SKILLS = ".dazedtl/skills"
+
+
+def guidance(relative):
+    """Whether a game-relative path names guidance, whether or not the file
+    is there now."""
+    path = PurePosixPath(relative)
+    return relative in GUIDANCE or (str(path.parent) == SKILLS and path.suffix == ".md")
+
+
 def guidance_inputs(source):
     root = Path(source)
     result = []
-    for relative in (
-        ".dazedtl/glossary.txt",
-        ".dazedtl/reference-games.json",
-        ".dazedtl/skills/game.md",
-        ".dazedtl/skills/quirks.md",
-    ):
+    for relative in GUIDANCE:
         path = project_path(root, relative, exists=False)
         if path.is_file():
             result.append(relative)
-    folder = root / ".dazedtl/skills"
+    folder = root / SKILLS
     if folder.is_dir():
         result.extend(
             path.relative_to(root).as_posix()
@@ -215,11 +228,10 @@ def verify_lines(engine, plan):
     organized from: its bound files and original bindings, but for its
     guidance and the plan it was organized from, since guidance may change
     after translating while the lines the IDs name may not."""
-    guidance = set(guidance_inputs(plan["source"]))
     sources = {
         path: value
         for path, value in plan["evidence"].items()
-        if path not in guidance and path != plan["input_path"]
+        if not guidance(path) and path != plan["input_path"]
     }
     try:
         if sources:
