@@ -73,8 +73,8 @@ def decode_json(raw):
 # (translation_file.LIMIT, screen_proof.TABLE_LIMIT, openrouter_batch
 # .MAX_RESPONSE_BYTES); scripts/platform_calls.py refuses a bare number.
 #
-# A marker of a few fixed fields: who owns the workspace, a stop request, an
-# approval's receipt.
+# A marker of a few fixed fields: who owns the workspace, the project a game
+# folder names, a stop request, an approval's receipt.
 MARKER_LIMIT = 4096
 # A record of choices, not of the game's text: settings, a project's options
 # and drafts, its task list, a setup task's request and its assistant's

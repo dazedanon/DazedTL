@@ -83,13 +83,13 @@ GitHub's Windows images include the Visual C++ runtime and other tools a fresh W
 ## Test scenarios
 
 `node scripts/scenario.mjs <scenario>` builds a known state to reproduce a bug or test a feature in: a scratch profile and workspace, a copy of a fixture game and a free stand-in provider, never your own.
-It drives the app as a user does, in a private display, and most scenarios build in under 20 seconds.
+It drives the app as a user does, in a private display, and most build in under 20 seconds.
 
-- `node scripts/scenario.mjs list` describes every scenario and game variant, and `--help` shows the options.
-- Run it outside a sandbox such as Claude Code's, since KWin needs a writable `/tmp` and `/dev/dri`.
-- `--game` lays [game variants](../tests/fixtures/game-variants) over the fixture game, joined with `+`, such as `--game choice-help+playable`; `--from <ref>` builds with another commit, such as the one before a fix.
-- `--app` leaves the app running for `drive --work <dir>`, which reads, clicks, sizes and screenshots it (scripts import the same driver from [cdp.mjs](../scripts/testkit/cdp.mjs)); `clean --work <dir>` stops it and removes the folder.
-- The stand-in's replies aren't real translations: it answers most lines with `Tested <letters>`.
+- `list` describes every scenario and game variant, and `--help` shows the options.
+- Run it outside a sandbox such as Claude Code's: KWin needs a writable `/tmp` and `/dev/dri`.
+- `--game` lays [game variants](../tests/fixtures/game-variants) over the fixture game, joined with `+`, such as `--game choice-help+playable`; `--from <ref>` builds with another commit, such as one before a fix.
+- `--app` leaves the app running for `drive --work <dir>`, which reads, clicks, sizes and screenshots it (scripts import the same driver from [cdp.mjs](../scripts/testkit/cdp.mjs)); `clean --work <dir>` stops it and removes the folder; `huge` grows its census past 128 MB.
+- The stand-in answers most lines with `Tested <letters>`, not a translation.
   `provider --work <dir> '<mode JSON>'` changes how it answers, such as `'{"hold":false}'` to release a held Batch; [its header](../scripts/testkit/provider.mjs) lists the modes, and it records each request in `provider/requests.jsonl`.
 - Scenarios never reach a real provider: every preset follows a `DAZEDTL_TEST_*_ENDPOINT` variable to the stand-in ([TEST_ENDPOINTS](../backend/dazedtl/settings/providers.py)), and phone notifications follow `DAZEDTL_TEST_NTFY_SERVER`.
   A new provider path needs such a variable too.
