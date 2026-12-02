@@ -167,6 +167,17 @@ def owners(workspace):
     }
 
 
+def guided_folder(workspace, project_id):
+    """The Guided workspace the registry in workspace links to project_id,
+    `<workspace>/engine/workflows/<id>`, which holds its game's Text QA
+    tasks and publications in either method; None before it has one."""
+    found = next((p for p in store.saved(workspace) if p["id"] == project_id), None)
+    identity = (found or {}).get("backend_id")
+    if not isinstance(identity, str) or not identity:
+        return None
+    return Path(workspace) / "engine" / "workflows" / identity
+
+
 def workflow_game(folder):
     """The game folder of the project whose Guided workspace holds folder,
     a path inside `<workspace>/engine/workflows/<id>/`, or whose own records

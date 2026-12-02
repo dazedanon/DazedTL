@@ -10,7 +10,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 from util import system
@@ -350,15 +350,33 @@ def file_inventory(
     names the file in the data folder."""
     raw = path.read_bytes()
     row = {"path": filename, "sha256": _sha256(raw)}
+    try:
+        document = json.loads(raw.decode("utf-8-sig"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        return (
+            row,
+            [],
+            [
+                {
+                    "file": filename,
+                    "source_pointer": None,
+                    "reason": f"parse-error: {exc}",
+                }
+            ],
+        )
+    return (row, *document_inventory(document, filename, focus, rules))
+
+
+def document_inventory(
+    document: Any, filename: str, focus: str, rules: int = QA_RULES_VERSION
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """The records of a data file's parsed *document*, and what could not be
+    resolved, as file_inventory reads the file; *document* is read as QA's
+    *rules* version reads it (util/qa/schema `read_texts`), in place."""
+    document = read_texts(document, rules)
+    name = PurePosixPath(filename).name
     records: list[dict[str, Any]] = []
     unresolved: list[dict[str, Any]] = []
-    try:
-        document = read_texts(json.loads(raw.decode("utf-8-sig")), rules)
-    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-        unresolved.append(
-            {"file": filename, "source_pointer": None, "reason": f"parse-error: {exc}"}
-        )
-        return row, records, unresolved
 
     def walk(
         value: Any,
@@ -370,7 +388,7 @@ def file_inventory(
             code = blocks.code(value)
             original = value.get("_original")
             if original is not None:
-                classification = classification_of(path.name, code)
+                classification = classification_of(name, code)
                 include = focus == "release" or focus == classification
                 if include:
                     leaves = list(string_leaves(original))
@@ -512,7 +530,7 @@ def file_inventory(
                 )
 
     walk(document, ())
-    return row, records, unresolved
+    return records, unresolved
 
 
 def clustered(
