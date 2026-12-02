@@ -4026,13 +4026,15 @@ export const scenarios = {
         },
       ],
       [
-        "Open the game Assistant-led, the assistant translating, without image text or GameUpdate",
+        "Open the game Assistant-led, the assistant translating, without image text or GameUpdate, with Text QA's checks only",
         async (context) => {
           await assistantLed[0][1](context);
           const { page } = context;
           const project_id = (await page.call("workspace_snapshot")).application
             .project.id;
           const current = await page.call("translation_state", { project_id });
+          // The packaged patch is what it checks, so the assistant reports
+          // QA complete with no review, which the review on would refuse.
           await page.call("translation_save", {
             project_id,
             revision: current.revision,
@@ -4040,6 +4042,7 @@ export const scenarios = {
               ...current.options,
               include_images: false,
               install_gameupdate: false,
+              text_qa: "checks",
             },
           });
         },

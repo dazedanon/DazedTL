@@ -66,12 +66,20 @@ def interface_capture(task_dir: str | Path) -> dict[str, Any] | None:
 
 def capture_outdated(task_dir: str | Path, data: str | Path) -> bool:
     """Whether the game's plugin files changed since the task's latest
-    capture, so preparing it again captures its screens again; a task
-    without a capture record has none to take again."""
+    capture, or its latest try at one, so preparing it again captures its
+    screens again; a task without a capture record has none to take again.
+    A failed try recorded before failures kept their plugin files names
+    none, so it waits for a prepare made for another reason."""
     previous = _capture_record(Path(task_dir))
-    return previous is not None and previous.get(
-        "plugins_sha256"
-    ) != rpgmaker_screens.plugins_sha256(data)
+    tried = previous and previous.get("plugins_sha256")
+    return bool(tried) and tried != rpgmaker_screens.plugins_sha256(data)
+
+
+def capture_failed(task_dir: str | Path) -> bool:
+    """Whether the task's latest capture could not capture the game's
+    screens, which each preparing of it tries again."""
+    found = interface_capture(task_dir)
+    return bool(found and found["summary"].get("error"))
 
 
 def _capture_folder(root: Path) -> Path:
@@ -105,9 +113,10 @@ def _capture_round(
         "round": number,
         "folder": name,
         "captured_at": _utc_now(),
-        # A capture that failed is of no plugin files, so the next prepare
-        # tries again.
-        "plugins_sha256": None if summary.get("error") else plugins,
+        # A capture that failed is tried again by each prepare, and the
+        # helper asks for one only once these change, so a game whose
+        # screens can't be captured is reviewed without them.
+        "plugins_sha256": plugins,
         "summary": summary | {"squeezed": len(places), "outside": len(outside)},
     }
     return record, places

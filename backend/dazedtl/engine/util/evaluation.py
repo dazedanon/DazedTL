@@ -3175,7 +3175,7 @@ def _process_results(manifest: dict, raw_results: dict,
             restored = restore_script_codes(
                 raw_translation,
                 replacements,
-                escape_orphan_backslashes=True,
+                as_written=True,
             )
             lines.append({
                 "segment_id": segment_id,
