@@ -9,97 +9,15 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { appEnvironment, stopApp } from "../scripts/testkit/app.mjs";
 import { until } from "../scripts/testkit/cdp.mjs";
-import { ciScenarios, kitOnly, matrixRuns } from "../scripts/testkit/ci.mjs";
 import { displayName } from "../scripts/testkit/display.mjs";
 import { groupRuns, spawnGroup } from "../scripts/testkit/group.mjs";
 import { startProvider } from "../scripts/testkit/provider.mjs";
-import { scenarios } from "../scripts/testkit/scenarios.mjs";
 import {
   failedTests,
   failureReport,
   testsWithRetry,
   withRetry,
 } from "../scripts/testkit/retry.mjs";
-
-test("CI builds exactly the scenarios its rule lists, each with a step and a failure of its own, and the kit lists every other", () => {
-  // The workflow, the lists and the scenarios agree, options kept.
-  const built = ciScenarios();
-  assert.deepEqual(
-    built.map((run) => run.join(" ")).sort(),
-    Object.keys(matrixRuns).sort(),
-  );
-  assert.deepEqual(
-    built.find(([, option]) => option),
-    ["qa-done", "--game", "ace"],
-  );
-  // What the kit alone holds, CI still runs the steps of, on its game.
-  const steps = (name: string) =>
-    (scenarios as any)[name].steps().map(([label]: [string]) => label);
-  const game = (name: string) => (scenarios as any)[name].game;
-  for (const [name, why] of Object.entries(kitOnly)) {
-    const run = /^(\S+) runs its/.exec(why)?.[1];
-    if (!run) {
-      assert.deepEqual(steps(name), [], name);
-      continue;
-    }
-    assert.ok(Object.hasOwn(matrixRuns, run), name);
-    assert.equal(game(run), game(name));
-    assert.deepEqual(steps(run).slice(0, steps(name).length), steps(name));
-  }
-
-  // Each way they can disagree is refused by name.
-  const scenario = (...labels: string[]) => ({
-    steps: () => labels.map((label) => [label, async () => {}]),
-  });
-  const refuses = (
-    expected: RegExp | null,
-    {
-      matrix = "a b --game ace",
-      all = {} as Record<string, unknown>,
-      ci = {} as Record<string, unknown>,
-      kit = undefined as Record<string, string> | undefined,
-    } = {},
-  ) => {
-    const check = () =>
-      ciScenarios(`jobs:\n  matrix:\n    scenarios:\n      - ${matrix}\n`, {
-        all: {
-          a: scenario("open", "own"),
-          b: scenario("open"),
-          prefix: scenario("open"),
-          ...all,
-        },
-        ci: {
-          a: { windows: 1, catches: "x" },
-          "b --game ace": { windows: 1, catches: "y" },
-          ...ci,
-        },
-        kit: kit ?? { prefix: "a runs its step." },
-      } as any);
-    if (expected) assert.throws(check, expected);
-    else assert.deepEqual(check(), [["a"], ["b", "--game", "ace"]]);
-  };
-  refuses(null);
-  refuses(/new is in neither of/, { all: { new: scenario("new") } });
-  refuses(/a is in both of/, { kit: { a: "why", prefix: "why" } });
-  refuses(/gone names no scenario/, { matrix: "a b --game ace gone" });
-  refuses(/gone names no scenario/, { kit: { gone: "why", prefix: "why" } });
-  refuses(/matrix runs a --game mv, which/, {
-    matrix: "a b --game ace a --game mv",
-  });
-  refuses(/lists a, which CI's matrix runs 0 times/, {
-    matrix: "b --game ace",
-  });
-  refuses(/lists a, which CI's matrix runs 2 times/, {
-    matrix: "a b --game ace a",
-  });
-  refuses(/a names no failure/, { ci: { a: { windows: 1, catches: " " } } });
-  // The prefix of another run on the same game earns no run of its own.
-  refuses(/^prefix runs no step/m, {
-    matrix: "a b --game ace prefix",
-    ci: { prefix: { windows: 1, catches: "z" } },
-    kit: {},
-  });
-});
 
 test("a check that fails once and then passes is a flake, and two failures still fail", async () => {
   const runs: number[] = [];
@@ -601,13 +519,9 @@ test("the scripts that start apps, displays or long checks refuse an option they
   try {
     const [help, ...refused] = await Promise.all([
       run([script("release-check.mjs"), "--help", "--work", work]),
-      ...[
-        ["release-check.mjs"],
-        ["e2e.mjs"],
-        ["qa-upgrade.mjs"],
-        ["scenario.mjs", "fresh"],
-      ].map(([name, ...args]) =>
-        run([script(name), ...args, "--bogus", "--work", work]),
+      ...[["release-check.mjs"], ["e2e.mjs"], ["scenario.mjs", "fresh"]].map(
+        ([name, ...args]) =>
+          run([script(name), ...args, "--bogus", "--work", work]),
       ),
     ]);
     assert.equal(help.code, 0, help.output);

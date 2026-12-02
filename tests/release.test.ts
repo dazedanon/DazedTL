@@ -287,7 +287,7 @@ test("a release waits for CI's full run of its exact commit on dev, starting it 
       push = true,
       // Where GitHub's dev is.
       dev = sha,
-      scenarios = "success",
+      upgrade = "success",
       // What GitHub's runs become as each wait passes or a run is started.
       later = [] as Array<() => void>,
       onStart = () => {},
@@ -304,7 +304,7 @@ test("a release waits for CI's full run of its exact commit on dev, starting it 
           return {
             jobs: [
               { name: "Checks (windows-2025)", conclusion: "success" },
-              { name: "Scenarios moved (windows-2025)", conclusion: scenarios },
+              { name: "Upgrade test (windows-2025)", conclusion: upgrade },
             ],
           };
         const query = /\/runs\?(.*)$/.exec(route)?.[1];
@@ -394,15 +394,15 @@ test("a release waits for CI's full run of its exact commit on dev, starting it 
   // A first failure gets its one rerun, and the second stands.
   const again = run(1, "failure");
   const rerun = await release([again], {
-    scenarios: "failure",
+    upgrade: "failure",
     later: [() => Object.assign(again, { run_attempt: 2 })],
   });
-  assert.match(rerun.error ?? "", /^CI failed for aaaaaaa: Scenarios moved/);
+  assert.match(rerun.error ?? "", /^CI failed for aaaaaaa: Upgrade test/);
   assert.deepEqual(rerun.did, ["rerun-failed-jobs"]);
   // A run still going is waited for, up to a limit.
   const going = run(1, null);
   await stops(/CI failed/, [going, pushed(2)], {
-    scenarios: "failure",
+    upgrade: "failure",
     later: [
       () =>
         Object.assign(going, {
@@ -413,12 +413,12 @@ test("a release waits for CI's full run of its exact commit on dev, starting it 
     ],
   });
   await stops(/did not finish within 90 minutes/, [run(1, null)], {
-    scenarios: "in_progress",
+    upgrade: "in_progress",
   });
   // A run that left a job out, was cancelled, or that a full run of a later
   // commit took over ships nothing; a push's run never takes one over.
-  await stops(/left out Scenarios moved on Windows/, [run(1, "success")], {
-    scenarios: "skipped",
+  await stops(/left out Upgrade test on Windows/, [run(1, "success")], {
+    upgrade: "skipped",
   });
   await stops(/^CI ended as cancelled[^]*Start a fresh full run with: gh/, [
     run(1, "cancelled"),

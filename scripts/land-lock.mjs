@@ -141,7 +141,7 @@ export const platformPaths = [
   /^backend\/dazedtl\/engine\/util\/(imagetools\/resources\.py|playtest\/run\.py|wolfdawn\/(__init__\.py|build_tools\.py|bin\/))/,
   /\.(exe|dll)$/i,
   // The live test, test scenarios and CI.
-  /^scripts\/((e2e|scenario|release-check|qa-upgrade)\.mjs$|testkit\/)/,
+  /^scripts\/((e2e|scenario|release-check)\.mjs$|testkit\/)/,
   /^tests\/fixtures\/game-variants\//,
   /^\.github\//,
 ];

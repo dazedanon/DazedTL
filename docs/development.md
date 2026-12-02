@@ -63,10 +63,10 @@ On Linux it needs a display: `node scripts/scenario.mjs live [--upgrade-from <ta
 
 [CI](../.github/workflows/ci.yml) runs on Windows alone, since [landings](#landing) and the release check run its checks on Linux.
 Each push to `dev` and pull request runs the build checks and behavior tests, which nobody waits for; the next landing names a red run.
-A run started by hand, as each stable [release](#releasing) starts one, also runs the [previous-release QA check](#previous-release-qa-check), the live test, the upgrade test and the [test scenarios](#test-scenarios) its matrix lists.
+A run started by hand, as each stable [release](#releasing) starts one, also runs the [live test](#live-test) and the upgrade test.
 
 - **Wait for a commit's CI** with `node scripts/ci-wait.mjs <sha> [--branch <b>]`, never `gh run watch` or a `gh run list` loop: parallel sessions share GitHub's hourly API limit.
-- **Run what CI runs locally** with `node scripts/release-check.mjs`, in about three minutes on Linux, outside a sandbox.
+- **Run the release check** with `node scripts/release-check.mjs`: the live test and the upgrade test side by side on Linux, outside a sandbox.
   A check that fails runs once more, and one that passes then is reported as a flake.
 
 Reproduce a Windows problem first on a disposable Windows machine with the [Windows run](../.github/workflows/windows-run.yml) workflow, from `dev`, a tag or a `run/` branch on GitHub:
@@ -95,13 +95,8 @@ It drives the app as a user does, in a private display, and most build in under 
 - Scenarios never reach a real provider: every preset follows a `DAZEDTL_TEST_*_ENDPOINT` variable to the stand-in ([TEST_ENDPOINTS](../backend/dazedtl/settings/providers.py)), and phone notifications follow `DAZEDTL_TEST_NTFY_SERVER`.
   A new provider path needs such a variable too.
 
-To add a scenario, add its steps to [scenarios.mjs](../scripts/testkit/scenarios.mjs), reusing those there and in [journey.mjs](../scripts/testkit/journey.mjs), and list it in [ci.mjs](../scripts/testkit/ci.mjs), whose rule says whether [CI](../.github/workflows/ci.yml) builds it.
+To add a scenario, add its steps to [scenarios.mjs](../scripts/testkit/scenarios.mjs), reusing those there and in [journey.mjs](../scripts/testkit/journey.mjs).
 To add game content, add a folder with a `variant.json` to [tests/fixtures/game-variants](../tests/fixtures/game-variants); [games.mjs](../scripts/testkit/games.mjs) says what a variant can change.
-
-## Previous-release QA check
-
-`node scripts/qa-upgrade.mjs` checks that the Text QA tasks the previous release saved, one finished and one still in review, continue, finish and apply with this checkout's code; it needs the release tags (`git fetch --tags`).
-A failure means a change made saved QA work stale: keep what names a task as it was, or bump `QA_RULES_VERSION` in [qa/schema](../backend/dazedtl/engine/util/qa/schema.py) when old reviews are now wrong.
 
 ## Ace fixture
 
@@ -195,7 +190,7 @@ It never waits without a limit; [land.mjs's header](../scripts/land.mjs) lists i
 ### Releasing
 
 A session that judges landed user-visible work ready asks the user whether to release, and releases only on their yes.
-No review pass or real-game check follows, since the release check and CI's full run build the release scenarios for MZ, MV and VX Ace.
+No review pass or real-game check follows: the release check and CI's full run install it and translate a game, fresh and as an update, on Linux and Windows.
 A release whose notes hold only fixes is a patch, such as `2.0.1`; any other is a minor release.
 
 From the main checkout's clean `dev`, outside a sandbox:

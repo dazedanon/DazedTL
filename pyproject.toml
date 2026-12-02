@@ -39,8 +39,6 @@ ignore = ["TRY004"]
 "tests/**" = ["B023", "BLE001", "TID251"]
 # The platform layer is the one place the calls it replaces are made.
 "backend/dazedtl/system.py" = ["TID251"]
-# Runs with the previous release's code too, which may predate the layer.
-"scripts/qa_upgrade.py" = ["TID251"]
 # Stands in for an outside assistant, which has only the project helper and the
 # Python command its prompt gives (python_command).
 "scripts/testkit/assistant.py" = ["TID251"]
@@ -103,6 +101,6 @@ root = "backend"
 
 [[tool.pyright.executionEnvironments]]
 root = "scripts"
-# qa_upgrade.py and the testkit's helpers load the engine's util package too,
-# and the testkit's Ace games the tests' archive writer.
+# The testkit's helpers load the engine's util package too, and the testkit's
+# Ace games the tests' archive writer.
 extraPaths = [".", "backend", "backend/dazedtl/engine"]

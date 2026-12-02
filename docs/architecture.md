@@ -286,7 +286,7 @@ Drafts and actions:
 
 - Project-format changes raise `SCHEMA_VERSION` with consecutive upgrades in [projects/store.py](../backend/dazedtl/projects/store.py); [`read_versioned_json`](../backend/dazedtl/storage.py) validates the result, backs up the original and replaces it atomically.
 - Whether saved work is current has one rule, in [freshness](../backend/dazedtl/engine/util/freshness.py): it is keyed on its inputs and an explicit version, never on hashes of source files, so an update alone never outdates it.
-- A Text QA task is keyed on what it reviews and `QA_RULES_VERSION` in [qa/schema](../backend/dazedtl/engine/util/qa/schema.py), raised only when saved reviews become wrong or unreadable, and reads the game by its own version (`task_rules`); the [previous-release QA check](development.md#previous-release-qa-check) fails when a change needs it.
+- A Text QA task is keyed on what it reviews and `QA_RULES_VERSION` in [qa/schema](../backend/dazedtl/engine/util/qa/schema.py), raised only when saved reviews become wrong or unreadable, and reads the game by its own version (`task_rules`).
   A prepared task stays current through QA's own Apply and Undo ([compatibility/text](../backend/dazedtl/compatibility/text.py)).
   Its key also counts the user's start overs ([qa/prepare](../backend/dazedtl/engine/util/qa/prepare.py) `start_over`), so a start over never resumes an earlier task.
 - Workflow options live in the game's `.dazedtl/len-method/workflow.json`, its original files in its Git repository and its guidance in its own files ([paths](../backend/dazedtl/engine/util/paths.py)); the app profile holds connections, recoverable drafts, run plans and receipts.

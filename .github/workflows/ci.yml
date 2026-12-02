@@ -2,11 +2,10 @@
 # it, on Linux, can't. A push to dev and a pull request run the build checks
 # and behavior tests, and nobody waits for them. A run started by hand, as
 # scripts/release.mjs starts one on dev for each stable release and waits
-# for, also runs the previous-release QA check, installs DazedTL the way a
-# downloaded ZIP is installed and drives it through a translation, updates
-# the previous release's translated project to this commit and builds the
-# test scenarios listed below. See "CI" in docs/development.md; run it on
-# another branch by hand with:
+# for, also runs the live test, which installs DazedTL the way a downloaded
+# ZIP is installed and drives it through a translation, and the upgrade test,
+# which updates the previous release's translated project to this commit.
+# See "CI" in docs/development.md; run it on another branch by hand with:
 # gh workflow run CI --ref <branch>
 name: CI
 
@@ -48,20 +47,6 @@ jobs:
           # dev (2026-12-02). Nobody waits for this run since CI went
           # Windows-only, so it gets 360 s, the user's choice.
           DAZEDTL_TEST_BUDGET: 360
-
-  qa-upgrade:
-    name: Previous-release QA check (windows-2025)
-    if: github.event_name == 'workflow_dispatch'
-    runs-on: windows-2025
-    timeout-minutes: 30
-    steps:
-      - run: git config --global core.autocrlf false
-      - uses: actions/checkout@v7
-        with:
-          # The release tags, whose code makes the QA tasks this continues.
-          fetch-depth: 0
-      - uses: ./.github/actions/setup
-      - run: node scripts/qa-upgrade.mjs
 
   live:
     name: Live test (windows-2025)
@@ -109,64 +94,4 @@ jobs:
           path: |
             ${{ runner.temp }}/upgrade/logs
             ${{ runner.temp }}/upgrade/previous/logs
-          if-no-files-found: ignore
-
-  scenarios:
-    name: Scenarios ${{ matrix.scenarios }} (windows-2025)
-    if: github.event_name == 'workflow_dispatch'
-    runs-on: windows-2025
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        # A scenario's options follow its name. scripts/testkit/ci.mjs says
-        # which scenarios run here, and gives each run's seconds, medians of
-        # CI's job logs on Windows. The groups were packed from those, the longest run
-        # first, each into the group with the fewest seconds, then evened by
-        # moving and swapping runs, so the jobs end together. To add a run,
-        # put it in the shortest group `node scripts/testkit/ci.mjs` lists;
-        # when the groups drift about a minute apart, pack them again.
-        scenarios:
-          - assistant-launch-gate guided-launch-check
-          - images images-revised images-released images-kirikiri assistant-written launch-checked assistant-widths
-          - lmstudio-plamo update-stopped released-mv moved-relabeled assistant-released assistant-updated assistant-reorganized manual paged assistant-thorough
-          - released-ace qa-done moved assistant-led assistant-hook-probes batch-waiting batch-queued repriced shared qa-done --game ace
-          - released qa-voice images-archived assistant-checks-only look-yields assistant-checked upgraded playtested
-    steps:
-      - run: git config --global core.autocrlf false
-      - uses: actions/checkout@v7
-        with:
-          # The previous release, which builds the upgraded scenario.
-          fetch-depth: 0
-      - uses: ./.github/actions/setup
-      # The app opens on the runner's desktop.
-      - name: Scenarios
-        shell: bash
-        env:
-          SCENARIOS: ${{ matrix.scenarios }}
-        run: |
-          # Each run is a scenario's name and the options after it.
-          runs=()
-          previous=""
-          for word in $SCENARIOS; do
-            if [[ $word == --* || $previous == --* ]]; then
-              runs[-1]+=" $word"
-            else runs+=("$word"); fi
-            previous=$word
-          done
-          failed=""
-          for index in "${!runs[@]}"; do
-            run=${runs[$index]}
-            # Word splitting gives the scenario its options.
-            # shellcheck disable=SC2086
-            node scripts/scenario.mjs $run \
-              --work "$RUNNER_TEMP/scenarios/$index-${run%% *}" ||
-              failed="$failed, $run"
-          done
-          if [ -n "$failed" ]; then echo "Failed: ${failed#, }"; exit 1; fi
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: scenarios-${{ strategy.job-index }}
-          path: ${{ runner.temp }}/scenarios/*/logs
           if-no-files-found: ignore

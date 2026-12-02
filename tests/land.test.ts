@@ -1007,7 +1007,7 @@ test("the platform rule marks every file a fix for Windows alone changed since 2
     "backend/dazedtl/engine/gameupdate/gameupdate/patch.ps1", // 1082c082
     "backend/dazedtl/engine/data/skills/game-translation/tools/Game Archives/KiriKiri XP3/pack_xp3.py", // bd5b26ca
     "scripts/project.py", // a895322f
-    "scripts/qa_upgrade.py",
+    "scripts/backups.py",
     "scripts/testkit/group.mjs", // aae8644d
     "scripts/testkit/scenarios.mjs",
     ".github/workflows/ci.yml",

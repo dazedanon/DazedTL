@@ -225,8 +225,8 @@ const startPause = 5000;
 
 /**
  * Requires CI's full run on Windows (fullRuns) to have passed on GitHub for
- * `commit`, so main only moves to commits whose checks, live tests and
- * scenarios passed on Windows. A full run of the commit already there, from
+ * `commit`, so main only moves to commits whose checks, live test and upgrade
+ * test passed on Windows. A full run of the commit already there, from
  * an earlier try of this release or started by hand, stands, so a commit's
  * full run runs once; else it starts one on dev, pushing dev to `commit`
  * there first when GitHub's dev is elsewhere. A run still going is waited
