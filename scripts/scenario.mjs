@@ -17,7 +17,7 @@ import {
 import { groupRuns, spawnGroup, stopGroup } from "./testkit/group.mjs";
 import { gameName, makeGame, variants } from "./testkit/games.mjs";
 import { slowGit } from "./testkit/slow-git.mjs";
-import { helperCommand, scenarios } from "./testkit/scenarios.mjs";
+import { helperCommand, hugeCensus, scenarios } from "./testkit/scenarios.mjs";
 import { checkout, previousRelease } from "./testkit/checkout.mjs";
 import {
   e2eOptions,
@@ -30,11 +30,14 @@ const usage = `Usage:
   node scripts/scenario.mjs list
   node scripts/scenario.mjs app|stop|clean --work <dir>
   node scripts/scenario.mjs provider --work <dir> '<mode JSON>'
+  node scripts/scenario.mjs huge --work <dir>
   node scripts/scenario.mjs drive --work <dir> text|click|click-prefix|call|eval|shot|size ...
   node scripts/scenario.mjs live [--work <empty folder>] [--upgrade-from <tag> | previous]
 
 --slow-git-init gives the app a Git that waits that long as it starts a
-repository, to catch what runs meanwhile (scripts/testkit/slow-git.mjs).`;
+repository, to catch what runs meanwhile (scripts/testkit/slow-git.mjs).
+huge grows the census of the scenario's Assistant-led project past 128 MB,
+as a game far larger than a fixture saves it.`;
 // The options each command but building a scenario takes.
 /** @type {Record<string, Record<string, "value" | "flag">>} */
 const commandOptions = {
@@ -43,6 +46,7 @@ const commandOptions = {
   stop: { "--work": "value" },
   clean: { "--work": "value" },
   provider: { "--work": "value" },
+  huge: { "--work": "value" },
   drive: { "--work": "value" },
   live: e2eOptions,
 };
@@ -414,6 +418,14 @@ try {
     const mode = { ...current, ...JSON.parse(positional[1] || "{}") };
     fs.writeFileSync(file, JSON.stringify(mode));
     console.log(`The stand-in now answers with ${JSON.stringify(mode)}.`);
+  } else if (command === "huge") {
+    const grown = hugeCensus(readState(option("--work")).profile);
+    if (!grown.length)
+      throw new Error(
+        "No census to grow: build a scenario whose assistant organizes the text, such as assistant-checks-only.",
+      );
+    for (const file of grown)
+      console.log(`${file}: ${(fs.statSync(file).size / 1e6).toFixed(0)} MB`);
   } else if (command === "drive") await drive(readState(option("--work")));
   else if (command === "live") {
     // The live test in a private display of its own, so its window stays off

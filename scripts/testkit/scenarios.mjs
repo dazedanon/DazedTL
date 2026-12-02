@@ -1411,6 +1411,45 @@ const orchestratedWrite = (...args) => [
   },
 ];
 
+/**
+ * Grows each census in `profile`'s workspace past 128 MB, the size every JSON
+ * read once stopped at, as a game far larger than a fixture saves it: its
+ * entries again under other files' names, the census keeping its ID, so what
+ * was counted against it stays current. A user's Assistant-led page then
+ * showed only "Choose a regular JSON file within the supported size limit."
+ * (2026-12-01). Returns the files it grew.
+ * @param {string} profile
+ */
+export function hugeCensus(profile) {
+  const projects = path.join(profile, "workspace/translation/projects");
+  const grown = [];
+  for (const id of fs.existsSync(projects) ? fs.readdirSync(projects) : []) {
+    const file = path.join(projects, id, "census.json");
+    if (!fs.existsSync(file)) continue;
+    const { entries, ...rest } = JSON.parse(fs.readFileSync(file, "utf8"));
+    if (!entries.length) continue;
+    const out = fs.openSync(file + ".huge", "w");
+    fs.writeSync(out, JSON.stringify(rest).slice(0, -1) + ',"entries":[');
+    for (let copy = 0, written = 0; written < 130_000_000; copy++)
+      written += fs.writeSync(
+        out,
+        (copy ? "," : "") +
+          entries
+            .map((/** @type {any} */ entry) =>
+              JSON.stringify(
+                copy ? { ...entry, file: `huge/${copy}/${entry.file}` } : entry,
+              ),
+            )
+            .join(","),
+      );
+    fs.writeSync(out, "]}");
+    fs.closeSync(out);
+    fs.renameSync(file + ".huge", file);
+    grown.push(file);
+  }
+  return grown;
+}
+
 /** Runs the Manual project's own tools (manual_tools.py), as its user does. */
 const manualTools = (state, ...args) =>
   runPython(
