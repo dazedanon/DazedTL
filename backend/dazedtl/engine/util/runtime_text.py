@@ -210,19 +210,30 @@ def _mapped_codes(text, replacements, codes):
         masked = masked[:start] + (" " * (end - start)) + masked[end:]
         strays.append((start, end, code))
     for code in [] if aligned is not None else orphans:
-        for form in _orphan_forms(code, codes):
-            if not form:
-                break
-            match = re.search(
-                rf"(?<![\\]){re.escape(form)}(?!{after})", masked
-            )
-            if match:
-                masked = (
-                    masked[:match.start()] + (" " * len(form)) + masked[match.end():]
+        forms = _orphan_forms(code, codes)
+        # A run before a letter first, in any spelling: one left over there
+        # reads as a code, where a drawn backslash before a space or mark
+        # does not. An orphan that may be left out takes no other run, which
+        # is the source's own drawn backslash, as in ``\\ヘレン\\\\``.
+        match = next(
+            (
+                found
+                for ahead in ("(?=[A-Za-z_])", *[""] * ("" not in forms))
+                for form in forms
+                if form
+                and (
+                    found := re.search(
+                        rf"(?<![\\]){re.escape(form)}(?!{after}){ahead}", masked
+                    )
                 )
-                strays.append((match.start(), match.end(), code))
-                break
-        else:
+            ),
+            None,
+        )
+        if match:
+            start, end = match.span()
+            masked = masked[:start] + (" " * (end - start)) + masked[end:]
+            strays.append((start, end, code))
+        elif "" not in forms:
             missing.append(code)
 
     return masked, missing, strays
@@ -234,30 +245,36 @@ def _aligned_strays(masked, orphans, codes, after):
     code), or None when one that must come back finds none. One orphan's
     other spelling can be another's own, as Guided's escaped ``\\\\`` of a
     ``\\`` is a drawn ``\\\\``, so the runs are matched as a whole: fewest
-    orphans missing, then fewest runs left over, then most orphans in their
-    own spelling."""
+    orphans missing, then fewest runs left over before a letter, where they
+    read as codes, then most orphans in their own spelling."""
     runs = [
         match.span()
         for match in re.finditer(rf"(?<![\\])[\\]+(?!{after})", masked)
     ]
     forms = [_orphan_forms(code, codes) for code in orphans]
+    # Whether each run is before a letter, and how many such runs start at
+    # each index or after it.
+    coded = [bool(re.match(r"[A-Za-z_]", masked[end:end + 1])) for _start, end in runs]
+    later = [sum(coded[index:]) for index in range(len(runs) + 1)]
 
     @cache
     def best(orphan, run):
         if orphan == len(orphans):
-            return (0, len(runs) - run, 0), ()
+            return (0, later[run], 0), ()
         cost, rest = best(orphan + 1, run)
         options = [((cost[0] + ("" not in forms[orphan]), *cost[1:]), rest)]
         for index in range(run, len(runs)):
             start, end = runs[index]
             spelled = masked[start:end]
-            if spelled in forms[orphan]:
+            # As _mapped_codes matches one: an orphan that may be left out
+            # takes only a run before a letter.
+            if spelled in forms[orphan] and (coded[index] or "" not in forms[orphan]):
                 cost, rest = best(orphan + 1, index + 1)
                 options.append(
                     (
                         (
                             cost[0],
-                            cost[1] + index - run,
+                            cost[1] + later[run] - later[index],
                             cost[2] + (spelled != orphans[orphan]),
                         ),
                         ((start, end, orphans[orphan]), *rest),
@@ -510,12 +527,17 @@ def written_orphan_backslashes(source, translated):
     ):
         return translated
     _masked, _missing, strays = _mapped_codes(translated, dict(enumerate(held)), True)
-    for start, end, code in sorted(strays, reverse=True):
-        written = _joined(
-            translated[:start], _written_orphan_backslash(code), translated[end:]
+    # Front to back, so each run is joined to the text before it as written.
+    parts, position = [], 0
+    for start, end, code in sorted(strays):
+        parts.append(translated[position:start])
+        parts.append(
+            _joined(
+                "".join(parts), _written_orphan_backslash(code), translated[end:]
+            )
         )
-        translated = translated[:start] + written + translated[end:]
-    return translated
+        position = end
+    return "".join(parts) + translated[position:]
 
 
 def _reprotect_cached_codes(text, replacements):

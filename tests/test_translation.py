@@ -435,10 +435,14 @@ class TranslationTests(unittest.TestCase):
             ),
             "Helen and \\\\mark",
         )
-        # A deliberate drawn backslash stays.
-        self.assertEqual(
-            written_orphan_backslashes("\\\\ヘレン", "\\\\Helen"), "\\\\Helen"
-        )
+        # A deliberate drawn backslash stays, also one a written line holds
+        # after its name, and two names each lose their slash alike.
+        for source, cached, written in [
+            ("\\\\ヘレン", "\\\\Helen", "\\\\Helen"),
+            ("\\ヘレン\\\\", "Helen\\\\", "Helen\\\\"),
+            (" \\カナデ\\カナデ", " \\Kanade\\Kanade", " KanadeKanade"),
+        ]:
+            self.assertEqual(written_orphan_backslashes(source, cached), written)
 
     def test_results_export_lines_as_guided_cleans_every_reply_line(self):
         # Assistant-led exported curly apostrophes, 「」, 。 and stray っ that
