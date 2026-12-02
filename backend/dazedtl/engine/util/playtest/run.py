@@ -497,6 +497,14 @@ def merge(static: dict[str, Any], runtime: dict[str, Any], data_prefix: str) -> 
                 f"{stop.get('title') or stop['id']}: "
                 + (stop.get("note") or "The tour did not reach it.")
             )
+        elif stop.get("missed"):
+            # A screen a plugin rebuilt without a window the tour opens a
+            # list from; the rest of the stop was played.
+            gaps.append(
+                f"{stop.get('title') or stop['id']}: the tour could not show "
+                + "; ".join(stop["missed"])
+                + "."
+            )
         if stop["id"] == "screens" and stop.get("screens"):
             opened = {scene["scene"] for scene in runtime.get("scenes", [])}
             missed = [name for name in stop["screens"] if name not in opened]

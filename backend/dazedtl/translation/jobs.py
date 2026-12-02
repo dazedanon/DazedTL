@@ -40,6 +40,9 @@ from .project import MANUAL, MANUAL_UNITS
 from .results import Results
 
 REPLACED = "Replaced by a newer estimate; no requests were sent."
+# A request's states while its provider may still answer it: being sent,
+# queued at the provider, or sent with an outcome nobody knows.
+IN_FLIGHT = frozenset({"sending", "queued", "uncertain"})
 # What a look that gives way gets to close its game and end, which takes a
 # stopped look a few seconds (game_launch), before its worker is ended for
 # it, and what the ended worker then gets to be gone.
@@ -417,8 +420,7 @@ class RunStore:
         one sending, queued at the provider or of uncertain outcome."""
         for job in self.list(project_id):
             if job["kind"] == "translation" and any(
-                row["state"] in {"sending", "queued", "uncertain"}
-                for row in job["states"].values()
+                row["state"] in IN_FLIGHT for row in job["states"].values()
             ):
                 raise ValueError(
                     "A translation run's requests may still be answered by the provider, "
@@ -684,21 +686,49 @@ class RunStore:
             view.update(status="canceled", message=REPLACED)
         return view
 
-    def overlapping(self, project_id, fingerprints, exclude=None):
+    def overlapping(self, project_id, requests, exclude=None):
+        """Refuses requests that would send again what another run's
+        provider may still answer (IN_FLIGHT): a request it holds, or any of
+        its lines, by unit ID and source text, as organize keeps a line's
+        translation by them (unit_results). An edited glossary or a regrouped
+        scene gives every request a new fingerprint, so its lines were quoted
+        again while their Batch was still at the provider."""
+        fingerprints = {row["fingerprint"] for row in requests}
+        lines = {line for row in requests for line in row["sources"].items()}
+
+        def holds(job, flying):
+            # Only a run with work in flight has its plan read; one that
+            # can't be read may hold any line.
+            try:
+                plan = self.plan(self.folder(job["id"]), job)
+            except OSError, ValueError:
+                return True
+            return any(
+                not lines.isdisjoint(request["sources"].items())
+                for request in plan["requests"]
+                if request["id"] in flying
+            )
+
         for job in self.list(project_id):
             if job["id"] == exclude or job["kind"] != "translation":
                 continue
-            for identity, fingerprint in job["fingerprints"].items():
-                if fingerprint in fingerprints and job["states"][identity]["state"] in {
-                    "sending",
-                    "queued",
-                    "uncertain",
-                }:
-                    raise ValueError(
-                        "Matching work is still in flight or uncertain in run "
-                        + job["id"]
-                        + ". Reconcile that run first."
-                    )
+            flying = {
+                identity
+                for identity, row in job["states"].items()
+                if row["state"] in IN_FLIGHT
+            }
+            if not flying or (
+                fingerprints.isdisjoint(
+                    job["fingerprints"][identity] for identity in flying
+                )
+                and not holds(job, flying)
+            ):
+                continue
+            raise ValueError(
+                "Matching work is still in flight or uncertain in run "
+                + job["id"]
+                + ". Reconcile that run first."
+            )
         if self.warnings:
             raise ValueError(
                 "An unreadable saved run must be recovered before submitting more work."
@@ -1023,11 +1053,7 @@ class Jobs:
                 raise ValueError(
                     "Review and approve this run's exact estimate before execution."
                 )
-            self.store.overlapping(
-                project_id,
-                {row["fingerprint"] for row in plan["requests"]},
-                exclude=identity,
-            )
+            self.store.overlapping(project_id, plan["requests"], exclude=identity)
         if job["status"] == "uncertain":
             raise ValueError(
                 "Reconcile the uncertain provider submission before resuming."

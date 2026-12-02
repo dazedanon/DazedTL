@@ -314,13 +314,13 @@ SPREADSHEET_ERRORS = frozenset(
 )
 
 
-def import_problems(units, translations, language, target):
+def import_problems(source, units, translations, language, target):
     """Why each of *translations*, by unit ID, would not be kept as its
-    unit's translation: the checks a saved translation passes
-    (results.line_problems), that it is its source text, which reads as no
+    unit's translation in the game at *source*: the checks a saved
+    translation passes there (results.line_problems), that it is its source text, which reads as no
     translation (results.untranslated), or a spreadsheet's error value."""
     request = _request(units, translations, language, target)
-    problems = line_problems(request, translations)
+    problems = line_problems(request, translations, codes=Results(source).codes)
     for identity, text in translations.items():
         if identity in problems:
             continue

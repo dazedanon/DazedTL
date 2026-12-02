@@ -512,7 +512,7 @@ def compile_run(
     verify_evidence(root, before)
     engine.verify_bindings(root, bindings)
     store = RunStore(workspace)
-    store.overlapping(project_id, {row["fingerprint"] for row in requests})
+    store.overlapping(project_id, requests)
     limits = None
     if cfg["mode"] != "agent":
         # A Batch runner counts each request's tokens when it packs them.

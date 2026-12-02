@@ -73,7 +73,7 @@ from .helper_command import (
     task_opening,
     windows_note,
 )
-from .jobs import Jobs, declined_message, finished_message, now
+from .jobs import IN_FLIGHT, Jobs, declined_message, finished_message, now
 from .operations import (
     census_stale,
     checkout_issue,
@@ -2222,13 +2222,11 @@ class Translation:
         # An assistant imports one receipt per request, so each checks only its own.
         self.validate_current(project_id, plan, index=index)
         request = plan["requests"][index]
-        if job["states"][batch_id]["state"] in {"sending", "queued", "uncertain"}:
+        if job["states"][batch_id]["state"] in IN_FLIGHT:
             raise ValueError(
                 "Reconcile in-flight work before importing a replacement result."
             )
-        self.jobs.store.overlapping(
-            project_id, {request["fingerprint"]}, exclude=run_id
-        )
+        self.jobs.store.overlapping(project_id, [request], exclude=run_id)
         if fingerprint != request["fingerprint"]:
             raise ValueError(
                 "The receipt must bind translations to this request_sha256."
@@ -2288,11 +2286,11 @@ class Translation:
         # The run's lines are checked; its requests' guidance may have
         # changed since the earlier request was sent, as organize allows.
         self.validate_current(project_id, plan, compiled=False)
-        self.jobs.store.overlapping(project_id, {fingerprint}, exclude=job["id"])
         found = self.reused_request(project_id, plan, fingerprint)
         if found is None:
             raise ValueError("Unknown request ID.")
         request, kept = found[0], set(found[1])
+        self.jobs.store.overlapping(project_id, [request], exclude=job["id"])
         # The run's units file is current (validate_current), so its
         # constraints are those organize kept the lines by.
         units = organize.laid_out(plan["source"], plan["input_path"])
@@ -2372,11 +2370,7 @@ class Translation:
                 index = own[fingerprint]
                 self.validate_current(project_id, plan, index=index)
                 request, kept = plan["requests"][index], None
-                if job["states"][request["id"]]["state"] in {
-                    "sending",
-                    "queued",
-                    "uncertain",
-                }:
+                if job["states"][request["id"]]["state"] in IN_FLIGHT:
                     raise ValueError(
                         "Reconcile in-flight work before importing a replacement result."
                     )
@@ -2399,7 +2393,7 @@ class Translation:
                     "A corrected line's English comes from a run organize no longer "
                     "reads. Get the latest run's results with results --run, then try again."
                 )
-            self.jobs.store.overlapping(project_id, {fingerprint}, exclude=job["id"])
+            self.jobs.store.overlapping(project_id, [request], exclude=job["id"])
             value = results.get(request)
             if not value:
                 raise LookupError(next(iter(lines)))
@@ -2421,7 +2415,9 @@ class Translation:
                 else {**request, "constraints": {**request["constraints"], **kept}}
             )
             problems = line_problems(
-                checked, {identity: text for identity, (_, text) in lines.items()}
+                checked,
+                {identity: text for identity, (_, text) in lines.items()},
+                codes=results.codes,
             )
             for identity, problem in problems.items():
                 for label in labels[identity]:
@@ -2439,9 +2435,9 @@ class Translation:
                 continue
             # Checked as Results.correct checks it, before anything is saved.
             if kept is None:
-                translated(request, translations)
+                translated(request, translations, codes=results.codes)
             else:
-                _within(request, value, translations, kept)
+                _within(request, value, translations, kept, results.codes)
             writes.append((request, translations, value["result_sha256"], kept))
         mode = (
             "agent" if plan["configuration"]["mode"] == "agent" else "reviewed_import"
@@ -2639,7 +2635,7 @@ If you won't translate a request, skip it and go on; it stays declined. Use the 
             # changed since the earlier request was sent, as organize allows.
             self.validate_current(project_id, plan, compiled=False)
             # Another run may still be translating the receipt this writes.
-            self.jobs.store.overlapping(project_id, {request_sha256}, exclude=run_id)
+            self.jobs.store.overlapping(project_id, [request], exclude=run_id)
         else:
             self.validate_current(project_id, plan, index=index)
             request = plan["requests"][index]

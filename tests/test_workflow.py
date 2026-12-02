@@ -3166,7 +3166,7 @@ class WorkflowTests(unittest.TestCase):
         units = WORK + "/work/source-units.json"
         rows = [
             {"id": "a/1", "scene": "a", "source": "はい。"},
-            {"id": "b/1", "scene": "b", "source": "いいえ。"},
+            {"id": "a/2", "scene": "a", "source": "いいえ。"},
         ]
         write_json(self.game / units, {"version": 1, "units": rows})
         (self.game / ".dazedtl/glossary.txt").write_text(
@@ -3258,6 +3258,8 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn(units, plan["evidence"])
         rows[1]["source"] = "いいえ、違う。"
         write_json(self.game / units, {"version": 1, "units": rows})
+        # Its scene's request reads otherwise too, but the unchanged line is
+        # still at the provider, so nothing quotes it again.
         with self.assertRaisesRegex(ValueError, "still in flight"):
             organized()
         reports = len(self.engine.reports)
@@ -3271,7 +3273,7 @@ class WorkflowTests(unittest.TestCase):
         _job, again = store.load(next_run["run"]["id"])
         self.assertEqual(next_run["summary"]["translated"], 1)
         self.assertEqual(
-            [list(request["sources"]) for request in again["requests"]], [["b/1"]]
+            [list(request["sources"]) for request in again["requests"]], [["a/2"]]
         )
 
         # The glossary edited and the game's notes deleted after the next run
