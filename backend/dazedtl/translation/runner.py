@@ -16,6 +16,7 @@ from dazedtl.compatibility.batch_window import (
 from dazedtl.compatibility.transmission import answered
 from dazedtl.storage import write_json
 
+from . import unit_results
 from .batch_refusals import advance, outline, started
 from .files import digest, read_json
 from .jobs import FAILED_VALIDATION, finished_message, unsaved_message, withdraw
@@ -379,6 +380,7 @@ class Runner:
                     "state": "uncertain",
                     "message": "The connection ended without a saved response. Check provider usage before explicitly retrying.",
                 }
+        self.settle()
         # Requests asking a payload whose answer is saved, as an interruption
         # right after saving it leaves them.
         for sender in self.askers:
@@ -386,6 +388,37 @@ class Runner:
         if self.plan["configuration"]["mode"] == "batch":
             self.record_batch_usage()
         self.save()
+
+    def settle(self):
+        """Sets aside each request not sent yet whose lines another run
+        translated since this one was quoted (unit_results.settled), as runs
+        saved before the in-flight rule saw lines could both hold them: it is
+        saved with their translations and accepted, as a request whose own
+        receipt another run saved is, and leaves the chunk it waited in, so
+        no start or Resume pays for its lines again. A chunk left with none
+        is canceled, as withdraw cancels one."""
+        settled = set()
+        for identity, translations in unit_results.settled(
+            self.store, self.job, self.plan
+        ).items():
+            try:
+                self.results.accept(
+                    self.requests[identity],
+                    translations,
+                    {"run_id": self.job["id"], "settled": True},
+                )
+            except ValueError:
+                continue  # Sent as approved.
+            self.job["states"][identity] = {"state": "accepted", "message": ""}
+            settled.add(identity)
+        for chunk in self.job["batches"]:
+            if chunk["id"] or chunk["state"] not in {"pending", "queued"}:
+                continue
+            left = [item for item in chunk["items"] if item["request"] not in settled]
+            if left:
+                chunk["items"] = left
+            else:
+                chunk["state"] = "canceled"
 
     def record_batch_usage(self):
         receipts = [batch["usage"] for batch in self.job["batches"] if "usage" in batch]

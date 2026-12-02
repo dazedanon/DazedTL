@@ -99,7 +99,7 @@ Among them:
 
 - Uncertain work is never sent again automatically, and a restart needs no second approval for an unchanged approved queue.
 - A Batch approval binds the whole frozen queue and plan; only its worker advances it, and the [Batch monitor](../backend/dazedtl/translation/batch_monitor.py) restarts that worker after an interruption and collects results whatever screen is open.
-- Explicit stops, provider cancellations, newer overlapping runs, changed scope and uncertain submissions stop automatic continuation.
+- Explicit stops, provider cancellations, changed scope and uncertain submissions stop automatic continuation; newer overlapping runs stop it and Resume.
 - A request reads as never sent only with evidence from the [submission journal](../backend/dazedtl/compatibility/batch_continuation.py) or the [transport observer](../backend/dazedtl/compatibility/transmission.py), and a Live request reads failed rather than uncertain only when no try of it can have been billed.
 - Results are consumed automatically only with a durable fetched marker and receipts for every prepared request.
 - Results download only once every Batch of a run has ended, so its files fill in together; [`batch_waiting_message`](../backend/dazedtl/compatibility/process_view.py) is the one waiting line, and it says so with the requests done and failed out of those sent.

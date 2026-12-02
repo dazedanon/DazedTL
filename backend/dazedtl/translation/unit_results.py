@@ -14,6 +14,8 @@ A fingerprint fixes all of that, so an entry never goes out of date; one
 whose receipt is gone, as after Start over, is dropped.
 """
 
+from datetime import datetime
+
 from dazedtl.storage import write_json
 
 from . import organize
@@ -137,6 +139,18 @@ def current(source, units, language, target, found, listing):
     gave its receipt's lines their text only where it changed them
     (Results.given), so it never brings back lines a newer request
     translated again."""
+    return {
+        identity: fingerprint
+        for identity, (fingerprint, _text, _given) in _answers(
+            source, units, language, target, found, listing
+        ).items()
+    }
+
+
+def _answers(source, units, language, target, found, listing):
+    """Each unit's current translation (current) by unit ID, as the
+    fingerprint of the receipt that gives it, its text, and when that receipt
+    gave it (Results.given), in nanoseconds."""
     wanted = {unit["id"]: unit for unit in units}
     holding = {}
     for fingerprint, value in found.items():
@@ -179,8 +193,74 @@ def current(source, units, language, target, found, listing):
                 )
             except ValueError:
                 continue
-            answered[identity], newest[identity] = fingerprint, given[identity]
+            answered[identity] = (fingerprint, text, given[identity])
+            newest[identity] = given[identity]
     return answered
+
+
+def settled(store, job, plan):
+    """The translations of each request of the run *job*, with its frozen
+    *plan*, that it has not sent yet and whose every line another run gave a
+    current translation (current) since the run was quoted, by request ID.
+    Its worker sets those aside rather than pay for their lines again
+    (runner.Runner.settle), by the rule organize leaves translated lines out
+    by, so an organize after would quote none of them either. A line
+    translated before the run was quoted was in its quote on purpose, as a
+    Text QA request's or a cold line's is, and a receipt of the run's own
+    requests is its own work (a request whose own receipt another run saved
+    is accepted on recovery)."""
+    requests = [
+        request
+        for request in plan["requests"]
+        if job["states"][request["id"]]["state"] == "pending"
+    ]
+    if not requests:
+        return {}
+    quoted = datetime.fromisoformat(job["created"])
+    since = round(quoted.timestamp() * 1e6) * 1000
+    source = plan["source"]
+    listing = Results(source).listing()
+    own = set(job["fingerprints"].values())
+    found = {
+        fingerprint: value
+        for fingerprint, value in entries(
+            store, job["project_id"], source, listing
+        ).items()
+        if fingerprint not in own
+    }
+    pairs = {}
+    for request in requests:
+        context = request["context"]
+        pairs.setdefault(
+            (source_language(context), target_language(context)), []
+        ).append(request)
+    value = {}
+    for (language, target), rows in pairs.items():
+        answers = _answers(
+            source,
+            [
+                {
+                    "id": identity,
+                    "source": text,
+                    "constraints": row.get("constraints", {}).get(identity, {}),
+                }
+                for row in rows
+                for identity, text in row["sources"].items()
+            ],
+            language,
+            target,
+            found,
+            listing,
+        )
+        for row in rows:
+            texts = {
+                identity: answer[1]
+                for identity in row["sources"]
+                if (answer := answers.get(identity)) and answer[2] > since
+            }
+            if texts and len(texts) == len(row["sources"]):
+                value[row["id"]] = texts
+    return value
 
 
 def cold(store, project_id, source, units, answered, language, target, quotes):

@@ -1107,14 +1107,17 @@ class Guided:
             raise ValueError(
                 "Unapproved preparation cannot be resumed. Click Translate for a fresh estimate."
             )
+        plan = self.backend.saved_run_configuration(identity)
+        if (plan.get("workflow") or {}).get("id") != native["id"]:
+            raise ValueError("This saved run belongs to another project.")
+        # A newer approved run of its files may have translated the lines it
+        # left, which a Resume of either mode would pay for again: a Live
+        # run reuses only what its estimate found and what it saved itself.
+        if self.batch_monitor._superseded(identity, plan):
+            raise ValueError(
+                "A newer approved run owns these files. Continue that run instead."
+            )
         if self.backend.manual.jobs.get(identity, {}).get("mode") == "batch":
-            plan = self.backend.saved_run_configuration(identity)
-            if (plan.get("workflow") or {}).get("id") != native[
-                "id"
-            ] or self.batch_monitor._superseded(identity, plan):
-                raise ValueError(
-                    "A newer approved run owns these files. Continue that run instead."
-                )
             from dazedtl.compatibility.batch_continuation import (
                 approved_binding,
                 validate_submission_records,
@@ -1125,9 +1128,6 @@ class Guided:
             validate_submission_records(root)
             self.settings.prepare_engine(resume=plan)
             return self.backend.manual.continue_batch(identity, explicit=True)
-        plan = self.backend.saved_run_configuration(identity)
-        if (plan.get("workflow") or {}).get("id") != native["id"]:
-            raise ValueError("This saved run belongs to another project.")
         self.settings.prepare_engine(resume=plan)
         return self.backend.manual.resume(identity)
 

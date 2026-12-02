@@ -3444,6 +3444,22 @@ class GuidedTests(unittest.TestCase):
         with patch.object(guided_runs, "RUN_VERSION", guided_runs.RUN_VERSION + 1):
             self.assertIs(self.guided.resume(self.identity, "approved-live"), resumable)
         self.backend.manual.resume.assert_called_once_with("approved-live")
+        # A newer approved run of its files translated what it left, so a
+        # Live Resume, as a Batch one, would pay for those lines again.
+        newer = {
+            **resumable,
+            "id": "newer",
+            "status": "complete",
+            "created": "9999",
+            "files": ["Items.json"],
+        }
+        resumable.update(created="0001", files=["Items.json"])
+        self.backend.manual.jobs[newer["id"]] = newer
+        self.backend.manual.resume.reset_mock()
+        with self.assertRaisesRegex(ValueError, "newer approved run owns"):
+            self.guided.resume(self.identity, "approved-live")
+        self.backend.manual.resume.assert_not_called()
+        self.backend.manual.jobs.pop(newer["id"])
         self.backend.manual.jobs.pop(resumable["id"])
         discarded = []
 

@@ -1928,6 +1928,130 @@ class TranslationTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "still in flight"):
                 self.store.overlapping("project", [asking("other", unit)])
 
+    def test_a_resume_sends_no_request_whose_lines_another_run_translated(self):
+        # A run saved before the in-flight rule saw lines could be quoted
+        # while another run's Batch held them; once that Batch was collected,
+        # owed let its Resume through, and nothing else kept it from paying
+        # for them again.
+        def resume(job, plan, provider=None):
+            provider = provider or (
+                BatchProvider()
+                if plan["configuration"]["mode"] == "batch"
+                else LiveProvider()
+            )
+            provider.ended = True
+            # Resume asks owed of what it may still send (Jobs.start), which
+            # a finished run passes.
+            states = self.store.record(job["id"])["states"]
+            self.store.overlapping(
+                "project",
+                [
+                    row
+                    for row in plan["requests"]
+                    if states[row["id"]]["state"] == "pending"
+                ],
+                exclude=job["id"],
+            )
+            for _pass in range(2):
+                Runner(self.store, job["id"], provider, lambda: None).step()
+            current = self.store.record(job["id"])
+            self.assertEqual(
+                (
+                    current["status"],
+                    {row["state"] for row in current["states"].values()},
+                ),
+                ("complete", {"accepted"}),
+            )
+            return provider.calls
+
+        for mode in ("live", "batch"):
+            with self.subTest(mode=mode):
+                self.game = self.root / mode
+                self.game.mkdir()
+                register(self.root / "profile", "project", self.game)
+                first, plan = self.run_record("batch", [request()])
+                out = BatchProvider()
+                Runner(self.store, first["id"], out, lambda: None).step()
+                # Its speaker gives it another fingerprint; its line is the same.
+                again = request(speaker="Theo")
+                second = self.run_record(mode, [again])
+                with self.assertRaisesRegex(ValueError, "still in flight"):
+                    self.store.overlapping(
+                        "project", second[1]["requests"], exclude=second[0]["id"]
+                    )
+                self.assertEqual(resume(first, plan, out), 1)
+                self.assertEqual(resume(*second), 0)
+                # Its line reads as translated, as any accepted request's does.
+                self.assertEqual(
+                    Results(self.game).get(again)["translations"],
+                    {"line": "Yes. ⟦P0⟧"},
+                )
+                # A line whose source changed since is still sent.
+                changed = logical_request(
+                    {
+                        "id": "scene",
+                        "sources": {"line": "いいえ。⟦P0⟧"},
+                        "constraints": request()["constraints"],
+                    },
+                    request()["context"],
+                )
+                self.assertEqual(resume(*self.run_record(mode, [changed])), 1)
+
+    def test_an_unsent_chunk_leaves_requests_another_run_translated(self):
+        # A Batch packs its chunks on its first pass, so a Resume of one that
+        # stopped before sending them sent each request they hold.
+        def holding(unit, speaker="Lili"):
+            return logical_request(
+                {
+                    "id": unit,
+                    "sources": {unit: "はい。⟦P0⟧"},
+                    "constraints": {unit: {"tokens": ["⟦P0⟧"], "max_lines": 1}},
+                },
+                {"speakers": {unit: speaker}},
+            )
+
+        class Keyed(BatchProvider):
+            def collect(self, _identity, mapping):
+                return (
+                    {
+                        key: {"text": json.dumps({key: "Yes. ⟦P0⟧"})}
+                        for key in mapping.values()
+                    },
+                    [],
+                    {"input_tokens": 10},
+                )
+
+        class Closed(Keyed):
+            def check_submit(self):
+                raise ValueError("The connection is closed.")
+
+        first, _ = self.run_record("batch", [holding("a")])
+        out = Keyed()
+        Runner(self.store, first["id"], out, lambda: None).step()
+        second, _ = self.run_record("batch", [holding("a", "Theo"), holding("b")])
+        with self.assertRaisesRegex(ValueError, "closed"):
+            Runner(self.store, second["id"], Closed(), lambda: None).step()
+        self.assertEqual(
+            [
+                item["request"]
+                for item in self.store.record(second["id"])["batches"][0]["items"]
+            ],
+            ["a", "b"],
+        )
+        out.ended = True
+        for job, provider in ((first, out), (second, Keyed())):
+            provider.ended = True
+            for _pass in range(2):
+                Runner(self.store, job["id"], provider, lambda: None).step()
+        current = self.store.record(second["id"])
+        self.assertEqual(
+            [item["request"] for item in current["batches"][0]["items"]], ["b"]
+        )
+        self.assertEqual(
+            (current["status"], {row["state"] for row in current["states"].values()}),
+            ("complete", {"accepted"}),
+        )
+
     def test_a_run_whose_game_changed_sends_nothing_and_holds_back_nothing(self):
         # Approval leaves comparing the compiled requests to the worker, so a
         # run whose game changed since its estimate sends nothing. Its
