@@ -1838,6 +1838,11 @@
       await frames(8);
     }
     if (!isScene(target)) {
+      // A screen opened by force keeps the map beneath it, as one the
+      // player opens does: the map starts with no scene beneath, and
+      // leaving a screen with nothing beneath quits the game.
+      if (target !== "Scene_Map" && !SceneManager._stack.length)
+        SceneManager._stack.push(Scene_Map);
       SceneManager.goto(window[target]);
       await settle();
     }
