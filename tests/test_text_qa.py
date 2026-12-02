@@ -794,3 +794,184 @@ class TextQATests(unittest.TestCase):
                         break
                     threading.Event().wait(0.01)
             self.assertEqual(size["focuses"]["dialogue"], {"lines": 1, "scenes": 1})
+
+    def test_writes_after_qa_keep_the_corrections_the_game_holds(self):
+        # Text QA's apply writes its corrections into the game's files alone,
+        # and a later write of the translation, such as Assistant-led's
+        # injection run again, wrote over them: every correction reverted
+        # (the user's Alvatia run, 2026-12-02). Guided's Apply did the same.
+        import shutil
+        from types import ModuleType
+
+        from dazedtl.compatibility import text
+        from dazedtl.compatibility.translation import TranslationEngine
+        from dazedtl.translation import publication
+        from util.qa import schema
+        from util.qa.apply import _render_json_like, carry, correction_map
+        from util.qa.fitting import _operation_writes
+        from util.qa.records import _set_pointer
+        from util.rpgmaker_qa_manifest import build_manifest
+
+        from tests.engine import replaced_modules
+
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            game = root / "game"
+            shutil.copytree(Path(__file__).parent / "fixtures/mz-game", game)
+            output = game / "data/Map001.json"
+            original = root / "original/Map001.json"
+            original.parent.mkdir()
+            shutil.copyfile(output, original)
+            engine = TranslationEngine.__new__(TranslationEngine)
+            engine.profile = root / "profile"
+            staged = game / WORK / "work/staged/Map001.json"
+            staged.parent.mkdir(parents=True)
+            said = "They say a wand sleeps deep in the forest."
+
+            def write(wand, corrections=None):
+                # The injector stages the run's results over the original.
+                document = json.loads(original.read_text(encoding="utf-8"))
+                rows = document["events"][1]["pages"][0]["list"]
+                rows[1]["parameters"][0] = "Oh, Mika. Thank you for coming."
+                rows[2]["parameters"][0] = wand
+                rows[8]["parameters"][0] = "I'm counting on you."
+                staged.write_text(json.dumps(document, ensure_ascii=False), "utf-8")
+                return engine.write_rpgmaker(
+                    game, original, staged, output, corrections
+                )
+
+            def wand():
+                rows = json.loads(output.read_text(encoding="utf-8"))["events"][1]
+                return rows["pages"][0]["list"][2]["parameters"][0]
+
+            write(said)
+            # Guided's Apply of that output, with the game's workspace in
+            # *folder*, which holds its Text QA tasks in either method.
+            folder = root / "workspace/engine/workflows/native"
+            translated = folder / "translated/Map001.json"
+            translated.parent.mkdir(parents=True)
+            translated.write_bytes(output.read_bytes())
+            actions = ModuleType("desktop.backend.workflow_actions")
+            actions.validate_plan = lambda _plan: None
+
+            def apply():
+                plan = {
+                    "project": {
+                        "source": str(game),
+                        "data": str(game / "data"),
+                        "engine": "MVMZ",
+                    },
+                    "folder": str(folder),
+                    "action": "export_selected",
+                    "options": {"files": ["Map001.json"]},
+                }
+                with replaced_modules({actions.__name__: actions}):
+                    [row] = text.prepare_publication(plan)["publication"]
+                publication.publish(folder, game, plan["publication"])
+                return row
+
+            apply()
+            # A finished QA task whose finding corrects that line.
+            task = folder / "text-qa/game/task"
+            inventory = build_manifest(game / "data", "release")
+            [line] = [row for row in inventory["records"] if "wand" in row["live"]]
+            corrected = "Word is a wand sleeps deep in the forest."
+            finding = {
+                "id": "QA-0001",
+                "source": line["source"],
+                "current": line["live"],
+                "correction": "Oh, Mika. Thank you for coming.\n" + corrected,
+                "target_identities": [line["identity"]],
+            }
+            for name, value in (
+                ("inventory.json", inventory),
+                (
+                    "task.json",
+                    {
+                        "schema": schema.TASK_SCHEMA,
+                        "rules_version": schema.QA_RULES_VERSION,
+                        "manifest_sha256": inventory["content_sha256"],
+                        "game_root": str(game),
+                        "data_root": str(game / "data"),
+                    },
+                ),
+                (
+                    "checkpoint.json",
+                    {"schema": schema.CHECKPOINT_SCHEMA, "stage": "complete"},
+                ),
+                ("findings.json", {"findings": [finding]}),
+            ):
+                path = task / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(json.dumps(value, ensure_ascii=False), "utf-8")
+
+            def batch(kind):
+                """Writes the finding into the game, or puts its line back,
+                as Text QA's apply and undo do, in a batch made before
+                batches kept their corrections."""
+                raw = output.read_bytes()
+                document = json.loads(raw)
+                for operation in correction_map(
+                    task, ["QA-0001"], undo=kind == "qa_undo"
+                )["operations"]:
+                    for pointer, value in _operation_writes(document, operation):
+                        _set_pointer(document, pointer, value)
+                plan = publication.freeze(
+                    folder,
+                    game,
+                    {"data/Map001.json": _render_json_like(raw, document)},
+                    kind,
+                    task=str(task),
+                    findings=["QA-0001"],
+                )
+                publication.publish(folder, game, plan)
+
+            batch("qa_apply")
+            self.assertEqual(wand(), corrected)
+            # Guided's Apply of other lines' new text keeps it, and warns of
+            # no later edit, since the correction it keeps is none.
+            raw = translated.read_bytes()
+            document = json.loads(raw)
+            document["events"][1]["pages"][0]["list"][8]["parameters"][0] = "Go!"
+            translated.write_bytes(_render_json_like(raw, document))
+            row = apply()
+            self.assertEqual((wand(), row["later_edits"]), (corrected, False))
+            # Applied again, it leaves the file as it is.
+            row = apply()
+            self.assertEqual(
+                (wand(), row["before"], row["later_edits"]),
+                (corrected, row["after"], False),
+            )
+            # So does the injection run again.
+            kept = write(said, text.qa_corrections(folder))
+            self.assertEqual((wand(), kept.get("text_qa_kept")), (corrected, 1))
+            # The batch's corrections, read from its task, are kept beside
+            # it; a damaged record is read from the task again.
+            [saved] = (folder / "text-publications").glob("*/corrections.json")
+            saved.write_text('{"version": 1, "rules": 5}', "utf-8")
+            self.assertEqual(len(text.qa_corrections(folder)["Map001.json"]), 1)
+            # A correction undone in the game stays out.
+            batch("qa_undo")
+            write(said, text.qa_corrections(folder))
+            self.assertEqual(wand(), said)
+            # A translation changed since is written as it is, and QA reads
+            # the game as changed.
+            batch("qa_apply")
+            changed = write("A wand rests there.", text.qa_corrections(folder))
+            self.assertEqual(
+                (wand(), "text_qa_kept" in changed), ("A wand rests there.", False)
+            )
+            # So is the same English of a source changed since, as a game
+            # update's rebase writes it.
+            write(said)
+            written = json.loads(output.read_text(encoding="utf-8"))
+            batch("qa_apply")
+            written["events"][1]["pages"][0]["list"][1]["_original"] = "杖だ。"
+            self.assertEqual(
+                carry(
+                    written,
+                    json.loads(output.read_text(encoding="utf-8")),
+                    text.qa_corrections(folder)["Map001.json"],
+                ),
+                [],
+            )

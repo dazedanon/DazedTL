@@ -395,16 +395,29 @@ class Translation:
         )
 
     def idle(self, identity, kind=None):
+        """Refuses work that waits for what holds the project: its runs and
+        operations, and the app's Guided runs and tool actions. With *kind*
+        "operation", work that leaves every run's inputs alone, such as a
+        progress report or the Images steps, waits only for operations,
+        which write the game. Its own words never ask to pause or stop a
+        run, which may be paid work an assistant would cancel: the asker
+        waits. A running comparison is named as compare.running says."""
         if self.jobs.running(identity, kind):
             raise ValueError(
-                "Pause this project's active operation before changing its inputs."
+                "This waits for this project's translation run to end."
+                " Try again once it has ended."
+                if kind is None and self.jobs.running(identity, "translation")
+                else "This waits for this project's current operation to end."
+                " Try again once it has ended."
             )
-        if self.settings.adapter.running():
+        adapter = self.settings.adapter
+        if (adapter.operations if kind == "operation" else adapter).running():
             from dazedtl.compatibility.compare import running
 
             raise ValueError(
-                running(self.settings.adapter.operations, self.projects)
-                or "Finish or pause the existing phased run before changing project inputs."
+                running(adapter.operations, self.projects)
+                or "This waits for DazedTL's current Guided run or tool action to"
+                " end. Try again once it has ended."
             )
 
     def draft_path(self, identity):
@@ -1961,21 +1974,7 @@ class Translation:
             raise ValueError(
                 "Line IDs repeat across this run's requests. Read each request's result instead."
             )
-        # Guidance may change after translating; the lines the IDs name may not.
-        guidance = set(run_compiler.guidance_inputs(plan["source"]))
-        sources = {
-            path: value
-            for path, value in plan["evidence"].items()
-            if path not in guidance and path != plan["input_path"]
-        }
-        try:
-            if sources:
-                verify_evidence(plan["source"], sources)
-            self.engine.verify_bindings(plan["source"], plan["original_bindings"])
-        except ValueError:
-            raise ValueError(
-                "The extracted lines changed since this run was organized. Organize them again; unchanged requests keep their translations."
-            ) from None
+        run_compiler.verify_lines(self.engine, plan)
         saved = Results(plan["source"])
         quotes = run_quotes(plan)
         translations, missing, reopened = {}, {}, False

@@ -49,8 +49,9 @@ export function PublicationContent({
           <p>
             Fully overwrite these game files with the selected saved
             translations, wrapping any line too wide for the Line widths.
-            Existing game edits will be replaced. Working copies and saved runs
-            are retained.
+            Existing game edits will be replaced, but Text QA&apos;s corrections
+            stay on lines whose translation is unchanged. Working copies and
+            saved runs are retained.
           </p>
           {!!preview.options.run_id && (
             <p>

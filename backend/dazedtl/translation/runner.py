@@ -105,6 +105,10 @@ class JobRetries:
         self.job.setdefault("refusal_retries", {})[identity] = params
 
 
+class Changed(ValueError):
+    """The game changed since the user approved the run (Runner.changed)."""
+
+
 class Runner:
     def __init__(
         self, store, identity, provider, validate_current, checkpoint=lambda: None
@@ -143,8 +147,9 @@ class Runner:
         self.several = (
             bool(self.token_limit) and self.plan.get("batch_chunks") == CHUNK_POLICY
         )
-        # Whether this pass checked the game before sending a chunk (submit).
-        self.checked = False
+        # Why the game no longer matches the approved plan, "" while it does,
+        # or None before this pass checked (changed).
+        self.checked = None
         self.saved = time.monotonic()
         # Sums of request_usage, kept as rows change; see record_usage.
         self.request_totals = None
@@ -585,11 +590,12 @@ class Runner:
                 if held:
                     break
                 if not self.submit(chunk):
-                    if self.several and chunk["state"] in {
-                        "queued",
-                        "rejected",
-                        "submitting",
-                    }:
+                    # Queued for room, or sending stopped (halt), the chunks
+                    # sent before it are still collected.
+                    if self.several and (
+                        chunk["state"] in {"queued", "rejected", "submitting"}
+                        or STOPPED_SENDING in self.job
+                    ):
                         if chunk["state"] == "queued":
                             waiting = self.job["message"]
                         break
@@ -635,7 +641,8 @@ class Runner:
                         raise ValueError(
                             "Stopped before submitting a clarification Batch."
                         )
-                    self.validate_current()
+                    if changed := self.changed():
+                        raise Changed(changed)
                     yield
 
                 from dazedtl.compatibility.batch_window import (
@@ -648,7 +655,8 @@ class Runner:
                     # The window reads this record, which must show its
                     # ended job before a clarification asks for room.
                     self.save()
-                retried = advance(
+                clarify = partial(
+                    advance,
                     self.folder,
                     chunk["id"],
                     {
@@ -674,6 +682,27 @@ class Runner:
                         for item in chunk["items"]
                     },
                 )
+                # A game changed since its approval sends no clarification
+                # still unsent, which fails, and waits for no room for it,
+                # while the job's responses and any clarification already
+                # sent are still collected and saved; it starts none either.
+                # Checking the game takes a while, so a poll checks it only
+                # while a clarification may still be unsent (its outline, or
+                # none yet after an interruption).
+                unsent = journaled and any(
+                    batch["state"] == "pending"
+                    for batch in chunk.get("clarification_batches")
+                    or [{"state": "pending"}]
+                )
+                try:
+                    retried = clarify(allow_submit=not (unsent and self.changed()))
+                except Changed:
+                    retried = {
+                        "ready": True,
+                        "responses": responses,
+                        "usage": usage,
+                        "batches": [],
+                    }
                 # The journal keeps the clarified payloads and responses, and
                 # this record is saved on every poll, so it keeps an outline.
                 chunk["clarification_batches"] = [
@@ -808,6 +837,21 @@ class Runner:
         else:
             self.save("failed", message)
 
+    def changed(self):
+        """Why the game no longer matches what the user approved, or "" while
+        it does (validate_current), checked once a pass, for the Batches it
+        sends. A Batch run whose game changed sends nothing more, but still
+        collects and saves what it sent (halt): a receipt is bound to its
+        request, and the next organize keeps each line whose unit is
+        unchanged (unit_results)."""
+        if self.checked is None:
+            try:
+                self.validate_current()
+                self.checked = ""
+            except ValueError as exc:
+                self.checked = str(exc)
+        return self.checked
+
     def room(self, chunk):
         """Whether the provider's Batch window has room for the chunk now,
         held while it is sent; runs frozen before RUN_POLICY never wait."""
@@ -829,18 +873,15 @@ class Runner:
         # A connection that cannot create the Batch refuses before the chunk
         # is recorded as maybe sent, so it stays unsent.
         self.provider.check_submit()
+        # Checking the game takes a while on a big one, so it runs outside
+        # the window's lock, which other runs wait on; a run whose game
+        # changed waits for no room it would not use.
+        if changed := self.changed():
+            self.halt(changed)
+            return False
         with self.room(chunk) as available:
-            pass
-        if available:
-            # Checking the game takes a while on a big one, so it runs
-            # outside the window's lock, which other runs wait on, and once
-            # for the chunks one pass sends.
-            if not self.checked:
-                self.validate_current()
-                self.checked = True
-            with self.room(chunk) as available:
-                if available:
-                    return self.send(chunk)
+            if available:
+                return self.send(chunk)
         chunk["state"] = "queued"
         self.save("waiting", "Waiting for available Batch token capacity.")
         return False

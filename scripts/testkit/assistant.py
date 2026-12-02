@@ -1317,6 +1317,11 @@ class Assistant:
                 if line is None:
                     return done | {"interrupted": start["phase"]}
             if phase == "translation":
+                run = self.helper("run", "--run", reply["run_id"])
+                if run.get("mode") != "agent":
+                    # The user's API connection translates; the orchestrator
+                    # would wait for the run, where the scenario takes over.
+                    return done | {"run": run}
                 self.translate(self.left, phase=False)
                 if self.left == 0:
                     return done

@@ -3413,18 +3413,70 @@ export const scenarios = {
   },
   images: {
     description:
-      "An Assistant-led project on the many-images game its orchestrator runs, whose images worker, started beside the translation, indexes and investigates the images and recommends the 40 with lettering.",
+      "An Assistant-led project on the many-images game its orchestrator runs on an API Batch the user approved and the stand-in holds, whose images worker, started beside that Batch, indexes and investigates the images and recommends the 40 with lettering while the Batch waits.",
     game: "many-images",
     steps: () => [
       assistantLed[0],
+      [
+        "Connect the OpenAI preset, which reaches the stand-in, and choose API Batch",
+        async ({ page }) => {
+          await connect(page, "", "openai");
+          const { project } = (await page.call("workspace_snapshot"))
+            .application;
+          const current = await page.call("translation_state", {
+            project_id: project.id,
+          });
+          await page.call("translation_save", {
+            project_id: project.id,
+            revision: current.revision,
+            values: { ...current.options, mode: "batch" },
+          });
+          await page.call("translation_prepare", { project_id: project.id });
+        },
+      ],
       orchestratedSetup,
       [
-        "The images worker, started beside the translation, indexes and investigates the images",
+        "The extraction worker organizes the text into an API Batch estimate, which the user approves on Progress; the stand-in holds the Batch",
+        async ({ page, state }) => {
+          const { phases } = await orchestrator(
+            page,
+            state,
+            "--until",
+            "translation",
+            "--complete",
+          );
+          if (named(phases).join() !== "extraction,translation")
+            throw new Error(`orchestrate named ${named(phases).join(", ")}.`);
+          const modeFile = path.join(state.work, "provider/mode.json");
+          const mode = fs.existsSync(modeFile)
+            ? JSON.parse(fs.readFileSync(modeFile, "utf8"))
+            : {};
+          fs.writeFileSync(modeFile, JSON.stringify({ ...mode, hold: true }));
+          await openProgress(page);
+          await page.click("Approve and submit Batch");
+          state.held = await until(
+            "the Batch to wait at the provider",
+            async () => {
+              const job = await batchRun(page);
+              return job?.batches?.[0]?.state === "submitted" && job;
+            },
+            2 * 60_000,
+          );
+        },
+      ],
+      [
+        "The images worker, started beside the held Batch, indexes and investigates the images, and the Batch still waits",
         async ({ page, state }) => {
           const { said } = await orchestrator(page, state, "--requests", "0");
           if (!said.images?.length)
             throw new Error("orchestrate started no images worker.");
           console.log(`  Images: ${said.images.join(", ")}`);
+          const job = await batchRun(page);
+          if (
+            job.id !== state.held.id ||
+            !["running", "waiting"].includes(job.status)
+          )
+            throw new Error(`The held Batch ${job.id}: ${job.status}.`);
         },
       ],
     ],

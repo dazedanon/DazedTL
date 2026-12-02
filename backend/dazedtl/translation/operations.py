@@ -427,6 +427,12 @@ def _execute(engine, workspace, job, plan, stopped, progress, resources):
             original = project_path(root, arguments["source"])
         else:
             original = project_path(source, arguments["source"])
+        from dazedtl.compatibility.text import qa_corrections
+        from dazedtl.projects.location import guided_folder
+
+        # The staged text holds none of Text QA's corrections, which the
+        # write keeps where the game holds them.
+        corrections = qa_corrections(guided_folder(workspace, job["project_id"]))
         if action == "rebase_rpgmaker":
             result = engine.rebase_rpgmaker(
                 source,
@@ -434,9 +440,12 @@ def _execute(engine, workspace, job, plan, stopped, progress, resources):
                 staged,
                 output,
                 arguments.get("expected_original_commit"),
+                corrections,
             )
         else:
-            result = engine.write_rpgmaker(source, original, staged, output)
+            result = engine.write_rpgmaker(
+                source, original, staged, output, corrections
+            )
         outdate_patch(state)
     elif action == "checkpoint":
         # Every write DazedTL makes is its own checkpoint; an assistant saves

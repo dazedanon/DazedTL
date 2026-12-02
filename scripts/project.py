@@ -718,6 +718,7 @@ def main():
             name,
             help={
                 "start": "Resume a run the user approved in DazedTL",
+                "stop": "Stop a run, only when the user asks you to: a step that waits for a run goes on once it ends",
                 "results": "Write the run's accepted translations by line ID to a file for injection; replies with counts only",
                 "decline": "Assistant only: set aside a request you won't translate so another model can finish it",
                 "brief": "Assistant-led: with --phase, a phase's steps for its worker; with --run, an Assistant "
