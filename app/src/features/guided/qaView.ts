@@ -22,12 +22,18 @@ export type QaPhase =
   | "outdated"
   | "blocked";
 
-export function qaPhase(qa: QaState): QaPhase {
+/**
+ * Where a Text QA task stands, by the chain `qa --status` follows (_step in
+ * text_qa.py). An Assistant-led game's applied task outdates once its text
+ * changes, as by a line translated again, since its assistant reviews the
+ * new text; Guided's stays applied, as the user's later edits are expected.
+ */
+export function qaPhase(qa: QaState, assistantLed = false): QaPhase {
   // A prepared task the app can't read still holds QA's place.
   if (qa.unreadable) return "blocked";
   if (!qa.task) return "not_started";
   // Applying changes the text QA checked; later edits are expected.
-  if (qa.applied) return "applied";
+  if (qa.applied && (qa.current || !assistantLed)) return "applied";
   if (!qa.current) return "outdated";
   if (qa.status.stage !== "complete") return "running";
   if (qa.questions.some((row) => !row.choice)) return "questions";

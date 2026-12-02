@@ -61,6 +61,7 @@ export function TextQaWork({
   qa,
   playtest,
   waiting,
+  assistantLed = false,
   disabled,
   feedback,
   applyFailed,
@@ -76,6 +77,8 @@ export function TextQaWork({
   playtest?: PlaytestState | null;
   /** The task went to an assistant that has not started on it yet. */
   waiting: boolean;
+  /** The task is an Assistant-led game's (qaPhase). */
+  assistantLed?: boolean;
   disabled: boolean;
   feedback: Feedback;
   applyFailed: string;
@@ -94,7 +97,7 @@ export function TextQaWork({
   /** Work that runs with QA, such as the playtest, right after its panel. */
   beside?: ReactNode;
 }) {
-  const phase = qaPhase(qa);
+  const phase = qaPhase(qa, assistantLed);
   // Once applied, only a proposal the user chose went into the game.
   const questions = qa.applied
     ? qa.questions.filter((row) => row.choice === "use")

@@ -847,6 +847,47 @@ class TextQATests(unittest.TestCase):
             self.assertEqual(service.unfinished("project"), "")
             self.assertEqual(service.outside_saved("project"), {**outside, "open": 0})
 
+    def test_assistant_led_qa_is_unfinished_while_its_task_is_stale_or_in_review(
+        self,
+    ):
+        # A line translated again after Text QA's apply replaced its
+        # correction, and qa --status still said to report the qa phase
+        # complete, which the report then took (assistant-released,
+        # 2026-12-02); so did a report while the review was still running.
+        with TemporaryDirectory() as folder:
+            qa = {
+                "task": str(Path(folder) / "task"),
+                "current": False,
+                "applied": True,
+                "message": "The game text changed since this QA task was prepared.",
+                "findings": [{"id": "QA-0001", "state": "applied"}],
+                "questions": [],
+                "status": {"stage": "complete"},
+            }
+            guided, _calls = fake_guided(folder, qa, method="len")
+            service = TextQA(guided)  # type: ignore[arg-type]
+            stale = qa["message"] + " Run qa --prepare."
+            self.assertEqual(service.run("project", "status")["next"], stale)
+            self.assertEqual(
+                service.unfinished("project"),
+                "Text QA's review isn't finished, so the qa phase isn't complete: "
+                + stale,
+            )
+            # The orchestrator prepares the review again.
+            self.assertEqual(service.review_step("project")["step"], "prepare")
+            # A review still running holds the report too.
+            qa.update(current=True, applied=False, status={"stage": "deep"})
+            self.assertIn("Review with the task README", service.unfinished("project"))
+            # A current, applied task is finished.
+            qa.update(applied=True, status={"stage": "complete"})
+            self.assertEqual(service.unfinished("project"), "")
+            # Guided's applied task stands through later edits.
+            guided, _calls = fake_guided(folder, {**qa, "current": False}, "guided")
+            self.assertEqual(
+                TextQA(guided).run("project", "status")["next"],  # type: ignore[arg-type]
+                "Findings are applied; report the qa phase complete.",
+            )
+
     def test_size_counts_what_each_focus_reviews_from_either_source(self):
         # Neither method said how much of the game a review reads before it
         # started, though a full review of a big game takes much of an
