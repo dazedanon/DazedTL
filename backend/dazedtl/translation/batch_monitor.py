@@ -108,10 +108,17 @@ class BatchMonitor:
                 or not set(other.get("files", [])) & set(job.get("files", []))
             ):
                 continue
-            other_plan = self.backend.saved_run_configuration(other_id)
-            if (other_plan.get("workflow") or {}).get("id") == (
-                plan.get("workflow") or {}
-            ).get("id"):
+            other_workflow = (
+                self.backend.saved_run_configuration(other_id).get("workflow") or {}
+            )
+            workflow = plan.get("workflow") or {}
+            # Phases translate different text of the same files, such as a
+            # map's dialogue and its variables; a plan saved without its
+            # phase may hold any.
+            phases = {other_workflow.get("phase"), workflow.get("phase")}
+            if other_workflow.get("id") == workflow.get("id") and (
+                len(phases) == 1 or None in phases
+            ):
                 return True
         return False
 

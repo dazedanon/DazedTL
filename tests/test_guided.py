@@ -3459,6 +3459,14 @@ class GuidedTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "newer approved run owns"):
             self.guided.resume(self.identity, "approved-live")
         self.backend.manual.resume.assert_not_called()
+        # Another phase translates other text of the same files.
+        self.backend.saved_run_configuration = lambda identity: {
+            "workflow": {
+                "id": self.native["id"],
+                "phase": "variables" if identity == "newer" else "dialogue",
+            }
+        }
+        self.assertIs(self.guided.resume(self.identity, "approved-live"), resumable)
         self.backend.manual.jobs.pop(newer["id"])
         self.backend.manual.jobs.pop(resumable["id"])
         discarded = []

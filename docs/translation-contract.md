@@ -59,13 +59,13 @@ The file is an object with `version` 1 and `units`, a list in play order:
 | field | A section.key template from data/translation_contexts.json that applies to the whole scene, such as database.item. |
 | tokens, max_lines, max_characters | Protected literal strings present in the source, and layout bounds. |
 
-- Speakers come only from the engine's own evidence, such as nameplates and face or speaker codes: never inherit the previous speaker or infer identity or gender from speech style, and leave unknown speakers unknown.
-- Keep nameplate text apart from speaker labels, and don't deduplicate lines by their Japanese.
-- Move game text only with scripts, never by pasting or retyping it.
+- Speakers come only from the engine's evidence, such as nameplates and face or speaker codes: never inherit the previous speaker or infer identity or gender from speech style, and leave unknown speakers unknown.
+- Keep nameplate text apart from speaker labels, and don't deduplicate lines by Japanese.
+- Move game text only with scripts, never by pasting or retyping.
 
 `organize --input <units file>` packs whole scenes of one group and field into requests, compiles and prices them, and replies with counts only; add `--complete` once the units cover the [census](#census-and-scope).
 
-- A request holds at most the model's entries per request and 8,000 source characters in the API modes, or 250 lines and 12,000 characters in Assistant only.
+- A request holds at most the model's entries per request and 8,000 source characters in API modes, or 250 lines and 12,000 characters in Assistant only.
   In API modes a scene over 10 lines gets its own request; a larger one splits.
 - Each request carries up to 8 lines before it in its group as context, across scenes except field tables.
   `--resend-cold` translates again each line a request sent without them, except corrected and imported lines (`cold` in [unit_results](../backend/dazedtl/translation/unit_results.py)).
@@ -121,7 +121,7 @@ A plan written by hand compiles the same way with `compile --input`, `plan-forma
 - Accepted records live under `.dazedtl/len-method/work/accepted`, with their correction history; one checked under older refusal rules is read again under current ones.
 - `results --run ID` writes the run's translations by line ID to `.dazedtl/len-method/work/results/ID.json`, with the cleanup and automatic lint fixes Guided gives every line, while the accepted record keeps each translation as accepted.
 - For MV/MZ, `write_rpgmaker` writes that export into the game with Guided's punctuation and spacing (`written_message` in [rpgmaker_blocks](../backend/dazedtl/engine/util/rpgmaker_blocks.py)), and refuses once the extracted lines it was organized from change.
-- The app's progress export is a derived view, never a replacement for an engine's extraction or injection data.
+- The app's progress export is a derived view, never an engine's extraction or injection data.
 
 ## Declined requests
 
@@ -142,6 +142,7 @@ Progress then offers the user an API estimate or a prompt for another assistant 
 - Results missing from a finished OpenRouter Batch wait for Retry collection, never sent again, and downloaded results outlive OpenRouter's copy.
 - An uncertain request is never sent again automatically: attach its Batch job with `attach-batch`, or check a Live call at the provider, then `resolve-uncertain --retry-reviewed` frees what remains for a new quote.
 - No estimate quotes a line another run owes ([owed](../backend/dazedtl/translation/jobs.py)); resume or cancel it first.
+  Runs skip lines translated after their quote ([settled](../backend/dazedtl/translation/unit_results.py)).
 
 ## Translation files
 
