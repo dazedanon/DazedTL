@@ -398,11 +398,14 @@ class WorkflowTests(unittest.TestCase):
             {"run": run, "summary": result["summary"]} if "summary" in result else run
         )
 
-    def set_aside(self):
-        """Sets aside the approved runs the tests' disabled providers never
-        started, as an import of translations does (RunStore.retire), so the
-        next estimate may quote their lines (RunStore.owed)."""
-        self.service.jobs.store.retire(self.identity)
+    def cancel_unsent(self):
+        """Cancels the approved runs the tests' disabled providers never
+        started, as their Cancel unsent requests button does (held_back), so
+        the next estimate may quote their lines (RunStore.owed)."""
+        store = self.service.jobs.store
+        for job in store.list(self.identity):
+            if store.view(job)["held_back"]:
+                self.service.stop(self.identity, job["id"], True)
 
     def test_agent_receipt_review_and_mode_switch_keep_the_same_saved_work(self):
         raw = read_json(self.game / self.plan_path)
@@ -1692,6 +1695,43 @@ class WorkflowTests(unittest.TestCase):
         ):
             self.service.validate_current(self.identity, frozen, index=0)
 
+    def test_a_reviewed_uncertain_live_request_frees_the_rest_for_a_new_quote(
+        self,
+    ):
+        # Its review asks for a new quote for the remaining work, which the
+        # requests the run never sent would refuse (owed).
+        from dazedtl.translation.runner import Runner
+
+        self.projects.choose_method(self.identity, "len")
+        selected = self.project.read()
+        self.service.save(
+            self.identity, selected["revision"], {**selected["options"], "mode": "live"}
+        )
+        raw = read_json(self.game / self.plan_path)
+        raw["batches"].append(
+            {**raw["batches"][0], "id": "later", "sources": {"later": "いいえ。"}}
+        )
+        raw["batches"][1].update(kinds={"later": "dialogue"}, speakers={"later": None})
+        write_json(self.game / self.plan_path, raw)
+        run = self.prepared(self.service.compile(self.identity, self.plan_path))
+        with self.assertRaisesRegex(ValueError, "Provider execution is disabled"):
+            self.service.start(self.identity, run["id"], run["approval_token"])
+        store = self.service.jobs.store
+
+        class Provider:
+            def live(self, _params):
+                raise TimeoutError
+
+        Runner(store, run["id"], Provider(), lambda: None).step()
+        job, plan = store.load(run["id"])
+        first = plan["requests"][0]
+        self.assertEqual(job["states"][first["id"]]["state"], "uncertain")
+        self.assertIn("pending", {row["state"] for row in job["states"].values()})
+        self.service.resolve_uncertain(
+            self.identity, run["id"], first["id"], first["fingerprint"], True
+        )
+        store.overlapping(self.identity, plan["requests"])
+
     def test_a_paid_run_never_waits_for_a_launch_check(self):
         # The user: translation should not be held back by this check.
         self.projects.choose_method(self.identity, "len")
@@ -1725,7 +1765,7 @@ class WorkflowTests(unittest.TestCase):
             launch = self.service.state(self.identity)["launch"]
             check_response("translation_launch_check", {"launch": launch})
             seen.append([(row["step"], row["state"]) for row in launch["steps"]])
-            self.set_aside()
+            self.cancel_unsent()
         self.assertEqual(
             seen,
             [
@@ -2302,7 +2342,7 @@ class WorkflowTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Provider execution is disabled"):
             self.service.start(self.identity, live["id"], shown["approval_token"])
         self.assertEqual(frozen_batch(configured(live["id"])), (None, True))
-        self.set_aside()
+        self.cancel_unsent()
 
         # A new Live quote freezes Batch as not read yet, as it does for a
         # model whose Batch endpoints weren't read, and the check prices its
@@ -2373,7 +2413,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(
             {row["params"]["model"] for row in plan["requests"]}, {"half-price"}
         )
-        self.set_aside()
+        self.cancel_unsent()
         # Redoing an estimate GPT-5.6 can't price repeats its preparation.
         run = self.prepared(self.service.compile(self.identity, self.plan_path))
         connection["model"] = "gpt-5.6-terra"
@@ -2449,7 +2489,7 @@ class WorkflowTests(unittest.TestCase):
         job, _plan = store.load(run["id"])
         self.assertTrue(store.authorized(job))
         self.assertEqual(job["quote"], shown["quote"])
-        self.set_aside()
+        self.cancel_unsent()
         # Claude counts with each model's own tokenizer and keeps no counts
         # of its cached instructions, so its quote reads outdated instead.
         self.settings_data["connections"][0]["protocol"] = "anthropic"

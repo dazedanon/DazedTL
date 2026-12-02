@@ -18,7 +18,7 @@ from dazedtl.storage import write_json
 
 from .batch_refusals import advance, outline, started
 from .files import digest, read_json
-from .jobs import FAILED_VALIDATION, finished_message, unsaved_message
+from .jobs import FAILED_VALIDATION, finished_message, unsaved_message, withdraw
 from .organize import DELIVERED, delivered, holders
 from .refusals import (
     MESSAGE as REFUSAL_MESSAGE,
@@ -51,6 +51,10 @@ SHARED_PAYLOADS = "shared-payloads-v1"
 # ends with it once the chunks sent before it ended, and a Resume of that
 # failed run sends the rest, as it does for a run sending one at a time.
 STOPPED_SENDING = "stopped_sending"
+# Why an earlier worker of the run stopped sending as its game no longer
+# matched the approval; a Resume that finds it so still gives up what the
+# run has not sent (Runner.unchanged).
+CHANGED = "game_changed"
 # The STOPPED_SENDING of a chunk with requests not saved, which the run says
 # in its requests' words (Runner.stopped); runs halted before it keep their
 # message.
@@ -154,6 +158,8 @@ class Runner:
         # Why the game no longer matches the approved plan, "" while it does,
         # or None before this pass checked (changed).
         self.checked = None
+        # Whether this pass is its worker's first (step).
+        self.first = True
         self.saved = time.monotonic()
         # Sums of request_usage, kept as rows change; see record_usage.
         self.request_totals = None
@@ -163,12 +169,14 @@ class Runner:
             self.job["status"] = status
         if message is not None:
             self.job["message"] = message
-        # A request asking the payload of one that ended without a result is
-        # never sent in this run; the next organize sends it.
+        # A request asking the payload of one that failed is never sent in
+        # this run; the next organize sends it. One whose sender's outcome is
+        # unknown waits, owed (RunStore.owed), for its attached Batch.
         for asker, sender in self.sender.items():
-            if self.job["states"][asker]["state"] == "pending" and self.job["states"][
-                sender
-            ]["state"] in {"failed", "uncertain"}:
+            if (
+                self.job["states"][asker]["state"] == "pending"
+                and self.job["states"][sender]["state"] == "failed"
+            ):
                 row: dict[str, object] = {
                     "state": "failed",
                     "message": f"Not sent: it asks what {sender} asks, which got no translation.",
@@ -455,8 +463,9 @@ class Runner:
                     else "The request outcome is uncertain. It will not be sent again automatically.",
                 }
                 if effort:
-                    # Every request of the run carries the same effort.
-                    self.withdraw(effort)
+                    # Every request of the run carries the same effort, so
+                    # Resume would be refused alike (owed).
+                    withdraw(self.job, effort, self.sender)
                 self.save(
                     "failed" if certain else "uncertain",
                     self.job["states"][identity]["message"],
@@ -882,34 +891,35 @@ class Runner:
                 self.checked = ""
             except ValueError as exc:
                 self.checked = str(exc)
+            self.unchanged(self.checked)
         return self.checked
 
     def current(self):
         """Whether a Live run's game still matches what the user approved
-        (validate_current), checked before each send. Once it does not, the
-        run ends failed and sends nothing more (withdraw)."""
+        (validate_current), checked before each send; once it does not, the
+        run ends failed with why."""
         try:
             self.validate_current()
         except ValueError as exc:
-            self.withdraw(str(exc))
+            self.unchanged(str(exc))
             self.save("failed", str(exc))
             return False
+        self.unchanged("")
         return True
 
-    def withdraw(self, message):
-        """Fails the run's unsent requests with *message* when it stops
-        sending for good, as the game changed since the user approved it or
-        its provider refused the effort every request carries: Resume would
-        be refused alike, and the run's message asks for a new estimate,
-        which may quote their lines only once the run no longer owes them
-        (RunStore.owed). What it sent is still collected, and a request
-        asking another's payload fails with its sender (save)."""
-        for chunk in self.job["batches"]:
-            if not chunk["id"] and chunk["state"] in {"pending", "queued"}:
-                chunk["state"] = "canceled"
-        for identity, row in self.job["states"].items():
-            if row["state"] == "pending" and identity not in self.sender:
-                self.job["states"][identity] = {"state": "failed", "message": message}
+    def unchanged(self, reason):
+        """Notes *reason*, why the game no longer matches the approval, or ""
+        once it does. The worker that first finds it so keeps the requests
+        not sent yet for a Resume once the game matches again, such as after
+        a Git merge is finished; a Resume that finds it so still gives them
+        up (withdraw), since the run's message asks for a new estimate,
+        which may quote their lines only once no run owes them (owed)."""
+        if not reason:
+            self.job.pop(CHANGED, None)
+        elif CHANGED in self.job and self.first:
+            withdraw(self.job, reason, self.sender)
+        else:
+            self.job[CHANGED] = reason
 
     def room(self, chunk):
         """Whether the provider's Batch window has room for the chunk now,
@@ -936,7 +946,6 @@ class Runner:
         # the window's lock, which other runs wait on; a run whose game
         # changed waits for no room it would not use.
         if changed := self.changed():
-            self.withdraw(changed)
             self.halt(changed)
             return False
         with self.room(chunk) as available:
@@ -1082,7 +1091,7 @@ class Runner:
                     }
             chunk.update(state="complete", usage=usage)
             if not cancel:
-                self.withdraw(refused)
+                withdraw(self.job, refused, self.sender)
                 self.halt(refused)
             return None
         return responses, usage
@@ -1103,6 +1112,7 @@ class Runner:
         """One pass of the run. Recovery rebuilds acceptance from the saved
         responses and results after an interruption; a worker that saved
         every change its earlier passes made can skip it."""
+        self.first = recover
         if recover:
             self.recover()
         uncertain = {

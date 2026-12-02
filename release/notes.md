@@ -10,4 +10,5 @@
 - **Assistant-led:** a line whose Japanese holds a stray backslash is accepted, instead of being refused and sent again in every paid run.
 - **Text QA:** Assistant-led no longer reads QA done while text it translated outside the game's data files, such as plugin dialogue files, goes unchecked.
 - **Translation runs:** an API run whose requests failed validation says how many and that the rest are saved, instead of "Review unresolved requests".
-- **Translation runs:** an estimate no longer quotes lines a stopped API run still holds unsent, which resuming that run would pay for again.
+- **Translation runs:** an estimate no longer quotes lines a stopped API run has not sent yet, which resuming it would pay for again.
+- **Translation runs:** a stopped API run, Live and OpenRouter included, can cancel the requests it has not sent, from History.

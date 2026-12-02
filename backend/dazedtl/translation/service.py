@@ -73,7 +73,15 @@ from .helper_command import (
     task_opening,
     windows_note,
 )
-from .jobs import IN_FLIGHT, Jobs, declined_message, finished_message, now
+from .jobs import (
+    IN_FLIGHT,
+    Jobs,
+    declined_message,
+    finished_message,
+    held_back,
+    now,
+    withdraw,
+)
 from .operations import (
     census_stale,
     checkout_issue,
@@ -2130,6 +2138,8 @@ class Translation:
                 "Choose whether to pause locally or cancel the provider batch."
             )
         if cancel_provider:
+            # A worker that ended leaves its run's record as it ended.
+            self.jobs.reconcile()
             job, plan = self.jobs.store.load(run_id, project_id)
             if plan["kind"] != "translation" or job["quote"] is None:
                 raise ValueError("Provider cancellation applies to Batch runs.")
@@ -2138,6 +2148,11 @@ class Translation:
             # An estimate nobody approved sent nothing, whatever its mode.
             if not self.jobs.store.authorized(job):
                 self.jobs.store.discard(job)
+                return self.jobs.store.view(job)
+            # Nothing of it is at the provider, in any mode, so it is
+            # canceled here (give_up), once no worker of it is left.
+            if held_back(job) and job["id"] not in self.jobs.processes:
+                self.jobs.store.give_up(job)
                 return self.jobs.store.view(job)
             if plan["configuration"]["mode"] != "batch":
                 raise ValueError("Provider cancellation applies to Batch runs.")
@@ -3026,6 +3041,8 @@ If you won't translate a request, skip it and go on; it stays declined. Use the 
             "state": "failed",
             "message": "Uncertain outcome reviewed. A new remaining-work quote is required before another attempt.",
         }
+        # The quote that message asks for takes the rest too (owed).
+        withdraw(job, "Not sent: a new remaining-work quote sends it.")
         job.update(
             status="failed",
             message="Outcome reviewed. Compile and approve a new quote for remaining work.",

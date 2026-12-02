@@ -184,12 +184,13 @@ function Workspace({
   const outdated = estimateOutdated(run);
   const finished = run?.status === "complete";
   const working = !!run && ["running", "waiting"].includes(run.status);
-  // A paused or interrupted run resumes: estimating again would send the
-  // lines it still holds a second time. One whose requests may have reached
-  // the provider is checked in History first.
+  // A paused or interrupted run resumes, as does one that stopped with
+  // requests it has not sent: estimating again would send the lines it still
+  // holds a second time. One whose requests may have reached the provider is
+  // checked in History first.
   const resumable =
     !!run?.approved &&
-    ["stopped", "interrupted", "canceled"].includes(run.status);
+    (["stopped", "interrupted"].includes(run.status) || run.held_back);
   const unsure = run?.status === "uncertain";
   // An Assistant notes draft holds up only handing a task to an assistant.
   const contextDraft = draftsRefusal(

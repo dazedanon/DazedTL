@@ -1722,8 +1722,7 @@ class TranslationTests(unittest.TestCase):
     def test_lines_a_run_still_owes_are_not_quoted_again(self):
         # A failed Batch held its later chunk back for Resume, and the quote
         # of what failed, which the prompt asks for, took that chunk's lines
-        # too, so Resuming the run paid for them twice. A request asking the
-        # payload of one still queued went unseen alike.
+        # too, so Resuming the run paid for them twice.
         rule = {"tokens": ["⟦P0⟧"], "max_lines": 1}
 
         def asking(identity, unit):
@@ -1741,8 +1740,11 @@ class TranslationTests(unittest.TestCase):
             def collect(self, _identity, mapping):
                 return {key: {"text": "No."} for key in mapping.values()}, [], {}
 
+        removed = ValueError("Provider rejected the request")
+        removed.status_code = 404
+
         def held(mode="batch", approve=True):
-            """A run whose first chunk failed and whose later one waits."""
+            """A run whose first request failed and whose later one waits."""
             job, plan = self.run_record(mode, [request("first"), asking("later", "b")])
             plan["batch_limits"] = [1, 100000]
             write_json(self.store.folder(job["id"]) / "plan.json", plan)
@@ -1751,12 +1753,13 @@ class TranslationTests(unittest.TestCase):
             if not approve:
                 return job
             self.store.authorize(job)
-            provider = Failing()
+            provider = Failing() if mode == "batch" else LiveProvider(removed)
             provider.ended = True
             Runner(self.store, job["id"], provider, lambda: None).step()
             current = self.store.load(job["id"])[0]
             self.assertEqual(current["status"], "failed")
-            self.assertIn("Resume sends them", current["message"])
+            if mode == "batch":
+                self.assertIn("Resume sends them", current["message"])
             return current
 
         again = [asking("again", "b")]
@@ -1775,6 +1778,35 @@ class TranslationTests(unittest.TestCase):
         self.store.overlapping("project", again)
         held(approve=False)
         self.store.overlapping("project", again)
+        # A Live run whose provider refuses every request has nothing at the
+        # provider, so canceling gives up what it holds back.
+        job = held("live")
+        self.assertTrue(self.store.view(job)["held_back"])
+        with self.assertRaisesRegex(ValueError, "cancel its unsent requests"):
+            self.store.overlapping("project", again)
+        self.store.give_up(job)
+        self.store.overlapping("project", again)
+        provider = LiveProvider()
+        Runner(self.store, job["id"], provider, lambda: None).step()
+        self.assertEqual(provider.calls, 0)
+
+        # Saved before then, a run quoted the held-back lines and is at the
+        # provider; resuming it collects them, and only the held-back run
+        # waits for it.
+        older = held()
+        later, _plan = self.run_record("batch", again)
+        Runner(self.store, later["id"], BatchProvider(), lambda: None).step()
+        later = self.store.load(later["id"])[0]
+        later["status"] = "interrupted"
+        self.store.save(later)
+        manager = Jobs(self.store.workspace, True)
+        self.addCleanup(manager.close)
+        with self.assertRaisesRegex(ValueError, "still in flight"):
+            manager.start(older["id"], "project")
+        self.enterContext(patch.object(tempfile, "tempdir", str(self.root)))
+        with patch("subprocess.Popen") as launch:
+            manager.start(later["id"], "project")
+        launch.assert_called_once()
 
     def test_an_askers_lines_are_owed_while_its_sender_is_out(self):
         # A request asking the payload of one at the provider waits unsent,
@@ -1792,40 +1824,46 @@ class TranslationTests(unittest.TestCase):
                 {"speakers": {unit: "Lili"}},
             )
 
-        copy = asking("copy", "again")
-        rows = [request("scene"), copy]
-        for row in rows:
-            row["params"] = {"model": "fixture", "messages": []}
-        job = self.store.create(
-            "project",
-            {
-                "version": 1,
-                "kind": "translation",
-                "source": str(self.game),
-                "complete": True,
-                "requests": rows,
-                "configuration": {"mode": "batch", "model": "fixture"},
-                "batch_limits": [50, 100000],
-                "shared_payloads": SHARED_PAYLOADS,
-                "askers": {"copy": "scene"},
-            },
-            {"cost": 1},
-        )
-        self.store.authorize(job)
-        Runner(self.store, job["id"], BatchProvider(), lambda: None).step()
-        current = self.store.load(job["id"])[0]
-        self.assertEqual(
-            {key: row["state"] for key, row in current["states"].items()},
-            {"scene": "queued", "copy": "pending"},
-        )
-        with self.assertRaisesRegex(ValueError, "still in flight"):
-            self.store.overlapping("project", [asking("other", "again")])
+        # Its sender at the provider, or of unknown outcome until its Batch
+        # is attached and collected, which answers the asker too.
+        for unit, provider, sender in (
+            ("again", BatchProvider(), "queued"),
+            ("unknown", BatchProvider(TimeoutError()), "uncertain"),
+        ):
+            rows = [request("scene"), asking("copy", unit)]
+            for row in rows:
+                row["params"] = {"model": "fixture", "messages": []}
+            job = self.store.create(
+                "project",
+                {
+                    "version": 1,
+                    "kind": "translation",
+                    "source": str(self.game),
+                    "complete": True,
+                    "requests": rows,
+                    "configuration": {"mode": "batch", "model": "fixture"},
+                    "batch_limits": [50, 100000],
+                    "shared_payloads": SHARED_PAYLOADS,
+                    "askers": {"copy": "scene"},
+                },
+                {"cost": 1},
+            )
+            self.store.authorize(job)
+            Runner(self.store, job["id"], provider, lambda: None).step()
+            current = self.store.load(job["id"])[0]
+            self.assertEqual(
+                {key: row["state"] for key, row in current["states"].items()},
+                {"scene": sender, "copy": "pending"},
+            )
+            with self.assertRaisesRegex(ValueError, "still in flight"):
+                self.store.overlapping("project", [asking("other", unit)])
 
-    def test_a_run_whose_game_changed_sends_and_holds_back_nothing(self):
+    def test_a_run_whose_game_changed_sends_nothing_and_then_gives_it_up(self):
         # Approval leaves comparing the compiled requests to the worker, so a
-        # run whose game changed since its estimate sends nothing. Its
-        # message asks for a new estimate, which lines it held back for
-        # Resume would refuse (overlapping).
+        # run whose game changed since its estimate sends nothing, and keeps
+        # it for a Resume once the game matches again. Its message asks for a
+        # new estimate, which the lines it holds back refuse until a Resume
+        # that finds the game still changed gives them up (owed).
         def stale():
             raise ValueError("Project scope changed.")
 
@@ -1836,20 +1874,35 @@ class TranslationTests(unittest.TestCase):
                 write_json(self.store.folder(job["id"]) / "plan.json", plan)
                 job["plan_sha256"] = digest(plan)
                 self.store.save(job)
+                self.store.authorize(job)
                 provider = LiveProvider() if mode == "live" else BatchProvider()
-                Runner(self.store, job["id"], provider, stale).step()
-                current = self.store.load(job["id"])[0]
-                self.assertEqual(
-                    (current["status"], current["message"]),
-                    ("failed", "Project scope changed."),
-                )
-                self.assertEqual(
-                    {row["state"] for row in current["states"].values()}, {"failed"}
-                )
+                for kept in (True, False):
+                    Runner(self.store, job["id"], provider, stale).step()
+                    current = self.store.load(job["id"])[0]
+                    self.assertEqual(
+                        (current["status"], current["message"]),
+                        ("failed", "Project scope changed."),
+                    )
+                    self.assertEqual(
+                        {row["state"] for row in current["states"].values()},
+                        {"pending" if kept else "failed"},
+                    )
+                    if kept:
+                        with self.assertRaisesRegex(ValueError, "Resume that run"):
+                            self.store.overlapping("project", plan["requests"])
                 self.store.overlapping("project", plan["requests"])
                 # Nor does Resume send them once the game is back.
                 Runner(self.store, job["id"], provider, lambda: None).step()
                 self.assertEqual(provider.calls, 0)
+
+        # A Resume once it matches again sends them.
+        job, _plan = self.run_record("live")
+        provider = LiveProvider()
+        Runner(self.store, job["id"], provider, stale).step()
+        Runner(self.store, job["id"], provider, lambda: None).step()
+        self.assertEqual(
+            (provider.calls, self.store.load(job["id"])[0]["status"]), (1, "complete")
+        )
 
     def test_refusal_clarification_is_bounded_and_retains_both_paid_attempts(self):
         # A refusal in valid JSON used to pass output validation, and so did a

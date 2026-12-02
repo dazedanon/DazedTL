@@ -809,9 +809,9 @@ class BatchWindowTests(unittest.TestCase):
             self.assertEqual(states(failed), ["complete", "rejected", "pending"])
             self.assertEqual(provider.calls, 2)
 
-            # A game changed since the approval stops later sends at once and
-            # for good, though the window has no room yet, while the chunks
-            # sent before it are collected and saved.
+            # A game changed since the approval stops later sends at once,
+            # though the window has no room yet, while the chunks sent before
+            # it are collected and saved.
             changed = "Source or guidance changed."
 
             def stale():
@@ -828,10 +828,7 @@ class BatchWindowTests(unittest.TestCase):
             self.assertEqual((failed["status"], failed["message"]), ("failed", changed))
             self.assertEqual(
                 [row["state"] for row in failed["states"].values()],
-                [*["accepted"] * 4, "failed", "failed"],
-            )
-            self.assertEqual(
-                states(failed), [*["complete"] * 4, "canceled", "canceled"]
+                [*["accepted"] * 4, "pending", "pending"],
             )
             self.assertEqual(provider.calls, 4)
 

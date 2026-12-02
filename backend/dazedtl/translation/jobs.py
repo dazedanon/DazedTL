@@ -106,16 +106,8 @@ def unsaved_message(job, canceled=False, collecting=False):
         row for row in states if row["state"] in {"failed", "declined", "uncertain"}
     ]
     later = (
-        # Manual's own screen resumes no failed run; History does. An
-        # estimate of their lines waits for it (RunStore.owed).
-        [
-            "Later batches have not been submitted. Resume sends them"
-            + (
-                ", under History on the Project page."
-                if job.get("method") == MANUAL
-                else "."
-            )
-        ]
+        # An estimate of their lines waits for it (RunStore.owed).
+        ["Later batches have not been submitted. Resume sends them."]
         if not canceled
         and not collecting
         and any(row["state"] == "pending" for row in states)
@@ -222,6 +214,30 @@ def failed_run(job):
     }
 
 
+def withdraw(job, message, keep=()):
+    """Fails the run's unsent requests with *message*, all but those in
+    *keep*, and cancels its chunks not sent, so no Resume sends them and no
+    run owes their lines any more (RunStore.owed)."""
+    for chunk in job["batches"]:
+        if not chunk["id"] and chunk["state"] in {"pending", "queued"}:
+            chunk["state"] = "canceled"
+    for identity, row in job["states"].items():
+        if row["state"] == "pending" and identity not in keep:
+            job["states"][identity] = {"state": "failed", "message": message}
+
+
+def held_back(job):
+    """Whether the run stopped sending with requests it has not sent, which
+    Resume sends, and none at the provider, so canceling it sends nothing
+    (RunStore.give_up)."""
+    states = [row["state"] for row in job["states"].values()]
+    return (
+        job["status"] not in {"running", "waiting", "complete", "canceled"}
+        and "pending" in states
+        and IN_FLIGHT.isdisjoint(states)
+    )
+
+
 class RunStore:
     def __init__(self, workspace, owner_alive=lambda: True):
         self.workspace = Path(workspace)
@@ -229,6 +245,8 @@ class RunStore:
         self.owner_alive = owner_alive
         self.warnings = []
         self.kept = {}
+        # Each run's request lines, by its plan (lines).
+        self.held = {}
 
     def folder(self, identity):
         if not isinstance(identity, str) or not re.fullmatch(r"[0-9a-f]{32}", identity):
@@ -458,10 +476,16 @@ class RunStore:
         """Cancels the estimate *job*, which nobody approved, so it sent
         nothing: its requests read as canceled before submission and it can
         no longer be approved."""
-        for row in job["states"].values():
-            if row["state"] == "pending":
-                row.update(state="failed", message="Canceled before submission.")
+        withdraw(job, "Canceled before submission.")
         job.update(status="canceled", message=message)
+        self.save(job)
+
+    def give_up(self, job):
+        """Cancels the approved run *job* that holds back requests it never
+        sent (held_back), here, as nothing of it is at the provider: Resume
+        then sends nothing, and an estimate may quote their lines (owed)."""
+        withdraw(job, "Canceled before submission; no request was sent.")
+        job.update(status="canceled", message=unsaved_message(job, canceled=True))
         self.save(job)
 
     def check_settled(self, project_id):
@@ -695,7 +719,9 @@ class RunStore:
             "action": job.get("action"),
             "target": job.get("target"),
             "counts": counts,
-            "approved": self.authorized(job),
+            "approved": (approved := self.authorized(job)),
+            # Cancel gives up what it holds back (give_up).
+            "held_back": approved and held_back(job),
             "app_approved_at": job.get("app_approved_at"),
             "units": sum(job["unit_counts"].values()),
             "accepted_units": sum(
@@ -742,6 +768,26 @@ class RunStore:
             view.update(status="canceled", message=REPLACED)
         return view
 
+    def lines(self, job):
+        """Each request's lines in the run's frozen plan, by request ID, or
+        None when the plan can't be read. They are kept while the record
+        names that plan: every organize and Resume asks for those of each
+        run that owes work (overlapping), and a large game's plan costs far
+        more to read."""
+        kept = self.held.get(job["id"])
+        if kept and kept[0] == job["plan_sha256"]:
+            return kept[1]
+        try:
+            plan = self.plan(self.folder(job["id"]), job)
+        except OSError, ValueError:
+            return None
+        value = {
+            request["id"]: frozenset(request["sources"].items())
+            for request in plan["requests"]
+        }
+        self.held[job["id"]] = (job["plan_sha256"], value)
+        return value
+
     def owed(self, job):
         """The requests whose lines the run still owes, which no other run may
         quote or send (overlapping): those its provider may still answer
@@ -786,14 +832,9 @@ class RunStore:
         def holds(job, owed):
             # Only a run that owes work has its plan read; one that can't be
             # read may hold any line.
-            try:
-                plan = self.plan(self.folder(job["id"]), job)
-            except OSError, ValueError:
-                return True
-            return any(
-                not lines.isdisjoint(request["sources"].items())
-                for request in plan["requests"]
-                if request["id"] in owed
+            held = self.lines(job)
+            return held is None or any(
+                not lines.isdisjoint(held.get(identity, ())) for identity in owed
             )
 
         for job in self.list(project_id):
@@ -807,17 +848,15 @@ class RunStore:
                 and not holds(job, owed)
             ):
                 continue
-            if job["status"] not in {"running", "waiting"} and not any(
-                row["state"] in IN_FLIGHT for row in job["states"].values()
-            ):
-                # It stopped sending; its message says "Later batches have
-                # not been submitted" (unsaved_message).
+            if held_back(job):
+                # Its message says "Later batches have not been submitted"
+                # (unsaved_message).
                 raise ValueError(
                     "Run "
                     + job["id"]
                     + " has not sent some of these lines yet. Resume that run "
-                    "under History on the Project page first, then estimate again "
-                    "what it could not save."
+                    "under History on the Project page first, or cancel its unsent "
+                    "requests there, then estimate again what it could not save."
                 )
             raise ValueError(
                 "Matching work is still in flight or uncertain in run "
@@ -1148,7 +1187,18 @@ class Jobs:
                 raise ValueError(
                     "Review and approve this run's exact estimate before execution."
                 )
-            self.store.overlapping(project_id, plan["requests"], exclude=identity)
+            # Only what it may still send: what it sent is collected whatever
+            # another run owes, and a cancel sends nothing.
+            if not self.store.cancel_requested(identity):
+                self.store.overlapping(
+                    project_id,
+                    [
+                        request
+                        for request in plan["requests"]
+                        if job["states"][request["id"]]["state"] == "pending"
+                    ],
+                    exclude=identity,
+                )
         if job["status"] == "uncertain":
             raise ValueError(
                 "Reconcile the uncertain provider submission before resuming."
