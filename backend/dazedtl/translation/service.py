@@ -399,8 +399,9 @@ class Translation:
         operations, and the app's Guided runs and tool actions. With *kind*
         "operation", work that leaves every run's inputs alone, such as a
         progress report or the Images steps, waits only for operations,
-        which write the game. Its words never ask to pause or stop a run,
-        which may be paid work an assistant would cancel: the asker waits."""
+        which write the game. Its own words never ask to pause or stop a
+        run, which may be paid work an assistant would cancel: the asker
+        waits. A running comparison is named as compare.running says."""
         if self.jobs.running(identity, kind):
             raise ValueError(
                 "This waits for this project's translation run to end."
