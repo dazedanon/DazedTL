@@ -212,14 +212,17 @@ def main():
         thread.join()
     print(file=sys.stderr)
     try:
-        return report(results, crashed, queue, store, time.perf_counter() - started)
+        return report(
+            results, crashed, queue, store, times, time.perf_counter() - started
+        )
     finally:
         for stacks in files:
             Path(stacks).unlink(missing_ok=True)
 
 
-def report(results, crashed, unrun, store, seconds):
-    """Prints the run as unittest does and saves each module's time."""
+def report(results, crashed, unrun, store, previous, seconds):
+    """Prints the run as unittest does and saves each module's time over the
+    `previous` run's."""
     for kind, description, text in (
         problem for result in results for problem in result["problems"]
     ):
@@ -249,21 +252,30 @@ def report(results, crashed, unrun, store, seconds):
     notes += [f"skipped={skipped}"] if skipped else []
     status = "OK" if passed else "FAILED"
     print(f"{status} ({', '.join(notes)})" if notes else status, file=sys.stderr)
-    if passed:
+    # Each module that ran to its end keeps its time, in a failed run too: a
+    # new checkout has none until then and runs its modules whole, so a slow
+    # one left until last runs past the deadline and no run would ever pass.
+    # A module that did not finish keeps its last time, or with none starts
+    # first next time.
+    unfinished = {module for module, _ in crashed} | {unit["module"] for unit in unrun}
+    times = {}
+    for result in results:
+        if result["module"] in unfinished:
+            continue
         # A module's time counts its import once, however many parts it ran
         # in, so splitting it does not make it look slower the next time.
-        times = {}
-        for result in results:
-            saved = times.setdefault(
-                result["module"],
-                {"seconds": 0.0, "import": 0.0, "background": result["background"]},
-            )
-            saved["seconds"] += result["seconds"]
-            saved["import"] = max(saved["import"], result["import"])
-        for saved in times.values():
-            saved["seconds"] += saved.pop("import")
-        store.parent.mkdir(parents=True, exist_ok=True)
-        store.write_text(json.dumps(times, indent=1, sort_keys=True), encoding="utf-8")
+        saved = times.setdefault(
+            result["module"],
+            {"seconds": 0.0, "import": 0.0, "background": result["background"]},
+        )
+        saved["seconds"] += result["seconds"]
+        saved["import"] = max(saved["import"], result["import"])
+    for saved in times.values():
+        saved["seconds"] += saved.pop("import")
+    if not passed:
+        times = {**previous, **times}
+    store.parent.mkdir(parents=True, exist_ok=True)
+    store.write_text(json.dumps(times, indent=1, sort_keys=True), encoding="utf-8")
     return 0 if passed else 1
 
 

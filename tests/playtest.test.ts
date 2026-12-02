@@ -17,6 +17,7 @@ function game(
   globals: Record<string, unknown> = {},
   blocks: Record<string, unknown> = {},
   boxes: Record<string, unknown> = {},
+  stops: unknown[] = [],
 ) {
   const listeners: Record<string, ((event: unknown) => void)[]> = {};
   let frame = 0;
@@ -162,13 +163,13 @@ function game(
   // A choice open with help (MPP_ChoiceEX), which the message window shows.
   const $gameMessage = { isBusy: () => false, isChoiceHelp: () => true };
   // What the page sends the main process, as plain data the way IPC copies
-  // it; a plan without stops leaves only the hooks running.
+  // it; a plan without `stops` leaves only the hooks running.
   const sent: { type: string; value: Record<string, unknown> }[] = [];
   const context: Record<string, unknown> = {
     dazedtlHarness: {
       // A Japanese game's source text (util/playtest/checks.reading).
       plan: () => ({
-        stops: [],
+        stops,
         blocks,
         source: { pattern: "[ぁ-ゔァ-ヴ一-龠々〆〤]", placeholders: true },
         boxes,
@@ -525,4 +526,227 @@ test("a text box keeps its own room and tightest line, shown again only once it 
     [[note, "line", true]],
     [[note, "tighter line", true]],
   ]);
+});
+
+/** One stop of the tour in a game of menu screens it plays with its keys:
+ * the menu holds `menu` commands, and the equip screen the game's `equip`
+ * commands, or none when a plugin rebuilt it without them (null), as
+ * EquipScene_Extension does. Each screen's OK opens the list after the one
+ * that takes input and cancel goes back, past its first list to the scene
+ * beneath, as MZ's pop does, which quits the game with nothing beneath.
+ * Returns the stop's result, the slots whose equipment list the tour
+ * showed, and whether the game quit. */
+async function menuStop(
+  stop: Record<string, unknown>,
+  equip: string[] | null,
+  menu: string[] = [],
+) {
+  const shown = new Set<number>();
+  let quit = false;
+  // A common event a menu command started, which waits on the map for OK,
+  // as one showing a picture does, and one that locks the menu.
+  let event = false;
+  let locked = false;
+  type Scene = { key(name: string): void };
+  let current: Scene;
+  const stack: (new () => Scene)[] = [];
+  const pop = () => {
+    const below = stack.pop();
+    if (below) current = new below();
+    else quit = true;
+  };
+  class List {
+    active = false;
+    index = 0;
+    count: number;
+    constructor(count: number) {
+      this.count = count;
+    }
+    maxItems() {
+      return this.count;
+    }
+    select(index: number) {
+      this.index = index;
+    }
+    activate() {
+      this.active = true;
+    }
+    isOpenAndActive() {
+      return this.active;
+    }
+  }
+  class Scene_Map {
+    // MZ's map starts with no scene beneath it.
+    constructor() {
+      stack.length = 0;
+    }
+    key(name: string) {
+      if (name === "Enter") event = false;
+      else if (name === "Escape" && !event && !locked)
+        SceneManager.push(Scene_Menu);
+    }
+  }
+  class Scene_Menu {
+    _commandWindow = Object.assign(new List(menu.length), {
+      _list: menu.map((symbol) => ({ symbol, enabled: true })),
+    });
+    constructor() {
+      this._commandWindow.active = true;
+    }
+    isBusy() {
+      return false;
+    }
+    key(name: string) {
+      const symbol = menu[this._commandWindow.index];
+      if (name === "Escape") pop();
+      else if (symbol === "equip") SceneManager.push(Scene_Equip);
+      // TorigoyaMZ_CommonMenu's commands run a common event on the map.
+      else if (symbol === "event" || symbol === "lock") {
+        event ||= symbol === "event";
+        locked ||= symbol === "lock";
+        SceneManager.goto(Scene_Map);
+      }
+    }
+  }
+  class Scene_Equip {
+    _commandWindow = equip
+      ? Object.assign(new List(equip.length), {
+          findSymbol: (symbol: string) => equip.indexOf(symbol),
+        })
+      : undefined;
+    _slotWindow = new List(2);
+    _itemWindow = Object.assign(new List(3), {
+      select: (index: number) => {
+        this._itemWindow.index = index;
+        if (this._itemWindow.active) shown.add(this._slotWindow.index);
+      },
+    });
+    constructor() {
+      (this._commandWindow ?? this._slotWindow).active = true;
+    }
+    isBusy() {
+      return false;
+    }
+    key(name: string) {
+      const lists = [
+        this._commandWindow,
+        this._slotWindow,
+        this._itemWindow,
+      ].filter((list): list is List => !!list);
+      const at = lists.findIndex((list) => list.active);
+      const from = lists[at];
+      if (name === "Enter" && from !== this._itemWindow) {
+        if (from === this._commandWindow && equip?.[from.index] !== "equip")
+          return;
+        from.active = false;
+        lists[at + 1].active = true;
+      } else if (name === "Escape") {
+        from.active = false;
+        if (at === 0) pop();
+        else lists[at - 1].active = true;
+      }
+    }
+  }
+  const SceneManager = {
+    _stack: stack,
+    get _scene() {
+      return current;
+    },
+    isSceneChanging: () => false,
+    push(Scene: new () => Scene) {
+      stack.push(current.constructor as new () => Scene);
+      current = new Scene();
+    },
+    goto: (Scene: new () => Scene) => (current = new Scene()),
+    snap: () => ({
+      canvas: { toDataURL: () => "data:image/jpeg;base64,AA==" },
+    }),
+  };
+  current = new Scene_Map();
+  // A clock eight frames on at each look, so the tour's waits pass quickly.
+  let frame = 0;
+  const { sent } = game(
+    {
+      Scene_Map,
+      Scene_Menu,
+      Scene_Equip,
+      SceneManager,
+      Graphics: {
+        width: 816,
+        height: 624,
+        get frameCount() {
+          return (frame += 8);
+        },
+      },
+      KeyboardEvent: class {
+        type: string;
+        init: { key: string };
+        constructor(type: string, init: { key: string }) {
+          this.type = type;
+          this.init = init;
+        }
+      },
+      document: {
+        dispatchEvent: (event: { type: string; init: { key: string } }) => {
+          if (event.type === "keydown" && !quit) current.key(event.init.key);
+        },
+      },
+      $gameMap: { mapId: () => 1, isEventRunning: () => event },
+      $gamePlayer: { isTransferring: () => false },
+      $gameParty: { members: () => [] },
+      $dataActors: [],
+      $dataItems: [],
+      $dataWeapons: [],
+      $dataArmors: [],
+      $dataSkills: [],
+    },
+    {},
+    {},
+    [stop],
+  );
+  const deadline = Date.now() + 30_000;
+  while (!sent.some((event) => event.type === "done")) {
+    assert.ok(Date.now() < deadline, "The tour did not finish its stop.");
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  const result = sent.find((event) => event.type === "stop")!.value;
+  return { stop: result, shown: [...shown], quit, event };
+}
+
+const equipStop = (commands: string[] | null) =>
+  menuStop(
+    { id: "stop-1", do: "scene", scene: "Scene_Equip", seconds: 5 },
+    commands,
+  );
+
+test("the tour shows every equipment list of a standard equip screen and of one rebuilt without its commands", async () => {
+  for (const commands of [["equip", "optimize", "clear"], null]) {
+    const { stop, shown } = await equipStop(commands);
+    assert.equal(stop.status, "done", String(stop.note));
+    assert.equal(stop.missed, undefined);
+    assert.deepEqual(shown, [0, 1]);
+  }
+  // Commands without Equip: the stop goes on and names what it missed.
+  const { stop, shown } = await equipStop(["optimize", "clear"]);
+  assert.equal(stop.status, "done");
+  assert.deepEqual(stop.missed, [
+    "the equipment lists of Scene_Equip, whose commands hold no Equip",
+  ]);
+  assert.deepEqual(shown, []);
+});
+
+test("the menu stop plays a command's common event and returns to a menu it opened by force without quitting the game", async () => {
+  // The first command's event waits for OK on the map; the second's locks
+  // the menu, so the tour opens it itself, and leaving that menu must find
+  // the map beneath it.
+  const { stop, shown, quit, event } = await menuStop({ id: "menu" }, null, [
+    "event",
+    "lock",
+    "equip",
+  ]);
+  assert.equal(quit, false);
+  assert.equal(event, false);
+  assert.equal(stop.status, "done", String(stop.note));
+  assert.equal(stop.note, "Scene_Equip");
+  assert.deepEqual(shown, [0, 1]);
 });

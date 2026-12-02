@@ -1647,9 +1647,7 @@ class TranslationTests(unittest.TestCase):
                 self.assertEqual(self.store.load(job["id"])[0]["status"], status)
                 if status == "uncertain":
                     with self.assertRaises(ValueError):
-                        self.store.overlapping(
-                            "project", {plan["requests"][0]["fingerprint"]}
-                        )
+                        self.store.overlapping("project", plan["requests"][:1])
 
     def test_a_refused_thinking_effort_ends_the_run_with_one_message(self):
         # The user chose the effort, so a provider that refuses it stops the
