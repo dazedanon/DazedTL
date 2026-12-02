@@ -14,3 +14,4 @@
 - **Translation runs:** an estimate no longer quotes lines a stopped API run has not sent yet, which resuming it would pay for again.
 - **Translation runs:** a stopped API run, Live and OpenRouter included, can cancel the requests it has not sent, from History.
 - **Translation runs:** resuming an older run no longer pays again for lines a newer run already translated.
+- **Translation runs:** a newer run that failed or was canceled before sending anything no longer blocks resuming an older run, which then cancels it.

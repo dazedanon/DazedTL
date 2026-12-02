@@ -3,6 +3,7 @@
 import json
 import os
 import shutil
+import threading
 import time
 import unittest
 from copy import deepcopy
@@ -15,6 +16,8 @@ from dazedtl.api.contracts.runs import RunEstimate
 from dazedtl.api.contracts.validation import _close_contracts
 from dazedtl.compatibility import original_files
 from dazedtl.compatibility.game_write import write_game
+from dazedtl.compatibility.request_scope import requests
+from dazedtl.compatibility.run_evidence import Evidence
 from dazedtl.languages import load_language_pair
 from dazedtl.projects.store import Projects
 from dazedtl.settings import openrouter
@@ -322,6 +325,7 @@ class GuidedTests(unittest.TestCase):
         )
         self.backend = SimpleNamespace(
             workflows=workflows,
+            lock=threading.RLock(),
             allow_providers=False,
             running=lambda: False,
             guided_text_state=lambda *_: {"publications": [], "qa": {}},
@@ -3467,6 +3471,71 @@ class GuidedTests(unittest.TestCase):
             }
         }
         self.assertIs(self.guided.resume(self.identity, "approved-live"), resumable)
+        # A newer run that failed or was canceled before it sent anything owns
+        # nothing, though its plan reserves its estimate's requests; one that
+        # sent a request, or can still go on, would pay for those lines again.
+        self.backend.saved_run_configuration = Mock(
+            return_value={"workflow": {"id": self.native["id"]}}
+        )
+        folder = self.backend.manual.folder("newer")
+        write_json(
+            folder / "plan.json",
+            {"dazedtl_reserved_sources": [{"index": 0, "source": {"0": "薬"}}]},
+        )
+        evidence = Evidence(folder, "translate")
+        for status, owns in (("failed", False), ("canceled", False), ("stopped", True)):
+            newer.pop("dazedtl_set_aside", None)
+            newer["status"] = status
+            if owns:
+                with self.assertRaisesRegex(ValueError, "newer approved run owns"):
+                    self.guided.resume(self.identity, "approved-live")
+            else:
+                self.assertIs(
+                    self.guided.resume(self.identity, "approved-live"), resumable
+                )
+        # Only an older run that went on takes the newer one's place: then it
+        # is canceled for good, never resumes too, and owes no request.
+        newer.update(status="failed", dazedtl_set_aside=None)
+        self.backend.manual.resume.side_effect = ValueError("A run is already active.")
+        with self.assertRaisesRegex(ValueError, "already active"):
+            self.guided.resume(self.identity, "approved-live")
+        self.assertEqual(
+            (newer["status"], newer["dazedtl_set_aside"]), ("failed", None)
+        )
+        self.backend.manual.resume.side_effect = None
+        self.assertIs(self.guided.resume(self.identity, "approved-live"), resumable)
+        self.assertEqual(
+            (newer["status"], newer["dazedtl_set_aside"]), ("canceled", "approved-live")
+        )
+        self.guided.runs.remember(self.identity, newer, inputs)
+        self.backend.manual.resume.reset_mock()
+        with self.assertRaisesRegex(ValueError, "went on in its place"):
+            self.guided.resume(self.identity, "newer")
+        self.backend.manual.resume.assert_not_called()
+        self.assertEqual(list(requests(folder, newer)), [])
+        newer.update(status="failed", dazedtl_set_aside=None)
+        evidence.local.filename, evidence.local.sources = "Items.json", ["line"]
+        evidence.prepared({"messages": []}, "submitted")
+        with self.assertRaisesRegex(ValueError, "newer approved run owns"):
+            self.guided.resume(self.identity, "approved-live")
+        # A Batch one gives way while its whole queue is unsent, and not once
+        # a Batch was created or its evidence can't be read.
+        newer.update(status="canceled", mode="batch")
+        (folder / "log/dazedtl-process.sqlite3").unlink()
+        write_json(
+            folder / "log/batch_requests.json",
+            {"key": {"payload": '{"Line1":"薬"}', "params": {}}},
+        )
+        self.assertIs(self.guided.resume(self.identity, "approved-live"), resumable)
+        newer["dazedtl_set_aside"] = None
+        for name, evidence_file in (
+            ("batch_history.json", {"batches": [{"id": "b1"}]}),
+            ("batch_state.json", []),
+        ):
+            write_json(folder / "log" / name, evidence_file)
+            with self.assertRaisesRegex(ValueError, "newer approved run owns"):
+                self.guided.resume(self.identity, "approved-live")
+            (folder / "log" / name).unlink()
         self.backend.manual.jobs.pop(newer["id"])
         self.backend.manual.jobs.pop(resumable["id"])
         discarded = []

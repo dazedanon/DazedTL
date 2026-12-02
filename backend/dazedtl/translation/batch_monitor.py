@@ -1,18 +1,28 @@
 """Collect saved Batches and their frozen, bounded clarification allowance."""
 
 import threading
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from copy import deepcopy
 from datetime import UTC, datetime
 
 from dazedtl.compatibility import batch_control
 from dazedtl.compatibility.batch_continuation import BatchContinuationError
 from dazedtl.compatibility.openrouter_batch import ResultsUnavailable
-from dazedtl.compatibility.preparations import temporary
+from dazedtl.compatibility.preparations import sent_nothing, temporary
 from dazedtl.compatibility.process_view import saved
 
 # Worker states after which this monitor finishes a run's saved Batches.
 ENDED = {"stopped", "interrupted", "failed", "canceled"}
+# Why a saved run may not go on (BatchMonitor.go_on).
+OWNED = "A newer approved run owns these files. Continue that run instead."
+SET_ASIDE = (
+    "An older run of these files went on in its place. "
+    "Click Translate for a fresh estimate."
+)
+
+
+class Owned(ValueError):
+    """Another run keeps a saved run from going on (BatchMonitor.go_on)."""
 
 
 class BatchMonitor:
@@ -97,8 +107,43 @@ class BatchMonitor:
             raise ValueError("The original Batch owner is unavailable.")
         return plan
 
-    def _superseded(self, identity, plan):
+    def go_on(self, identity, plan, start):
+        """Starts the saved run with *start* and returns what it returns, or
+        raises Owned when another run keeps it from going on.
+
+        A newer approved run of its files and phase owns them while it may
+        still send them. One that failed or was canceled having sent nothing
+        gives way, and once *start* succeeds it is canceled for good, so
+        only one of them ever goes on and no line is paid for twice. The
+        check, the start and the cancel share the lock, so no other run
+        takes the files between them."""
+        manual = self.backend.manual
+        with self.backend.lock:
+            if manual.jobs[identity].get("dazedtl_set_aside"):
+                raise Owned(SET_ASIDE)
+            released = []
+            for other_id, other in self._newer(identity, plan):
+                ended_unsent = other.get("status") in {
+                    "failed",
+                    "canceled",
+                } and sent_nothing(other, manual.folder(other_id))
+                if not ended_unsent:
+                    raise Owned(OWNED)
+                released.append(other)
+            started = start()
+            for other in released:
+                other.update(
+                    status="canceled",
+                    message=SET_ASIDE,
+                    dazedtl_set_aside=identity,
+                )
+                manual.save(other)
+            return started
+
+    def _newer(self, identity, plan):
+        """Each newer approved run of the run's files and phase, by id."""
         job = self.backend.manual.jobs[identity]
+        workflow = plan.get("workflow") or {}
         for other_id, other in self.backend.manual.jobs.items():
             if (
                 other_id == identity
@@ -111,7 +156,6 @@ class BatchMonitor:
             other_workflow = (
                 self.backend.saved_run_configuration(other_id).get("workflow") or {}
             )
-            workflow = plan.get("workflow") or {}
             # Phases translate different text of the same files, such as a
             # map's dialogue and its variables; a plan saved without its
             # phase may hold any.
@@ -119,8 +163,7 @@ class BatchMonitor:
             if other_workflow.get("id") == workflow.get("id") and (
                 len(phases) == 1 or None in phases
             ):
-                return True
-        return False
+                yield other_id, other
 
     @contextmanager
     def _commit(self, identity, expected):
@@ -217,13 +260,17 @@ class BatchMonitor:
                 and not job.get("dazedtl_batch_stopped")
                 and not job.get("dazedtl_batch_cancellations")
                 and job["status"] != "canceled"
-                and not self._superseded(identity, plan)
             ):
-                self.guided.settings.prepare_engine(resume=plan)
-                self.backend.manual.continue_batch(identity)
-                self.consumed.discard(identity)
-                self.views.pop(identity, None)
-                return
+
+                def start():
+                    self.guided.settings.prepare_engine(resume=plan)
+                    self.backend.manual.continue_batch(identity)
+
+                with suppress(Owned):
+                    self.go_on(identity, plan, start)
+                    self.consumed.discard(identity)
+                    self.views.pop(identity, None)
+                    return
             if not history:
                 return
             if batch_control.no_successful_results(root):

@@ -4,7 +4,7 @@ import sqlite3
 
 from dazedtl import system
 
-from .process_view import evidence_root, saved
+from .process_view import evidence_root, ledger_records, queue, saved
 
 
 def temporary(job):
@@ -16,10 +16,18 @@ def temporary(job):
 
 
 def discardable(job, root):
-    if not temporary(job) or job.get("dazedtl_submission_intent"):
-        return False
     # Authorization is the primary guard. Retained provider evidence is an
     # independent backstop against deleting an inconsistent or older record.
+    return temporary(job) and sent_nothing(job, root)
+
+
+def sent_nothing(job, root):
+    """Whether the run in *root* sent its provider nothing: no Batch create
+    that may have reached it, and no request it recorded past prepared or
+    queued. A Live run records each request before sending it, so one that
+    recorded none sent none: the estimate requests its plan reserves are
+    what it may still send (request_scope.requests). Unreadable evidence
+    may hide a send."""
     from .request_scope import requests
 
     try:
@@ -39,10 +47,15 @@ def discardable(job, root):
             or saved(evidence, "batch_results.json")
         ):
             return False
+        queued = queue(root)
+        records = None if queued else ledger_records(root)
+        if not queued and not records:
+            return True
         return all(
-            row["state"] in {"prepared", "queued"} for row in requests(root, job)
+            row["state"] in {"prepared", "queued"}
+            for row in requests(root, job, queued, records)
         )
-    except OSError, ValueError, KeyError, TypeError, sqlite3.Error:
+    except OSError, ValueError, KeyError, TypeError, AttributeError, sqlite3.Error:
         return False
 
 
