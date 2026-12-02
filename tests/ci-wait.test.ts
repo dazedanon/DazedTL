@@ -13,7 +13,7 @@ const run = (
   conclusion,
   path: ".github/workflows/ci.yml",
   head_sha: `${id}`.padStart(40, "a"),
-  head_branch: "work",
+  head_branch: "dev",
   html_url: `https://github.test/${id}`,
   created_at: new Date(at).toISOString(),
 });
@@ -49,19 +49,26 @@ test("a commit GitHub lacks reads as missing, not as an error", async () => {
   assert.equal(await read("repos/o/r/commits/abc"), null);
 });
 
-test("a run cancelled by a later push hands over to the newer run", async () => {
-  const old = run(1, "completed", "cancelled", 1000);
+test("a run cancelled by a later push hands over to the newer run on its branch, read from GitHub's whole list of runs", async () => {
+  const sha = "a".repeat(40);
+  const old = { ...run(1, "completed", "cancelled", 1000), head_sha: sha };
   const next = run(2, "completed", "success", 2000);
+  const elsewhere = {
+    ...run(3, "completed", "success", 3000),
+    head_branch: "other",
+  };
+  // GitHub answered lists filtered by commit, branch or event from an index
+  // that lacked runs an hour old (2026-12-02); its whole list had them.
   const read = async (route: string) =>
-    route.includes("head_sha")
-      ? { workflow_runs: [old] }
-      : route.includes("branch=work")
-        ? { workflow_runs: [next, old] }
-        : null;
+    /[?&](head_sha|branch|event)=/.test(route)
+      ? { workflow_runs: [] }
+      : { workflow_runs: [elsewhere, next, old] };
+  let now = 0;
   const result = await waitForCI({
-    sha: "a".repeat(40),
+    sha,
     read,
-    wait: async () => {},
+    wait: async () => void (now += 60_000),
+    now: () => now,
   });
   assert.equal(result.ok, true);
   assert.equal(result.run.id, 2);

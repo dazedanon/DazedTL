@@ -20,12 +20,11 @@ import crypto from "node:crypto";
 import { execFileSync, spawnSync } from "node:child_process";
 import { setTimeout as sleep } from "node:timers/promises";
 import {
-  ciRuns,
   githubReader,
   githubWriter,
   ghToken,
+  listRuns,
   plainJob,
-  runsRoute,
   skippedJobs,
   waitForCI,
   withOneRerun,
@@ -237,7 +236,7 @@ export async function requireCI(commit, push, deps = {}) {
     wait = sleep,
     now,
   } = deps;
-  const runs = ciRuns(await read(runsRoute(repository, fullRuns(commit), 50)));
+  const runs = await listRuns(read, repository, fullRuns(commit));
   if (!runs.length) {
     // A run started on dev builds whatever dev holds on GitHub then.
     const dev = await read(`repos/${repository}/git/ref/heads/dev`);

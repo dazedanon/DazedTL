@@ -147,8 +147,8 @@ export const skippedJobs = (read, repository, run) =>
  * @returns {Promise<{ run: any, jobs: string[] } | null>}
  */
 export async function redDev(read, repository) {
-  const found = await read(runsRoute(repository, { branch: "dev" }, 10));
-  for (const [index, run] of ciRuns(found).entries()) {
+  const runs = await listRuns(read, repository, { branch: "dev" });
+  for (const [index, run] of runs.slice(0, 10).entries()) {
     if (run.conclusion === "success") return null;
     const jobs = await jobsWith(read, repository, run, (conclusion) =>
       ["failure", "timed_out"].includes(conclusion),
@@ -175,14 +175,35 @@ export const plainJob = (name) =>
       ` on ${{ windows: "Windows", ubuntu: "Linux", macos: "macOS" }[system.toLowerCase()]}`,
   );
 
-/** A list of GitHub's runs as the CI workflow's alone, newest first. */
-export const ciRuns = (/** @type {any} */ found) =>
-  (found?.workflow_runs || [])
-    .filter((/** @type {any} */ item) => item.path === workflow)
+/**
+ * The CI workflow's newest runs that match `filters`, newest first: those of
+ * `sha`, on `branch` and started by `event` (such as "workflow_dispatch", a
+ * run started by hand), each when given. It reads the workflow's list of its
+ * newest runs whole and picks them here: GitHub answers a list filtered by
+ * commit, branch or event from an index that still lacked runs ten minutes
+ * and an hour old on 2026-12-02, while the whole list held them at once.
+ * @param {(route: string) => Promise<any>} read
+ * @param {string} repository
+ * @param {{ sha?: string, branch?: string, event?: string }} [filters]
+ * @returns {Promise<any[]>}
+ */
+export async function listRuns(read, repository, { sha, branch, event } = {}) {
+  const found = await read(
+    `repos/${repository}/actions/workflows/${path.basename(workflow)}/runs?per_page=100`,
+  );
+  return (found?.workflow_runs || [])
+    .filter(
+      (/** @type {any} */ run) =>
+        run.path === workflow &&
+        (!sha || run.head_sha === sha) &&
+        (!branch || run.head_branch === branch) &&
+        (!event || run.event === event),
+    )
     .sort(
       (/** @type {any} */ a, /** @type {any} */ b) =>
         Date.parse(b.created_at) - Date.parse(a.created_at),
     );
+}
 
 /**
  * Waits for a CI run with `wait`, and when its first attempt failed, reruns
@@ -232,23 +253,6 @@ async function rerunFailed({
 }
 
 /**
- * The route that lists the CI workflow's runs, newest first and `count` at
- * most: those of `sha` when given, on `branch` and started by `event` (such
- * as "workflow_dispatch", a run started by hand) when given. Other
- * workflows' runs, such as the Windows run's, take no place among them.
- * @param {string} repository
- * @param {{ sha?: string, branch?: string, event?: string }} filters
- * @param {number} count
- */
-export const runsRoute = (repository, { sha, branch, event }, count) =>
-  `repos/${repository}/actions/workflows/${path.basename(workflow)}/runs?${[
-    ...(sha ? [`head_sha=${sha}`] : []),
-    ...(branch ? [`branch=${encodeURIComponent(branch)}`] : []),
-    ...(event ? [`event=${event}`] : []),
-    `per_page=${count}`,
-  ].join("&")}`;
-
-/**
  * Waits for the CI run of `sha`, following a newer run on the same branch
  * when a later push supersedes it. With `branch` or `event`, only a run on
  * that branch or started by that event counts, the run it follows too.
@@ -281,21 +285,15 @@ export async function waitForCI({
   let run = rerun ? { id: rerun.id, status: "queued" } : null;
   let shown = "";
   for (;;) {
-    if (!done(run)) {
-      const found = await read(
-        run
-          ? `repos/${repository}/actions/runs/${run.id}`
-          : runsRoute(repository, { sha, branch, event }, 50),
-      );
-      run = run ? found || run : ciRuns(found)[0] || null;
-    }
+    if (!done(run))
+      run = run
+        ? (await read(`repos/${repository}/actions/runs/${run.id}`)) || run
+        : (await listRuns(read, repository, { sha, branch, event }))[0] || null;
     if (done(run)) {
       if (run.conclusion === "cancelled") {
         const where = branch || run.head_branch;
-        const found = await read(
-          runsRoute(repository, { branch: where, event }, 20),
-        );
-        const newer = ciRuns(found).find(
+        const runs = await listRuns(read, repository, { branch: where, event });
+        const newer = runs.find(
           (item) => Date.parse(item.created_at) > Date.parse(run.created_at),
         );
         if (newer) {
