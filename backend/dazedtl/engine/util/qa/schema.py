@@ -17,15 +17,15 @@ TASK_SCHEMA = "rpgmaker-qa-task-v3"
 # an earlier version saved wrong or unreadable: a task in review then prepares
 # again, while a finished task keeps its results and applies as before. Any
 # other change to DazedTL's code leaves saved QA work current. Tasks from
-# before this version was kept, up to 2.24.0,
-# count as version 1. Version 2 reads Japanese left against each line's source
-# in the game's language pair, so a Chinese translation's hanzi are no residue.
-# Version 3 reads data, plugin settings and custom data that keep no source
-# against the game's original files, so the never-translated report leaves
-# out a Chinese translation of them. Version 4 sends a line whose censor masks
-# (〇, ●) its source does not share, and a pronoun against a character's
-# glossary gender, to deep review. Version 5 reads each text of a message or
-# scrolling text as a record of its own (TEXT_RECORDS).
+# before this version was kept, up to 2.24.0, count as version 1. Version 2
+# reads Japanese left against each line's source in the game's language pair,
+# so a Chinese translation's hanzi are no residue. Version 3 reads data, plugin
+# settings and custom data that keep no source against the game's original
+# files, so the never-translated report leaves out a Chinese translation of
+# them. Version 4 sends a line whose censor masks (〇, ●) its source does not
+# share, and a pronoun against a character's glossary gender, to deep review.
+# Version 5 reads each text of a message or scrolling text as a record of its
+# own (TEXT_RECORDS).
 QA_RULES_VERSION = 5
 # From this rules version an inventory reads a message's and scrolling text's
 # texts as the engine sends them, a record each with its own source, where a
