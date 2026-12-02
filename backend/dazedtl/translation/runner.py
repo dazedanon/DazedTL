@@ -682,23 +682,19 @@ class Runner:
                         for item in chunk["items"]
                     },
                 )
+                # A game changed since its approval sends no clarification
+                # still unsent, which fails, and waits for no room for it,
+                # while the job's responses and any clarification already
+                # sent are still collected and saved; it starts none either.
                 try:
-                    retried = clarify()
+                    retried = clarify(allow_submit=not (journaled and self.changed()))
                 except Changed:
-                    # A game changed since its approval starts no
-                    # clarification and sends none still unsent, which fail,
-                    # while the job's responses and any clarification already
-                    # sent are still collected and saved.
-                    retried = (
-                        clarify(allow_submit=False)
-                        if journaled
-                        else {
-                            "ready": True,
-                            "responses": responses,
-                            "usage": usage,
-                            "batches": [],
-                        }
-                    )
+                    retried = {
+                        "ready": True,
+                        "responses": responses,
+                        "usage": usage,
+                        "batches": [],
+                    }
                 # The journal keeps the clarified payloads and responses, and
                 # this record is saved on every poll, so it keeps an outline.
                 chunk["clarification_batches"] = [
@@ -869,17 +865,15 @@ class Runner:
         # A connection that cannot create the Batch refuses before the chunk
         # is recorded as maybe sent, so it stays unsent.
         self.provider.check_submit()
+        # Checking the game takes a while on a big one, so it runs outside
+        # the window's lock, which other runs wait on; a run whose game
+        # changed waits for no room it would not use.
+        if changed := self.changed():
+            self.halt(changed)
+            return False
         with self.room(chunk) as available:
-            pass
-        if available:
-            # Checking the game takes a while on a big one, so it runs
-            # outside the window's lock, which other runs wait on.
-            if changed := self.changed():
-                self.halt(changed)
-                return False
-            with self.room(chunk) as available:
-                if available:
-                    return self.send(chunk)
+            if available:
+                return self.send(chunk)
         chunk["state"] = "queued"
         self.save("waiting", "Waiting for available Batch token capacity.")
         return False

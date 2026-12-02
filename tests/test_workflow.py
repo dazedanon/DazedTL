@@ -3120,18 +3120,18 @@ class WorkflowTests(unittest.TestCase):
             {"id": "b/1", "scene": "b", "source": "いいえ。"},
         ]
         write_json(self.game / units, {"version": 1, "units": rows})
+        (self.game / ".dazedtl/glossary.txt").write_text(
+            "魔王 (Demon Lord)\n", encoding="utf-8"
+        )
 
         def organized():
             operation = self.service.organize(self.identity, units, True)
             with patch("dazedtl.translation.run_compiler.require_coverage"):
                 return self.prepared(operation)
 
-        run = organized()["run"]
-        with patch.object(self.service.jobs, "start"):
-            self.service.start(self.identity, run["id"], run["approval_token"])
         store = self.service.jobs.store
-        _job, plan = store.load(run["id"])
-        sent = {request["id"]: request for request in plan["requests"]}
+        # The requests of every run sent, by ID.
+        sent = {}
 
         class Provider:
             calls = 0
@@ -3143,7 +3143,8 @@ class WorkflowTests(unittest.TestCase):
 
             def submit(self, _items):
                 self.calls += 1
-                return {"id": "provider-job"}
+                self.ended = False
+                return {"id": f"provider-job-{self.calls}"}
 
             def status(self, _identity):
                 return {
@@ -3155,7 +3156,7 @@ class WorkflowTests(unittest.TestCase):
 
             def collect(self, _identity, mapping):
                 keys = {
-                    identity: provider_sources(sent[identity], plan["configuration"])
+                    identity: provider_sources(sent[identity], configuration)
                     for identity in mapping.values()
                 }
                 return (
@@ -3168,39 +3169,70 @@ class WorkflowTests(unittest.TestCase):
                 )
 
         provider = Provider()
-        Runner(store, run["id"], provider, lambda: None).step()
+        self.engine.context = nullcontext
+        self.engine.profile = self.root / "engine"
+        self.engine.error_message = str
+
+        def approved_and_sent(run):
+            """The approved run's plan, its Batch sent and still at work."""
+            with patch.object(self.service.jobs, "start"):
+                self.service.start(self.identity, run["id"], run["approval_token"])
+            _job, plan = store.load(run["id"])
+            sent.update((request["id"], request) for request in plan["requests"])
+            Runner(store, run["id"], provider, lambda: None).step()
+            return plan
+
+        def resumed(run):
+            """The run as its worker leaves it, resumed once its Batch ended."""
+            provider.ended = True
+            with (
+                patch.dict(os.environ),
+                patch.object(worker, "TranslationEngine", lambda _path: self.engine),
+                patch.object(worker, "TranslationProvider", lambda *_a, **_k: provider),
+                patch.object(worker, "worker_secret", lambda *_args: ""),
+            ):
+                worker.run_locked(self.profile, run["id"], store)
+            job, _plan = store.load(run["id"])
+            self.assertEqual(
+                (job["status"], {row["state"] for row in job["states"].values()}),
+                ("complete", {"accepted"}),
+            )
+            return job
+
+        run = organized()["run"]
+        plan = approved_and_sent(run)
+        configuration = plan["configuration"]
         # Extracted again, one line reads otherwise.
         self.assertIn(units, plan["evidence"])
         rows[1]["source"] = "いいえ、違う。"
         write_json(self.game / units, {"version": 1, "units": rows})
         with self.assertRaisesRegex(ValueError, "still in flight"):
             organized()
-
-        provider.ended = True
-        self.engine.context = nullcontext
-        self.engine.profile = self.root / "engine"
-        self.engine.error_message = str
-        with (
-            patch.dict(os.environ),
-            patch.object(worker, "TranslationEngine", lambda _path: self.engine),
-            patch.object(worker, "TranslationProvider", lambda *_a, **_k: provider),
-            patch.object(worker, "worker_secret", lambda *_args: ""),
-        ):
-            worker.run_locked(self.profile, run["id"], store)
-        job, _plan = store.load(run["id"])
-        self.assertEqual(
-            (job["status"], {row["state"] for row in job["states"].values()}),
-            ("complete", {"accepted"}),
-        )
+        reports = len(self.engine.reports)
+        resumed(run)
         self.assertEqual(provider.calls, 1)
-        # The unchanged line keeps its paid translation, and only the changed
+        # Its lines no longer the game's, the run publishes no report; the
+        # unchanged line keeps its paid translation, and only the changed
         # one is quoted again.
+        self.assertEqual(len(self.engine.reports), reports)
         next_run = organized()
         _job, again = store.load(next_run["run"]["id"])
         self.assertEqual(next_run["summary"]["translated"], 1)
         self.assertEqual(
             [list(request["sources"]) for request in again["requests"]], [["b/1"]]
         )
+
+        # The glossary edited after the next run was sent leaves its lines
+        # the game's: it is collected and its report published.
+        plan = approved_and_sent(next_run["run"])
+        self.assertIn(".dazedtl/glossary.txt", plan["evidence"])
+        (self.game / ".dazedtl/glossary.txt").write_text(
+            "勇者 (Hero)\n", encoding="utf-8"
+        )
+        reports = len(self.engine.reports)
+        resumed(next_run["run"])
+        self.assertEqual(provider.calls, 2)
+        self.assertGreater(len(self.engine.reports), reports)
 
     def test_starting_prompt_runs_text_qa_review_as_options_choose(self):
         # Projects keep Text QA's full review unless Options turn it off; the

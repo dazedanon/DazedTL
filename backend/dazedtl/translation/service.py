@@ -1961,21 +1961,7 @@ class Translation:
             raise ValueError(
                 "Line IDs repeat across this run's requests. Read each request's result instead."
             )
-        # Guidance may change after translating; the lines the IDs name may not.
-        guidance = set(run_compiler.guidance_inputs(plan["source"]))
-        sources = {
-            path: value
-            for path, value in plan["evidence"].items()
-            if path not in guidance and path != plan["input_path"]
-        }
-        try:
-            if sources:
-                verify_evidence(plan["source"], sources)
-            self.engine.verify_bindings(plan["source"], plan["original_bindings"])
-        except ValueError:
-            raise ValueError(
-                "The extracted lines changed since this run was organized. Organize them again; unchanged requests keep their translations."
-            ) from None
+        run_compiler.verify_lines(self.engine, plan)
         saved = Results(plan["source"])
         quotes = run_quotes(plan)
         translations, missing, reopened = {}, {}, False

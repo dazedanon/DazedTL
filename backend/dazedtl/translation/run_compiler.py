@@ -210,6 +210,27 @@ def guidance_inputs(source):
     return result
 
 
+def verify_lines(engine, plan):
+    """Refuses a run's plan whose lines the game no longer holds as it was
+    organized from: its bound files and original bindings, but for its
+    guidance and the plan it was organized from, since guidance may change
+    after translating while the lines the IDs name may not."""
+    guidance = set(guidance_inputs(plan["source"]))
+    sources = {
+        path: value
+        for path, value in plan["evidence"].items()
+        if path not in guidance and path != plan["input_path"]
+    }
+    try:
+        if sources:
+            verify_evidence(plan["source"], sources)
+        engine.verify_bindings(plan["source"], plan["original_bindings"])
+    except ValueError:
+        raise ValueError(
+            "The extracted lines changed since this run was organized. Organize them again; unchanged requests keep their translations."
+        ) from None
+
+
 def claude_inputs(engine, workspace, cfg, requests):
     """Anthropic bills by Claude's tokenizer, so its quote counts with it
     when the endpoint answers; None keeps the approximate count."""
