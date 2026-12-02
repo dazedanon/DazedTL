@@ -400,6 +400,9 @@ class TranslationTests(unittest.TestCase):
             ("\\ヘレン\\C[1]だ。", "{0}Helen {1}it is.", "Helen \\C[1]it is."),
             # An odd run of three draws one backslash.
             ("\\\\\\ヘレン", "{0}Helen", "\\\\Helen"),
+            # A code without an argument before it keeps the name apart,
+            # where \\fbKanade would read one code.
+            ("\\fb\\カナデ", "{0}{1}Kanade", "\\fb Kanade"),
         ]:
             with self.subTest(source=source):
                 _protected, replacements = protect_script_codes(source)
@@ -424,6 +427,14 @@ class TranslationTests(unittest.TestCase):
                 "\\F[k5]\\AA[F]Kanade-san...",
             )
         self.assertEqual(written_orphan_backslashes(source, source), source)
+        # A cached line with a stray slash and a drawn backslash, the first
+        # escaped the same as the second, is written by their order.
+        self.assertEqual(
+            written_orphan_backslashes(
+                "\\ヘレンと\\\\マーク", "\\\\Helen and \\\\mark"
+            ),
+            "Helen and \\\\mark",
+        )
         # A deliberate drawn backslash stays.
         self.assertEqual(
             written_orphan_backslashes("\\\\ヘレン", "\\\\Helen"), "\\\\Helen"

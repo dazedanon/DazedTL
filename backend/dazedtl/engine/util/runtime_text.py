@@ -3,6 +3,7 @@
 import re
 import unicodedata
 from collections import Counter
+from functools import cache
 
 # ===== Placeholder Protection System =====
 # Patterns to protect from translation (sound effects, control codes, etc.)
@@ -78,13 +79,35 @@ def _escaped_orphan_backslash(code):
 def _written_orphan_backslash(code):
     """A stray slash run as a game whose text reads backslash codes gets it
     in a translation: an odd run without its last slash, which starts an
-    escape that draws nothing before text no code names (MV/MZ and VX Ace
+    escape that draws nothing before text no code names (MV/MZ
     ``obtainEscapeCode``), so the translation draws the backslashes the
     source drew, one for each pair, and reads no code where it read none."""
     value = str(code)
     if _ORPHAN_BACKSLASH_RE.fullmatch(value) and len(value) % 2:
         return value[:-1]
     return value
+
+
+# A code without an argument that ends *text*, such as ``\fb``: its odd
+# slash run and letters. MV/MZ read every letter after the slash as the
+# code's, so a word written right after it would join it.
+_OPEN_CODE_END_RE = re.compile(r"(?<![\\])([\\]+)[A-Za-z]+$")
+
+
+def _joined(before, written, after):
+    """*written*, a stray slash run as the game gets it, between the text
+    *before* and *after* it: a space in place of nothing where a word would
+    join a code without an argument before it, as ``\\fbKanade`` reads one
+    code where ``\\fb\\カナデ`` read ``\\fb`` and a name."""
+    code = _OPEN_CODE_END_RE.search(before)
+    if (
+        not written
+        and code
+        and len(code.group(1)) % 2
+        and re.match(r"[A-Za-z]", after)
+    ):
+        return " "
+    return written
 
 
 def extract_control_codes(text):
@@ -149,7 +172,8 @@ def _mapped_codes(text, replacements, codes):
     run was matched, as (start, end, code). Real codes are masked first, then
     orphan slash runs, longest first, in what is left, so an orphan never
     takes a real code's slash (_orphan_forms says which spellings of an
-    orphan count, by *codes*). An orphan is matched only as a whole slash
+    orphan count, by *codes*); orphans of more than one spelling are matched
+    in source order (_aligned_strays). An orphan is matched only as a whole slash
     run that starts no symbol code, and, where it may be left out, no code
     with an argument, so a code the translation adds, such as ``\\.`` or
     ``\\I[5]``, is still counted as an extra code; where it is text, a word
@@ -176,7 +200,16 @@ def _mapped_codes(text, replacements, codes):
             continue
         masked = masked[:index] + (" " * len(code)) + masked[index + len(code):]
     after = rf"[\\]|{_SYMBOL_CODE}" + (r"|[A-Za-z_][A-Za-z0-9_]*\[" if codes else "")
-    for code in orphans:
+    ordered = [code for code in mapped if _ORPHAN_BACKSLASH_RE.fullmatch(code)]
+    aligned = (
+        _aligned_strays(masked, ordered, codes, after)
+        if len(set(ordered)) > 1
+        else None
+    )
+    for start, end, code in aligned or ():
+        masked = masked[:start] + (" " * (end - start)) + masked[end:]
+        strays.append((start, end, code))
+    for code in [] if aligned is not None else orphans:
         for form in _orphan_forms(code, codes):
             if not form:
                 break
@@ -193,6 +226,47 @@ def _mapped_codes(text, replacements, codes):
             missing.append(code)
 
     return masked, missing, strays
+
+
+def _aligned_strays(masked, orphans, codes, after):
+    """Each of *orphans*, a line's orphan slash runs in source order, matched
+    to a whole slash run of *masked* in the same order, as (start, end,
+    code), or None when one that must come back finds none. One orphan's
+    other spelling can be another's own, as Guided's escaped ``\\\\`` of a
+    ``\\`` is a drawn ``\\\\``, so the runs are matched as a whole: fewest
+    orphans missing, then fewest runs left over, then most orphans in their
+    own spelling."""
+    runs = [
+        match.span()
+        for match in re.finditer(rf"(?<![\\])[\\]+(?!{after})", masked)
+    ]
+    forms = [_orphan_forms(code, codes) for code in orphans]
+
+    @cache
+    def best(orphan, run):
+        if orphan == len(orphans):
+            return (0, len(runs) - run, 0), ()
+        cost, rest = best(orphan + 1, run)
+        options = [((cost[0] + ("" not in forms[orphan]), *cost[1:]), rest)]
+        for index in range(run, len(runs)):
+            start, end = runs[index]
+            spelled = masked[start:end]
+            if spelled in forms[orphan]:
+                cost, rest = best(orphan + 1, index + 1)
+                options.append(
+                    (
+                        (
+                            cost[0],
+                            cost[1] + index - run,
+                            cost[2] + (spelled != orphans[orphan]),
+                        ),
+                        ((start, end, orphans[orphan]), *rest),
+                    )
+                )
+        return min(options, key=lambda option: option[0])
+
+    cost, matched = best(0, 0)
+    return None if cost[0] else list(matched)
 
 
 _FORMAT_SCOPE_RE = re.compile(r"\\(?:[cC]\[[^\]]+\]|[{}><])")
@@ -380,20 +454,30 @@ def restore_script_codes(text, replacements, as_written=False):
     Restore protected script codes from placeholders after translation.
 
     When ``as_written`` is true, each stray slash run is restored as the game
-    gets it (_written_orphan_backslash): an odd run loses the slash that
-    draws nothing, so translated ASCII text after it never becomes a new RPG
-    Maker control code and the game draws no backslash the source did not.
+    gets it (_written_orphan_backslash), after the other codes: an odd run
+    loses the slash that draws nothing, so translated ASCII text after it
+    never becomes a new RPG Maker control code (_joined) and the game draws
+    no backslash the source did not.
     """
     if not text or not replacements:
         return text
 
     if isinstance(text, str):
         result = text
+        strays = []
         for placeholder, original in replacements.items():
-            restored = (
-                _written_orphan_backslash(original) if as_written else original
+            if as_written and _ORPHAN_BACKSLASH_RE.fullmatch(str(original)):
+                strays.append((placeholder, _written_orphan_backslash(original)))
+                continue
+            result = result.replace(placeholder, original)
+        for placeholder, written in strays:
+            result = re.sub(
+                re.escape(placeholder),
+                lambda match, written=written: _joined(
+                    match.string[: match.start()], written, match.string[match.end() :]
+                ),
+                result,
             )
-            result = result.replace(placeholder, restored)
         return result
     elif isinstance(text, list):
         return [
@@ -427,9 +511,10 @@ def written_orphan_backslashes(source, translated):
         return translated
     _masked, _missing, strays = _mapped_codes(translated, dict(enumerate(held)), True)
     for start, end, code in sorted(strays, reverse=True):
-        translated = (
-            translated[:start] + _written_orphan_backslash(code) + translated[end:]
+        written = _joined(
+            translated[:start], _written_orphan_backslash(code), translated[end:]
         )
+        translated = translated[:start] + written + translated[end:]
     return translated
 
 
