@@ -336,6 +336,56 @@ class TextQATests(unittest.TestCase):
                 },
             )
 
+    def test_a_failed_capture_is_a_named_skip_not_a_recapture_loop(self):
+        # A capture of the game's screens that failed read as one whose
+        # plugins changed, so every qa --prepare during review said to run
+        # qa --prepare again, and an orchestrator never got to review
+        # (assistant-released, 2026-12-02).
+        with TemporaryDirectory() as folder:
+            task = Path(folder) / "task"
+            (task / "interface" / "round-1").mkdir(parents=True)
+            error = "The game folder has no RPG Maker engine scripts to play."
+            qa = {
+                "task": str(task),
+                "current": True,
+                "applied": False,
+                "message": "",
+                "findings": [],
+                "questions": [],
+                "status": {
+                    "stage": "screen",
+                    "interface": {"captured": 0, "error": error},
+                },
+            }
+            guided, _calls = fake_guided(folder, qa, method="len")
+            service = TextQA(guided)  # type: ignore[arg-type]
+            review = (
+                "Not captured: the game's screens. "
+                + error
+                + " QA reviews the text without them. Review with the task "
+                "README's commands until status reports complete."
+            )
+            # The game has no plugins: the empty digest, which a capture
+            # records as it fails, as one before did not.
+            for tried in (None, hashlib.sha256().hexdigest()):
+                (task / "interface" / "capture.json").write_text(
+                    json.dumps(
+                        {
+                            "round": 1,
+                            "folder": "round-1",
+                            "summary": {"captured": 0, "error": error},
+                            "plugins_sha256": tried,
+                        }
+                    ),
+                    encoding="utf-8",
+                )
+                self.assertEqual(service.run("project", "status")["next"], review)
+                self.assertEqual(service.review_step("project")["step"], "review")
+            # Once a fix changes the plugins, preparing again tries again.
+            (Path(folder) / "js").mkdir()
+            (Path(folder) / "js/plugins.js").write_text("", encoding="utf-8")
+            self.assertIn("plugins changed", service.run("project", "status")["next"])
+
     def test_assistant_led_status_lists_labels_qa_cannot_correct(self):
         # Once the Text QA page stopped listing them, nothing told an
         # Assistant-led assistant about plugin labels the capture found

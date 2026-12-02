@@ -360,4 +360,29 @@ again, state = qa.prepare_task(
 assert again == task and state["stage"] == "deep", state
 complete()
 assert reviewed == {"deep": ["Weapons.json#/3/_original/name"]}, reviewed
+
+
+# A capture that fails keeps the plugin files it tried with, so the helper
+# asks for another only once they change, not on every status, which sent
+# an assistant to prepare again for ever; each prepare still tries again.
+def unavailable(*_arguments, **_keywords):
+    raise rpgmaker_screens.WindowUnavailable("No display to run the game in.")
+
+
+rpgmaker_screens.capture = unavailable
+configure("Bestiary", 9)
+_again, state = qa.prepare_task(
+    game, data, "release", temporary / "storage", interface=True
+)
+assert state["interface"]["error"] == "No display to run the game in.", state
+assert not qa.capture_outdated(task, data)
+failed = qa.interface_capture(task)["round"]
+rpgmaker_screens.capture = capture
+_again, state = qa.prepare_task(
+    game, data, "release", temporary / "storage", interface=True
+)
+assert "error" not in state["interface"], state
+assert qa.interface_capture(task)["round"] == failed + 1
+configure("Bestiary", 8)
+assert qa.capture_outdated(task, data)
 print("ok")
