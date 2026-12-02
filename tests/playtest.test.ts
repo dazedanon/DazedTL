@@ -17,6 +17,7 @@ function game(
   globals: Record<string, unknown> = {},
   blocks: Record<string, unknown> = {},
   boxes: Record<string, unknown> = {},
+  stops: unknown[] = [],
 ) {
   const listeners: Record<string, ((event: unknown) => void)[]> = {};
   let frame = 0;
@@ -162,13 +163,13 @@ function game(
   // A choice open with help (MPP_ChoiceEX), which the message window shows.
   const $gameMessage = { isBusy: () => false, isChoiceHelp: () => true };
   // What the page sends the main process, as plain data the way IPC copies
-  // it; a plan without stops leaves only the hooks running.
+  // it; a plan without `stops` leaves only the hooks running.
   const sent: { type: string; value: Record<string, unknown> }[] = [];
   const context: Record<string, unknown> = {
     dazedtlHarness: {
       // A Japanese game's source text (util/playtest/checks.reading).
       plan: () => ({
-        stops: [],
+        stops,
         blocks,
         source: { pattern: "[ぁ-ゔァ-ヴ一-龠々〆〤]", placeholders: true },
         boxes,
@@ -525,4 +526,132 @@ test("a text box keeps its own room and tightest line, shown again only once it 
     [[note, "line", true]],
     [[note, "tighter line", true]],
   ]);
+});
+
+/** The tour's stop on an equip screen whose `commands` are the game's, or
+ * that a plugin rebuilt without its command window (null), as
+ * EquipScene_Extension does; returns the stop's result and the slots whose
+ * equipment list the tour showed. */
+async function equipStop(commands: string[] | null) {
+  const shown = new Set<number>();
+  class List {
+    active = false;
+    index = 0;
+    count: number;
+    constructor(count: number) {
+      this.count = count;
+    }
+    maxItems() {
+      return this.count;
+    }
+    select(index: number) {
+      this.index = index;
+    }
+    isOpenAndActive() {
+      return this.active;
+    }
+  }
+  class Scene_Map {
+    key() {}
+  }
+  let current: Scene_Map | Scene_Equip = new Scene_Map();
+  // OK opens the list after the one that takes input and cancel goes back,
+  // past the first to the map, as MZ's Scene_Equip does.
+  class Scene_Equip {
+    _commandWindow = commands
+      ? Object.assign(new List(commands.length), {
+          findSymbol: (symbol: string) => commands.indexOf(symbol),
+        })
+      : undefined;
+    _slotWindow = new List(2);
+    _itemWindow = Object.assign(new List(3), {
+      select: (index: number) => {
+        this._itemWindow.index = index;
+        if (this._itemWindow.active) shown.add(this._slotWindow.index);
+      },
+    });
+    constructor() {
+      (this._commandWindow ?? this._slotWindow).active = true;
+    }
+    isBusy() {
+      return false;
+    }
+    key(name: string) {
+      const lists = [
+        this._commandWindow,
+        this._slotWindow,
+        this._itemWindow,
+      ].filter((list): list is List => !!list);
+      const at = lists.findIndex((list) => list.active);
+      const from = lists[at];
+      if (name === "Enter" && from !== this._itemWindow) {
+        if (from === this._commandWindow && commands?.[from.index] !== "equip")
+          return;
+        from.active = false;
+        lists[at + 1].active = true;
+      } else if (name === "Escape") {
+        from.active = false;
+        if (at === 0) current = new Scene_Map();
+        else lists[at - 1].active = true;
+      }
+    }
+  }
+  const { sent } = game(
+    {
+      Scene_Map,
+      Scene_Equip,
+      SceneManager: {
+        get _scene() {
+          return current;
+        },
+        isSceneChanging: () => false,
+        push: (Scene: new () => Scene_Map) => (current = new Scene()),
+        goto: (Scene: new () => Scene_Map) => (current = new Scene()),
+        snap: () => ({
+          canvas: { toDataURL: () => "data:image/jpeg;base64,AA==" },
+        }),
+      },
+      KeyboardEvent: class {
+        type: string;
+        init: { key: string };
+        constructor(type: string, init: { key: string }) {
+          this.type = type;
+          this.init = init;
+        }
+      },
+      document: {
+        dispatchEvent: (event: { type: string; init: { key: string } }) => {
+          if (event.type === "keydown") current.key(event.init.key);
+        },
+      },
+      $gameMap: { mapId: () => 1, isEventRunning: () => false },
+      $gamePlayer: { isTransferring: () => false },
+    },
+    {},
+    {},
+    [{ id: "stop-1", do: "scene", scene: "Scene_Equip", seconds: 5 }],
+  );
+  const deadline = Date.now() + 20_000;
+  while (!sent.some((event) => event.type === "done")) {
+    assert.ok(Date.now() < deadline, "The tour did not finish its stop.");
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  const stop = sent.find((event) => event.type === "stop")!.value;
+  return { stop, shown: [...shown] };
+}
+
+test("the tour shows every equipment list of a standard equip screen and of one rebuilt without its commands", async () => {
+  for (const commands of [["equip", "optimize", "clear"], null]) {
+    const { stop, shown } = await equipStop(commands);
+    assert.equal(stop.status, "done", String(stop.note));
+    assert.equal(stop.missed, undefined);
+    assert.deepEqual(shown, [0, 1]);
+  }
+  // Commands without Equip: the stop goes on and names what it missed.
+  const { stop, shown } = await equipStop(["optimize", "clear"]);
+  assert.equal(stop.status, "done");
+  assert.deepEqual(stop.missed, [
+    "the equipment lists of Scene_Equip, whose commands hold no Equip",
+  ]);
+  assert.deepEqual(shown, []);
 });
