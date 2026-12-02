@@ -220,6 +220,7 @@ class Runner:
             output, failing = kept(
                 request,
                 from_provider(request, self.plan["configuration"], response["text"]),
+                codes=self.results.codes,
             )
             self.results.accept(
                 request,

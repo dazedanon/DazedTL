@@ -369,6 +369,14 @@ seen = {"stop": "menu", "scene": "Scene_Item", "map": 1, "capture": "002-overflo
 runtime = {
     "stops": [
         {"id": "title", "status": "done"},
+        # A screen rebuilt without the window a list opens from.
+        {
+            "id": "menu",
+            "status": "done",
+            "missed": [
+                "the equipment lists of Scene_Equip, whose commands hold no Equip"
+            ],
+        },
         {"id": "shop", "status": "failed", "note": "The shop did not open."},
         # The tour went on without a screen that hung the game.
         {"id": "screens", "status": "done", "stopped": ["Scene_Hang"]},
@@ -503,13 +511,17 @@ assert [(row["fix"], row.get("pointer")) for row in gallery] == [
 ], gallery
 assert problems[("runtime-error", "js/plugins/Dungeon.js", "")]["line"] == 9
 assert [row["check"] for row in report["problems"]].count("runtime-error") == 1
-assert len(report["gaps"]) == 5, report["gaps"]
+assert len(report["gaps"]) == 6, report["gaps"]
 assert "Scene_Gallery could not be opened on its own" in report["gaps"][1], report[
     "gaps"
 ]
-assert report["gaps"][3].endswith("on their own: Scene_Hang."), report["gaps"]
-assert report["gaps"][4].endswith(": Items.json 4."), report["gaps"]
-assert report["coverage"]["reached"] == 2, report["coverage"]
+assert report["gaps"][2] == (
+    "menu: the tour could not show the equipment lists of Scene_Equip, "
+    "whose commands hold no Equip."
+), report["gaps"]
+assert report["gaps"][4].endswith("on their own: Scene_Hang."), report["gaps"]
+assert report["gaps"][5].endswith(": Items.json 4."), report["gaps"]
+assert report["coverage"]["reached"] == 3, report["coverage"]
 observed = {row["identity"]: row for row in observations(report)}
 assert observed["Items.json#/1/description"]["categories"] == ["ui"], observed
 assert "Seen on Scene_Item" in observed["Items.json#/1/description"]["note"], observed

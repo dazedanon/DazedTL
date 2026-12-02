@@ -31,7 +31,7 @@ The helper also drives the app's tasks:
 
 A network sandbox can block loopback while DazedTL runs.
 The starting prompt gives the permission and recovery steps, which the helper repeats on a connection failure.
-Use the assistant's normal permission flow for the helper, and check access with read-only `state` before suspecting an app outage.
+Use the assistant's normal permission flow, and check access with read-only `state` before suspecting an app outage.
 
 ## Game setup
 
@@ -111,7 +111,7 @@ A plan written by hand compiles the same way with `compile --input`, `plan-forma
 
 - `request --run ID --index N`, or `--request-sha256`, shows a request, its fingerprint and any accepted result.
 - An agent's receipt holds `request_sha256` and `translations`, an object with exactly the requested IDs and string values; save it in the game workspace and pass its path to `accept`.
-- accept rejects missing, duplicate, unexpected or empty lines, a line that fails Guided's content check ([validate_translation_content](../backend/dazedtl/engine/util/translation.py)), and one that changes its source's control codes or the scopes they open and close (`validate_unmasked_control_codes` in [runtime_text](../backend/dazedtl/engine/util/runtime_text.py)); only a ruby may be translated or left out.
+- accept rejects missing, duplicate, unexpected or empty lines, a line that fails Guided's content check ([validate_translation_content](../backend/dazedtl/engine/util/translation.py)), and one that changes its source's control codes or the scopes they open and close (`validate_unmasked_control_codes` in [runtime_text](../backend/dazedtl/engine/util/runtime_text.py)); only a ruby may be translated or left out, and in RPG Maker a stray backslash left out.
   Where a request shows a name code as the actor's name, writing the name is accepted.
 - An API run keeps a rejected line in its source text and accepts the rest of its request ([results](../backend/dazedtl/translation/results.py) `kept`); a request with no passing line fails, and nothing is sent again by itself.
 - A correction supplies `replaces_sha256` equal to the current `result_sha256`: the previous result is archived, and review, injection and QA of the changed lines become pending.
@@ -128,13 +128,13 @@ A plan written by hand compiles the same way with `compile --input`, `plan-forma
 In Assistant only, `decline --run ID --batch ID --reason TEXT` sets aside a request the assistant won't translate, and it carries on; the reason is one line of at most 300 characters, without game text.
 Decline rather than soften, shorten or leave out lines; accept refuses a refusal note in place of a line.
 Runs organized with `--hand-out` offer declined requests only to workers on another AI helper.
-Progress then offers the user an API estimate or a prompt for another assistant to translate only those requests; either way their translations land in the same accepted store.
+Progress then offers the user an API estimate or a prompt for another assistant to translate only those requests; either way they land in the accepted store.
 
 ## API execution and recovery
 
 - Only the user approves spending, with the button on Progress: `start` resumes only a run approved there, and each compile or organize replaces the estimate waiting.
 - Switching models within the connection, or between Batch and Live, reprices a waiting quote whose requests stay the same; any other settings change outdates it.
-- A quote is an estimate, not a guaranteed bill: it counts input as Guided's estimate does and output as a multiple of the source ([`OUTPUT_ALLOWANCE`](../backend/dazedtl/engine/util/translation.py)).
+- A quote is an estimate: it counts input as Guided's estimate does and output as a multiple of the source ([`OUTPUT_ALLOWANCE`](../backend/dazedtl/engine/util/translation.py)).
 - New runs retry a confirmed refusal once with clarifying context, billed in the selected mode, and a second refusal stays unresolved.
   A note in place of a line, or the model talking about its task, is a refusal, never game text ([refusals](../backend/dazedtl/translation/refusals.py)).
 - Live and Batch use the same compiled content.

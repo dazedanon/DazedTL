@@ -148,7 +148,7 @@ def _refusal(request, translations):
     return None
 
 
-def _content_failures(request, translations):
+def _content_failures(request, translations, codes):
     """Each line of translations that fails Guided's content check
     (util/translation `validate_translation_content`), such as one collapsed
     to a mark or repeating without end, or its control-code check
@@ -157,7 +157,10 @@ def _content_failures(request, translations):
     name the code, with why. A line given back as its source is left alone,
     as Guided keeps a line it could not translate in its original text. The
     content check reads each line as Text QA reads a correction
-    (util/translation `content_problems`)."""
+    (util/translation `content_problems`); the code check by whether the
+    game's text reads backslash codes (*codes*, Results.codes), which
+    decides whether a stray slash before other text is a silent escape the
+    line may leave out or text it keeps."""
     from util.runtime_text import validate_unmasked_control_codes
     from util.translation import content_problems
 
@@ -185,7 +188,7 @@ def _content_failures(request, translations):
             failures[identity] = content[identity]
             continue
         valid, errors = validate_unmasked_control_codes(
-            request["sources"][identity], translations[identity]
+            request["sources"][identity], translations[identity], codes
         )
         if not valid:
             failures[identity] = (
@@ -194,7 +197,7 @@ def _content_failures(request, translations):
     return failures
 
 
-def _checked(request, translations, keep):
+def _checked(request, translations, keep, codes):
     """The result's translations and the lines kept in their source text,
     refusing any line that holds a refusal note in place of game text,
     whoever wrote it. A line that fails the content check refuses the
@@ -207,7 +210,7 @@ def _checked(request, translations, keep):
             f"{identity} holds a refusal note instead of its translation. "
             "Translate it, or decline the request so another model can finish it."
         )
-    failures = _content_failures(request, output)
+    failures = _content_failures(request, output, codes)
     sources = request["sources"]
     if not failures:
         if translates_nothing(request, {"translations": output}):
@@ -230,12 +233,12 @@ def _checked(request, translations, keep):
     )
 
 
-def line_problems(request, translations):
+def line_problems(request, translations, *, codes):
     """Why each line of translations would not be saved, by unit ID: a
     changed protected token, mask or layout bound (requests `result_value`),
     a refusal note in place of game text, or a failed content or control-code
-    check (`_content_failures`), each checked by itself, so the other lines
-    can be saved, as an imported translation file's are."""
+    check (`_content_failures`, by *codes*), each checked by itself, so the
+    other lines can be saved, as an imported translation file's are."""
     problems = {}
     passing = {}
     for identity, text in translations.items():
@@ -259,26 +262,27 @@ def line_problems(request, translations):
         ):
             problems[identity] = "It holds a refusal note instead of a translation."
             del passing[identity]
-    for identity, reason in _content_failures(request, passing).items():
+    for identity, reason in _content_failures(request, passing, codes).items():
         problems[identity] = reason[0].upper() + reason[1:] + "."
     return problems
 
 
-def translated(request, translations):
+def translated(request, translations, *, codes):
     """The result's translations, refusing any line that holds a refusal note
     in place of game text, whoever wrote it, or that fails the content
-    check, so the assistant who wrote it translates it again."""
-    return _checked(request, translations, keep=False)[0]
+    check (`_content_failures`, by *codes*), so the assistant who wrote it
+    translates it again."""
+    return _checked(request, translations, False, codes)[0]
 
 
-def kept(request, translations):
+def kept(request, translations, *, codes):
     """A paid result's translations, as translated() gives them but with each
     line that fails the content check kept in its source text while another
     line passes, and those lines with why, so the lines that passed are never
     paid for again. Guided keeps such a line the same way: its Batch at once,
     its Live run once its validation retries are spent. An API run's
     approval covers one call per request, so none is retried here."""
-    return _checked(request, translations, keep=True)
+    return _checked(request, translations, True, codes)
 
 
 def untranslated(source, text, language, target):
@@ -424,7 +428,7 @@ def exported_translations(source):
     return [row for row in rows if "translation" in row]
 
 
-def _within(request, previous, translations, lines):
+def _within(request, previous, translations, lines, codes):
     """A correction's translations of a receipt other runs read too
     (Results.correct with lines): each line outside lines as previous holds
     it, each inside checked as translated() checks a result, under its
@@ -451,6 +455,7 @@ def _within(request, previous, translations, lines):
             "constraints": {identity: lines[identity] for identity in inside},
         },
         {identity: value[identity] for identity in inside},
+        codes=codes,
     )
     return {identity: checked.get(identity, text) for identity, text in value.items()}
 
@@ -600,7 +605,7 @@ class Results:
         return bool(_ACCEPTED_FILES.remember(os.fspath(path), info, read))
 
     def accept(self, request, translations, provenance):
-        output = translated(request, translations)
+        output = translated(request, translations, codes=self.codes)
         path = project_path(self.source, self.relative(request), exists=False)
         old = self._receipt(request, path)
         if old and (holds_refusal(request, old) or translates_nothing(request, old)):
@@ -637,9 +642,9 @@ class Results:
                 "The accepted translation changed. Review its current result hash before applying a correction."
             )
         if lines is None:
-            output = translated(request, translations)
+            output = translated(request, translations, codes=self.codes)
         else:
-            output = _within(request, previous, translations, lines)
+            output = _within(request, previous, translations, lines, self.codes)
         if output == previous["translations"]:
             return previous
         return self._replace(request, previous, output, provenance)

@@ -1838,59 +1838,79 @@
       await frames(8);
     }
     if (!isScene(target)) {
+      // A screen opened by force keeps the map beneath it, as one the
+      // player opens does: the map starts with no scene beneath, and
+      // leaving a screen with nothing beneath quits the game.
+      if (target !== "Scene_Map" && !SceneManager._stack.length)
+        SceneManager._stack.push(Scene_Map);
       SceneManager.goto(window[target]);
       await settle();
     }
+  }
+
+  /** Whether a window takes input, once it has opened and the scene has
+   * faded in. */
+  async function takesInput(window_) {
+    await flush();
+    return until(() => window_.isOpenAndActive() && !scene().isBusy(), 5);
   }
 
   /** Chooses a command by its symbol, with the arrow keys where possible. */
   async function choose(window_, symbol) {
     const index = window_.findSymbol(symbol);
     if (index < 0) return false;
-    await flush();
-    // A window opening or a scene fading in takes no input yet.
-    await until(() => window_.isOpenAndActive() && !scene().isBusy(), 5);
+    await takesInput(window_);
     window_.select(index);
     await frames(2);
     await press("ok");
     return true;
   }
 
+  /** Opens each entry of a menu in turn and shows every row of the list it
+   * fills, such as each item category's items. */
+  async function eachEntry(menu, list) {
+    for (let index = 0; index < menu.maxItems(); index++) {
+      menu.select(index);
+      await press("ok");
+      await everyRow(list);
+      await press("cancel");
+    }
+  }
+
+  /** Shows every row of each list a menu screen holds, as a player scrolls
+   * through them, and returns the part of the screen it could not reach, or
+   * null. A plugin may rebuild a screen without one of its standard
+   * windows, as EquipScene_Extension drops the equip screen's commands and
+   * opens on its slots: the tour then starts from the list the screen opens
+   * on, or shows the lists that take input. */
   async function exploreScene(name) {
     const current = scene();
-    if (name === "Scene_Item") {
-      for (let index = 0; index < current._categoryWindow.maxItems(); index++) {
-        current._categoryWindow.select(index);
-        await press("ok");
-        await everyRow(current._itemWindow);
-        await press("cancel");
-      }
-    } else if (name === "Scene_Skill") {
-      for (
-        let index = 0;
-        index < current._skillTypeWindow.maxItems();
-        index++
-      ) {
-        current._skillTypeWindow.select(index);
-        await press("ok");
-        await everyRow(current._itemWindow);
-        await press("cancel");
-      }
-    } else if (name === "Scene_Equip") {
-      if (await choose(current._commandWindow, "equip")) {
-        for (let index = 0; index < current._slotWindow.maxItems(); index++) {
-          current._slotWindow.select(index);
-          await press("ok");
-          await everyRow(current._itemWindow);
-          await press("cancel");
-        }
-      }
-    } else if (name === "Scene_Options") {
+    let missed = null;
+    if (name === "Scene_Item" && current._categoryWindow) {
+      await eachEntry(current._categoryWindow, current._itemWindow);
+    } else if (name === "Scene_Skill" && current._skillTypeWindow) {
+      await eachEntry(current._skillTypeWindow, current._itemWindow);
+    } else if (name === "Scene_Equip" && current._slotWindow) {
+      const commands = current._commandWindow;
+      const slots = commands
+        ? await choose(commands, "equip")
+        : await takesInput(current._slotWindow);
+      if (slots) await eachEntry(current._slotWindow, current._itemWindow);
+      else
+        missed = `the equipment lists of ${name}, whose ${commands ? "commands hold no Equip" : "slots never took input"}`;
+    } else if (name === "Scene_Options" && current._optionsWindow) {
       await everyRow(current._optionsWindow);
     } else {
       for (const list of activeWindows()) await everyRow(list);
     }
     await frames(10);
+    return missed;
+  }
+
+  /** A stop's result with the parts of screens it could not reach, which
+   * the report lists among its gaps. */
+  function reached(result, missed) {
+    return missed.length ? { ...result, missed } : result;
   }
 
   // ---------------------------------------------------------------- stops
@@ -2029,20 +2049,26 @@
     return { messages: state.messages - first, calm: false };
   }
 
+  /** Plays the event running on the map as the player answers it, and
+   * ends it if it runs on past `seconds`: the rest of the tour needs the map
+   * to itself, as when the player can move. */
+  async function finishEvent(seconds) {
+    const result = await play(seconds);
+    if (!result.calm && isScene("Scene_Map")) {
+      $gameMessage.clear();
+      $gameMap._interpreter.clear();
+      await frames(10);
+    }
+    return result;
+  }
+
   stops.opening = async (options) => {
-    const result = await play(options.opening || 120);
+    const result = await finishEvent(options.opening || 120);
     if (result.calm)
       return {
         status: "done",
         note: `${result.messages} messages until the player could move.`,
       };
-    // The rest of the tour needs the map to itself, as when the player can
-    // move, so it ends the event still running.
-    if (isScene("Scene_Map")) {
-      $gameMessage.clear();
-      $gameMap._interpreter.clear();
-      await frames(10);
-    }
     return {
       status: "done",
       note:
@@ -2099,13 +2125,21 @@
     SceneManager.push(Scene_Menu);
     if (
       !(await until(
-        () => isScene("Scene_Menu") && scene()._commandWindow.active,
+        () =>
+          isScene("Scene_Menu") &&
+          (!scene()._commandWindow || scene()._commandWindow.active),
         20,
       ))
     )
       return { status: "failed", note: "The menu did not open." };
     await settle();
+    if (!scene()._commandWindow)
+      return {
+        status: "skipped",
+        note: "The menu has no command window to open its screens from.",
+      };
     const opened = [];
+    const missed = [];
     const symbols = scene()
       ._commandWindow._list.map((command, index) => ({ ...command, index }))
       .filter(
@@ -2142,13 +2176,30 @@
       )
         continue;
       await settle();
+      // A command that runs a common event, as TorigoyaMZ_CommonMenu's do,
+      // goes to the map, where the event may open a screen of its own.
+      for (
+        let wait = 0;
+        wait < 60 && isScene("Scene_Map") && $gameMap.isEventRunning();
+        wait++
+      )
+        await frames(1);
+      await settle();
+      if (isScene("Scene_Map")) {
+        await finishEvent(30);
+        continue;
+      }
       const name = sceneName();
       opened.push(name);
-      await exploreScene(name);
+      const part = await exploreScene(name);
+      if (part && !missed.includes(part)) missed.push(part);
       await leave("Scene_Menu");
     }
     await leave("Scene_Map");
-    return { status: "done", note: [...new Set(opened)].join(", ") };
+    return reached(
+      { status: "done", note: [...new Set(opened)].join(", ") },
+      missed,
+    );
   };
 
   stops["save-load"] = async () => {
@@ -2507,6 +2558,7 @@
       $gameSwitches.setValue(Number(id), !!value);
     for (const [id, value] of Object.entries(step.variables || {}))
       $gameVariables.setValue(Number(id), value);
+    const missed = [];
     if (step.do === "map") {
       $gamePlayer.reserveTransfer(step.map, step.x || 0, step.y || 0, 2, 0);
       await until(
@@ -2548,7 +2600,8 @@
       SceneManager.push(window[step.scene]);
       if (await until(() => isScene(step.scene), 10)) {
         await settle();
-        await exploreScene(step.scene);
+        const part = await exploreScene(step.scene);
+        if (part) missed.push(part);
       }
       await leave("Scene_Map");
     } else if (step.do === "script") {
@@ -2559,7 +2612,10 @@
       return { status: "failed", note: `Unknown stop: ${step.do}` };
     }
     const result = await play(step.seconds || 60, 30);
-    return { status: "done", note: `${result.messages} messages` };
+    return reached(
+      { status: "done", note: `${result.messages} messages` },
+      missed,
+    );
   }
 
   /** Shows a layout check's lines in the window it names, measures them
