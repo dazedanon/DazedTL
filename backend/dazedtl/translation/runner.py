@@ -792,7 +792,8 @@ class Runner:
             if waiting:
                 self.save(
                     "waiting",
-                    self.stopped(halted) + " Collecting the batches already sent."
+                    self.stopped(halted, collecting=True)
+                    + " Collecting the batches already sent."
                     if halted and not canceled
                     else waiting,
                 )
@@ -851,11 +852,15 @@ class Runner:
         else:
             self.save("failed", self.stopped(message))
 
-    def stopped(self, message):
+    def stopped(self, message, collecting=False):
         """What the run says for why it stopped sending (halt): for a chunk
         with requests not saved (UNSAVED), what its requests' states say when
         it is said, so it counts every chunk collected by then."""
-        return unsaved_message(self.job) if message == UNSAVED else message
+        return (
+            unsaved_message(self.job, collecting=collecting)
+            if message == UNSAVED
+            else message
+        )
 
     def changed(self):
         """Why the game no longer matches what the user approved, or "" while

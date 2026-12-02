@@ -5,5 +5,5 @@
 - **Assistant-led:** a sent API Batch is saved even when your assistant changes the text or guidance afterwards, instead of failing with "Source or guidance changed".
 - **Images:** the Images steps now go on while a translation run waits at the provider, instead of asking you to pause the run first.
 - **Text QA:** applying or writing the translation into the game again no longer undoes Text QA's corrections.
-- **Assistant-led:** an API run whose requests failed validation says how many and that the rest are saved, instead of "Review unresolved requests".
+- **Translation runs:** an API run whose requests failed validation says how many and that the rest are saved, instead of "Review unresolved requests".
 - **Assistant-led:** an estimate made while a sent API Batch is still translating no longer quotes its lines again.

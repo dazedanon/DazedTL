@@ -90,22 +90,30 @@ def finished_message(job):
     return "Translations saved. Injection and runtime QA remain separate."
 
 
-def unsaved_message(job, canceled=False):
+def unsaved_message(job, canceled=False, collecting=False):
     """What a run says once it ends, or a Batch run stops sending after a
     chunk with requests not saved, which Resume then sends: the assistant
     reviews them with its project helper, while a Manual project's user is
     told why and what to do next, from Progress. An assistant's run whose
     only unsaved requests got answers that failed validation (FAILED_VALIDATION)
     says so, apart from a provider failure, since quoting them again in the
-    same mode costs what the run did, and Live about twice a Batch."""
+    same mode costs what the run did, and Live about twice a Batch. While it
+    is *collecting* the chunks it sent, it says only what is not saved yet,
+    since what to do next waits for them."""
     states = job["states"].values()
     # A Batch run still collecting holds requests at the provider.
     rows = [
         row for row in states if row["state"] in {"failed", "declined", "uncertain"}
     ]
     later = (
-        ["Later batches have not been submitted; Resume sends them."]
-        if not canceled and any(row["state"] == "pending" for row in states)
+        # Manual's own screen resumes no failed run; History does.
+        [
+            "Later batches have not been submitted."
+            + ("" if job.get("method") == MANUAL else " Resume sends them.")
+        ]
+        if not canceled
+        and not collecting
+        and any(row["state"] == "pending" for row in states)
         else []
     )
     if job.get("method") != MANUAL:
@@ -126,7 +134,7 @@ def unsaved_message(job, canceled=False):
                 ),
                 *later,
                 f"Estimate {'its' if one else 'their'} lines again in the same mode.",
-            ]
+            ][: 1 if collecting else None]
         )
     unsure = sum(row["state"] == "uncertain" for row in rows)
     if unsure:
@@ -148,7 +156,13 @@ def unsaved_message(job, canceled=False):
                 else []
             ),
             *later,
-            f"Estimate again to retry {'its' if len(rows) == 1 else 'their'} lines.",
+            *(
+                []
+                if collecting
+                else [
+                    f"Estimate again to retry {'its' if len(rows) == 1 else 'their'} lines."
+                ]
+            ),
         ]
     )
 

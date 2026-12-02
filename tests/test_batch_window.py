@@ -734,7 +734,7 @@ class BatchWindowTests(unittest.TestCase):
             # A provider error, which said its translation failed validation.
             failure = (
                 "Review unresolved requests before continuing. Later batches have "
-                "not been submitted; Resume sends them."
+                "not been submitted. Resume sends them."
             )
             # Guided holds 8 of the 12 tokens.
             earlier, provider = run("earlier", 4)
@@ -765,7 +765,12 @@ class BatchWindowTests(unittest.TestCase):
             halted = step(identity, provider)
             self.assertEqual(provider.calls, 4)
             self.assertEqual(halted["status"], "waiting")
-            self.assertTrue(halted["message"].startswith(failure), halted["message"])
+            # Until the chunks it sent are in, it says only what is unsaved.
+            self.assertEqual(
+                halted["message"],
+                "Review unresolved requests before continuing. "
+                "Collecting the batches already sent.",
+            )
             self.assertEqual(
                 states(halted), ["complete", *["submitted"] * 3, "pending", "pending"]
             )
