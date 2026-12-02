@@ -4,9 +4,9 @@ import json
 import os
 import stat
 import tempfile
+import threading
 import time
 import unittest
-from contextlib import suppress
 from copy import deepcopy
 from functools import partial
 from pathlib import Path
@@ -1290,20 +1290,41 @@ class TranslationTests(unittest.TestCase):
         self.assertEqual(
             self.store.record(job["id"])["message"], "Build clean game ZIP completed."
         )
+
         # One error from a late save must not end the late saves, or every
-        # message that comes too soon is dropped again from then on.
-        late = Progress(self.store, job, seconds=0.05)
-        self.addCleanup(late.close)
-        late("36/163 · a.dll")
-        with patch.object(self.store, "save", side_effect=RuntimeError("odd")):
-            # On a slow machine this call may be the one that saves, and fails.
-            with suppress(RuntimeError):
+        # message that comes too soon is dropped again from then on. The
+        # clock moves only when told, so the second message comes too soon
+        # however slow the machine: on a real clock a slow one made that
+        # call the one that saved, and failed, which is not a late save.
+        class Clock:
+            now = time.monotonic()
+
+            def monotonic(self):
+                return self.now
+
+            def __getattr__(self, name):
+                return getattr(time, name)
+
+        clock = Clock()
+        tried = threading.Event()
+
+        def odd(job):
+            tried.set()
+            raise RuntimeError("odd")
+
+        with patch.object(jobs, "time", clock):
+            late = Progress(self.store, job, seconds=0.05)
+            self.addCleanup(late.close)
+            late("36/163 · a.dll")
+            with patch.object(self.store, "save", side_effect=odd):
                 late("37/163 · data.rbpack")
-            time.sleep(0.12)
-        deadline = time.monotonic() + 2
-        while message() != "37/163 · data.rbpack" and time.monotonic() < deadline:
-            time.sleep(0.01)
-        self.assertEqual(message(), "37/163 · data.rbpack")
+                clock.now += 0.05
+                self.assertTrue(tried.wait(2))
+            clock.now += 0.05
+            deadline = time.monotonic() + 2
+            while message() != "37/163 · data.rbpack" and time.monotonic() < deadline:
+                time.sleep(0.01)
+            self.assertEqual(message(), "37/163 · data.rbpack")
 
     def look(self, manager, step="final", gives_way=True):
         """A launch check's look at work for the project, its worker stood
