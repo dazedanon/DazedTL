@@ -373,6 +373,21 @@ def qa_start_over(plan):
         system.unlink(pointer)
 
 
+def qa_none(focus):
+    """Text QA's state of a *focus* with no task prepared, as the Text QA
+    page and the helper read it; a *focus* of None is a review that is off."""
+    return {
+        "current": False,
+        "applied": False,
+        "status": {},
+        "findings": [],
+        "questions": [],
+        "message": "No QA task prepared for this focus."
+        if focus
+        else "Text QA's review is off in Options; only its checks run.",
+    }
+
+
 def qa_state(plan, reader=None):
     """The focus's prepared task as the Text QA page and the helper read it.
     For a task of an Assistant-led game's units, *reader* (translation/units_qa
@@ -385,14 +400,7 @@ def qa_state(plan, reader=None):
     from dazedtl.plugins.service import kept_settings
 
     if not _pointer(plan).exists():
-        return {
-            "current": False,
-            "applied": False,
-            "status": {},
-            "findings": [],
-            "questions": [],
-            "message": "No QA task prepared for this focus.",
-        }
+        return qa_none(_focus(plan))
     adopt_answers(plan["folder"])
     saved, root, task, checkpoint, document = _prepared(plan)
     if document:

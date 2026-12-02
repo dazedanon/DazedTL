@@ -881,6 +881,39 @@ class TextQATests(unittest.TestCase):
             # A current, applied task is finished.
             qa.update(applied=True, status={"stage": "complete"})
             self.assertEqual(service.unfinished("project"), "")
+            # With the review on and no task ever prepared, qa --status says
+            # to prepare one, and the report waits for it (2026-12-02), even
+            # before a QA step opened the game's workspace, which the report
+            # leaves unopened; with the review off, it goes through.
+            none = {
+                "current": False,
+                "applied": False,
+                "message": "No QA task prepared for this focus.",
+                "findings": [],
+                "questions": [],
+                "status": {},
+            }
+            guided, _calls = fake_guided(folder, none, method="len")
+            service = TextQA(guided)  # type: ignore[arg-type]
+            missing = (
+                "Text QA's review isn't finished, so the qa phase isn't complete: "
+                "Run qa --prepare."
+            )
+            self.assertEqual(
+                service.run("project", "status")["next"], "Run qa --prepare."
+            )
+            self.assertEqual(service.unfinished("project"), missing)
+            for game in ("data", "js"):
+                (Path(folder) / game).mkdir()
+            (Path(folder) / "data/System.json").write_text("{}", encoding="utf-8")
+            (Path(folder) / "js/plugins.js").write_text("", encoding="utf-8")
+            guided.projects = SimpleNamespace(get=lambda _id: {"source": folder})
+            guided.open = mock.Mock(side_effect=AssertionError("opened"))
+            self.assertEqual(service.unfinished("project"), missing)
+            guided.qa_focus = lambda _id: None
+            self.assertEqual(service.unfinished("project"), "")
+            guided.projects = SimpleNamespace(get=lambda _id: {"backend_id": "native"})
+            self.assertEqual(service.unfinished("project"), "")
             # Guided's applied task stands through later edits.
             guided, _calls = fake_guided(folder, {**qa, "current": False}, "guided")
             self.assertEqual(

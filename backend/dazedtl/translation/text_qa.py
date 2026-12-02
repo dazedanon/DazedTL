@@ -739,19 +739,27 @@ class TextQA:
         step Text QA's review stands at (standing): any but a finished one
         (FINISHED), such as a review not done or a task whose text changed
         since, as by a line translated again, and the units it leaves out
-        while a qa --check hit of theirs may wait (OUTSIDE_STEP). Empty with
-        no task prepared, as before QA's first step opened the game's
-        workspace."""
-        if not self.by_units(project_id) and not self.guided.projects.get(
-            project_id
-        ).get("backend_id"):
+        while a qa --check hit of theirs may wait (OUTSIDE_STEP). With the
+        review on and no task prepared, it says to prepare one, as qa
+        --status does."""
+        from dazedtl.compatibility.text import qa_none
+
+        project = self.guided.projects.get(project_id)
+        if self.by_units(project_id) or project.get("backend_id"):
+            try:
+                native = self.native(project_id)
+            except ValueError:
+                return ""
+            qa, _focus, step, beyond = self.standing(project_id, native)
+        elif _reads(project["source"]):
+            # Before QA's first step opens the game's workspace it holds no
+            # task; opening it here would refuse while a run works.
+            focus = self.focus(project_id)
+            qa, native, beyond = qa_none(focus), {}, None
+            step = _step(qa, native, focus, True)
+        else:
             return ""
-        try:
-            native = self.native(project_id)
-        except ValueError:
-            return ""
-        qa, _focus, step, beyond = self.standing(project_id, native)
-        if step in FINISHED or step == "missing":
+        if step in FINISHED:
             return ""
         if step != "outside" or not beyond:
             return (

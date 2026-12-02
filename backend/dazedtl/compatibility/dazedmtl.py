@@ -502,7 +502,7 @@ class ExistingBackend:
         from dazedtl.translation.publication import history
 
         from .playtest import POINTER, playtest_state
-        from .text import qa_state, qa_unreadable
+        from .text import qa_none, qa_state, qa_unreadable
 
         folder = self.workflows.folder(native["id"])
         rows = history(folder)
@@ -511,16 +511,7 @@ class ExistingBackend:
             for row in rows
             if row["state"] in {"complete", "restored", "publishing", "recovery_needed"}
         ]
-        qa = {
-            "current": False,
-            "applied": False,
-            "status": {},
-            "findings": [],
-            "questions": [],
-            "message": "No QA task prepared for this focus."
-            if focus
-            else "Text QA's review is off in Options; only its checks run.",
-        }
+        qa = qa_none(focus)
         playtest = {"current": False, "problems": [], "gaps": []}
         prepared = bool(focus) and (folder / ("text-qa-" + focus + ".json")).exists()
         played = (folder / POINTER).exists()
