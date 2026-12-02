@@ -25,8 +25,9 @@ def sent_nothing(job, root):
     """Whether the run in *root* sent its provider nothing: no Batch create
     that may have reached it, and no request it recorded past prepared or
     queued. A Live run records each request before sending it, so one that
-    recorded none sent none; the estimate requests its plan reserves are
-    not its own. Unreadable evidence may hide a send."""
+    recorded none sent none: the estimate requests its plan reserves are
+    what it may still send (request_scope.requests). Unreadable evidence
+    may hide a send."""
     from .request_scope import requests
 
     try:
@@ -54,7 +55,7 @@ def sent_nothing(job, root):
             row["state"] in {"prepared", "queued"}
             for row in requests(root, job, queued, records)
         )
-    except OSError, ValueError, KeyError, TypeError, sqlite3.Error:
+    except OSError, ValueError, KeyError, TypeError, AttributeError, sqlite3.Error:
         return False
 
 

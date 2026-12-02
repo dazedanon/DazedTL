@@ -13,6 +13,12 @@ from dazedtl.compatibility.process_view import saved
 
 # Worker states after which this monitor finishes a run's saved Batches.
 ENDED = {"stopped", "interrupted", "failed", "canceled"}
+# Why a saved run may not go on (BatchMonitor.claim).
+OWNED = "A newer approved run owns these files. Continue that run instead."
+SET_ASIDE = (
+    "An older run of these files went on in its place. "
+    "Click Translate for a fresh estimate."
+)
 
 
 class BatchMonitor:
@@ -97,8 +103,36 @@ class BatchMonitor:
             raise ValueError("The original Batch owner is unavailable.")
         return plan
 
-    def _superseded(self, identity, plan):
+    def claim(self, identity, plan):
+        """Why the saved run may not go on, or None once it may.
+
+        A newer approved run of its files and phase owns them while it may
+        still send them. One that failed or was canceled having sent nothing
+        gives way, and is set aside for good as this run goes on, so only
+        one of them ever resumes and no line is paid for twice."""
+        manual = self.backend.manual
+        with self.backend.lock:
+            job = manual.jobs[identity]
+            if job.get("dazedtl_set_aside"):
+                return SET_ASIDE
+            released = []
+            for other_id, other in self._newer(identity, plan):
+                ended_unsent = other.get("status") in {
+                    "failed",
+                    "canceled",
+                } and sent_nothing(other, manual.folder(other_id))
+                if not ended_unsent:
+                    return OWNED
+                released.append(other)
+            for other in released:
+                other["dazedtl_set_aside"] = identity
+                manual.save(other)
+            return None
+
+    def _newer(self, identity, plan):
+        """Each newer approved run of the run's files and phase, by id."""
         job = self.backend.manual.jobs[identity]
+        workflow = plan.get("workflow") or {}
         for other_id, other in self.backend.manual.jobs.items():
             if (
                 other_id == identity
@@ -111,22 +145,14 @@ class BatchMonitor:
             other_workflow = (
                 self.backend.saved_run_configuration(other_id).get("workflow") or {}
             )
-            workflow = plan.get("workflow") or {}
             # Phases translate different text of the same files, such as a
             # map's dialogue and its variables; a plan saved without its
             # phase may hold any.
             phases = {other_workflow.get("phase"), workflow.get("phase")}
-            if (
-                other_workflow.get("id") == workflow.get("id")
-                and (len(phases) == 1 or None in phases)
-                # One that ended before it sent anything translates nothing.
-                and not (
-                    other.get("status") in {"failed", "canceled"}
-                    and sent_nothing(other, self.backend.manual.folder(other_id))
-                )
+            if other_workflow.get("id") == workflow.get("id") and (
+                len(phases) == 1 or None in phases
             ):
-                return True
-        return False
+                yield other_id, other
 
     @contextmanager
     def _commit(self, identity, expected):
@@ -223,7 +249,7 @@ class BatchMonitor:
                 and not job.get("dazedtl_batch_stopped")
                 and not job.get("dazedtl_batch_cancellations")
                 and job["status"] != "canceled"
-                and not self._superseded(identity, plan)
+                and self.claim(identity, plan) is None
             ):
                 self.guided.settings.prepare_engine(resume=plan)
                 self.backend.manual.continue_batch(identity)

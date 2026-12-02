@@ -561,6 +561,16 @@ class BatchMonitorTests(unittest.TestCase):
                     monitor.backend.manual.continue_batch.assert_called_once()
                     job.pop("dazedtl_batch_stopped", None)
                     job.pop("dazedtl_batch_cancellations", None)
+                # A newer run that failed before it sent anything gives way,
+                # and is set aside for good so it never resumes too.
+                newer = monitor.backend.manual.jobs["newer"]
+                newer["status"] = "failed"
+                monitor.backend.manual.folder = lambda identity: (
+                    root / identity if identity == "newer" else root
+                )
+                monitor.check("run")
+                self.assertEqual(monitor.backend.manual.continue_batch.call_count, 2)
+                self.assertEqual(newer["dazedtl_set_aside"], "run")
                 monitor.backend.manual.jobs.pop("newer")
             monitor.backend.manual.consume_batch.assert_not_called()
             provider.submit.assert_not_called()

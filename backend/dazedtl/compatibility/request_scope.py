@@ -274,12 +274,15 @@ def requests(root, job, queued=None, records=None):
             }
         if rows:
             return
+    # The estimate requests a Live run that recorded none may still send; a
+    # run set aside for an older one (BatchMonitor.claim) sends none.
     plan_path = root / "plan.json"
     if (
         plan_path.exists()
         and job.get("mode") == "translate"
         and job.get("status")
         in {"running", "waiting", "interrupted", "stopped", "failed"}
+        and not job.get("dazedtl_set_aside")
     ):
         for row in read_json(plan_path).get("dazedtl_reserved_sources", []):
             yield {**row, "state": "uncertain"}
