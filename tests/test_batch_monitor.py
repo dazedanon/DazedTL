@@ -570,7 +570,9 @@ class BatchMonitorTests(unittest.TestCase):
                 )
                 monitor.check("run")
                 self.assertEqual(monitor.backend.manual.continue_batch.call_count, 2)
-                self.assertEqual(newer["dazedtl_set_aside"], "run")
+                self.assertEqual(
+                    (newer["status"], newer["dazedtl_set_aside"]), ("canceled", "run")
+                )
                 monitor.backend.manual.jobs.pop("newer")
             monitor.backend.manual.consume_batch.assert_not_called()
             provider.submit.assert_not_called()

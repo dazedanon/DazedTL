@@ -1,7 +1,7 @@
 """Collect saved Batches and their frozen, bounded clarification allowance."""
 
 import threading
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from copy import deepcopy
 from datetime import UTC, datetime
 
@@ -13,12 +13,16 @@ from dazedtl.compatibility.process_view import saved
 
 # Worker states after which this monitor finishes a run's saved Batches.
 ENDED = {"stopped", "interrupted", "failed", "canceled"}
-# Why a saved run may not go on (BatchMonitor.claim).
+# Why a saved run may not go on (BatchMonitor.go_on).
 OWNED = "A newer approved run owns these files. Continue that run instead."
 SET_ASIDE = (
     "An older run of these files went on in its place. "
     "Click Translate for a fresh estimate."
 )
+
+
+class Owned(ValueError):
+    """Another run keeps a saved run from going on (BatchMonitor.go_on)."""
 
 
 class BatchMonitor:
@@ -103,18 +107,20 @@ class BatchMonitor:
             raise ValueError("The original Batch owner is unavailable.")
         return plan
 
-    def claim(self, identity, plan):
-        """Why the saved run may not go on, or None once it may.
+    def go_on(self, identity, plan, start):
+        """Starts the saved run with *start* and returns what it returns, or
+        raises Owned when another run keeps it from going on.
 
         A newer approved run of its files and phase owns them while it may
         still send them. One that failed or was canceled having sent nothing
-        gives way, and is set aside for good as this run goes on, so only
-        one of them ever resumes and no line is paid for twice."""
+        gives way, and once *start* succeeds it is canceled for good, so
+        only one of them ever goes on and no line is paid for twice. The
+        check, the start and the cancel share the lock, so no other run
+        takes the files between them."""
         manual = self.backend.manual
         with self.backend.lock:
-            job = manual.jobs[identity]
-            if job.get("dazedtl_set_aside"):
-                return SET_ASIDE
+            if manual.jobs[identity].get("dazedtl_set_aside"):
+                raise Owned(SET_ASIDE)
             released = []
             for other_id, other in self._newer(identity, plan):
                 ended_unsent = other.get("status") in {
@@ -122,12 +128,17 @@ class BatchMonitor:
                     "canceled",
                 } and sent_nothing(other, manual.folder(other_id))
                 if not ended_unsent:
-                    return OWNED
+                    raise Owned(OWNED)
                 released.append(other)
+            started = start()
             for other in released:
-                other["dazedtl_set_aside"] = identity
+                other.update(
+                    status="canceled",
+                    message=SET_ASIDE,
+                    dazedtl_set_aside=identity,
+                )
                 manual.save(other)
-            return None
+            return started
 
     def _newer(self, identity, plan):
         """Each newer approved run of the run's files and phase, by id."""
@@ -249,13 +260,17 @@ class BatchMonitor:
                 and not job.get("dazedtl_batch_stopped")
                 and not job.get("dazedtl_batch_cancellations")
                 and job["status"] != "canceled"
-                and self.claim(identity, plan) is None
             ):
-                self.guided.settings.prepare_engine(resume=plan)
-                self.backend.manual.continue_batch(identity)
-                self.consumed.discard(identity)
-                self.views.pop(identity, None)
-                return
+
+                def start():
+                    self.guided.settings.prepare_engine(resume=plan)
+                    self.backend.manual.continue_batch(identity)
+
+                with suppress(Owned):
+                    self.go_on(identity, plan, start)
+                    self.consumed.discard(identity)
+                    self.views.pop(identity, None)
+                    return
             if not history:
                 return
             if batch_control.no_successful_results(root):

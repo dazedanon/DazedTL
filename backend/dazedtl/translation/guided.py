@@ -1120,19 +1120,17 @@ class Guided:
             root = self.backend.manual.folder(identity)
             approved_binding(root, self.backend.manual.jobs[identity], plan)
             validate_submission_records(root)
+
         # A newer approved run of its files may have translated the lines it
         # left, which a Resume of either mode would pay for again: a Live
         # run reuses only what its estimate found and what it saved itself.
-        # The claim and the start share the lock, so no other run takes the
-        # files between them.
-        with self.backend.lock:
-            refusal = self.batch_monitor.claim(identity, plan)
-            if refusal:
-                raise ValueError(refusal)
+        def start():
             self.settings.prepare_engine(resume=plan)
             if batch:
                 return self.backend.manual.continue_batch(identity, explicit=True)
             return self.backend.manual.resume(identity)
+
+        return self.batch_monitor.go_on(identity, plan, start)
 
     def output_folder(self, project_id):
         _, native = self.record(project_id)

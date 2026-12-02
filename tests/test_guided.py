@@ -3484,6 +3484,7 @@ class GuidedTests(unittest.TestCase):
         )
         evidence = Evidence(folder, "translate")
         for status, owns in (("failed", False), ("canceled", False), ("stopped", True)):
+            newer.pop("dazedtl_set_aside", None)
             newer["status"] = status
             if owns:
                 with self.assertRaisesRegex(ValueError, "newer approved run owns"):
@@ -3492,17 +3493,27 @@ class GuidedTests(unittest.TestCase):
                 self.assertIs(
                     self.guided.resume(self.identity, "approved-live"), resumable
                 )
-        # The older run went on in its place, so it never resumes too, and
-        # the estimate requests it reserved no longer read as owed.
-        newer["status"] = "failed"
-        self.assertEqual(newer["dazedtl_set_aside"], "approved-live")
+        # Only an older run that went on takes the newer one's place: then it
+        # is canceled for good, never resumes too, and owes no request.
+        newer.update(status="failed", dazedtl_set_aside=None)
+        self.backend.manual.resume.side_effect = ValueError("A run is already active.")
+        with self.assertRaisesRegex(ValueError, "already active"):
+            self.guided.resume(self.identity, "approved-live")
+        self.assertEqual(
+            (newer["status"], newer["dazedtl_set_aside"]), ("failed", None)
+        )
+        self.backend.manual.resume.side_effect = None
+        self.assertIs(self.guided.resume(self.identity, "approved-live"), resumable)
+        self.assertEqual(
+            (newer["status"], newer["dazedtl_set_aside"]), ("canceled", "approved-live")
+        )
         self.guided.runs.remember(self.identity, newer, inputs)
         self.backend.manual.resume.reset_mock()
         with self.assertRaisesRegex(ValueError, "went on in its place"):
             self.guided.resume(self.identity, "newer")
         self.backend.manual.resume.assert_not_called()
         self.assertEqual(list(requests(folder, newer)), [])
-        newer.pop("dazedtl_set_aside")
+        newer.update(status="failed", dazedtl_set_aside=None)
         evidence.local.filename, evidence.local.sources = "Items.json", ["line"]
         evidence.prepared({"messages": []}, "submitted")
         with self.assertRaisesRegex(ValueError, "newer approved run owns"):
@@ -3516,7 +3527,7 @@ class GuidedTests(unittest.TestCase):
             {"key": {"payload": '{"Line1":"薬"}', "params": {}}},
         )
         self.assertIs(self.guided.resume(self.identity, "approved-live"), resumable)
-        newer.pop("dazedtl_set_aside")
+        newer["dazedtl_set_aside"] = None
         for name, evidence_file in (
             ("batch_history.json", {"batches": [{"id": "b1"}]}),
             ("batch_state.json", []),
