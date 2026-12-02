@@ -1926,9 +1926,12 @@ class TranslationTests(unittest.TestCase):
         def stale():
             raise ValueError("Shared guidance changed.")
 
-        with self.assertRaisesRegex(ValueError, "guidance changed"):
-            Runner(self.store, job["id"], provider, stale).step()
-        self.assertEqual(provider.calls, 0)
+        Runner(self.store, job["id"], provider, stale).step()
+        current = self.store.load(job["id"])[0]
+        self.assertEqual(
+            (current["status"], current["message"], provider.calls),
+            ("failed", "Shared guidance changed.", 0),
+        )
         Runner(self.store, job["id"], provider, lambda: None).step()
         self.assertEqual(self.store.load(job["id"])[0]["status"], "waiting")
         Runner(self.store, job["id"], provider, lambda: None).step()
@@ -2137,6 +2140,72 @@ class TranslationTests(unittest.TestCase):
         Runner(self.store, job["id"], provider, lambda: None).step()
         self.assertEqual(provider.calls, 2)
         self.assertEqual(self.store.load(job["id"])[0]["status"], "uncertain")
+
+    def test_a_game_changed_after_approval_clarifies_nothing_but_saves_the_batch(
+        self,
+    ):
+        # The user's game changed after a Batch was sent: collecting it
+        # raised at the clarification of a refused row, so the paid rows
+        # stayed queued and organize was refused as work in flight.
+        from contextlib import contextmanager
+
+        from dazedtl.translation.refusals import POLICY
+
+        refusal = {"text": "I cannot translate explicit sexual content."}
+        valid = {"text": '{"line":"Yes. ⟦P0⟧"}'}
+
+        class Provider(BatchProvider):
+            def collect(self, _identity, mapping):
+                return (
+                    {
+                        key: refusal if key == "refused" else valid
+                        for key in mapping.values()
+                    },
+                    [],
+                    {"input_tokens": 8},
+                )
+
+        def stale():
+            raise ValueError("Source or guidance changed.")
+
+        full = [False]
+
+        @contextmanager
+        def room(*_args, **_kwargs):
+            yield not full[0]
+
+        # Before its clarification starts, and with one waiting for room.
+        for waiting in (False, True):
+            job, plan = self.run_record(
+                "batch", [request("good", str(waiting)), request("refused")]
+            )
+            plan["configuration"]["refusalRetry"] = POLICY
+            write_json(self.store.folder(job["id"]) / "plan.json", plan)
+            job["plan_sha256"] = digest(plan)
+            self.store.save(job)
+            provider = Provider()
+            Runner(self.store, job["id"], provider, lambda: None).step()
+            provider.ended = True
+            full[0] = waiting
+            with patch(
+                "dazedtl.compatibility.batch_window.reserve_run_clarification", room
+            ):
+                if waiting:
+                    Runner(self.store, job["id"], provider, lambda: None).step()
+                    self.assertEqual(
+                        self.store.load(job["id"])[0]["states"]["refused"]["state"],
+                        "queued",
+                    )
+                # Changed while the window is still full, it waits for no room.
+                Runner(self.store, job["id"], provider, stale).step()
+            current = self.store.load(job["id"])[0]
+            self.assertEqual(provider.calls, 1)
+            self.assertEqual(current["status"], "failed")
+            self.assertEqual(
+                {key: row["state"] for key, row in current["states"].items()},
+                {"good": "accepted", "refused": "failed"},
+            )
+            self.assertTrue(Results(self.game).get(plan["requests"][0]))
 
     def test_cancel_during_batch_clarification_cancels_it_and_keeps_its_results(
         self,

@@ -6,6 +6,7 @@ import os
 import re
 import shutil
 import unittest
+from contextlib import nullcontext
 from copy import deepcopy
 from functools import partial
 from pathlib import Path
@@ -60,6 +61,7 @@ from dazedtl.translation.requests import (
     SKILL_USERS,
     logical_request,
     plan_input,
+    provider_sources,
     provider_view,
 )
 from dazedtl.translation.result_checks import CHECK_STEP
@@ -283,6 +285,7 @@ class WorkflowTests(unittest.TestCase):
             adapter=SimpleNamespace(
                 allow_providers=False,
                 running=lambda: False,
+                operations=SimpleNamespace(running=lambda: False, jobs={}),
                 workflows=SimpleNamespace(projects={}),
                 validate_route=lambda _value: None,
             ),
@@ -2190,8 +2193,8 @@ class WorkflowTests(unittest.TestCase):
                 self.service.jobs.store.load(run["id"])[0]
             )
         )
-        with self.assertRaises(ValueError):
-            self.service.refresh_progress(self.identity, frozen)
+        # Its run still saves what it collects, but publishes no report.
+        self.service.refresh_progress(self.identity, frozen)
         self.assertEqual(len(self.engine.reports), reports)
         if before is not None:
             self.assertEqual(
@@ -2931,6 +2934,54 @@ class WorkflowTests(unittest.TestCase):
         delivery.record(self.game, manifest, ["source.json"])
         self.assertIsNone(found())
 
+    def test_the_images_steps_go_on_beside_an_api_run_and_no_wait_asks_to_stop_it(
+        self,
+    ):
+        """Catches the images worker orchestrate starts beside an API Batch
+        refused for the run's whole wait, told to pause it, and then trying
+        to stop the paid run (the user's Alvatia run, 2026-12-02)."""
+        from dazedtl.images.service import ImageService
+
+        self.projects.choose_method(self.identity, "len")
+        selected = self.project.read()
+        self.service.save(
+            self.identity,
+            selected["revision"],
+            {**selected["options"], "mode": "batch"},
+        )
+        run = self.prepared(self.service.compile(self.identity, self.plan_path))
+        self.working(run["id"])
+        images = SimpleNamespace(jobs={}, translation=self.service, mutating=set())
+        stop = re.compile(r"(?i)\b(pause|stop|cancel)")
+        # The images change none of the run's inputs.
+        ImageService._idle(images, self.identity)
+        # What changes them waits for the run, and says so.
+        with self.assertRaisesRegex(ValueError, "translation run") as waits:
+            self.service.idle(self.identity)
+        self.assertNotRegex(str(waits.exception), stop)
+        # Nor does another game's Guided run hold them, as in Guided, whose
+        # Images task goes on beside its own Batch.
+        adapter = self.settings.adapter
+        with patch.object(adapter, "running", lambda: True):
+            ImageService._idle(images, self.identity)
+            with self.assertRaises(ValueError) as waits:
+                self.service.idle(self.identity)
+            self.assertNotRegex(str(waits.exception), stop)
+        # An operation, which writes the game, still holds them.
+        self.service.jobs.processes.clear()
+        operation = self.service.operation(self.identity, "census", {})
+        self.working(operation["id"])
+        with self.assertRaisesRegex(ValueError, "operation") as waits:
+            ImageService._idle(images, self.identity)
+        self.assertNotRegex(str(waits.exception), stop)
+        self.service.jobs.processes.clear()
+        with (
+            patch.object(adapter.operations, "running", lambda: True),
+            self.assertRaises(ValueError) as waits,
+        ):
+            ImageService._idle(images, self.identity)
+        self.assertNotRegex(str(waits.exception), stop)
+
     def test_an_api_run_answers_its_approval_and_keeps_later_questions(self):
         selected = self.project.read()
         self.service.save(
@@ -3097,6 +3148,145 @@ class WorkflowTests(unittest.TestCase):
             extraction("extraction-3")
             self.service.start(self.identity, run["id"])
             self.assertEqual(started.call_count, 2)
+
+    def test_a_sent_batch_is_collected_after_its_units_change(self):
+        # The user's Alvatia run: the extraction worker wrote the units again
+        # after the user approved a Batch, so every resume of the run's
+        # worker failed before collecting the paid results, and organize was
+        # refused as work in flight until the file was put back.
+        from dazedtl.translation import worker
+        from dazedtl.translation.runner import Runner
+
+        selected = self.project.read()
+        self.service.save(
+            self.identity,
+            selected["revision"],
+            {**selected["options"], "mode": "batch"},
+        )
+        units = WORK + "/work/source-units.json"
+        rows = [
+            {"id": "a/1", "scene": "a", "source": "はい。"},
+            {"id": "b/1", "scene": "b", "source": "いいえ。"},
+        ]
+        write_json(self.game / units, {"version": 1, "units": rows})
+        (self.game / ".dazedtl/glossary.txt").write_text(
+            "魔王 (Demon Lord)\n", encoding="utf-8"
+        )
+        notes = ".dazedtl/skills/battle.md"
+        (self.game / notes).parent.mkdir(parents=True, exist_ok=True)
+        (self.game / notes).write_text("Battle lines stay short.\n", encoding="utf-8")
+
+        def organized():
+            operation = self.service.organize(self.identity, units, True)
+            with patch("dazedtl.translation.run_compiler.require_coverage"):
+                return self.prepared(operation)
+
+        store = self.service.jobs.store
+        # The requests of every run sent, by ID.
+        sent = {}
+
+        class Provider:
+            calls = 0
+            ended = False
+            input_tokens = staticmethod(self.engine.input_tokens)
+
+            def check_submit(self):
+                pass
+
+            def submit(self, _items):
+                self.calls += 1
+                self.ended = False
+                return {"id": f"provider-job-{self.calls}"}
+
+            def status(self, _identity):
+                return {
+                    "ended": self.ended,
+                    "terminal_failure": False,
+                    "api_status": "ended",
+                    "counts": {},
+                }
+
+            def collect(self, _identity, mapping):
+                keys = {
+                    identity: provider_sources(sent[identity], configuration)
+                    for identity in mapping.values()
+                }
+                return (
+                    {
+                        identity: {"text": json.dumps(dict.fromkeys(lines, "Yes."))}
+                        for identity, lines in keys.items()
+                    },
+                    [],
+                    {},
+                )
+
+        provider = Provider()
+        self.engine.context = nullcontext
+        self.engine.profile = self.root / "engine"
+        self.engine.error_message = str
+
+        def approved_and_sent(run):
+            """The approved run's plan, its Batch sent and still at work."""
+            with patch.object(self.service.jobs, "start"):
+                self.service.start(self.identity, run["id"], run["approval_token"])
+            _job, plan = store.load(run["id"])
+            sent.update((request["id"], request) for request in plan["requests"])
+            Runner(store, run["id"], provider, lambda: None).step()
+            return plan
+
+        def resumed(run):
+            """The run as its worker leaves it, resumed once its Batch ended."""
+            provider.ended = True
+            with (
+                patch.dict(os.environ),
+                patch.object(worker, "TranslationEngine", lambda _path: self.engine),
+                patch.object(worker, "TranslationProvider", lambda *_a, **_k: provider),
+                patch.object(worker, "worker_secret", lambda *_args: ""),
+            ):
+                worker.run_locked(self.profile, run["id"], store)
+            job, _plan = store.load(run["id"])
+            self.assertEqual(
+                (job["status"], {row["state"] for row in job["states"].values()}),
+                ("complete", {"accepted"}),
+            )
+            return job
+
+        run = organized()["run"]
+        plan = approved_and_sent(run)
+        configuration = plan["configuration"]
+        # Extracted again, one line reads otherwise.
+        self.assertIn(units, plan["evidence"])
+        rows[1]["source"] = "いいえ、違う。"
+        write_json(self.game / units, {"version": 1, "units": rows})
+        with self.assertRaisesRegex(ValueError, "still in flight"):
+            organized()
+        reports = len(self.engine.reports)
+        resumed(run)
+        self.assertEqual(provider.calls, 1)
+        # Its lines no longer the game's, the run publishes no report; the
+        # unchanged line keeps its paid translation, and only the changed
+        # one is quoted again.
+        self.assertEqual(len(self.engine.reports), reports)
+        next_run = organized()
+        _job, again = store.load(next_run["run"]["id"])
+        self.assertEqual(next_run["summary"]["translated"], 1)
+        self.assertEqual(
+            [list(request["sources"]) for request in again["requests"]], [["b/1"]]
+        )
+
+        # The glossary edited and the game's notes deleted after the next run
+        # was sent leave its lines the game's: it is collected and its report
+        # published.
+        plan = approved_and_sent(next_run["run"])
+        self.assertLessEqual({".dazedtl/glossary.txt", notes}, set(plan["evidence"]))
+        (self.game / ".dazedtl/glossary.txt").write_text(
+            "勇者 (Hero)\n", encoding="utf-8"
+        )
+        (self.game / notes).unlink()
+        reports = len(self.engine.reports)
+        resumed(next_run["run"])
+        self.assertEqual(provider.calls, 2)
+        self.assertGreater(len(self.engine.reports), reports)
 
     def test_starting_prompt_runs_text_qa_review_as_options_choose(self):
         # Projects keep Text QA's full review unless Options turn it off; the
