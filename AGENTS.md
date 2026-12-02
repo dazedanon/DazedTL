@@ -33,11 +33,11 @@
 
 ## Testing
 
-- Run `node scripts/test.mjs` for foundation or shared behavior changes, and `node scripts/build.mjs` for any code change; it runs the formatting, lint and type checks.
+- Run `node scripts/test.mjs` for foundation or shared behavior changes, and `node scripts/build.mjs` for any code change.
   [Checks](docs/development.md#checks) lists what each covers, focused test commands, and the formatter.
 - Run the [live test](docs/development.md#live-test) for platform-specific changes, which [platformPaths](scripts/land-lock.mjs) marks (add any it lacks); only a release's [CI](docs/development.md#ci) runs it on Windows.
 - Test every new feature end to end on Linux, as a user would, before reporting it done.
-- Reproduce bugs and test features end to end from a [test scenario](docs/development.md#test-scenarios).
+- Reproduce bugs and test features in screens and flows end to end from a [test scenario](docs/development.md#test-scenarios), driving each check in one script.
   When none fits, add a scenario, game variant or stand-in mode there instead of building a private kit of games, profiles, providers or drivers.
 - Turn each bug's reproduction into a test that fails without the fix and commit it with the fix, unless the bug is a kind the skip rule below lists.
 - Give each new test a concrete failure it catches, at the cheapest level that catches it reliably: extend an overlapping case when it stays readable, keep application tests to a few critical journeys, and test parsing, reconciliation and other isolated logic directly.
