@@ -18,7 +18,7 @@ from dazedtl.storage import write_json
 
 from .batch_refusals import advance, outline, started
 from .files import digest, read_json
-from .jobs import finished_message, unsaved_message
+from .jobs import FAILED_VALIDATION, finished_message, unsaved_message
 from .organize import DELIVERED, delivered, holders
 from .refusals import (
     MESSAGE as REFUSAL_MESSAGE,
@@ -51,6 +51,10 @@ SHARED_PAYLOADS = "shared-payloads-v1"
 # ends with it once the chunks sent before it ended, and a Resume of that
 # failed run sends the rest, as it does for a run sending one at a time.
 STOPPED_SENDING = "stopped_sending"
+# The STOPPED_SENDING of a chunk with requests not saved, which the run says
+# in its requests' words (Runner.stopped); runs halted before it keep their
+# message.
+UNSAVED = "unsaved"
 # A chunk's message of why it must be reconciled (unconfirmed).
 UNRESOLVED = "unresolved"
 UNMATCHED = "Returned request IDs are incomplete or belong to another job. Attach the matching job before proceeding."
@@ -165,10 +169,14 @@ class Runner:
             if self.job["states"][asker]["state"] == "pending" and self.job["states"][
                 sender
             ]["state"] in {"failed", "uncertain"}:
-                self.job["states"][asker] = {
+                row: dict[str, object] = {
                     "state": "failed",
                     "message": f"Not sent: it asks what {sender} asks, which got no translation.",
                 }
+                # It is quoted again as its sender is.
+                if self.job["states"][sender].get(FAILED_VALIDATION):
+                    row[FAILED_VALIDATION] = True
+                self.job["states"][asker] = row
         self.store.save(self.job)
         self.saved = time.monotonic()
 
@@ -229,7 +237,11 @@ class Runner:
             }
             self.answer(identity, output, failing)
         except ValueError as exc:
-            self.job["states"][identity] = {"state": "failed", "message": str(exc)}
+            self.job["states"][identity] = {
+                "state": "failed",
+                "message": str(exc),
+                FAILED_VALIDATION: True,
+            }
         # Each Live request is a paid call of its own.
         if (
             self.plan["configuration"]["mode"] != "batch"
@@ -278,7 +290,11 @@ class Runner:
                     ),
                 }
             except ValueError as exc:
-                self.job["states"][asker] = {"state": "failed", "message": str(exc)}
+                self.job["states"][asker] = {
+                    "state": "failed",
+                    "message": str(exc),
+                    FAILED_VALIDATION: True,
+                }
 
     @staticmethod
     def received(response):
@@ -767,9 +783,7 @@ class Runner:
                 self.job["states"][item["request"]]["state"] == "failed"
                 for item in chunk["items"]
             ):
-                self.halt(
-                    "Some returned translations failed validation. Later batches have not been submitted."
-                )
+                self.halt(UNSAVED)
                 if not self.several:
                     return
         if self.several:
@@ -779,7 +793,8 @@ class Runner:
             if waiting:
                 self.save(
                     "waiting",
-                    halted + " Collecting the batches already sent."
+                    self.stopped(halted, collecting=True)
+                    + " Collecting the batches already sent."
                     if halted and not canceled
                     else waiting,
                 )
@@ -792,7 +807,7 @@ class Runner:
             if halted:
                 del self.job[STOPPED_SENDING]
                 if not canceled:
-                    self.save("failed", halted)
+                    self.save("failed", self.stopped(halted))
                     return
         self.finish()
 
@@ -836,7 +851,17 @@ class Runner:
             self.job.setdefault(STOPPED_SENDING, message)
             self.save()
         else:
-            self.save("failed", message)
+            self.save("failed", self.stopped(message))
+
+    def stopped(self, message, collecting=False):
+        """What the run says for why it stopped sending (halt): for a chunk
+        with requests not saved (UNSAVED), what its requests' states say when
+        it is said, so it counts every chunk collected by then."""
+        return (
+            unsaved_message(self.job, collecting=collecting)
+            if message == UNSAVED
+            else message
+        )
 
     def changed(self):
         """Why the game no longer matches what the user approved, or "" while

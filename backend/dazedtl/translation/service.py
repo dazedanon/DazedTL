@@ -319,6 +319,11 @@ class Translation:
         self.image_units: Callable[[str], dict | None] | None = None
         # And where Text QA's review stands, which orchestrate reads.
         self.review_state: Callable[[str], dict | None] | None = None
+        # And the units an RPG Maker game's run translated that Text QA's
+        # review leaves out (TextQA.outside_saved), and why the qa phase
+        # can't be reported complete yet (TextQA.unfinished).
+        self.qa_outside: Callable[[str], dict | None] | None = None
+        self.qa_unfinished: Callable[[str], str] | None = None
         # And, from Guided, the files a Guided project's patch holds
         # (GuidedRelease.release_paths), which its launch check stands for.
         self.guided_patch: Callable[[str, Path], list[str]] | None = None
@@ -734,7 +739,18 @@ class Translation:
             )
             else None,
             "qaByUnits": units_qa.reads(project.root),
+            "textQaOutside": self._qa_outside(project_id),
         }
+
+    def _qa_outside(self, project_id):
+        """The units the run translated that Text QA's review of an RPG
+        Maker game leaves out, for the Text QA tab; None when it can't tell."""
+        if self.qa_outside is None:
+            return None
+        try:
+            return self.qa_outside(project_id)
+        except OSError, ValueError, KeyError, TypeError:
+            return None
 
     def prepare(self, project_id):
         return self.handoff(project_id)
@@ -2696,6 +2712,10 @@ If you won't translate a request, skip it and go on; it stays declined. Use the 
         options = project.read()["options"]
         self.engine.check_progress(project.root, options, report)
         if report.get("phases", {}).get("qa") == "complete":
+            # Text QA reads as done only once what its review leaves out is
+            # checked.
+            if self.qa_unfinished and (why := self.qa_unfinished(project_id)):
+                raise ValueError(why)
             state = lifecycle(self.workspace, project_id)
             manifest_path = state.get("runtime_manifest") or state.get(
                 "checkpoint", {}

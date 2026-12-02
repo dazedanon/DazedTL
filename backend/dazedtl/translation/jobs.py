@@ -43,6 +43,10 @@ REPLACED = "Replaced by a newer estimate; no requests were sent."
 # A request's states while its provider may still answer it: being sent,
 # queued at the provider, or sent with an outcome nobody knows.
 IN_FLIGHT = frozenset({"sending", "queued", "uncertain"})
+# A failed request's flag when its provider answered but the answer failed
+# validation, a refusal included (runner accept), so the run tells it apart
+# from a provider failure (unsaved_message).
+FAILED_VALIDATION = "failed_validation"
 # What a look that gives way gets to close its game and end, which takes a
 # stopped look a few seconds (game_launch), before its worker is ended for
 # it, and what the ended worker then gets to be gone.
@@ -86,17 +90,52 @@ def finished_message(job):
     return "Translations saved. Injection and runtime QA remain separate."
 
 
-def unsaved_message(job, canceled=False):
-    """What a run says once it ends with requests not saved: the assistant
+def unsaved_message(job, canceled=False, collecting=False):
+    """What a run says once it ends, or a Batch run stops sending after a
+    chunk with requests not saved, which Resume then sends: the assistant
     reviews them with its project helper, while a Manual project's user is
-    told why and what to do next, from Progress."""
+    told why and what to do next, from Progress. An assistant's run whose
+    only unsaved requests got answers that failed validation (FAILED_VALIDATION)
+    says so, apart from a provider failure, since quoting them again in the
+    same mode costs what the run did, and Live about twice a Batch. While it
+    is *collecting* the chunks it sent, it says only what is not saved yet,
+    since what to do next waits for them."""
+    states = job["states"].values()
+    # A Batch run still collecting holds requests at the provider.
+    rows = [
+        row for row in states if row["state"] in {"failed", "declined", "uncertain"}
+    ]
+    later = (
+        # Manual's own screen resumes no failed run; History does.
+        [
+            "Later batches have not been submitted."
+            + ("" if job.get("method") == MANUAL else " Resume sends them.")
+        ]
+        if not canceled
+        and not collecting
+        and any(row["state"] == "pending" for row in states)
+        else []
+    )
     if job.get("method") != MANUAL:
-        return (
-            "Canceled. Completed results are saved; review unresolved requests before continuing."
-            if canceled
-            else "Review unresolved requests before continuing."
+        if canceled:
+            return "Canceled. Completed results are saved; review unresolved requests before continuing."
+        if not rows or not all(row.get(FAILED_VALIDATION) for row in rows):
+            return " ".join(["Review unresolved requests before continuing.", *later])
+        one = len(rows) == 1
+        saved = sum(row["state"] == "accepted" for row in states)
+        return " ".join(
+            [
+                f"{len(rows):,} {'request' if one else 'requests'} failed validation, "
+                f"so {'its' if one else 'their'} lines were not saved"
+                + (
+                    f"; {saved:,} {'other is' if saved == 1 else 'others are'} saved."
+                    if saved
+                    else "."
+                ),
+                *later,
+                f"Estimate {'its' if one else 'their'} lines again in the same mode.",
+            ][: 1 if collecting else None]
         )
-    rows = [row for row in job["states"].values() if row["state"] != "accepted"]
     unsure = sum(row["state"] == "uncertain" for row in rows)
     if unsure:
         return (
@@ -116,7 +155,14 @@ def unsaved_message(job, canceled=False):
                 if len(reasons) > 1
                 else []
             ),
-            f"Estimate again to retry {'its' if len(rows) == 1 else 'their'} lines.",
+            *later,
+            *(
+                []
+                if collecting
+                else [
+                    f"Estimate again to retry {'its' if len(rows) == 1 else 'their'} lines."
+                ]
+            ),
         ]
     )
 
@@ -672,7 +718,12 @@ class RunStore:
             # States keep the plan's request order, so the position is the
             # index translation_request reads.
             "issues": [
-                {"id": key, "index": index, **value}
+                {
+                    "id": key,
+                    "index": index,
+                    "state": value["state"],
+                    "message": value["message"],
+                }
                 for index, (key, value) in enumerate(job["states"].items())
                 if value["state"] in {"failed", "uncertain"}
             ],

@@ -12,6 +12,7 @@
 // risks, and whether that evaluation runs the Live check:
 //   node scripts/land-lock.mjs evaluation <base> <tip>
 import fs from "node:fs";
+import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { setTimeout as sleep } from "node:timers/promises";
 import { generated } from "./contracts.mjs";
@@ -270,6 +271,19 @@ export function gitIn(/** @type {string} */ cwd) {
       stderr: result.stderr || result.error?.message || "",
     };
   };
+}
+
+/**
+ * The Git directory that the checkout at `top` shares with its worktrees:
+ * its main checkout's `.git`, so that checkout is the folder above it.
+ * @param {Git} git runs Git at `top`
+ * @param {string} top
+ */
+export function commonDir(git, top) {
+  return path.resolve(
+    top,
+    git(["rev-parse", "--git-common-dir"]).stdout.trim(),
+  );
 }
 
 /** This process's PID namespace, so a sandboxed holder's PID is not misread. */

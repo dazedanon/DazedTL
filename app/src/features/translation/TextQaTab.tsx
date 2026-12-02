@@ -5,7 +5,7 @@
  */
 
 import type { ReactNode } from "react";
-import type { PlaytestState, QaState } from "../../api/contracts";
+import type { PlaytestState, QaOutside, QaState } from "../../api/contracts";
 import type { useAction } from "../../state/useAction";
 import type { OperationEnd } from "../guided/qaSteps";
 import {
@@ -19,11 +19,32 @@ import { ActionBar } from "../../ui/ActionBar";
 import { ActionControl } from "../../ui/ActionControl";
 import { Notice } from "../../ui/Notice";
 import { PageBody } from "../../ui/PageLayout";
+import { plural } from "../../ui/displayText.ts";
+
+/**
+ * The lines the assistant's run translated that the review leaves out, such
+ * as text a plugin reads from files of its own, which Text QA's text-only
+ * checks read instead.
+ */
+export function outsideNote(outside: QaOutside) {
+  const names = outside.files.map((row) => row.file);
+  const files = names.length
+    ? ` in ${names.slice(0, 3).join(", ")}${names.length > 3 ? ` and ${plural(names.length - 3, "more file")}` : ""}`
+    : "";
+  const state =
+    outside.open === undefined
+      ? "; those checks haven't run yet"
+      : outside.open
+        ? `; ${plural(outside.open, "problem")} ${outside.open === 1 ? "waits" : "wait"}`
+        : "; no problem waits";
+  return `The review leaves out ${plural(outside.units, "line")} your assistant translated${files && `,${files}`}, which ${outside.units === 1 ? "gets" : "get"} Text QA's text-only checks instead${state}.`;
+}
 
 export function TextQaTab({
   projectId,
   qa,
   byUnits,
+  outside = null,
   playtest,
   action,
   disabled,
@@ -35,6 +56,8 @@ export function TextQaTab({
   /** QA reviews the assistant's units, whose corrections the assistant
    * writes into the game itself. */
   byUnits: boolean;
+  /** The translated units the review leaves out, if any. */
+  outside?: QaOutside | null;
   /** The playtest's results, which starting QA over can clear. */
   playtest: PlaytestState | null;
   action: ReturnType<typeof useAction>;
@@ -65,6 +88,7 @@ export function TextQaTab({
   return (
     <>
       <PageBody>
+        {outside && <Notice>{outsideNote(outside)}</Notice>}
         {byUnits && (
           <Notice>
             A correction, undo or apply again here reaches the game once your

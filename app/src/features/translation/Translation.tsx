@@ -440,6 +440,7 @@ function Workspace({
             projectId={project.id}
             qa={qa}
             byUnits={state.qaByUnits}
+            outside={state.textQaOutside}
             playtest={playtest}
             action={action}
             disabled={disabled}

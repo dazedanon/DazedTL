@@ -15,7 +15,7 @@ import {
   readCommits,
   tracedFix,
 } from "./fix-trailers.mjs";
-import { gitIn, reviewLog } from "./land-lock.mjs";
+import { commonDir, gitIn, reviewLog } from "./land-lock.mjs";
 
 /**
  * @typedef {{ severity?: string, kind?: string, outcome: string, review: number }} Finding
@@ -363,10 +363,7 @@ function fixChains(fixes, owner, fixCommits) {
 function main() {
   const git = gitIn(process.cwd());
   const problems = [];
-  const log = path.join(
-    path.resolve(git(["rev-parse", "--git-common-dir"]).stdout.trim()),
-    reviewLog,
-  );
+  const log = path.join(commonDir(git, process.cwd()), reviewLog);
   const { landings, unread, times } = loggedLandings(
     fs.existsSync(log) ? fs.readFileSync(log, "utf8") : "",
   );
