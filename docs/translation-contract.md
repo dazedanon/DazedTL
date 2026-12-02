@@ -91,7 +91,7 @@ Scope is mechanical: DazedTL counts the Japanese text of the recorded prepared g
 ## Source plan
 
 Organize writes and compiles the plan.
-A plan written by hand compiles the same way with `compile --input`, `plan-format` prints a minimal one, and [requests.py](../backend/dazedtl/translation/requests.py) holds the validator; compile refuses organize's own plans, which leave out what organize kept from earlier requests.
+A plan written by hand compiles the same way with `compile --input`, `plan-format` prints a minimal one, and [requests.py](../backend/dazedtl/translation/requests.py) holds the validator; compile refuses organize's own plans, which omit lines organize kept.
 
 | Field | Contract |
 | --- | --- |
@@ -134,13 +134,14 @@ Progress then offers the user an API estimate or a prompt for another assistant 
 
 - Only the user approves spending, with the button on Progress: `start` resumes only a run approved there, and each compile or organize replaces the estimate waiting.
 - Switching models within the connection, or between Batch and Live, reprices a waiting quote whose requests stay the same; any other settings change outdates it.
-- A quote is an estimate: it counts input as Guided's estimate does and output as a multiple of the source ([`OUTPUT_ALLOWANCE`](../backend/dazedtl/engine/util/translation.py)).
+- A quote counts input as Guided's estimate does and output as a multiple of the source ([`OUTPUT_ALLOWANCE`](../backend/dazedtl/engine/util/translation.py)).
 - New runs retry a confirmed refusal once with clarifying context, billed in the selected mode, and a second refusal stays unresolved.
   A note in place of a line, or the model talking about its task, is a refusal, never game text ([refusals](../backend/dazedtl/translation/refusals.py)).
 - Live and Batch use the same compiled content.
-  Pausing stops locally and never cancels a remote job; `stop --cancel-provider` cancels a Batch where the run's `can_cancel_provider` allows it, which OpenRouter's never does.
-- Results missing from a finished OpenRouter Batch wait for Retry collection, never sent again automatically, and results DazedTL downloaded stay after OpenRouter deletes its copy.
-- An uncertain request is never sent again automatically: attach its Batch job with `attach-batch`, or for a Live call check the provider first, then `resolve-uncertain --retry-reviewed` allows a new quote for what remains.
+  Pausing never cancels a remote job; `stop --cancel-provider` cancels what a stopped run has not sent, and a Batch where `can_cancel_provider` allows.
+- Results missing from a finished OpenRouter Batch wait for Retry collection, never sent again, and downloaded results outlive OpenRouter's copy.
+- An uncertain request is never sent again automatically: attach its Batch job with `attach-batch`, or check a Live call at the provider, then `resolve-uncertain --retry-reviewed` frees what remains for a new quote.
+- No estimate quotes a line another run owes ([owed](../backend/dazedtl/translation/jobs.py)); resume or cancel it first.
 
 ## Translation files
 

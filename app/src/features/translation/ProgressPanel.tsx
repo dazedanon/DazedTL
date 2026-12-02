@@ -449,9 +449,10 @@ const runStates: Record<string, DisplayState> = {
   ready: "not_started",
   running: "working",
   waiting: "waiting",
-  // A paused run waits to be resumed; its message says it was paused.
+  // A paused run waits to be resumed; its message says it was paused. A
+  // canceled one, as a failed one, waits for nothing: the rest needs a new
+  // estimate, so it reads blocked.
   stopped: "waiting",
-  canceled: "waiting",
   complete: "done",
 };
 

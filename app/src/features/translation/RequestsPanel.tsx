@@ -162,7 +162,7 @@ export function RequestsPanel({ state }: { state: TranslationState }) {
               {job.mode !== "agent" &&
                 !job.superseded &&
                 (job.approved
-                  ? !["complete", "uncertain"].includes(job.status)
+                  ? !["complete", "uncertain", "canceled"].includes(job.status)
                   : job.status === "ready" && !job.preparing) && (
                   <Button
                     variant="primary"
@@ -218,26 +218,29 @@ export function RequestsPanel({ state }: { state: TranslationState }) {
                   Discard estimate
                 </Button>
               )}
-              {job.approved &&
-                job.mode === "batch" &&
-                job.can_cancel_provider !== false &&
-                job.status !== "complete" && (
-                  <Button
-                    disabled={action.busy || job.cancel_requested}
-                    pending={
-                      action.busy && action.key === runKey("cancel", job.id)
-                    }
-                    onClick={() =>
-                      runAction("cancel", job.id, () =>
-                        api.translation.stop(state.projectId, job.id, true),
-                      )
-                    }
-                  >
-                    {job.cancel_requested
-                      ? "Cancellation requested"
+              {(job.held_back ||
+                (job.approved &&
+                  job.mode === "batch" &&
+                  job.can_cancel_provider !== false &&
+                  job.status !== "complete")) && (
+                <Button
+                  disabled={action.busy || job.cancel_requested}
+                  pending={
+                    action.busy && action.key === runKey("cancel", job.id)
+                  }
+                  onClick={() =>
+                    runAction("cancel", job.id, () =>
+                      api.translation.stop(state.projectId, job.id, true),
+                    )
+                  }
+                >
+                  {job.cancel_requested
+                    ? "Cancellation requested"
+                    : job.held_back
+                      ? "Cancel unsent requests"
                       : "Cancel provider batch"}
-                  </Button>
-                )}
+                </Button>
+              )}
               {runActions.some((name) => action.key === runKey(name, job.id)) &&
                 action.error && <Feedback error={action.error} />}
             </div>

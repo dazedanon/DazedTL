@@ -1736,6 +1736,7 @@ export type TranslationJob = {
   stop_requested: boolean;
   cancel_requested: boolean;
   can_cancel_provider?: boolean;
+  held_back: boolean;
   batches: TranslationBatch[];
   issues: TranslationIssue[];
   qa_requests?: QaRequest[];

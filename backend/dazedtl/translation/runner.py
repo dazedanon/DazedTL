@@ -18,7 +18,7 @@ from dazedtl.storage import write_json
 
 from .batch_refusals import advance, outline, started
 from .files import digest, read_json
-from .jobs import FAILED_VALIDATION, finished_message, unsaved_message
+from .jobs import FAILED_VALIDATION, finished_message, unsaved_message, withdraw
 from .organize import DELIVERED, delivered, holders
 from .refusals import (
     MESSAGE as REFUSAL_MESSAGE,
@@ -154,6 +154,9 @@ class Runner:
         # Why the game no longer matches the approved plan, "" while it does,
         # or None before this pass checked (changed).
         self.checked = None
+        # Whether its worker has sent nothing yet: a Batch's first pass, or
+        # a Live pass before its first send (unchanged).
+        self.first = True
         self.saved = time.monotonic()
         # Sums of request_usage, kept as rows change; see record_usage.
         self.request_totals = None
@@ -163,12 +166,14 @@ class Runner:
             self.job["status"] = status
         if message is not None:
             self.job["message"] = message
-        # A request asking the payload of one that ended without a result is
-        # never sent in this run; the next organize sends it.
+        # A request asking the payload of one that failed is never sent in
+        # this run; the next organize sends it. One whose sender's outcome is
+        # unknown waits, owed (RunStore.owed), for its attached Batch.
         for asker, sender in self.sender.items():
-            if self.job["states"][asker]["state"] == "pending" and self.job["states"][
-                sender
-            ]["state"] in {"failed", "uncertain"}:
+            if (
+                self.job["states"][asker]["state"] == "pending"
+                and self.job["states"][sender]["state"] == "failed"
+            ):
                 row: dict[str, object] = {
                     "state": "failed",
                     "message": f"Not sent: it asks what {sender} asks, which got no translation.",
@@ -413,7 +418,8 @@ class Runner:
             if self.store.stopped(self.job["id"]):
                 self.save("stopped", "Stopped at a saved request boundary.")
                 return
-            self.validate_current()
+            if not self.current():
+                return
             params = request["params"]
             lines = self.delivered(identity)
             # Journaled with the send, so Inspect shows what was sent.
@@ -427,6 +433,7 @@ class Runner:
                 "message": "Awaiting provider response.",
             }
             self.save("running", "Translating " + identity)
+            self.first = False
             tries = []
             try:
                 response = self.send_live(params, tries)
@@ -434,9 +441,10 @@ class Runner:
                 # Only tries that prove it unbilled let it be sent again.
                 status, outcome = transmission.ended(tries, exc)
                 certain = outcome != "maybe"
+                effort = certain and self.refused_effort([exc.__cause__ or exc])
                 self.job["states"][identity] = {
                     "state": "failed" if certain else "uncertain",
-                    "message": self.refused_effort([exc.__cause__ or exc])
+                    "message": effort
                     or (
                         "The provider could not be reached."
                         if outcome == "unreached"
@@ -452,6 +460,10 @@ class Runner:
                     if certain
                     else "The request outcome is uncertain. It will not be sent again automatically.",
                 }
+                if effort:
+                    # Every request of the run carries the same effort, so
+                    # Resume would be refused alike (owed).
+                    withdraw(self.job, effort, self.sender)
                 self.save(
                     "failed" if certain else "uncertain",
                     self.job["states"][identity]["message"],
@@ -462,7 +474,8 @@ class Runner:
                 if self.store.stopped(self.job["id"]):
                     self.save("stopped", "Stopped before the clarification retry.")
                     return
-                self.validate_current()
+                if not self.current():
+                    return
                 params = clarify.begin(identity, params)
                 self.job["states"][identity] = {
                     "state": "sending",
@@ -876,7 +889,30 @@ class Runner:
                 self.checked = ""
             except ValueError as exc:
                 self.checked = str(exc)
+            self.unchanged(self.checked)
         return self.checked
+
+    def current(self):
+        """Whether a Live run's game still matches what the user approved
+        (validate_current), checked before each send; once it does not, the
+        run ends failed with why."""
+        try:
+            self.validate_current()
+        except ValueError as exc:
+            self.unchanged(str(exc))
+            self.save("failed", str(exc))
+            return False
+        return True
+
+    def unchanged(self, reason):
+        """Gives up the requests not sent yet (withdraw) when *reason* says
+        the game no longer matches the approval before this worker sent
+        anything, as it starts or Resume does: the run's message asks for a
+        new estimate, which may quote their lines only once no run owes them
+        (owed). A change found after the worker sent keeps them for a Resume
+        once the game matches again, such as after a Git merge is finished."""
+        if reason and self.first:
+            withdraw(self.job, reason, self.sender)
 
     def room(self, chunk):
         """Whether the provider's Batch window has room for the chunk now,
@@ -1048,6 +1084,7 @@ class Runner:
                     }
             chunk.update(state="complete", usage=usage)
             if not cancel:
+                withdraw(self.job, refused, self.sender)
                 self.halt(refused)
             return None
         return responses, usage
@@ -1068,6 +1105,7 @@ class Runner:
         """One pass of the run. Recovery rebuilds acceptance from the saved
         responses and results after an interruption; a worker that saved
         every change its earlier passes made can skip it."""
+        self.first = recover
         if recover:
             self.recover()
         uncertain = {

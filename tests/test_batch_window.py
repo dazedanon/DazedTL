@@ -721,8 +721,8 @@ class BatchWindowTests(unittest.TestCase):
                 store.authorize(job)
                 return job["id"], Provider()
 
-            def step(identity, provider, validate=lambda: None):
-                Runner(store, identity, provider, validate).step()
+            def step(identity, provider, validate=lambda: None, recover=True):
+                Runner(store, identity, provider, validate).step(recover)
                 return store.load(identity)[0]
 
             def states(job):
@@ -811,7 +811,8 @@ class BatchWindowTests(unittest.TestCase):
 
             # A game changed since the approval stops later sends at once,
             # though the window has no room yet, while the chunks sent before
-            # it are collected and saved.
+            # it are collected and saved. Found on its worker's later polls,
+            # the change keeps them for a Resume once the game matches again.
             changed = "Source or guidance changed."
 
             def stale():
@@ -820,11 +821,11 @@ class BatchWindowTests(unittest.TestCase):
             identity, provider = run("changed", 6, batch_chunks=CHUNK_POLICY)
             sent = step(identity, provider)
             self.assertEqual(states(sent), [*["submitted"] * 4, "queued", "pending"])
-            halted = step(identity, provider, stale)
+            halted = step(identity, provider, stale, recover=False)
             self.assertEqual(halted["status"], "waiting")
             self.assertTrue(halted["message"].startswith(changed), halted["message"])
             provider.done.update(chunk["id"] for chunk in sent["batches"][:4])
-            failed = step(identity, provider, stale)
+            failed = step(identity, provider, stale, recover=False)
             self.assertEqual((failed["status"], failed["message"]), ("failed", changed))
             self.assertEqual(
                 [row["state"] for row in failed["states"].values()],

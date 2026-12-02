@@ -186,6 +186,9 @@ class TranslationJob(TypedDict):
     stop_requested: bool
     cancel_requested: bool
     can_cancel_provider: NotRequired[bool]
+    # Approved, it stopped sending with requests it has not sent and none at
+    # the provider, so a cancel gives them up here (RunStore.give_up).
+    held_back: bool
     batches: list[TranslationBatch]
     issues: list[TranslationIssue]
     qa_requests: NotRequired[list[QaRequest]]
