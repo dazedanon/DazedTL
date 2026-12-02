@@ -546,12 +546,20 @@ test("a landing's review record holds its evaluation, or the criteria its author
   const none = record(unevaluatedRecord);
   assert.equal(unevaluated(none, ["docs/development.md"]), null);
   assert.equal(
-    unevaluated(record({ ...evaluated, findings: [] }), ["scripts/land.mjs"]),
+    unevaluated(record({ ...evaluated, findings: [] }), [
+      "scripts/branches.mjs",
+    ]),
     null,
   );
   assert.match(
-    unevaluated(none, ["docs/development.md", "app/src/ui/Row.tsx"]) ?? "",
-    /marks this branch \(UI: app\/src\/ui\/Row\.tsx\)/,
+    unevaluated(none, ["docs/development.md", "scripts/branches.mjs"]) ?? "",
+    /marks this branch \(saved data: scripts\/branches\.mjs\)/,
+  );
+  // Screens and the landing scripts show their bugs or fail the next run, so
+  // they call for no evaluation by themselves.
+  assert.equal(
+    unevaluated(none, ["app/src/ui/Row.tsx", "scripts/land.mjs"]),
+    null,
   );
 });
 
@@ -663,7 +671,7 @@ test("a landing refuses a fix of its own without the trailers saying where its b
   // rule marks.
   if (!onWindows(() => {})) {
     fs.mkdirSync(path.join(dir, "scripts"));
-    fs.writeFileSync(path.join(dir, "scripts", "land.mjs"), "x\n");
+    fs.writeFileSync(path.join(dir, "scripts", "branches.mjs"), "x\n");
     git(["add", "-A"]);
     git(["commit", "-qm", "feat: tooling"]);
     fs.writeFileSync(
@@ -679,7 +687,7 @@ test("a landing refuses a fix of its own without the trailers saying where its b
     assert.equal(await land(dir, deps, reviewFile), 1);
     assert.match(
       logged.join("\n"),
-      /evaluation rule marks this branch \(shared infrastructure: scripts\/land\.mjs\), so it lands only once an evaluator checked it/,
+      /evaluation rule marks this branch \(saved data: scripts\/branches\.mjs\), so it lands only once an evaluator checked it/,
     );
     git(["reset", "-q", "--hard", "HEAD~1"]);
   }
@@ -814,7 +822,7 @@ test("a sandboxed worker hands off a checked branch without writing the main che
   // dev moved after the worker branched, so the hand-off merges it in.
   const work = commit(clone, "work.txt", "work\n");
   commit(clone, "scripts/setup.mjs", "setup\n");
-  commit(clone, "scripts/land.mjs", "land\n");
+  commit(clone, "scripts/branches.mjs", "branches\n");
   const base = commit(main, "dev.txt", "dev\n");
   const before = refs();
   spawnSync("chmod", ["-R", "a-w", main]);
@@ -863,7 +871,7 @@ test("a sandboxed worker hands off a checked branch without writing the main che
   assert.equal(await finish(), 1);
   assert.match(
     logged.join("\n"),
-    /evaluation rule marks this branch \(shared infrastructure: scripts\/land\.mjs\)/,
+    /evaluation rule marks this branch \(saved data: scripts\/branches\.mjs\)/,
   );
   assert.deepEqual(stand.writes, []);
   review(head);
@@ -1063,7 +1071,7 @@ test("a branch gets an evaluation for each risk its paths or its author mark, wh
   write("docs/architecture.md");
   write("app/tsconfig.json");
   const none =
-    "This branch changes no path the evaluation rule marks: unless you mark it a multi-area rework or over about an hour of building, its checks and your checked criteria land it.";
+    "This branch changes no path the evaluation rule marks: unless you mark it a multi-area rework, a new screen or flow, or over about an hour of building, its checks and your checked criteria land it.";
   assert.deepEqual(evaluationCommand(git, ["evaluation", "dev", "work"]), {
     code: 0,
     lines: [
@@ -1078,28 +1086,35 @@ test("a branch gets an evaluation for each risk its paths or its author mark, wh
     }),
     [{ risk: "multi-area rework", files: [] }],
   );
+  // A screen and the landing scripts alone call for none; an evaluation
+  // their author marks still runs the Live check.
+  write("app/src/ui/Row.tsx");
+  write("scripts/land.mjs");
+  assert.deepEqual(evaluationCommand(git, ["evaluation", "dev", "work"]), {
+    code: 0,
+    lines: [
+      none,
+      "It changes a screen or user flow, so an evaluation you mark runs the Live check.",
+    ],
+  });
   write("backend/dazedtl/projects/store.py");
   write("backend/dazedtl/compatibility/batch_control.py");
   write("backend/dazedtl/translation/ownership.py");
   write("backend/dazedtl/settings/store.py");
-  write("app/src/ui/Row.tsx");
-  write("scripts/land.mjs");
+  write("scripts/branches.mjs");
   assert.deepEqual(evaluationCommand(git, ["evaluation", "dev", "work"]), {
     code: 0,
     lines: [
       "This branch gets an evaluation before it lands, for these risks:",
       "  saved data:",
       "    backend/dazedtl/projects/store.py",
+      "    scripts/branches.mjs",
       "  paid work:",
       "    backend/dazedtl/compatibility/batch_control.py",
       "  run ownership:",
       "    backend/dazedtl/translation/ownership.py",
       "  credentials:",
       "    backend/dazedtl/settings/store.py",
-      "  UI:",
-      "    app/src/ui/Row.tsx",
-      "  shared infrastructure:",
-      "    scripts/land.mjs",
       "It changes a screen or user flow, so its evaluation runs the Live check.",
     ],
   });
