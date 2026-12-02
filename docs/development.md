@@ -194,18 +194,19 @@ It never waits without a limit; [land.mjs's header](../scripts/land.mjs) lists i
 
 ### Releasing
 
-From a clean `dev`, once the [release check](#ci) passes on that commit:
+A session that judges landed user-visible work ready asks the user whether to release, and releases only on their yes.
+No review pass or real-game check follows, since the release check and CI's full run build the release scenarios for MZ, MV and VX Ace.
+A release whose notes hold only fixes is a patch, such as `2.0.1`; any other is a minor release.
+
+From the main checkout's clean `dev`, outside a sandbox:
 
 ```sh
 node scripts/release.mjs 2.0.1
 ```
 
-It starts [CI](#ci)'s full run on Windows for that `dev` commit, unless one already ran, and waits for it to pass, rerunning failed jobs once, then fast-forwards `main`, files the [release notes](#release-notes), signs a manifest of every file, tags `v2.0.1`, pushes `main` and the tag to every mirror and publishes the notes as the tag's GitHub Release.
-If only the GitHub Release fails, `node scripts/release.mjs github 2.0.1` publishes it from the tag.
-A prerelease such as `2.1.0-beta.1` is tagged on `dev` for the Beta channel without waiting for CI, and `--local` stops before pushing.
-
-Release once user-visible work has landed: the session that finished it cuts the release without asking, with no review pass or manual real-game check, since the release check and CI's full run build the release scenarios for MZ, MV and VX Ace.
-A patch release follows only for a regression players hit.
+It runs the [release check](#ci), then [CI](#ci)'s full run on Windows for that commit unless one already ran, rerunning failed jobs once; fast-forwards `main`, files the [release notes](#release-notes), signs a manifest of every file, tags `v2.0.1` and moves `dev` there; pushes `main`, `dev` and the tag to every mirror and reads each back; and publishes the notes as the tag's GitHub Release.
+Once tagged, `node scripts/release.mjs publish 2.0.1` finishes a release a mirror or GitHub stopped.
+A prerelease such as `2.1.0-beta.1` is tagged on `dev` for the Beta channel without CI, and `--local` stops before pushing.
 
 The release pushes to the mirrors in [release/mirrors.json](../release/mirrors.json) through one remote:
 

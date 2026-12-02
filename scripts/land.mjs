@@ -59,7 +59,7 @@ import {
   reviewLog,
   withLock,
 } from "./land-lock.mjs";
-import { repository } from "./release.mjs";
+import { mirrorTargets } from "./release.mjs";
 import { variants } from "./testkit/games.mjs";
 import { e2eOptions, scenarioOptions } from "./testkit/options.mjs";
 import { failureReport, tail, testsWithRetry } from "./testkit/retry.mjs";
@@ -505,21 +505,6 @@ function notifyDesktop(
 }
 
 /**
- * Where each mirror is pushed: the "all" remote's push URL for it, which
- * holds the SSH address, or else the URL release/mirrors.json names.
- * @param {{ name: string, url: string }[]} list
- * @param {string[]} pushUrls
- */
-export function pushTargets(list, pushUrls) {
-  return list.map((mirror) => ({
-    name: mirror.name,
-    url:
-      pushUrls.find((url) => repository(url) === repository(mirror.url)) ??
-      mirror.url,
-  }));
-}
-
-/**
  * Times the stages of one landing, to print where the minutes went.
  * @param {() => number} [now]
  */
@@ -926,20 +911,6 @@ async function runChecks(deps, top, branch, time) {
 }
 
 /**
- * Where dev is pushed: the mirrors the main checkout's release/mirrors.json
- * names, at the "all" remote's push URLs. Read before dev moves, so a branch
- * never chooses where its own landing is pushed.
- * @param {ReturnType<typeof gitIn>} atMain
- * @param {string} main
- */
-function mirrorTargets(atMain, main) {
-  const pushUrls = lines(
-    atMain(["remote", "get-url", "--push", "--all", "all"]).stdout,
-  );
-  return pushTargets(mirrors(main), pushUrls);
-}
-
-/**
  * Fast-forwards the main checkout's dev to `head`. Returns null once it
  * moved, else why not: "busy" while the main checkout is off dev or has
  * changes, which clears by itself; "moved" when dev moved past the landing;
@@ -1087,6 +1058,7 @@ async function underLock(
 
   // The fast-forward rewrites the files the user's DazedTL runs from.
   if (await waitForApp(main, deps, tell)) time.lap("app wait");
+  // Read before dev moves, so a branch never chooses where it is pushed.
   const targets = mirrorTargets(atMain, main);
   const refused = moveDev(atMain, main, head);
   if (refused) return outcome(1, ...refused.report);

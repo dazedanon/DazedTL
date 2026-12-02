@@ -1,23 +1,26 @@
-// Publishes a DazedTL release from the dev branch: runs the checks, signs a
-// manifest of every file, tags it and pushes it to every mirror. A stable
-// release fast-forwards main to dev and commits there, once CI's full run on
-// Windows has passed for that commit on GitHub (requireCI), files
-// release/notes.md under its version in CHANGELOG.md and publishes them as
-// the tag's GitHub Release; a prerelease such as 2.1.0-beta.1 is tagged on
-// dev for the beta channel and leaves the notes pending. It holds the landing
-// lock (scripts/land-lock.mjs) throughout, so no landing moves dev meanwhile.
+// Publishes a DazedTL release from the dev branch: runs the release check
+// (release-check.mjs), signs a manifest of every file, tags it, pushes it with
+// dev to every mirror and reads each mirror back (publish). A stable release
+// fast-forwards main to dev and commits there, once CI's full run on Windows
+// has passed for that commit on GitHub (requireCI), files release/notes.md
+// under its version in CHANGELOG.md and publishes them as the tag's GitHub
+// Release; a prerelease such as 2.1.0-beta.1 is tagged on dev for the beta
+// channel and leaves the notes pending. It holds the landing lock
+// (scripts/land-lock.mjs) throughout, so no landing moves dev meanwhile.
 //
 //   node scripts/release.mjs key               create the signing key, once
 //   node scripts/release.mjs 2.0.0 [--local] [--head <commit>]
 //                                              release; --local skips pushing;
 //                                              --head, dev's whole hash, exits
 //                                              3 if dev moved past it
-//   node scripts/release.mjs github 2.0.0      publish v2.0.0's GitHub Release
+//   node scripts/release.mjs publish 2.0.0     finish v2.0.0 once tagged: push
+//                                              it to every mirror, read them
+//                                              back, publish its GitHub Release
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { setTimeout as sleep } from "node:timers/promises";
 import {
   githubReader,
@@ -153,16 +156,33 @@ export function repository(url) {
   return `${site}/${name}`.toLowerCase();
 }
 
+/**
+ * Where each mirror release/mirrors.json names is pushed: the "all" remote's
+ * push URL for it, which holds the SSH address, or else, with `configured`
+ * false, the URL mirrors.json names.
+ * @param {import("./land-lock.mjs").Git} gitAt runs Git in `dir`
+ * @param {string} dir the checkout whose mirrors.json and remote to read
+ */
+export function mirrorTargets(gitAt, dir) {
+  const got = gitAt(["remote", "get-url", "--push", "--all", remote]);
+  const pushUrls =
+    got.status === 0 ? got.stdout.split("\n").filter(Boolean) : [];
+  return mirrors(dir).map((/** @type {{ name: string, url: string }} */ m) => {
+    const pushUrl = pushUrls.find(
+      (url) => repository(url) === repository(m.url),
+    );
+    return {
+      name: m.name,
+      url: pushUrl ?? m.url,
+      configured: Boolean(pushUrl),
+    };
+  });
+}
+
 /** Every mirror must be a push URL of the "all" remote. */
 function checkRemote() {
-  let urls = [];
-  try {
-    urls = git("remote", "get-url", "--push", "--all", remote).split("\n");
-  } catch {
-    // Reported below with the commands that fix it.
-  }
-  const missing = mirrors(root).filter(
-    (mirror) => !urls.some((url) => repository(url) === repository(mirror.url)),
+  const missing = mirrorTargets(gitIn(root), root).filter(
+    (target) => !target.configured,
   );
   if (missing.length)
     throw new Error(
@@ -385,6 +405,126 @@ async function publishGitHubRelease(version) {
   console.log(`Published the GitHub Release for ${tag}: ${url}`);
 }
 
+/** A ref as people name it: main, dev or v2.0.0. */
+const refName = (/** @type {string} */ ref) =>
+  ref.replace(/^refs\/(?:heads|tags)\//, "");
+/** Names joined as a sentence says them: "a, b and c". */
+const listed = (/** @type {string[]} */ names) =>
+  names.length < 2
+    ? names.join("")
+    : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+
+/**
+ * Pushes `refs` of the checkout at `dir` to every mirror (mirrorTargets),
+ * then reads each mirror back. Resolves a line for each mirror that does not
+ * hold every ref exactly as `dir` does, with why its push failed, if it did;
+ * none once every mirror matches.
+ * @param {import("./land-lock.mjs").Git} gitAt runs Git in `dir`
+ * @param {string} dir
+ * @param {string[]} refs whole ref names, such as refs/heads/dev
+ */
+export function pushMirrors(gitAt, dir, refs) {
+  const local = new Map(
+    refs.map((ref) => [
+      ref,
+      gitAt(["rev-parse", "--verify", "--quiet", ref]).stdout.trim(),
+    ]),
+  );
+  const problems = [];
+  for (const target of mirrorTargets(gitAt, dir)) {
+    const pushed = gitAt(["push", "--quiet", target.url, ...refs]);
+    const why =
+      pushed.status === 0
+        ? []
+        : (pushed.stderr || pushed.stdout)
+            .trim()
+            .split("\n")
+            .slice(-3)
+            .map((line) => `    ${line}`);
+    const read = gitAt(["ls-remote", target.url, ...refs]);
+    const held = new Map(
+      read.stdout
+        .split("\n")
+        .filter(Boolean)
+        .map((line) => line.split("\t").reverse()),
+    );
+    const differ = refs.filter((ref) => held.get(ref) !== local.get(ref));
+    if (read.status !== 0)
+      problems.push(
+        `  ${target.name} (${target.url}) could not be read`,
+        ...why,
+      );
+    else if (differ.length)
+      problems.push(
+        `  ${target.name} (${target.url}) lacks ${listed(differ.map(refName))} as this checkout has ${differ.length === 1 ? "it" : "them"}`,
+        ...why,
+      );
+  }
+  return problems;
+}
+
+/**
+ * Finishes a tagged release: pushes its tag with dev, and for a stable
+ * release main, to every mirror, checks that each holds them, then publishes
+ * a stable release's GitHub Release. Each step can run again, so a release
+ * stopped after tagging is finished by running this again.
+ * @param {string} version
+ */
+async function publish(version) {
+  const tag = `v${version}`;
+  const stable = !version.includes("-");
+  const finish = `node scripts/release.mjs publish ${version}`;
+  checkRemote();
+  const refs = [
+    ...(stable ? ["refs/heads/main"] : []),
+    "refs/heads/dev",
+    `refs/tags/${tag}`,
+  ];
+  const names = listed(refs.map(refName));
+  console.log(`Pushing ${names} to every mirror.`);
+  const problems = pushMirrors(gitIn(root), root, refs);
+  if (problems.length)
+    throw new Error(
+      [
+        `Tagged ${version}, but some mirrors did not accept it:`,
+        ...problems,
+        `Once they can be reached, finish the release with: ${finish}`,
+      ].join("\n"),
+    );
+  console.log(`Every mirror has ${names} as this checkout has them.`);
+  if (stable)
+    await publishGitHubRelease(version).catch((error) => {
+      throw new Error(
+        [
+          `${version} is released, but its GitHub Release was not published: ${error instanceof Error ? error.message : error}`,
+          `Publish it with: ${finish}`,
+        ].join("\n"),
+      );
+    });
+  console.log(`Released ${version}.`);
+}
+
+/**
+ * Runs the release check (release-check.mjs) on this checkout, its report
+ * shown as it goes, without holding up the landing lock's renewal.
+ */
+async function releaseCheck() {
+  console.log("Running the release check, which takes a few minutes.");
+  const code = await new Promise((resolve) =>
+    spawn(process.execPath, [path.join("scripts", "release-check.mjs")], {
+      cwd: root,
+      stdio: "inherit",
+    })
+      .on("error", () => resolve(1))
+      .on("close", resolve),
+  );
+  if (code !== 0)
+    throw new Error(
+      "The release check failed, so nothing was released: fix what its table above names on dev, then release again.",
+    );
+  console.log("The release check passed.");
+}
+
 /** Hashes the staged blobs, which are exactly what the mirrors archive. */
 function manifestFor(version) {
   const rows = execFileSync("git", ["ls-files", "-s", "-z"], { cwd: root })
@@ -533,18 +673,18 @@ async function release(version, push, approved) {
     );
   const key = signingKey();
   if (push) checkRemote();
-  step(process.execPath, ["scripts/test.mjs"]);
-  step(process.execPath, ["scripts/build.mjs", "--check"]);
 
-  // main moves to exactly the commit whose CI passed.
+  // main moves to exactly the commit the release check and CI passed.
   const checked = git("rev-parse", "HEAD");
-  // The lock can be taken over while the checks run longer than it lasts.
-  if (approved && checked !== approved)
+  console.log(`Releasing ${version} from dev at ${checked.slice(0, 8)}.`);
+  await releaseCheck();
+  // The lock can be taken over while the check runs longer than it lasts.
+  const head = git("rev-parse", "HEAD");
+  if (head !== checked || (approved && head !== approved))
     throw new DevMoved(
-      `dev moved to ${checked.slice(0, 8)} during the release's checks; nothing was released.`,
+      `dev moved to ${head.slice(0, 8)} during the release check; nothing was released.`,
     );
   if (stable) await requireCI(checked, push);
-  const branch = stable ? "main" : "dev";
   const tag = `v${version}`;
   const touched = [
     "app/package.json",
@@ -630,6 +770,7 @@ async function release(version, push, approved) {
     throw error;
   }
 
+  if (stable) git("switch", "dev");
   // Prove that an install accepts the tag exactly as a mirror will serve it.
   const archive = execFileSync(
     "git",
@@ -646,42 +787,16 @@ async function release(version, push, approved) {
     { cwd: root, maxBuffer: 1 << 30 },
   );
   verifyArchive(archive, version, trustedKeys(root));
-
-  let published = !push;
-  if (push) {
-    const pushed = spawnSync(
-      "git",
-      ["push", remote, ...(stable ? [branch] : []), tag],
-      { cwd: root, stdio: "inherit" },
+  // dev carries the release commit too, so every mirror's dev has it.
+  if (stable) git("merge", "--ff-only", "main");
+  console.log(
+    `Tagged ${tag} at ${git("rev-parse", "HEAD").slice(0, 8)} on ${stable ? "main and dev" : "dev"}; an install accepts its archive.`,
+  );
+  if (push) await publish(version);
+  else
+    console.log(
+      `Tagged ${version} locally. Publish it with: node scripts/release.mjs publish ${version}`,
     );
-    published = pushed.status === 0;
-  }
-  if (stable) {
-    git("switch", "dev");
-    git("merge", "--ff-only", "main");
-  }
-  const retry = `git push ${remote} ${stable ? `${branch} ` : ""}${tag}`;
-  if (!push)
-    console.log(`Tagged ${version} locally. Publish it with: ${retry}`);
-  else if (published) {
-    console.log(`Released ${version}.`);
-    // The tag stands on every mirror, so a failure here only needs a retry.
-    if (stable)
-      await publishGitHubRelease(version).catch((error) => {
-        console.error(
-          [
-            `${version} is released, but its GitHub Release was not published: ${error instanceof Error ? error.message : error}`,
-            `Publish it with: node scripts/release.mjs github ${version}`,
-          ].join("\n"),
-        );
-        process.exitCode = 1;
-      });
-  } else {
-    console.error(
-      `Tagged ${version}, but some mirrors did not accept it. Run "${retry}" again once they are reachable.`,
-    );
-    process.exitCode = 1;
-  }
 }
 
 if (import.meta.main)
@@ -689,13 +804,21 @@ if (import.meta.main)
     const args = process.argv.slice(2);
     const [command] = args;
     if (command === "key") createKey();
-    else if (command === "github") {
-      const version = process.argv[3] ?? "";
-      if (!isVersion(version) || version.includes("-"))
+    else if (command === "publish") {
+      const version = args[1] ?? "";
+      if (!isVersion(version))
         throw new Error(
-          `Give the stable version whose GitHub Release to publish, such as 2.0.0, not "${version}".`,
+          `Give the version to finish publishing, such as 2.0.0, not "${version}".`,
         );
-      await publishGitHubRelease(version);
+      if (!git("tag", "--list", `v${version}`))
+        throw new Error(
+          `There is no tag v${version} here; release it with: node scripts/release.mjs ${version}`,
+        );
+      // No landing pushes dev meanwhile.
+      const finish = () => publish(version);
+      await lockedRelease(gitIn(root), root, undefined, finish, {
+        log: console.log,
+      });
     }
     // Landings wait until the release has moved dev and main.
     else {

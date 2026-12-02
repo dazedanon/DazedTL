@@ -8,6 +8,7 @@ import {
   DevMoved,
   lockedRelease,
   publishRelease,
+  pushMirrors,
   requireCI,
 } from "../scripts/release.mjs";
 
@@ -142,6 +143,107 @@ test("a release given --head refuses once locked if a landing moved dev past it,
   await lockedRelease(git, dir, landed.toUpperCase(), ship);
   await lockedRelease(git, dir, undefined, ship);
   assert.deepEqual(shipped, [landed, undefined]);
+});
+
+test("a release pushes main, dev and its tag to every mirror and reads each back, naming a mirror that refused or could not be reached", async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dazedtl-release-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const run = (cwd: string, ...args: string[]) => {
+    const result = gitIn(cwd)(args);
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout.trim();
+  };
+  const checkout = path.join(dir, "checkout");
+  const bare = (name: string) => path.join(dir, name, "DazedTL.git");
+  for (const name of ["one", "two"]) {
+    run(dir, "init", "-q", "--bare", bare(name));
+    // Its own hooks, whatever hooks the machine's Git uses.
+    run(bare(name), "config", "core.hooksPath", path.join(bare(name), "hooks"));
+  }
+  run(dir, "init", "-q", "-b", "dev", checkout);
+  for (const [name, value] of [
+    ["user.name", "t"],
+    ["user.email", "t@t"],
+    ["commit.gpgsign", "false"],
+    ["tag.gpgsign", "false"],
+    ["core.hooksPath", "/dev/null"],
+  ])
+    run(checkout, "config", name, value);
+  fs.mkdirSync(path.join(checkout, "release"));
+  fs.writeFileSync(
+    path.join(checkout, "release", "mirrors.json"),
+    JSON.stringify(
+      ["one", "two"].map((name) => ({
+        name,
+        type: "git",
+        url: `file://${path.join(dir, name, "DazedTL")}`,
+      })),
+    ),
+  );
+  run(checkout, "remote", "add", "all", `file://${bare("one")}`);
+  for (const name of ["one", "two"])
+    run(
+      checkout,
+      "remote",
+      "set-url",
+      "--add",
+      "--push",
+      "all",
+      `file://${bare(name)}`,
+    );
+  const release = (version: string) => {
+    run(checkout, "commit", "-q", "--allow-empty", "-m", version);
+    run(checkout, "branch", "-f", "main");
+    run(checkout, "tag", "-a", `v${version}`, "-m", version);
+    return ["refs/heads/main", "refs/heads/dev", `refs/tags/v${version}`];
+  };
+  const held = (name: string, refs: string[]) =>
+    refs.map((ref) =>
+      gitIn(bare(name))([
+        "rev-parse",
+        "--verify",
+        "--quiet",
+        ref,
+      ]).stdout.trim(),
+    );
+  const ours = (refs: string[]) =>
+    refs.map((ref) => run(checkout, "rev-parse", ref));
+
+  const first = release("1.0.0");
+  assert.deepEqual(pushMirrors(gitIn(checkout), checkout, first), []);
+  for (const name of ["one", "two"])
+    assert.deepEqual(held(name, first), ours(first));
+  const [main, dev] = ours(first);
+
+  // A mirror that refuses the push: the others still get everything.
+  const hook = path.join(bare("two"), "hooks", "pre-receive");
+  fs.writeFileSync(hook, "#!/bin/sh\necho refused by two >&2\nexit 1\n", {
+    mode: 0o755,
+  });
+  const second = release("1.0.1");
+  const refused = pushMirrors(gitIn(checkout), checkout, second);
+  assert.match(
+    refused[0],
+    /^ {2}two \(file:\/\/.+\) lacks main, dev and v1\.0\.1 as this checkout has them$/,
+  );
+  assert.ok(
+    refused.some((line) => /declined|refused by two/.test(line)),
+    refused.join("\n"),
+  );
+  assert.deepEqual(held("one", second), ours(second));
+  assert.deepEqual(held("two", second), [main, dev, ""]);
+
+  // Run again once it takes pushes, the release is finished there.
+  fs.rmSync(hook);
+  assert.deepEqual(pushMirrors(gitIn(checkout), checkout, second), []);
+  assert.deepEqual(held("two", second), ours(second));
+
+  // A mirror out of reach is named too.
+  fs.renameSync(path.join(dir, "two"), path.join(dir, "gone"));
+  const third = release("1.0.2");
+  const [unreachable] = pushMirrors(gitIn(checkout), checkout, third);
+  assert.match(unreachable, /^ {2}two \(file:\/\/.+\) could not be read$/);
+  assert.deepEqual(held("one", third), ours(third));
 });
 
 test("a release waits for CI's full run of its exact commit on dev, starting it only when there is none, and never takes another run for it", async () => {
