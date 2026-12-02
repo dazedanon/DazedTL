@@ -2178,13 +2178,13 @@
       await settle();
       // A command that runs a common event, as TorigoyaMZ_CommonMenu's do,
       // goes to the map, where the event may open a screen of its own.
-      if (isScene("Scene_Map")) {
-        await until(
-          () => !isScene("Scene_Map") || !$gameMap.isEventRunning(),
-          3,
-        );
-        await settle();
-      }
+      for (
+        let wait = 0;
+        wait < 60 && isScene("Scene_Map") && $gameMap.isEventRunning();
+        wait++
+      )
+        await frames(1);
+      await settle();
       if (isScene("Scene_Map")) {
         await finishEvent(30);
         continue;

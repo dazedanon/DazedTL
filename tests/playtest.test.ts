@@ -663,12 +663,21 @@ async function menuStop(
     }),
   };
   current = new Scene_Map();
+  // A clock eight frames on at each look, so the tour's waits pass quickly.
+  let frame = 0;
   const { sent } = game(
     {
       Scene_Map,
       Scene_Menu,
       Scene_Equip,
       SceneManager,
+      Graphics: {
+        width: 816,
+        height: 624,
+        get frameCount() {
+          return (frame += 8);
+        },
+      },
       KeyboardEvent: class {
         type: string;
         init: { key: string };
