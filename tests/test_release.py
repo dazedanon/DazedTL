@@ -13,6 +13,7 @@ from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
+from dazedtl import system
 from dazedtl.compatibility import game_write, original_files
 from dazedtl.compatibility.translation import (
     TranslationEngine,
@@ -262,6 +263,49 @@ class ReleaseTests(unittest.TestCase):
                 sorted(path.name for path in root.iterdir()), ["Game", "Game-game.zip"]
             )
             self.assertEqual((game / "data/data.rbpack").read_bytes(), pack)
+
+    def test_a_game_file_the_build_cannot_open_is_named_with_what_to_do(self):
+        # A picture the user may not read, or on Windows one another program
+        # holds, showed beside the button as "[Errno 13] Permission denied:
+        # '<full path>'".
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            game = root / "Game"
+            (game / "img/pictures").mkdir(parents=True)
+            (game / "data").mkdir()
+            (game / "data/Map001.json").write_text("{}", encoding="utf-8")
+            picture = game / "img/pictures/sign.png"
+            picture.write_bytes(b"png")
+            output = root / "Game-game.zip"
+
+            def build():
+                build_game(
+                    game,
+                    output,
+                    game_scope(game, None),
+                    output_hash(output),
+                    lambda _message: None,
+                    engine="MVMZ",
+                    inputs=list,
+                )
+
+            build()
+            previous = output.read_bytes()
+            with (
+                system.held_open(picture, attempts=99),
+                self.assertRaises(ValueError) as failed,
+            ):
+                build()
+            # Both methods show a ValueError's message as it is.
+            message = str(failed.exception)
+            self.assertIn("img/pictures/sign.png", message)
+            self.assertIn("build again", message)
+            self.assertNotIn(folder, message)
+            self.assertNotIn("Errno", message)
+            self.assertEqual(output.read_bytes(), previous)
+            self.assertEqual(
+                sorted(path.name for path in root.iterdir()), ["Game", "Game-game.zip"]
+            )
 
     def test_patch_asset_receipts_and_explicit_fonts_bind_exact_safe_runtime_paths(
         self,

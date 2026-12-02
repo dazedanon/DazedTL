@@ -378,6 +378,24 @@ def _message(step, relative, amount):
     return f"{step} · {kept} · {amount}"
 
 
+def _unreadable(relative, error):
+    """What a build says when it can't open the game's file *relative*: the
+    file as the game folder holds it and what to do, where *error* names its
+    full path in Python's words."""
+    if isinstance(error, PermissionError):
+        # Unix refuses a file the user may not read; Windows also one another
+        # program holds open.
+        return (
+            f"Couldn't open {relative} in the game folder. Check its "
+            "permissions or close the program using it, then build again."
+        )
+    reason = error.strerror or type(error).__name__
+    return (
+        f"Couldn't read {relative} in the game folder "
+        f"({reason[:1].lower() + reason[1:]}). Check the file, then build again."
+    )
+
+
 def _pack(archive, source, relative, name, step, log, stopped):
     """Writes the game's file *relative* into *archive* as *name*, the entry
     ZipFile.write makes, in pieces, and logs what _message says of it as it
@@ -393,7 +411,11 @@ def _pack(archive, source, relative, name, step, log, stopped):
     log(_message(step, relative, amount))
     written, said = 0, time.monotonic()
     due = said + _SAY_SECONDS
-    with system.open_read(path) as stream, archive.open(info, "w") as entry:
+    try:
+        stream = system.open_read(path)
+    except OSError as error:
+        raise ValueError(_unreadable(relative, error)) from error
+    with stream, archive.open(info, "w") as entry:
         while piece := stream.read(_PIECE):
             entry.write(piece)
             written += len(piece)
