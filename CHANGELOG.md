@@ -3,6 +3,23 @@
 Every DazedTL release, newest first, in the [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) format.
 [release.mjs](scripts/release.mjs) writes each entry from [release/notes.md](release/notes.md).
 
+## [2.79.0] - 2026-12-02
+
+### Added
+
+- **Release:** while a ZIP build packs a large file, it now shows how much of that file is written.
+- **Checkpoints:** your assistant can now correct a game version recorded wrong or as `initial-unversioned`, and every checkpoint stays as it was.
+
+### Changed
+
+- **Assistant-led:** your assistant now hands each part of the work, and in Assistant only the translation too, to subagents of its own.
+- **Guided steps:** your assistant now hands each copied task, except Text QA and a thorough Names & glossary task, to a subagent of its own.
+
+### Fixed
+
+- **Translation:** very large games no longer stop with "Choose a regular JSON file within the supported size limit", and unreadable files are now named.
+- **Assistant-led:** Approve now waits until your assistant has finished preparing the text, so an approved run no longer stops with "Source or guidance changed".
+
 ## [2.78.0] - 2026-11-30
 
 ### Added
@@ -1881,6 +1898,7 @@ Every DazedTL release, newest first, in the [Keep a Changelog](https://keepachan
 - The first release of DazedTL as a desktop app, installed from a ZIP with a START launcher and updated from inside the app.
 - **Guided steps** for RPG Maker MV, MZ and VX Ace games, and **Assistant-led** for any game.
 
+[2.79.0]: https://github.com/dazedanon/DazedTL/compare/v2.78.0...v2.79.0
 [2.78.0]: https://github.com/dazedanon/DazedTL/compare/v2.77.1...v2.78.0
 [2.77.1]: https://github.com/dazedanon/DazedTL/compare/v2.77.0...v2.77.1
 [2.77.0]: https://github.com/dazedanon/DazedTL/compare/v2.76.0...v2.77.0
