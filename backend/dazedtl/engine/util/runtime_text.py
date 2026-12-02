@@ -128,8 +128,9 @@ def _mask_mapped_control_codes(text, replacements, codes=True):
     orphan slash runs, longest first, in what is left, so an orphan never
     takes a real code's slash (_orphan_forms says which spellings of an
     orphan count, by *codes*). An orphan is matched only as a whole slash
-    run that starts no symbol code, so a slash the translation adds, such as
-    the one of ``\\.``, is still counted as an extra code."""
+    run that starts no symbol code and no code with an argument, so a code
+    the translation adds, such as ``\\.`` or ``\\I[5]``, is still counted as
+    an extra code."""
     masked = str(text)
     missing = []
 
@@ -155,7 +156,9 @@ def _mask_mapped_control_codes(text, replacements, codes=True):
             if not form:
                 break
             match = re.search(
-                rf"(?<![\\]){re.escape(form)}(?![\\]|{_SYMBOL_CODE})", masked
+                rf"(?<![\\]){re.escape(form)}"
+                rf"(?![\\]|{_SYMBOL_CODE}|[A-Za-z_][A-Za-z0-9_]*\[)",
+                masked,
             )
             if match:
                 masked = (

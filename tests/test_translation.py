@@ -335,6 +335,7 @@ class TranslationTests(unittest.TestCase):
             # A slash it adds is still an extra code.
             ("stray", "\\F[k5]\\AA[F]\\Kanade-\\San..."),
             ("stray", "\\F[k5]\\AA[F]Kanade-san\\."),
+            ("stray", "\\F[k5]\\AA[F]Kanade-san...\\I[5]"),
         ]:
             with (
                 self.subTest(identity=identity, reply=reply),

@@ -450,10 +450,10 @@ def _translation_problems(
                     },
                 },
                 {"line": correction},
-                # A units task's record names no game, and its games are
-                # mostly ones whose text reads no backslash codes; read so,
-                # a stray slash is text the line keeps, which is never
-                # looser than the receipt check apply runs on the game.
+                # A units task's record names no game, but its games are
+                # the ones Text QA can't read (units_qa), none of which is
+                # RPG Maker, whose text alone reads backslash codes
+                # (results Results.codes): a stray slash is text it keeps.
                 codes=False,
             ).values()
         )
