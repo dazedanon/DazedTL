@@ -44,9 +44,10 @@ jobs:
           # The runners are several times slower than a development machine:
           # the 2-core runner is CPU-bound and took 127-172 s with one commit
           # ranging 141-168 s (2026-11-09), and 128-232 s once the launch
-          # check's window tests grew (2026-11-30), so it gets 270 s, the
-          # user's choice.
-          DAZEDTL_TEST_BUDGET: 270
+          # check's window tests grew (2026-11-30); 270 s then ran out on
+          # dev (2026-12-02). Nobody waits for this run since CI went
+          # Windows-only, so it gets 360 s, the user's choice.
+          DAZEDTL_TEST_BUDGET: 360
 
   qa-upgrade:
     name: Previous-release QA check (windows-2025)
