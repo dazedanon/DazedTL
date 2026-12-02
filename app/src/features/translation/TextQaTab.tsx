@@ -66,7 +66,7 @@ export function TextQaTab({
   /** The page's starting prompt, which runs QA. */
   copy: ReactNode;
 }) {
-  const phase = qaPhase(qa, true);
+  const phase = qaPhase(qa);
   const feedback = (key: string, pendingText = "Working…") => ({
     feedbackKey: key,
     pending: action.busy && action.key === key,
@@ -101,7 +101,6 @@ export function TextQaTab({
           playtest={playtest}
           // The starting prompt hands QA to the assistant.
           waiting
-          assistantLed
           disabled={disabled}
           feedback={feedback}
           applyFailed=""

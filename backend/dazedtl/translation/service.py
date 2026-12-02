@@ -2712,8 +2712,8 @@ If you won't translate a request, skip it and go on; it stays declined. Use the 
         options = project.read()["options"]
         self.engine.check_progress(project.root, options, report)
         if report.get("phases", {}).get("qa") == "complete":
-            # Text QA reads as done only once what its review leaves out is
-            # checked.
+            # Text QA reads as done only once its review is finished on the
+            # game's current text and what it leaves out is checked.
             if self.qa_unfinished and (why := self.qa_unfinished(project_id)):
                 raise ValueError(why)
             state = lifecycle(self.workspace, project_id)

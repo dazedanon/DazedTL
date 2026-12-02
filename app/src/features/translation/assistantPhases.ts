@@ -40,7 +40,7 @@ function qaStep(
       : null;
   // With no task, as with the review off, only the final check holds QA.
   if (!qa) return checking;
-  const phase = qaPhase(qa, true);
+  const phase = qaPhase(qa);
   if (phase === "blocked")
     return reported === "done"
       ? null
