@@ -21,6 +21,10 @@ for (const [command, args] of [
     process.execPath,
     [prettier, check ? "--check" : "--write", "--log-level", "warn", "."],
   ],
+  // Sorts imports (Ruff's I001), the one lint rule that is formatting. The
+  // selection stays each folder's own, so the bundled engine keeps its order;
+  // a check leaves it to build.mjs's `ruff check`.
+  ...(check ? [] : [[ruff, ["check", "--fix-only", "--fixable", "I", "."]]]),
   [
     ruff,
     [

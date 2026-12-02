@@ -141,7 +141,7 @@ const script = (name) => path.join(root, "scripts", name);
 const runs = ciScenarios();
 console.log(`Release check in ${work}, ${jobs} at a time.`);
 // The behavior tests have a time budget, so they run before the rest.
-await run("build", [script("build.mjs")]);
+await run("build", [script("build.mjs"), "--check"]);
 await run("test", [script("test.mjs")]);
 // Scenarios share this checkout's interface and the previous release's
 // checkout, so both are ready before they start side by side.

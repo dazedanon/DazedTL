@@ -19,8 +19,15 @@ const node = (script, args, options = {}) => ({
   args: [path.join(modules, script), ...args],
   ...options,
 });
+// A plain run formats the checkout first, so an author's build never fails on
+// formatting alone; --check, for CI, landings and releases, only reports it and
+// changes no file it checks.
+const check = process.argv.includes("--check");
 const checks = [
-  { command: process.execPath, args: ["scripts/format.mjs", "--check"] },
+  {
+    command: process.execPath,
+    args: ["scripts/format.mjs", ...(check ? ["--check"] : [])],
+  },
   { command: process.execPath, args: ["scripts/contracts.mjs", "--check"] },
   { command: process.execPath, args: ["scripts/styles.mjs"] },
   { command: process.execPath, args: ["scripts/paths.mjs"] },
