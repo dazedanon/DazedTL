@@ -303,6 +303,9 @@ const textBoxes = [
       "Scene_Item/Window_Help/listWidth",
       codex,
       "Scene_Codex/Window_CodexNote/noteWidth",
+      // SceneGlossary's screen, which stops the game unless it is opened
+      // on a glossary.
+      "Scene_Glossary/Window_Glossary/noteWidth",
       "Scene_Menu/Window_MenuCommand",
     ])
       if (!boxes[id]?.capture || !fs.existsSync(boxes[id].capture))
@@ -4869,8 +4872,8 @@ export const scenarios = {
   },
   playtested: {
     description:
-      "Translated and applied, then played by the release playtest, which prints what it found; the layout check then finds every text box, a plugin's help window half the screen wide as listWidth's budget, and asked again with nothing changed opens none, then after the plugin narrows that window shows only it; and the assistant of the Line widths task sets each width from the narrowest box.",
-    game: "choice-help+hud+text-boxes+playable",
+      "Translated and applied, then played by the release playtest, which prints what it found; the layout check then finds every text box, among them the entry of a glossary screen that stops the game unless opened on a glossary, a plugin's help window half the screen wide as listWidth's budget, and asked again with nothing changed opens none, then after the plugin narrows that window shows only it; and the assistant of the Line widths task sets each width from the narrowest box.",
+    game: "choice-help+hud+text-boxes+glossary-screen+playable",
     steps: () => [
       open,
       ...setup,

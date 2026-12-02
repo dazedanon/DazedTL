@@ -2,8 +2,8 @@
 // tests/fixtures plus variants laid over it, each adding what one kind of
 // bug needs. A variant is a folder in tests/fixtures/game-variants whose
 // files are copied over the game; its variant.json may add plugins to
-// js/plugins.js, values to System.json, fields to database entries
-// (`database`: file, entry ID, fields), maps to MapInfos.json, events to
+// js/plugins.js, values to System.json, fields to database entries or new
+// entries (`database`: file, entry ID, fields), maps to MapInfos.json, events to
 // Map001 and commands to the village chief's event there, add random
 // pictures, a few of them large, or PNG images, start an empty Git repository, and set the stand-in provider's
 // mode, such as lines it refuses. makeRelease builds the developer's next
@@ -325,12 +325,16 @@ export function addVariant(game, name) {
     );
   }
   if (variant.database) {
-    // Fields of database entries, by file and entry ID, such as a note.
+    // Fields of database entries, by file and entry ID, such as a note; an
+    // ID the file lacks adds an entry, a copy of its first with that ID.
     for (const [name, entries] of Object.entries(variant.database)) {
       const file = path.join(game, "data", name);
       const rows = readJson(file);
       for (const [id, fields] of Object.entries(entries))
-        Object.assign(rows[Number(id)], fields);
+        Object.assign(
+          (rows[Number(id)] ??= { ...rows[1], id: Number(id) }),
+          fields,
+        );
       fs.writeFileSync(file, JSON.stringify(rows));
     }
   }

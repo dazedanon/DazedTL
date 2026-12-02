@@ -534,6 +534,8 @@ test("a text box keeps its own room and tightest line, shown again only once it 
  * EquipScene_Extension does. Each screen's OK opens the list after the one
  * that takes input and cancel goes back, past its first list to the scene
  * beneath, as MZ's pop does, which quits the game with nothing beneath.
+ * A plugin adds SceneGlossary's screen, which reads the glossary its opener
+ * chose and stops the game without one, as Triacontane's does.
  * Returns the stop's result, the slots whose equipment list the tour
  * showed, and whether the game quit. */
 async function menuStop(
@@ -608,6 +610,16 @@ async function menuStop(
       }
     }
   }
+  class Scene_Base {}
+  let glossary: { BackPicture: string } | undefined;
+  class Scene_Glossary extends Scene_Base {
+    // "Cannot read properties of undefined (reading 'BackPicture')" when
+    // no glossary was chosen.
+    background = glossary!.BackPicture;
+    key(name: string) {
+      if (name === "Escape") pop();
+    }
+  }
   class Scene_Equip {
     _commandWindow = equip
       ? Object.assign(new List(equip.length), {
@@ -670,6 +682,8 @@ async function menuStop(
       Scene_Map,
       Scene_Menu,
       Scene_Equip,
+      Scene_Base,
+      Scene_Glossary,
       SceneManager,
       Graphics: {
         width: 816,
@@ -693,7 +707,13 @@ async function menuStop(
       },
       $gameMap: { mapId: () => 1, isEventRunning: () => event },
       $gamePlayer: { isTransferring: () => false },
-      $gameParty: { members: () => [] },
+      // SceneGlossary's choice of glossary, by type or else by place.
+      $gameParty: {
+        members: () => [],
+        clearGlossaryIndex() {},
+        setSelectedGlossaryType: (_type: number | null, index: number) =>
+          (glossary = [{ BackPicture: "" }][index]),
+      },
       $dataActors: [],
       $dataItems: [],
       $dataWeapons: [],
@@ -733,6 +753,13 @@ test("the tour shows every equipment list of a standard equip screen and of one 
     "the equipment lists of Scene_Equip, whose commands hold no Equip",
   ]);
   assert.deepEqual(shown, []);
+});
+
+test("the screens stop opens SceneGlossary's screen on the game's first glossary, as its menu command does", async () => {
+  const { stop, quit } = await menuStop({ id: "screens" }, null);
+  assert.equal(quit, false);
+  assert.equal(stop.status, "done", String(stop.note));
+  assert.equal(stop.note, "Scene_Glossary");
 });
 
 test("the menu stop plays a command's common event and returns to a menu it opened by force without quitting the game", async () => {

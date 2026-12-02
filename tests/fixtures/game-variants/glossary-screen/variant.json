@@ -1,0 +1,20 @@
+{
+  "description": "SceneGlossary, a stand-in for Triacontane's glossary screen, which stops the game unless the game chose a glossary before opening it, as its menu command does, and an item, スライム, whose <SG説明:...> note the screen draws: the playtest and the layout check open it the way the game does and measure that note's window.",
+  "plugins": [
+    {
+      "name": "SceneGlossary",
+      "status": true,
+      "description": "用語辞典",
+      "parameters": {}
+    }
+  ],
+  "database": {
+    "Items.json": {
+      "2": {
+        "name": "スライム",
+        "description": "",
+        "note": "<SG説明:村の近くの森に住む、青くてやわらかい魔物。\n一匹なら弱いが、群れになると旅人を襲う。>"
+      }
+    }
+  }
+}
