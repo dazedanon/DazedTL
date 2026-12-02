@@ -106,10 +106,15 @@ def unsaved_message(job, canceled=False, collecting=False):
         row for row in states if row["state"] in {"failed", "declined", "uncertain"}
     ]
     later = (
-        # Manual's own screen resumes no failed run; History does.
+        # Manual's own screen resumes no failed run; History does. An
+        # estimate of their lines waits for it (RunStore.owed).
         [
-            "Later batches have not been submitted."
-            + ("" if job.get("method") == MANUAL else " Resume sends them.")
+            "Later batches have not been submitted. Resume sends them"
+            + (
+                ", under History on the Project page."
+                if job.get("method") == MANUAL
+                else "."
+            )
         ]
         if not canceled
         and not collecting
@@ -737,19 +742,50 @@ class RunStore:
             view.update(status="canceled", message=REPLACED)
         return view
 
+    def owed(self, job):
+        """The requests whose lines the run still owes, which no other run may
+        quote or send (overlapping): those its provider may still answer
+        (IN_FLIGHT), and, in an API run the user approved, those not sent
+        yet, which the run sends as it goes on or Resume sends: a later chunk
+        a failed or stopped run holds back, or a request asking the payload
+        of one still out (askers). An estimate nobody approved, an Assistant
+        only run, and a run that can no longer be resumed, canceled or set
+        aside (retire), owe only what is in flight."""
+        owed = {
+            identity
+            for identity, row in job["states"].items()
+            if row["state"] in IN_FLIGHT
+        }
+        unsent = {
+            identity
+            for identity, row in job["states"].items()
+            if row["state"] == "pending"
+        }
+        if (
+            unsent
+            and job["mode"] != "agent"
+            and job["status"] not in {"complete", "canceled"}
+            and not job.get("superseded")
+            and self.authorized(job)
+        ):
+            owed |= unsent
+        return owed
+
     def overlapping(self, project_id, requests, exclude=None):
-        """Refuses requests that would send again what another run's
-        provider may still answer (IN_FLIGHT): a request it holds, or any of
-        its lines, by unit ID and source text, as organize keeps a line's
-        translation by them (unit_results). An edited glossary or a regrouped
-        scene gives every request a new fingerprint, so its lines were quoted
-        again while their Batch was still at the provider."""
+        """Refuses requests that would send again what another run still owes
+        (owed): a request it holds, or any of its lines, by unit ID and source
+        text, as organize keeps a line's translation by them (unit_results).
+        An edited glossary or a regrouped scene gives every request a new
+        fingerprint, so its lines were quoted again while their Batch was
+        still at the provider; and the quote of a failed run's failed
+        requests took the lines of the chunks it held back, which Resume
+        then paid for again."""
         fingerprints = {row["fingerprint"] for row in requests}
         lines = {line for row in requests for line in row["sources"].items()}
 
-        def holds(job, flying):
-            # Only a run with work in flight has its plan read; one that
-            # can't be read may hold any line.
+        def holds(job, owed):
+            # Only a run that owes work has its plan read; one that can't be
+            # read may hold any line.
             try:
                 plan = self.plan(self.folder(job["id"]), job)
             except OSError, ValueError:
@@ -757,24 +793,32 @@ class RunStore:
             return any(
                 not lines.isdisjoint(request["sources"].items())
                 for request in plan["requests"]
-                if request["id"] in flying
+                if request["id"] in owed
             )
 
         for job in self.list(project_id):
             if job["id"] == exclude or job["kind"] != "translation":
                 continue
-            flying = {
-                identity
-                for identity, row in job["states"].items()
-                if row["state"] in IN_FLIGHT
-            }
-            if not flying or (
+            owed = self.owed(job)
+            if not owed or (
                 fingerprints.isdisjoint(
-                    job["fingerprints"][identity] for identity in flying
+                    job["fingerprints"][identity] for identity in owed
                 )
-                and not holds(job, flying)
+                and not holds(job, owed)
             ):
                 continue
+            if job["status"] not in {"running", "waiting"} and not any(
+                row["state"] in IN_FLIGHT for row in job["states"].values()
+            ):
+                # It stopped sending; its message says "Later batches have
+                # not been submitted" (unsaved_message).
+                raise ValueError(
+                    "Run "
+                    + job["id"]
+                    + " has not sent some of these lines yet. Resume that run "
+                    "under History on the Project page first, then estimate again "
+                    "what it could not save."
+                )
             raise ValueError(
                 "Matching work is still in flight or uncertain in run "
                 + job["id"]

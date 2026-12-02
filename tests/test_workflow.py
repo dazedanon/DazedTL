@@ -398,6 +398,12 @@ class WorkflowTests(unittest.TestCase):
             {"run": run, "summary": result["summary"]} if "summary" in result else run
         )
 
+    def set_aside(self):
+        """Sets aside the approved runs the tests' disabled providers never
+        started, as an import of translations does (RunStore.retire), so the
+        next estimate may quote their lines (RunStore.owed)."""
+        self.service.jobs.store.retire(self.identity)
+
     def test_agent_receipt_review_and_mode_switch_keep_the_same_saved_work(self):
         raw = read_json(self.game / self.plan_path)
         note = (
@@ -1719,6 +1725,7 @@ class WorkflowTests(unittest.TestCase):
             launch = self.service.state(self.identity)["launch"]
             check_response("translation_launch_check", {"launch": launch})
             seen.append([(row["step"], row["state"]) for row in launch["steps"]])
+            self.set_aside()
         self.assertEqual(
             seen,
             [
@@ -2295,6 +2302,7 @@ class WorkflowTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Provider execution is disabled"):
             self.service.start(self.identity, live["id"], shown["approval_token"])
         self.assertEqual(frozen_batch(configured(live["id"])), (None, True))
+        self.set_aside()
 
         # A new Live quote freezes Batch as not read yet, as it does for a
         # model whose Batch endpoints weren't read, and the check prices its
@@ -2365,6 +2373,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(
             {row["params"]["model"] for row in plan["requests"]}, {"half-price"}
         )
+        self.set_aside()
         # Redoing an estimate GPT-5.6 can't price repeats its preparation.
         run = self.prepared(self.service.compile(self.identity, self.plan_path))
         connection["model"] = "gpt-5.6-terra"
@@ -2440,6 +2449,7 @@ class WorkflowTests(unittest.TestCase):
         job, _plan = store.load(run["id"])
         self.assertTrue(store.authorized(job))
         self.assertEqual(job["quote"], shown["quote"])
+        self.set_aside()
         # Claude counts with each model's own tokenizer and keeps no counts
         # of its cached instructions, so its quote reads outdated instead.
         self.settings_data["connections"][0]["protocol"] = "anthropic"

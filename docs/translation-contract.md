@@ -141,6 +141,8 @@ Progress then offers the user an API estimate or a prompt for another assistant 
   Pausing stops locally and never cancels a remote job; `stop --cancel-provider` cancels a Batch where the run's `can_cancel_provider` allows it, which OpenRouter's never does.
 - Results missing from a finished OpenRouter Batch wait for Retry collection, never sent again automatically, and results DazedTL downloaded stay after OpenRouter deletes its copy.
 - An uncertain request is never sent again automatically: attach its Batch job with `attach-batch`, or for a Live call check the provider first, then `resolve-uncertain --retry-reviewed` allows a new quote for what remains.
+- No estimate quotes a line another run still owes ([owed](../backend/dazedtl/translation/jobs.py)): one its provider may still answer, or one an approved run has not sent yet, which Resume sends, so resume that run first.
+  A run whose game changed since its approval, or whose provider refused its thinking effort, gives up what it has not sent.
 
 ## Translation files
 

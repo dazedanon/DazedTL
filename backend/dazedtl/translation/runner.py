@@ -413,7 +413,8 @@ class Runner:
             if self.store.stopped(self.job["id"]):
                 self.save("stopped", "Stopped at a saved request boundary.")
                 return
-            self.validate_current()
+            if not self.current():
+                return
             params = request["params"]
             lines = self.delivered(identity)
             # Journaled with the send, so Inspect shows what was sent.
@@ -434,9 +435,10 @@ class Runner:
                 # Only tries that prove it unbilled let it be sent again.
                 status, outcome = transmission.ended(tries, exc)
                 certain = outcome != "maybe"
+                effort = certain and self.refused_effort([exc.__cause__ or exc])
                 self.job["states"][identity] = {
                     "state": "failed" if certain else "uncertain",
-                    "message": self.refused_effort([exc.__cause__ or exc])
+                    "message": effort
                     or (
                         "The provider could not be reached."
                         if outcome == "unreached"
@@ -452,6 +454,9 @@ class Runner:
                     if certain
                     else "The request outcome is uncertain. It will not be sent again automatically.",
                 }
+                if effort:
+                    # Every request of the run carries the same effort.
+                    self.withdraw(effort)
                 self.save(
                     "failed" if certain else "uncertain",
                     self.job["states"][identity]["message"],
@@ -462,7 +467,8 @@ class Runner:
                 if self.store.stopped(self.job["id"]):
                     self.save("stopped", "Stopped before the clarification retry.")
                     return
-                self.validate_current()
+                if not self.current():
+                    return
                 params = clarify.begin(identity, params)
                 self.job["states"][identity] = {
                     "state": "sending",
@@ -878,6 +884,33 @@ class Runner:
                 self.checked = str(exc)
         return self.checked
 
+    def current(self):
+        """Whether a Live run's game still matches what the user approved
+        (validate_current), checked before each send. Once it does not, the
+        run ends failed and sends nothing more (withdraw)."""
+        try:
+            self.validate_current()
+        except ValueError as exc:
+            self.withdraw(str(exc))
+            self.save("failed", str(exc))
+            return False
+        return True
+
+    def withdraw(self, message):
+        """Fails the run's unsent requests with *message* when it stops
+        sending for good, as the game changed since the user approved it or
+        its provider refused the effort every request carries: Resume would
+        be refused alike, and the run's message asks for a new estimate,
+        which may quote their lines only once the run no longer owes them
+        (RunStore.owed). What it sent is still collected, and a request
+        asking another's payload fails with its sender (save)."""
+        for chunk in self.job["batches"]:
+            if not chunk["id"] and chunk["state"] in {"pending", "queued"}:
+                chunk["state"] = "canceled"
+        for identity, row in self.job["states"].items():
+            if row["state"] == "pending" and identity not in self.sender:
+                self.job["states"][identity] = {"state": "failed", "message": message}
+
     def room(self, chunk):
         """Whether the provider's Batch window has room for the chunk now,
         held while it is sent; runs frozen before RUN_POLICY never wait."""
@@ -903,6 +936,7 @@ class Runner:
         # the window's lock, which other runs wait on; a run whose game
         # changed waits for no room it would not use.
         if changed := self.changed():
+            self.withdraw(changed)
             self.halt(changed)
             return False
         with self.room(chunk) as available:
@@ -1048,6 +1082,7 @@ class Runner:
                     }
             chunk.update(state="complete", usage=usage)
             if not cancel:
+                self.withdraw(refused)
                 self.halt(refused)
             return None
         return responses, usage
