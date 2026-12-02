@@ -31,9 +31,13 @@ from util.paths import DATA_DIR
 # match early.
 # ============================================================================
 
+# A control code's name after its backslash: letters, then the number some
+# plugins give their codes, as LL_StandingPictureMV's \F1[name] to \F8[name].
+_CODE_NAME = r"[A-Za-z]+\d*"
+
 # Inner text of [Speaker] - allows \C[n], \c[n], \i[n], \n[actorId], etc.
 # The control-code branch (\X[...]) keeps the inner [..] from ending the bracket early.
-SPEAKER_BRACKET_INNER = r"(?:\\[A-Za-z]+\[[^\]]*\]|[^\]\n])+"
+SPEAKER_BRACKET_INNER = rf"(?:\\{_CODE_NAME}\[[^\]]*\]|[^\]\n])+"
 
 # A bare [Speaker]: / [Speaker]| / [Speaker]： prefix.
 _PREFIX_PATTERN = rf"^\[{SPEAKER_BRACKET_INNER}\]\s*[|:：]\s*"
@@ -134,7 +138,7 @@ _INLINE_NAME_EXCLUDES = r'\s「」。、！？…\\\n“”"(:\[\]'
 _INLINE_NAME = rf"[^{_INLINE_NAME_EXCLUDES}]{{1,20}}"
 _INLINE_SEPARATOR = r"[:：]?\s*"
 # A code with a number, such as \C[2] or \N[1], before, after or as a name.
-_NAME_CODE = r"\\+[A-Za-z]+\[\d+\]"
+_NAME_CODE = rf"\\+{_CODE_NAME}\[\d+\]"
 NAME_CODE_RE = re.compile(_NAME_CODE)
 _INLINE_FORMS = {
     ANY: re.compile(
@@ -178,8 +182,8 @@ def inline_speaker(text: str, form: str = ANY) -> InlineSpeaker | None:
 # on the same row.
 # ============================================================================
 
-# Codes such as \c[1], \n[2], \F[tt07] or \FF[\w[3]].
-MARKUP_RE = re.compile(r"[\\]+[A-Za-z]+\[(?:[^\[\]]|\[[^\]]*\])*\]")
+# Codes such as \c[1], \n[2], \F[tt07], \F1[hana] or \FF[\w[3]].
+MARKUP_RE = re.compile(rf"[\\]+{_CODE_NAME}\[(?:[^\[\]]|\[[^\]]*\])*\]")
 # Actor and variable codes that are the speaker, such as \n[1] or \v[7].
 _VARIABLE_NAME_RE = re.compile(r"[\\]+[nNvV]\[\d+\]")
 
@@ -267,11 +271,13 @@ def standalone_speaker(name: str, holds: Callable[[str], bool] = holds_source) -
 _CODE_NAMEPLATE = re.compile(r"(.*?)[\\]+m\[\d+?\][\\]+z\[\d+?\]")
 # A name between colour codes, such as \C[2]【アリス】\C[0].
 COLOURED_NAME_RE = re.compile(
-    r"^[\\]+[cC]\[\d+\]【?(.+?)】?[\\]+[cC]\[\d+\](?:[\\]+[A-Za-z]+(?:\[[^\]]*\])?)*[\\]*$"
+    rf"^[\\]+[cC]\[\d+\]【?(.+?)】?[\\]+[cC]\[\d+\](?:[\\]+{_CODE_NAME}(?:\[[^\]]*\])?)*[\\]*$"
 )
 _BRACKETED_SPEECH = re.compile(r"^\s*【([^】]+)】(.+)", re.DOTALL)
 # A row that ends with 】 or with codes such as \n[2] or \FF[\w[3]].
-_BRACKETS_END = re.compile(r"(】\s*|(?:[\\]+[A-Za-z]+(?:\[(?:[^\[\]]|\[[^\]]*\])*\])+\s*)$)")
+_BRACKETS_END = re.compile(
+    rf"(】\s*|(?:[\\]+{_CODE_NAME}(?:\[(?:[^\[\]]|\[[^\]]*\])*\])+\s*)$)"
+)
 _COLON_NAME = re.compile(r"(.+)：$")
 _BRACKETED_ROW = re.compile(rf"^\[({SPEAKER_BRACKET_INNER})\]\s*$", re.IGNORECASE)
 _SAME_LINE = re.compile(r"^\s*【([^】]+)】(?:\s*[：:])?(.+)", re.DOTALL)

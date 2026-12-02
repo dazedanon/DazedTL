@@ -539,6 +539,35 @@ class TextBlockTests(unittest.TestCase):
                 self.assertEqual(game.read_bytes(), written)
                 game.unlink()
 
+    def test_a_nameplates_numbered_portrait_code_is_no_part_of_its_name(self):
+        # LL_StandingPictureMV numbers its portrait codes, as \F1[hana]: the
+        # name kept the code, so the speaker scan dropped it as no name and a
+        # run sent each pose to be translated as a speaker of its own.
+        from util.speakers import plausible_speaker
+
+        for row, name in (
+            ("雪\\F1[yousumi]", "雪"),
+            ("\\C[0]華\\C[0]\\F1[hana]", "華"),
+            ("\\F2[un]雪\\FH[ON]", "雪"),
+        ):
+            self.assertTrue(plausible_speaker(row), row)
+            for reading in (
+                blocks.Reading.of({"FIRSTLINESPEAKERS": True}),
+                blocks.EVERY_SPEAKER,
+            ):
+                self.assertEqual(
+                    [found.name for found in blocks.texts([row, "「ねえ」"], reading)],
+                    [name, ""],
+                    (row, reading),
+                )
+        # A coloured name reads as one without FIRSTLINESPEAKERS too.
+        self.assertEqual(
+            blocks.texts(["\\C[0]華\\C[0]\\F1[hana]", "「ねえ」"], blocks.Reading())[
+                0
+            ].name,
+            "華",
+        )
+
     def test_assistant_led_fits_a_nameplate_apart_from_its_speech(self):
         # Assistant-led's writer keeps one source over a message's rows, and
         # fitting it as one text wrapped the name row into the speech.
