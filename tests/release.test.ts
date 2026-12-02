@@ -304,10 +304,15 @@ test("a release waits for CI's full run of its exact commit on dev, starting it 
   await stops(/left out Scenarios moved on Windows/, [run(1, "success")], {
     scenarios: "skipped",
   });
-  await stops(/^CI ended as cancelled/, [
+  await stops(/^CI ended as cancelled[^]*Start a fresh full run with: gh/, [
     run(1, "cancelled"),
     run(2, "success", { event: "push", head_sha: other }),
   ]);
+  // The fresh full run that message asks for is the one the next try takes.
+  assert.deepEqual(await release([run(1, "cancelled"), run(2, "success")]), {
+    error: null,
+    did: [],
+  });
   await stops(/passed only for bbbbbbb/, [
     run(1, "cancelled"),
     run(2, "success", { head_sha: other }),

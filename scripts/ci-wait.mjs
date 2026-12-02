@@ -147,9 +147,7 @@ export const skippedJobs = (read, repository, run) =>
  * @returns {Promise<{ run: any, jobs: string[] } | null>}
  */
 export async function redDev(read, repository) {
-  const found = await read(
-    `repos/${repository}/actions/workflows/${path.basename(workflow)}/runs?branch=dev&per_page=10`,
-  );
+  const found = await read(runsRoute(repository, { branch: "dev" }, 10));
   for (const [index, run] of ciRuns(found).entries()) {
     if (run.conclusion === "success") return null;
     const jobs = await jobsWith(read, repository, run, (conclusion) =>
@@ -234,17 +232,21 @@ async function rerunFailed({
 }
 
 /**
- * The query that picks a commit's CI runs: those of `sha` when given, on
- * `branch` and started by `event` (such as "workflow_dispatch", a run
- * started by hand) when given.
+ * The route that lists the CI workflow's runs, newest first and `count` at
+ * most: those of `sha` when given, on `branch` and started by `event` (such
+ * as "workflow_dispatch", a run started by hand) when given. Other
+ * workflows' runs, such as the Windows run's, take no place among them.
+ * @param {string} repository
  * @param {{ sha?: string, branch?: string, event?: string }} filters
+ * @param {number} count
  */
-export const runsQuery = ({ sha, branch, event }) =>
-  [
+export const runsRoute = (repository, { sha, branch, event }, count) =>
+  `repos/${repository}/actions/workflows/${path.basename(workflow)}/runs?${[
     ...(sha ? [`head_sha=${sha}`] : []),
     ...(branch ? [`branch=${encodeURIComponent(branch)}`] : []),
     ...(event ? [`event=${event}`] : []),
-  ].join("&");
+    `per_page=${count}`,
+  ].join("&")}`;
 
 /**
  * Waits for the CI run of `sha`, following a newer run on the same branch
@@ -283,7 +285,7 @@ export async function waitForCI({
       const found = await read(
         run
           ? `repos/${repository}/actions/runs/${run.id}`
-          : `repos/${repository}/actions/runs?${runsQuery({ sha, branch, event })}&per_page=50`,
+          : runsRoute(repository, { sha, branch, event }, 50),
       );
       run = run ? found || run : ciRuns(found)[0] || null;
     }
@@ -291,7 +293,7 @@ export async function waitForCI({
       if (run.conclusion === "cancelled") {
         const where = branch || run.head_branch;
         const found = await read(
-          `repos/${repository}/actions/runs?${runsQuery({ branch: where, event })}&per_page=20`,
+          runsRoute(repository, { branch: where, event }, 20),
         );
         const newer = ciRuns(found).find(
           (item) => Date.parse(item.created_at) > Date.parse(run.created_at),

@@ -25,7 +25,7 @@ import {
   githubWriter,
   ghToken,
   plainJob,
-  runsQuery,
+  runsRoute,
   skippedJobs,
   waitForCI,
   withOneRerun,
@@ -237,11 +237,7 @@ export async function requireCI(commit, push, deps = {}) {
     wait = sleep,
     now,
   } = deps;
-  const runs = ciRuns(
-    await read(
-      `repos/${repository}/actions/runs?${runsQuery(fullRuns(commit))}&per_page=50`,
-    ),
-  );
+  const runs = ciRuns(await read(runsRoute(repository, fullRuns(commit), 50)));
   if (!runs.length) {
     // A run started on dev builds whatever dev holds on GitHub then.
     const dev = await read(`repos/${repository}/git/ref/heads/dev`);
@@ -285,12 +281,17 @@ export async function requireCI(commit, push, deps = {}) {
   // CI that did not start or finish is no red build.
   if (result.reason)
     throw new Error(`${result.reason} ${result.run?.html_url ?? ""}`.trim());
+  const { run } = result;
   throw new Error(
     [
-      `CI ${result.run.conclusion === "failure" ? "failed" : `ended as ${result.run.conclusion}`} for ${short}${result.failed.length ? `: ${result.failed.join(", ")}` : ""}.`,
-      result.run.html_url,
-      `Read the log with: gh run view ${result.run.id} --repo ${repository} --log-failed`,
-      "This release owns the red build: fix it forward on dev or revert the commit that broke it, then release again.",
+      `CI ${run.conclusion === "failure" ? "failed" : `ended as ${run.conclusion}`} for ${short}${result.failed.length ? `: ${result.failed.join(", ")}` : ""}.`,
+      run.html_url,
+      `Read the log with: gh run view ${run.id} --repo ${repository} --log-failed`,
+      // The release takes the commit's newest full run again, so a cancelled
+      // one stands until another starts.
+      run.conclusion === "cancelled"
+        ? "Nothing was released. Start a fresh full run with: gh workflow run CI --ref dev, then release again."
+        : "This release owns the red build: fix it forward on dev or revert the commit that broke it, then release again.",
     ].join("\n"),
   );
 }
