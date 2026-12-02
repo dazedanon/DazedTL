@@ -628,6 +628,9 @@ class Results:
             "result_sha256": digest(output),
             "refusal_rules": RULES_VERSION,
             "provenance": provenance,
+            # When its lines got their translation (given), kept in the
+            # receipt, as a copied game folder may not keep file times.
+            "accepted_ns": time.time_ns(),
         }
         write_json(path, value)
         return value
@@ -692,7 +695,8 @@ class Results:
     def given(self, value, saved):
         """When each line of the receipt *value*, saved at *saved* (its
         file's mtime in nanoseconds), got its translation, by line ID: when
-        it was saved, but for a correction (_replace), when it gave each line
+        it was accepted (`accepted_ns`, saved since unit_results.settled
+        compared it, else *saved*), but for a correction (_replace), when it gave each line
         it changed its text and when the others were accepted, so a
         correction never makes the lines it left newer than another
         request's (unit_results.current)."""

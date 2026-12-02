@@ -18,7 +18,7 @@ from dazedtl.api.contracts.validation import _close_contracts
 from dazedtl.compatibility.translation import TranslationEngine
 from dazedtl.projects.store import SCHEMA_VERSION
 from dazedtl.storage import WorkspaceLock, write_json
-from dazedtl.translation import jobs, organize
+from dazedtl.translation import jobs, organize, unit_results
 from dazedtl.translation import results as result_files
 from dazedtl.translation.files import (
     MARKER_LIMIT,
@@ -1981,10 +1981,27 @@ class TranslationTests(unittest.TestCase):
                     )
                 self.assertEqual(resume(first, plan, out), 1)
                 self.assertEqual(resume(*second), 0)
-                # Its line reads as translated, as any accepted request's does.
+                # Its line reads as translated, as any accepted request's does,
+                # and as the request that translated it sent it (cold).
                 self.assertEqual(
                     Results(self.game).get(again)["translations"],
                     {"line": "Yes. ⟦P0⟧"},
+                )
+                self.assertEqual(
+                    unit_results._origins(
+                        Results(self.game), {"line": again["fingerprint"]}
+                    ),
+                    {"line": request()["fingerprint"]},
+                )
+                # A line translated before the quote was quoted on purpose,
+                # even once copying the game gave its receipts a new time.
+                later = time.time_ns() + 10**12
+                for path in project_path(
+                    self.game, result_files.ACCEPTED, exists=False
+                ).iterdir():
+                    os.utime(path, ns=(later, later))
+                self.assertEqual(
+                    resume(*self.run_record(mode, [request(speaker="Kai")])), 1
                 )
                 # A line whose source changed since is still sent.
                 changed = logical_request(

@@ -41,6 +41,10 @@ POLICY = "unit-results-v1"
 # (cold), so it is translated with them; an organize frozen without it
 # keeps every current translation.
 COLD = "cold-lines-v1"
+# The provenance key of a receipt a run saved for a request it set aside
+# unsent (settled), naming by line the receipt each translation came from,
+# which cold() judges the line by.
+SETTLED = "settled"
 # The provenance of a receipt of lines imported from a translation file
 # (save_import), which holds its own index entry, since no run plan holds
 # its request.
@@ -201,7 +205,8 @@ def _answers(source, units, language, target, found, listing):
 def settled(store, job, plan):
     """The translations of each request of the run *job*, with its frozen
     *plan*, that it has not sent yet and whose every line another run gave a
-    current translation (current) since the run was quoted, by request ID.
+    current translation (current) since the run was quoted, by request ID,
+    each with the fingerprint of the receipt that gave each line (SETTLED).
     Its worker sets those aside rather than pay for their lines again
     (runner.Runner.settle), by the rule organize leaves translated lines out
     by, so an organize after would quote none of them either. A line
@@ -253,13 +258,16 @@ def settled(store, job, plan):
             listing,
         )
         for row in rows:
-            texts = {
-                identity: answer[1]
+            lines = {
+                identity: answer
                 for identity in row["sources"]
                 if (answer := answers.get(identity)) and answer[2] > since
             }
-            if texts and len(texts) == len(row["sources"]):
-                value[row["id"]] = texts
+            if lines and len(lines) == len(row["sources"]):
+                value[row["id"]] = (
+                    {identity: answer[1] for identity, answer in lines.items()},
+                    {identity: answer[0] for identity, answer in lines.items()},
+                )
     return value
 
 
@@ -279,6 +287,7 @@ def cold(store, project_id, source, units, answered, language, target, quotes):
     quoted = [unit for unit in units if unit["id"] not in unsent]
     position = {unit["id"]: index for index, unit in enumerate(quoted)}
     results = Results(source)
+    answered = _origins(results, answered)
     found = set()
     for fingerprint, request in held(store, project_id, set(answered.values())).items():
         if request["context"].get("preceding_japanese_source_context"):
@@ -302,6 +311,27 @@ def cold(store, project_id, source, units, answered, language, target, quotes):
             and identity not in corrected
         )
     return found
+
+
+def _origins(results, answered):
+    """answered (current) with each line a run set aside unsent (SETTLED)
+    named by the receipt its translation came from, which says how it was
+    translated."""
+    listing = results.listing()
+    origins = {}
+    for fingerprint in set(answered.values()):
+        path = listing.get(fingerprint, (None, None))[0]
+        try:
+            value = read_json(path) if path else {}
+        except OSError, ValueError:
+            value = {}
+        from_ = (value.get("provenance") or {}).get(SETTLED)
+        if isinstance(from_, dict):
+            origins[fingerprint] = from_
+    return {
+        identity: origins.get(fingerprint, {}).get(identity, fingerprint)
+        for identity, fingerprint in answered.items()
+    }
 
 
 def record(units, answered, found):

@@ -398,14 +398,14 @@ class Runner:
         no start or Resume pays for its lines again. A chunk left with none
         is canceled, as withdraw cancels one."""
         settled = set()
-        for identity, translations in unit_results.settled(
+        for identity, (translations, origins) in unit_results.settled(
             self.store, self.job, self.plan
         ).items():
             try:
                 self.results.accept(
                     self.requests[identity],
                     translations,
-                    {"run_id": self.job["id"], "settled": True},
+                    {"run_id": self.job["id"], unit_results.SETTLED: origins},
                 )
             except ValueError:
                 continue  # Sent as approved.
