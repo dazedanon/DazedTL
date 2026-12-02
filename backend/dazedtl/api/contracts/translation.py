@@ -7,6 +7,7 @@ import typing_extensions
 from dazedtl.api.contracts.common import DocumentDrafts, Documents
 from dazedtl.api.contracts.guided import (
     PackageSummary,
+    QaOutside,
     QaState,
     ReleaseArtifact,
     ReleaseNames,
@@ -580,6 +581,9 @@ class TranslationState(ProjectOptions):
     # engine other than RPG Maker; None for another, whose task the Guided
     # workspace's readiness holds.
     textQa: QaState | None
+    # The units an Assistant-led RPG Maker game's run translated that Text
+    # QA's review leaves out; None when it leaves none out.
+    textQaOutside: QaOutside | None
     # Whether Text QA reads this game by its units, as on every engine but
     # RPG Maker MV/MZ and VX Ace, whose event codes it reads itself.
     qaByUnits: bool

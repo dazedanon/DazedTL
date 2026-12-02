@@ -21,7 +21,7 @@ from dazedtl.storage import write_json
 from . import units_qa
 from .files import read_json
 from .project import CHECKS, WORK
-from .result_checks import CHECK_STEP
+from .result_checks import CHECK_FILE, CHECK_STEP
 
 if TYPE_CHECKING:
     from .guided import Guided
@@ -92,6 +92,46 @@ LEFT_OUT_STEP = (
     "with a receipt of your own that accept takes, before you get the run's "
     "results again."
 )
+
+
+# What an Assistant-led assistant does about the units its run translated
+# that Text QA's review of an RPG Maker game leaves out (outside).
+OUTSIDE_STEP = (
+    "outside counts the units your run translated that Text QA's review "
+    "leaves out and names the files that hold them: it reads only text "
+    "written into the game's data files with its source kept, only what the "
+    "project's Options choose and none of what DazedTL keeps itself, such as "
+    "the game's title, so text a plugin reads from files of its own lies "
+    "outside it. Check them before reporting the qa phase complete; here qa "
+    "--check checks only those. " + CHECK_STEP
+)
+
+
+def beyond_review(
+    rows: list[dict[str, Any]],
+    inside: set[str],
+    where: dict[str, set[str]],
+    language: str,
+) -> dict[str, list[str]]:
+    """The units of export *rows* (results `exported_translations`) that
+    Text QA's review of an RPG Maker game leaves out, by unit ID: those
+    holding a run of source text, as the census compares text, that no line
+    of its inventory holds (*inside*, those lines' runs). Each with the
+    files the census finds those runs in (*where*, by run), none for text
+    the census never saw. Lines DazedTL writes itself (organize `unsent`)
+    count as none."""
+    from .census import runs
+
+    found = {}
+    for row in rows:
+        if row.get("converted"):
+            continue
+        missing = [run for run in runs(row["source"], language) if run not in inside]
+        if missing:
+            found[row["source_id"]] = sorted(
+                {file for run in missing for file in where.get(run, ())}
+            )
+    return found
 
 
 def untranslated(
@@ -245,6 +285,11 @@ class TextQA:
         # The last Assistant-led project's never-translated sources and
         # census scope, by the files they are read from.
         self.reported: tuple[Any, Any] | None = None
+        # What the review leaves out of an Assistant-led RPG Maker game's
+        # translation and the reads it is found from, each by the files it
+        # is read from (kept), and how many qa --check hits of it wait.
+        self.reads: dict[str, tuple[Any, Any]] = {}
+        self.hits_read: tuple[Any, Any] | None = None
 
     def untranslated_texts(self, project_id, native, task) -> list[dict[str, str]]:
         """The never-translated text of an Assistant-led project's current QA
@@ -446,7 +491,8 @@ class TextQA:
 
     def check(self, project_id, answers=None):
         """Text QA's text-only rules over an Assistant-led game's exported
-        translations, for an engine Text QA can't read (result_checks)."""
+        translations, for an engine Text QA can't read (result_checks), and
+        on RPG Maker over the units its review leaves out (beyond)."""
         from dazedtl.settings import language_pair
 
         from .result_checks import check
@@ -457,12 +503,201 @@ class TextQA:
             raise ValueError("qa --check reads an Assistant-led game's translations.")
         # Text QA's own review checks an RPG Maker game's text the same way;
         # with the review off, these checks are all that run.
+        units, task = None, ""
         if _reads(project.root) and self.focus(project_id):
-            raise ValueError(
-                "Text QA reads this RPG Maker game; run qa --prepare instead."
-            )
+            native = self.native(project_id)
+            qa = self.qa(project_id, native)
+            if not qa.get("task") or not qa["current"]:
+                raise ValueError(
+                    "Text QA reads this RPG Maker game; run qa --prepare instead."
+                )
+            task = qa["task"]
+            units = set(self.beyond(project_id, task))
+            if not units:
+                raise ValueError(
+                    "Text QA's review reads every unit your run translated in this "
+                    "game; follow qa --status instead."
+                )
         languages = language_pair.pair(translation.settings, project.root)
-        return check(project.root, languages["source"], languages["target"], answers)
+        result = check(
+            project.root, languages["source"], languages["target"], answers, units
+        )
+        if task:
+            # The Text QA tab reads what is left of them as of this check.
+            self.outside_state(project_id, task)
+        return result
+
+    def beyond(self, project_id, task) -> dict[str, list[str]]:
+        """The units an Assistant-led RPG Maker game's run translated that
+        its prepared QA *task* leaves out (beyond_review), none without the
+        task's inventory. The inventory and the census are each read again
+        only once they changed, and the units once either or the run's
+        export did."""
+        from .census import counted_language, runs
+        from .operations import census_path
+        from .results import exported_translations
+
+        translation = self.guided.translation
+        root = translation.project(project_id)[1].root
+        inventory = Path(task) / "inventory.json"
+        census = census_path(translation.workspace, project_id)
+        stamps = [
+            (stat.st_mtime_ns, stat.st_size)
+            if path.is_file() and (stat := path.stat())
+            else None
+            for path in (inventory, census)
+        ]
+        if not stamps[0]:
+            return {}
+
+        def where():
+            """Each run the census counted, by the files holding it."""
+            counted = read_json(census) if stamps[1] else {}
+            found: dict[str, set[str]] = {}
+            for entry in counted.get("entries", []):
+                for run in entry["runs"]:
+                    found.setdefault(run, set()).add(entry["file"])
+            return counted_language(counted), found
+
+        language, files = self.kept("census", (str(census), stamps[1]), where)
+        inside = self.kept(
+            "inventory",
+            (str(inventory), stamps[0], language),
+            lambda: {
+                run
+                for record in read_json(inventory)["records"]
+                for run in runs(record["source"], language)
+            },
+        )
+        return self.kept(
+            "beyond",
+            (project_id, str(task), *stamps, *units_qa.export_stamps(root)),
+            lambda: beyond_review(exported_translations(root), inside, files, language),
+        )
+
+    def kept(self, slot, key, read):
+        """The value *read* gives, kept in *slot* while its inputs' *key*
+        stays the same."""
+        saved = self.reads.get(slot)
+        if saved and saved[0] == key:
+            return saved[1]
+        value = read()
+        self.reads[slot] = (key, value)
+        return value
+
+    def outside_state(self, project_id, task) -> dict[str, Any] | None:
+        """How many units an Assistant-led RPG Maker game's run translated
+        Text QA's current *task* leaves out (beyond), the files holding them,
+        and once qa --check checked them as they are, how many of its hits
+        wait (open); None when it leaves none out. Saved for the Text QA tab
+        (outside_saved), so no poll reads the game's text for it."""
+        from util.paths import GAME_GLOSSARY_RELATIVE
+
+        from .result_checks import open_hits
+
+        translation = self.guided.translation
+        project = translation.project(project_id)[1]
+        units = self.beyond(project_id, task)
+        listed = self.guided.path(project_id, "text-qa-outside")
+        if not units:
+            system.unlink(listed, missing_ok=True)
+            return None
+        files: dict[str, int] = {}
+        for found in units.values():
+            for file in found:
+                files[file] = files.get(file, 0) + 1
+        key = (
+            project_id,
+            tuple(sorted(units)),
+            *units_qa.export_stamps(project.root),
+            *(
+                (stat.st_mtime_ns, stat.st_size)
+                if path.is_file() and (stat := path.stat())
+                else None
+                for path in (
+                    project.root / CHECK_FILE,
+                    project.root / GAME_GLOSSARY_RELATIVE,
+                )
+            ),
+        )
+        saved = self.hits_read
+        if not saved or saved[0] != key:
+            from dazedtl.settings import language_pair
+
+            languages = language_pair.pair(translation.settings, project.root)
+            saved = self.hits_read = (
+                key,
+                open_hits(
+                    project.root, languages["source"], languages["target"], set(units)
+                ),
+            )
+        state = {
+            "units": len(units),
+            "files": [
+                {"file": file, "units": count}
+                for file, count in sorted(
+                    files.items(), key=lambda row: (-row[1], row[0])
+                )
+            ],
+            **({"open": saved[1]} if saved[1] is not None else {}),
+        }
+        value = {"task": Path(task).name, "outside": state}
+        if not listed.is_file() or read_json(listed) != value:
+            listed.parent.mkdir(parents=True, exist_ok=True)
+            write_json(listed, value)
+        return state
+
+    def outside_saved(self, project_id) -> dict[str, Any] | None:
+        """What outside_state last found, while the review's record still
+        names the task it read; None otherwise, as for a game Text QA reads
+        by its units or with the review off."""
+        from dazedtl.compatibility.text import qa_pointed_task
+
+        listed = self.guided.path(project_id, "text-qa-outside")
+        focus = self.focus(project_id)
+        if not focus or not listed.is_file():
+            return None
+        try:
+            backend = self.guided.projects.get(project_id).get("backend_id")
+            folder = Path(self.guided.backend.workflows.folder(backend))
+            task = qa_pointed_task(folder, folder / f"text-qa-{focus}.json")
+            saved = read_json(listed)
+        except OSError, ValueError, KeyError, TypeError:
+            return None
+        return saved["outside"] if saved.get("task") == task.name else None
+
+    def unfinished(self, project_id) -> str:
+        """Why the assistant can't report the qa phase complete yet, as Text
+        QA's state reads it now: units its review leaves out wait for qa
+        --check (OUTSIDE_STEP); empty otherwise, as before QA's first step
+        opened the game's workspace."""
+        if not self.guided.projects.get(project_id).get("backend_id"):
+            return ""
+        try:
+            native = self.native(project_id)
+        except ValueError:
+            return ""
+        if native is None:
+            return ""
+        qa = self.qa(project_id, native)
+        if not qa.get("task") or not qa["current"]:
+            return ""
+        state = self.outside_state(project_id, qa["task"])
+        if not state or state.get("open") == 0:
+            return ""
+        count, waiting = state["units"], state.get("open")
+        return (
+            f"Text QA's review leaves out {count:,} unit{'' if count == 1 else 's'} "
+            "your run translated, "
+            + (
+                "which qa --check has not checked as they are"
+                if waiting is None
+                else f"and {waiting:,} qa --check hit{'' if waiting == 1 else 's'} "
+                "of them wait"
+            )
+            + "; run qa --status and do what its next says before reporting the "
+            "qa phase complete."
+        )
 
     def folder(self, native) -> Path:
         return Path(self.guided.backend.workflows.folder(native["id"]))
@@ -876,6 +1111,14 @@ class TextQA:
             and self.guided.translation.project(project_id)[0].get("method") == "len"
         )
         task = qa.get("task") if qa["current"] else ""
+        # The units the run translated that the review leaves out, such as a
+        # plugin's own text files, which qa --check checks instead; QA is
+        # done only once no hit of theirs waits.
+        beyond = self.outside_state(project_id, task) if assistant and task else None
+        if beyond and beyond.get("open") != 0 and step in {"applied", "nothing"}:
+            following = (
+                LEFT_OUT_STEP + " " if qa.get("left_out") else ""
+            ) + OUTSIDE_STEP
         # Guided's Plugin files shortens these; an Assistant-led assistant
         # writes the game's plugin files itself.
         labels = (
@@ -902,6 +1145,7 @@ class TextQA:
             "progress": qa["status"],
             **({"labels": labels} if labels else {}),
             **({"untranslated": len(missed)} if missed else {}),
+            **({"outside": beyond} if beyond else {}),
             **({"left_out": qa["left_out"]} if qa.get("left_out") else {}),
             **({"operation": operation} if operation else {}),
         }

@@ -569,6 +569,25 @@ class QaLabel(TypedDict):
     clipped: NotRequired[Annotated[bool, "Its end is cut off at its window's edge."]]
 
 
+class QaOutsideFile(TypedDict):
+    file: Annotated[str, "A game file the census finds their text in."]
+    units: int
+
+
+class QaOutside(TypedDict):
+    """The units an Assistant-led RPG Maker game's run translated that Text
+    QA's review leaves out, which qa --check checks instead."""
+
+    units: int
+    files: list[QaOutsideFile]
+    open: NotRequired[
+        Annotated[
+            int,
+            "Hits of qa --check's current report of them waiting for a correction or answer.",
+        ]
+    ]
+
+
 class TextQaStatus(TypedDict):
     """Where the game's text QA stands, for the assistant's project helper."""
 
@@ -592,6 +611,12 @@ class TextQaStatus(TypedDict):
         Annotated[
             int,
             "Assistant-led only: never-translated text players can reach in the census's scope, which the assistant translates before apply.",
+        ]
+    ]
+    outside: NotRequired[
+        Annotated[
+            QaOutside,
+            "Assistant-led on RPG Maker only: translated units its review leaves out, which qa --check checks before the qa phase is complete.",
         ]
     ]
     left_out: NotRequired[

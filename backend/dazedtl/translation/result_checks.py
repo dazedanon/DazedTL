@@ -160,17 +160,18 @@ def _answers(given, current):
     return {identity: reason.strip() for identity, reason in given.items()}
 
 
-def check(root, source_language, target, answers=None):
-    """Checks the game at *root*'s exported translations, saving the hits
-    with the answers given now and before at CHECK_FILE, and gives the
-    counts and the next step."""
+def _checked(root, source_language, target, units):
+    """The export rows a check reads, of *units* when it names them, the
+    game's glossary, the basis of a report of them and the report saved."""
     from util.paths import GAME_GLOSSARY_RELATIVE, read_guidance_file
-
-    from dazedtl.languages import reading
 
     # Lines DazedTL wrote itself (organize `unsent`) have no request to
     # correct.
-    rows = [row for row in exported_translations(root) if not row.get("converted")]
+    rows = [
+        row
+        for row in exported_translations(root)
+        if not row.get("converted") and (units is None or row["source_id"] in units)
+    ]
     glossary = project_path(root, GAME_GLOSSARY_RELATIVE.as_posix(), exists=False)
     glossary_text = read_guidance_file(glossary) if glossary.is_file() else ""
     basis = Basis(
@@ -189,6 +190,27 @@ def check(root, source_language, target, answers=None):
     )
     path = project_path(root, CHECK_FILE, exists=False)
     saved = read_json(path) if path.is_file() else {}
+    return rows, glossary_text, basis, saved
+
+
+def open_hits(root, source_language, target, units=None):
+    """How many hits of the saved report wait for the assistant's correction
+    or answer, while it is the report of the translations *units* hold now;
+    None before it is."""
+    _rows, _glossary, basis, saved = _checked(root, source_language, target, units)
+    if compare(Basis.read(saved.get("basis")), basis) is not None:
+        return None
+    return sum("answer" not in row for row in saved["hits"])
+
+
+def check(root, source_language, target, answers=None, units=None):
+    """Checks the game at *root*'s exported translations, or only those of
+    *units* when it names them, saving the hits with the answers given now
+    and before at CHECK_FILE, and gives the counts and the next step."""
+    from dazedtl.languages import reading
+
+    rows, glossary_text, basis, saved = _checked(root, source_language, target, units)
+    path = project_path(root, CHECK_FILE, exists=False)
     earlier = {
         row["id"]: row["answer"] for row in saved.get("hits", []) if "answer" in row
     }

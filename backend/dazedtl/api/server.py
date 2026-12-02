@@ -122,6 +122,8 @@ class Application:
         self.image_native = ImageNativeTranslation(self.images, self.image_editor)
         self.translation.image_units = self.images.progress_units
         self.translation.review_state = self.review_step
+        self.translation.qa_outside = self.text_qa.outside_saved
+        self.translation.qa_unfinished = self.text_qa.unfinished
         self.translation.legacy_actions = {
             "resume": lambda identity: views.job(self.guided.resume(identity)),
             "stop": lambda identity: views.job(self.guided.stop(identity)),

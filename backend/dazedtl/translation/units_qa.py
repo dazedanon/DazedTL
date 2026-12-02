@@ -83,7 +83,7 @@ def plan(workspace, project_id, root, focus) -> dict[str, Any]:
     }
 
 
-def _export_stamps(root) -> tuple:
+def export_stamps(root) -> tuple:
     """The stat signatures of the run's export, whose parts hold the English."""
     index = project_path(root, EXPORT, exists=False)
     try:
@@ -114,7 +114,7 @@ def _key(store, project_id, root, jobs) -> tuple | None:
         job["plan_sha256"],
         organized["units"],
         stamp,
-        *_export_stamps(root),
+        *export_stamps(root),
     )
 
 
