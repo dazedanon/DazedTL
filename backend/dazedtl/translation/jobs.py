@@ -695,6 +695,20 @@ class RunStore:
         again while their Batch was still at the provider."""
         fingerprints = {row["fingerprint"] for row in requests}
         lines = {line for row in requests for line in row["sources"].items()}
+
+        def holds(job, flying):
+            # Only a run with work in flight has its plan read; one that
+            # can't be read may hold any line.
+            try:
+                plan = self.plan(self.folder(job["id"]), job)
+            except OSError, ValueError:
+                return True
+            return any(
+                not lines.isdisjoint(request["sources"].items())
+                for request in plan["requests"]
+                if request["id"] in flying
+            )
+
         for job in self.list(project_id):
             if job["id"] == exclude or job["kind"] != "translation":
                 continue
@@ -707,12 +721,7 @@ class RunStore:
                 fingerprints.isdisjoint(
                     job["fingerprints"][identity] for identity in flying
                 )
-                # Only a run with work in flight has its plan read.
-                and all(
-                    lines.isdisjoint(request["sources"].items())
-                    for request in self.load(job["id"], project_id)[1]["requests"]
-                    if request["id"] in flying
-                )
+                and not holds(job, flying)
             ):
                 continue
             raise ValueError(
