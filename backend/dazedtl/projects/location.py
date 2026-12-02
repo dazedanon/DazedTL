@@ -25,7 +25,7 @@ from pathlib import Path
 from dazedtl import system
 from dazedtl.projects import store
 from dazedtl.projects.store import UNRECOGNIZED
-from dazedtl.translation.files import read_json
+from dazedtl.translation.files import RECORD_LIMIT, read_json
 
 MARKER = "dazedtl/project.json"
 # Saved progress that names the project that saved it, read for a game from
@@ -54,7 +54,7 @@ def _project_id(path, limit, known):
 def marked(root, known):
     """The project of `known` the game's marker names, or None."""
     path = _marker(root)
-    return _project_id(path, 64_000, known) if path and path.is_file() else None
+    return _project_id(path, RECORD_LIMIT, known) if path and path.is_file() else None
 
 
 def managed(root):

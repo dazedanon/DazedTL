@@ -35,7 +35,7 @@ from dazedtl.settings.providers import TEST_ENDPOINTS
 from dazedtl.storage import WorkspaceError, WorkspaceLock, write_bytes, write_json
 
 from . import approval, launch_check, launch_gate, plan_file
-from .files import digest, read_json
+from .files import MARKER_LIMIT, digest, read_json
 from .project import MANUAL, MANUAL_UNITS
 from .results import Results
 
@@ -389,7 +389,7 @@ class RunStore:
         path = self.folder(job["id"]) / "authorization.json"
         if not path.is_file():
             return False
-        receipt = approval.opened(self.workspace, read_json(path, limit=4096))
+        receipt = approval.opened(self.workspace, read_json(path, limit=MARKER_LIMIT))
         return receipt is not None and receipt == {
             "run_id": job["id"],
             "project_id": job["project_id"],
@@ -486,7 +486,7 @@ class RunStore:
         """Why a stopped run was stopped, one of launch_gate.STOPPED: what
         its stop names, or the app closing, which stops a run without one."""
         try:
-            asked = read_json(self.folder(identity) / "stop.json", limit=4096)
+            asked = read_json(self.folder(identity) / "stop.json", limit=MARKER_LIMIT)
         except ValueError, OSError:
             return "closed"
         why = asked.get("why") if isinstance(asked, dict) else None

@@ -51,7 +51,7 @@ from dazedtl import system
 from dazedtl.languages import pair_note
 from dazedtl.settings.language_pair import run_source
 
-from .files import read_json
+from .files import MARKER_LIMIT, read_json
 from .jobs import declined_message
 from .organize import AGENT_CHARACTERS, delivered, holders
 from .project import WORK
@@ -573,7 +573,9 @@ def ended(store, job, command):
     an update's organize or a switch to an API mode makes one, and so does
     Start over, which set the run's work aside."""
     try:
-        newest = read_json(_newest(store.workspace, job["project_id"]), limit=4096)
+        newest = read_json(
+            _newest(store.workspace, job["project_id"]), limit=MARKER_LIMIT
+        )
     except ValueError, OSError:
         return None
     if (

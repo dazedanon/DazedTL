@@ -43,7 +43,7 @@ from dazedtl import system
 from dazedtl.storage import write_json
 
 from . import claims, phases
-from .files import read_json
+from .files import RECORD_LIMIT, read_json
 from .helper_command import LOOPBACK_NOTE, helper_command
 
 KINDS = (
@@ -141,7 +141,7 @@ class AssistantTasks:
         path = self._path(project_id)
         if not path.exists():
             return {}
-        value = read_json(path, limit=1_000_000)
+        value = read_json(path, limit=RECORD_LIMIT)
         tasks = value.get("tasks") if isinstance(value, dict) else None
         if not isinstance(tasks, dict):
             raise ValueError("Saved assistant tasks are invalid.")

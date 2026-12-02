@@ -199,10 +199,8 @@ def preview(inputs, name, runtime, offset=0, query=""):
     path, base, origin = _origin(inputs, name, runtime)
     # The parser is for display only. It never decides which fields the engine
     # will translate and does not create working copies, estimates or receipts.
-    value = read_json(path, limit=32_000_000)
-    source = (
-        read_json(base, limit=32_000_000) if path != base and base.is_file() else None
-    )
+    value = read_json(path)
+    source = read_json(base) if path != base and base.is_file() else None
     return _page(name, origin, value, text_fields(value, source), offset, query)
 
 
@@ -215,7 +213,7 @@ def lines_left(inputs, name, runtime, phase, markers, offset=0, query=""):
 
     _check(offset, query)
     path, _base, origin = _origin(inputs, name, runtime)
-    value = read_json(path, limit=32_000_000)
+    value = read_json(path)
     with reading_game(inputs.source):
         found = [
             {**row, "source": row["source"] or None}

@@ -98,7 +98,7 @@ class Store:
 
     def _load(self):
         try:
-            value = read_json(self.path, limit=None)
+            value = read_json(self.path)
         except OSError, ValueError:
             return {}
         if not isinstance(value, dict) or value.get("format") != FORMAT:

@@ -310,7 +310,7 @@ class EventText:
         else None."""
         path = self.guided.path(project_id, "event-text-request")
         try:
-            request = read_json(path, limit=4_000_000) if path.exists() else None
+            request = read_json(path) if path.exists() else None
         except OSError, ValueError:
             return None
         if not isinstance(request, dict):
@@ -444,14 +444,10 @@ After saving, run `{command} --apply`. It validates the report and saves its rec
         if not path.exists():
             return result
         try:
-            request = read_json(path, limit=4_000_000)
+            request = read_json(path)
             result["requestId"] = request["request_id"]
             report_path = project_path(native["source"], REPORT, exists=False)
-            report = (
-                read_json(report_path, limit=4_000_000)
-                if report_path.exists()
-                else None
-            )
+            report = read_json(report_path) if report_path.exists() else None
             # Applied findings keep describing the files they covered, since
             # later edits to the game, its plugins and DazedTL's own handlers
             # are expected. Only selecting files they did not cover needs a

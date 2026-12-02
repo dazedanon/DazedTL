@@ -224,7 +224,7 @@ class ImageService:
         path = project_path(root, WORK + "/state.json", exists=False)
         if path.exists():
             try:
-                value = read_json(path, limit=16_000_000)
+                value = read_json(path)
             except ValueError:
                 value = None
             if not foreign_work.owned(value, project_id):
@@ -287,7 +287,7 @@ class ImageService:
         if not entry:
             return []
         try:
-            request = read_json(project_path(root, entry["path"]), limit=48_000_000)
+            request = read_json(project_path(root, entry["path"]))
             return [row["id"] for row in request["assets"]]
         except KeyError, OSError, TypeError, ValueError:
             return []
@@ -1101,7 +1101,7 @@ class ImageService:
                     "A pending image approval lacks valid integrity evidence. Its journal was retained."
                 )
             relative = binding["path"]
-            journal = read_json(project_path(root, relative), limit=48_000_000)
+            journal = read_json(project_path(root, relative))
             if (
                 journal.get("version") != 1
                 or journal.get("projectId") != project_id
@@ -1845,7 +1845,7 @@ class ImageService:
         # A task taken over from another project is resumed, never handed out again.
         if previous_entry and not previous_entry.get("carried"):
             previous_path = project_path(root, previous_entry["path"])
-            previous = read_json(previous_path, limit=48_000_000)
+            previous = read_json(previous_path)
 
             def basis(request, assets, versions, notes):
                 return Basis(
@@ -2243,7 +2243,7 @@ class ImageService:
                 "This investigation was stopped to choose the images yourself, so its report is no longer read. Copy the investigation again to start a new one."
             )
         root = self.record(project_id)[1]
-        request = read_json(project_path(root, entry["path"]), limit=48_000_000)
+        request = read_json(project_path(root, entry["path"]))
         if (
             digest(request) != entry["hash"]
             or request.get("projectId") != project_id
@@ -2266,7 +2266,7 @@ class ImageService:
                 "state": self.state(project_id),
                 "message": "No results saved yet.",
             }
-        report = read_json(path, limit=48_000_000)
+        report = read_json(path)
         if (
             not isinstance(report, dict)
             or report.get("version") != 1

@@ -75,7 +75,7 @@ def of_census(path) -> dict[str, Any]:
         "census:" + str(path),
         stamp,
         stamp[0],
-        lambda: count(census_rows(read_json(path, limit=None))),
+        lambda: count(census_rows(read_json(path))),
     )
 
 

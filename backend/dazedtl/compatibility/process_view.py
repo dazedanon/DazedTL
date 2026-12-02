@@ -59,9 +59,9 @@ def _read_cached(path, stamp):
 
 
 def _read(path):
-    # The engine writes this evidence without a cap, and a request queue grows
-    # with the game: about 26 KB per request, 107 MB for a 970-map game.
-    return read_json(path, limit=None)
+    # A request queue grows with the game: about 26 KB per request, 107 MB
+    # for a 970-map game.
+    return read_json(path)
 
 
 def saved(root, name):

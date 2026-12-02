@@ -6,7 +6,7 @@ import uuid
 
 from dazedtl.storage import write_json
 
-from .files import digest, project_path, read_json
+from .files import RECORD_LIMIT, digest, project_path, read_json
 from .header_review import REPORT as HEADER_REPORT
 
 REPORT = ".dazedtl/guided/speaker-findings.json"
@@ -51,7 +51,7 @@ def request(path, project_id, native, schema):
         "baseline_report": native.get("guided_speakers", {}).get("reportId"),
     }
     if path.exists():
-        previous = read_json(path, limit=100_000)
+        previous = read_json(path, limit=RECORD_LIMIT)
         if isinstance(previous, dict) and {
             key: item for key, item in previous.items() if key != "request_id"
         } == {key: item for key, item in value.items() if key != "request_id"}:
@@ -169,7 +169,7 @@ def inspect(request_path, native, project_id, observed_digest):
     if not request_path.exists():
         return empty
     try:
-        expected = read_json(request_path, limit=100_000)
+        expected = read_json(request_path, limit=RECORD_LIMIT)
         path = project_path(native["source"], REPORT, exists=False)
         if not path.exists():
             return {
@@ -177,7 +177,7 @@ def inspect(request_path, native, project_id, observed_digest):
                 "status": "waiting",
                 "message": "Waiting for the setup task’s saved speaker findings.",
             }
-        report = read_json(path, limit=200_000)
+        report = read_json(path, limit=RECORD_LIMIT)
         if not isinstance(report, dict) or set(report) != {
             "version",
             "request_id",
@@ -282,7 +282,7 @@ def inspect(request_path, native, project_id, observed_digest):
 
 
 def configured(request_path, native, findings, *, reset=False):
-    expected = read_json(request_path, limit=100_000)
+    expected = read_json(request_path, limit=RECORD_LIMIT)
     keep = set() if reset else set(overrides(native))
     if (
         not reset

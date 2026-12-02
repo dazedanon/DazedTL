@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any, TypeGuard
 
 from dazedtl.storage import WorkspaceError, read_versioned_json, write_json
+from dazedtl.translation.files import RECORD_LIMIT
 
 from . import effort, language_pair, opencode, openrouter, preferences, providers
 
@@ -211,7 +212,7 @@ class Settings:
         if (
             self.path.is_symlink()
             or self.path.exists()
-            and self.path.stat().st_size > 8_000_000
+            and self.path.stat().st_size > RECORD_LIMIT
         ):
             raise WorkspaceError(
                 "workspace_invalid", "Choose a regular settings file below 8 MB."
@@ -228,7 +229,7 @@ class Settings:
         self._validate(value)
         if bump:
             value["revision"] += 1
-        if len(json.dumps(value).encode()) > 8_000_000:
+        if len(json.dumps(value).encode()) > RECORD_LIMIT:
             raise ValueError("Saved settings are too large.")
         if not check:
             write_json(self.path, value)

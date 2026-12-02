@@ -1,7 +1,7 @@
 """Run the preserved Image Text module through its normal isolated job owner."""
 
 from dazedtl.storage import write_bytes
-from dazedtl.translation.files import digest, read_json
+from dazedtl.translation.files import RECORD_LIMIT, digest, read_json
 
 
 def input_folder(backend, project_id):
@@ -46,7 +46,7 @@ def output(backend, run_id):
             "Complete this image translation run before importing its targets."
         )
     path = backend.manual.folder(run_id) / "translated/image_text.json"
-    payload = read_json(path, limit=8_000_000)
+    payload = read_json(path, limit=RECORD_LIMIT)
     if digest(path.read_bytes()) != job.get("outputs", {}).get("image_text.json"):
         raise ValueError("The saved image translation output changed after completion.")
     return payload

@@ -15,7 +15,7 @@ from pathlib import Path, PurePosixPath
 from dazedtl import system
 from dazedtl.storage import staging_folder
 
-from .files import digest, read_json
+from .files import MARKER_LIMIT, digest, read_json
 
 STORE_RELATIVE = ".dazedtl/backups/v2"
 _ID = re.compile(r"[0-9a-f]{32}")
@@ -82,7 +82,7 @@ def _store(root):
     root = Path(root)
     if _linked(root) or root.exists() and not root.is_dir():
         raise ValueError("Choose a regular backup store directory.")
-    if read_json(_child(root, "store.json"), limit=4096) != {"version": 2}:
+    if read_json(_child(root, "store.json"), limit=MARKER_LIMIT) != {"version": 2}:
         raise ValueError("Unsupported backup store. Its contents were left unchanged.")
     return root
 

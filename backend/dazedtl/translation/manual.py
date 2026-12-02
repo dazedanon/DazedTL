@@ -13,7 +13,6 @@ no Git baseline is either (project MANUAL). The project's translation file
 comes back out with Export (exchange).
 """
 
-import json
 from pathlib import Path
 
 from dazedtl.settings import language_pair
@@ -21,7 +20,7 @@ from dazedtl.storage import write_json
 
 from . import translation_file
 from .exchange import UnitLines, glossary_counts, units_file
-from .files import JSON_LIMIT, evidence, project_path, read_json
+from .files import evidence, project_path, read_json
 from .jobs import now
 from .project import MANUAL_UNITS
 
@@ -73,16 +72,6 @@ class Manual:
                 for line in value["lines"]
             ],
         }
-        # Estimates and exports read the units file back as JSON, as
-        # write_json writes it, so its size is checked before anything.
-        if (
-            len(json.dumps(document, ensure_ascii=False, indent=2).encode("utf-8"))
-            >= JSON_LIMIT
-        ):
-            raise ValueError(
-                "That file holds more text than a Manual project keeps: its lines "
-                "take more than 128 MB as JSON."
-            )
         lines = UnitLines(
             self.translation.jobs.store,
             project_id,

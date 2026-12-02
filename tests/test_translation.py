@@ -19,7 +19,13 @@ from dazedtl.projects.store import SCHEMA_VERSION
 from dazedtl.storage import WorkspaceLock, write_json
 from dazedtl.translation import jobs, organize
 from dazedtl.translation import results as result_files
-from dazedtl.translation.files import digest, project_path
+from dazedtl.translation.files import (
+    MARKER_LIMIT,
+    digest,
+    project_path,
+    read_json,
+    size,
+)
 from dazedtl.translation.jobs import Jobs, Progress, RunStore, scratch
 from dazedtl.translation.project import ProjectWorkspace, scope
 from dazedtl.translation.requests import (
@@ -2559,6 +2565,55 @@ class TranslationTests(unittest.TestCase):
             plan_input(plan)
         plan["batches"][0]["speakers"] = {"line": None}
         self.assertEqual(plan_input(plan), plan)
+
+    def test_a_json_file_is_read_at_any_size_and_a_refusal_names_it_and_why(self):
+        # A game larger than any seen saved a census past the 128 MB every
+        # JSON read stopped at, and its Assistant-led page showed only "Choose
+        # a regular JSON file within the supported size limit.", which named
+        # neither the file nor which of its causes it was.
+        census = self.root / "census.json"
+        write_json(census, {"id": "census"})
+        stat = Path.stat
+
+        class Sized:
+            def __init__(self, info):
+                self.info, self.st_size = info, 4_000_000_000
+
+            def __getattr__(self, name):
+                return getattr(self.info, name)
+
+        def huge(path, **how):
+            info = stat(path, **how)
+            return Sized(info) if path == census else info
+
+        with patch.object(Path, "stat", huge):
+            self.assertEqual(read_json(census), {"id": "census"})
+            with self.assertRaises(ValueError) as refused:
+                read_json(census, limit=MARKER_LIMIT)
+        self.assertIn(str(census), str(refused.exception))
+        self.assertIn(size(4_000_000_000), str(refused.exception))
+        self.assertIn(size(MARKER_LIMIT), str(refused.exception))
+        missing, folder, link = (
+            self.root / "one.json",
+            self.root / "two.json",
+            self.root / "three.json",
+        )
+        folder.mkdir()
+        causes = {missing: "missing", folder: "folder"}
+        try:
+            link.symlink_to(census)
+            causes[link] = "symbolic link"
+        except OSError:  # Windows without the symbolic link privilege
+            pass
+        for path, cause in causes.items():
+            with self.subTest(cause), self.assertRaises(ValueError) as refused:
+                read_json(path)
+            self.assertIn(str(path), str(refused.exception))
+            self.assertIn(cause, str(refused.exception))
+            self.assertEqual(
+                [other for other in causes.values() if other in str(refused.exception)],
+                [cause],
+            )
 
     def test_line_classification_requires_explicit_speakers_but_unknown_is_valid(self):
         batch = {

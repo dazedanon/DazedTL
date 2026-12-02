@@ -250,7 +250,7 @@ def kept_settings(root):
             and (cached[1] is None or _signature(cached[1]) == cached[2])
         ):
             return list(cached[3])
-        value = read_json(path, limit=64_000_000)
+        value = read_json(path)
     except OSError, ValueError:
         return []
     if not str(value.get("layout", "")).endswith("js/plugins.js"):
@@ -310,7 +310,7 @@ def kept_literals(root):
     applied, or once it is settled, as for kept_settings; a string another
     finding of the same text on its line leaves open stays out."""
     try:
-        value = read_json(project_path(root, WORK + "/state.json"), limit=64_000_000)
+        value = read_json(project_path(root, WORK + "/state.json"))
         files = value["files"]
     except OSError, ValueError, KeyError, TypeError:
         return []
@@ -547,7 +547,7 @@ def follow(workspace, project_id, root, undone, commit):
     path = project_path(root, WORK + "/state.json", exists=False)
     if not path.is_file():
         return
-    value = read_json(path, limit=64_000_000)
+    value = read_json(path)
     if not foreign_work.owned(value, project_id):
         return
     receipts = {row["id"]: row for row in value["receipts"]}
@@ -713,7 +713,7 @@ class PluginService:
             value = deepcopy(saved[1])
         else:
             try:
-                value = read_json(path, limit=64_000_000)
+                value = read_json(path)
             except ValueError:
                 value = None
             if not foreign_work.owned(value, project_id):
@@ -2854,7 +2854,7 @@ class PluginService:
                 + kind
                 + " report yet. Have your agent finish the copied task, then check again."
             )
-        report = read_json(path, limit=32_000_000)
+        report = read_json(path)
         if not isinstance(report, dict) or any(
             report.get(key) != request[key]
             for key in ("version", "kind", "projectId", "requestId", "binding")

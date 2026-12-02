@@ -9,7 +9,7 @@ from pathlib import Path
 from dazedtl.compatibility import image_editor as native
 from dazedtl.settings import language_pair
 from dazedtl.storage import write_json
-from dazedtl.translation.files import digest, project_path, read_json
+from dazedtl.translation.files import RECORD_LIMIT, digest, project_path, read_json
 
 
 def _number(value, low, high, label, integer=False):
@@ -242,7 +242,7 @@ class ImageEditor:
         work = self.core.workspace(project_id) / "native-editor"
         work = project_path(root, work.relative_to(root).as_posix(), exists=False)
         path = work / "image_job.json"
-        saved = read_json(path, limit=8_000_000) if path.exists() else {}
+        saved = read_json(path, limit=RECORD_LIMIT) if path.exists() else {}
         if not isinstance(saved, dict):
             raise ValueError("The retained image editor record is invalid.")
         selected = saved.get("selected_ids", []) if asset_ids is None else asset_ids
@@ -296,7 +296,7 @@ class ImageEditor:
         return root, work, job, rows, selected, revision
 
     def _persist(self, job, rows, selected, notes=None):
-        previous = read_json(job.path, limit=8_000_000) if job.path.exists() else {}
+        previous = read_json(job.path, limit=RECORD_LIMIT) if job.path.exists() else {}
         payload = job.to_dict()
         payload["selected_ids"] = selected
         payload["bindings"] = {
@@ -310,7 +310,7 @@ class ImageEditor:
             },
         }
         payload["notes"] = {**previous.get("notes", {}), **(notes or {})}
-        if len(json.dumps(payload, ensure_ascii=False).encode()) > 8_000_000:
+        if len(json.dumps(payload, ensure_ascii=False).encode()) > RECORD_LIMIT:
             raise ValueError(
                 "The native image editor record exceeds 8 MB. Use a smaller image task."
             )
@@ -318,7 +318,7 @@ class ImageEditor:
 
     def state(self, project_id, asset_ids=None):
         root, work, job, rows, selected, revision = self._open(project_id, asset_ids)
-        saved = read_json(job.path, limit=8_000_000) if job.path.exists() else {}
+        saved = read_json(job.path, limit=RECORD_LIMIT) if job.path.exists() else {}
         images = []
         for row in rows:
             relative = Path(row["editablePath"]).relative_to(job.root).as_posix()
@@ -493,9 +493,9 @@ class ImageEditor:
                     "requestHash": digest(binding),
                 }
             elif action == "import":
-                binding = read_json(work / "exchange-request.json", limit=8_000_000)
+                binding = read_json(work / "exchange-request.json", limit=RECORD_LIMIT)
                 payload = arguments.get("payload") or read_json(
-                    work / "image_text.json", limit=8_000_000
+                    work / "image_text.json", limit=RECORD_LIMIT
                 )
                 result = self._import(
                     job, entries, project_id, rows, selected, binding, payload

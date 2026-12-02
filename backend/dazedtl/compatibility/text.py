@@ -1174,10 +1174,6 @@ def prepare_publication(plan):
             if saved and digest(output) != saved["outputs"].get(name):
                 raise ValueError("Saved Batch output changed. Review this Batch again.")
             # Parse the same bytes that will be frozen for publication.
-            if len(output) > 128_000_000:
-                raise ValueError(
-                    "Choose a JSON output within the supported size limit."
-                )
             document = decode_json(output)
             outputs[name] = digest(output)
             # Translation fitted the output to the widths of its run, which

@@ -59,7 +59,7 @@ def manifest(root):
     if not path.exists():
         return {}, ""
     try:
-        value = read_json(path, limit=16_000_000)
+        value = read_json(path)
     except ValueError:
         return None, "The resource manifest is not readable JSON."
     found = value.get("recipes", {}) if isinstance(value, dict) else None
@@ -292,7 +292,7 @@ def _request_images(root, request, only):
     report = {}
     path = Path(request["report"])
     if path.is_file():
-        saved = read_json(path, limit=48_000_000)
+        saved = read_json(path)
         for item in saved.get("assets", []) if isinstance(saved, dict) else []:
             if isinstance(item, dict) and isinstance(item.get("id"), str):
                 report[item["id"]] = item.get("status", "")
@@ -307,7 +307,7 @@ def _request_images(root, request, only):
 
 
 def _check_request(arguments):
-    request = read_json(arguments.request, limit=48_000_000)
+    request = read_json(arguments.request)
     root = Path(request["source"])
     found, unreadable = manifest(root)
     results = []

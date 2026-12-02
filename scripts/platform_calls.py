@@ -1,4 +1,5 @@
-"""Rejects file calls that skip the platform layer's Windows waits.
+"""Rejects file calls that skip the platform layer's Windows waits, and JSON
+size caps given as bare numbers.
 
 Ruff's banned-api rule (TID251 in pyproject.toml) sees module calls such as
 os.replace but not method calls, so this check extends it to the calls Ruff
@@ -23,6 +24,11 @@ Live run's translated output, is out of its sight.
 Live paths: project_path of a run record or of a file under a run's
 translated/ folder, which resolves the file and fails on Windows while a
 worker replaces it; translation.files.live_path checks the folder instead.
+
+JSON caps: read_json with a number for its limit. Files that grow with the
+game are read at any size, and each cap this check found on one stopped a
+large game; a file that stays small names its cap, which translation.files
+defines with the rule.
 
 Usage: python scripts/platform_calls.py <ruff>
 """
@@ -283,6 +289,22 @@ def _inside(scope):
         pending.extend(list(ast.iter_child_nodes(node))[::-1])
 
 
+def bare_cap(call):
+    """Whether a read_json call gives its limit as a number, not a name."""
+    function = call.func
+    name = getattr(function, "id", None) or getattr(function, "attr", None)
+    if name != "read_json":
+        return False
+    return any(
+        keyword.arg == "limit"
+        and any(
+            isinstance(node, ast.Constant) and node.value is not None
+            for node in ast.walk(keyword.value)
+        )
+        for keyword in call.keywords
+    )
+
+
 def deleted_by(call):
     """Path.unlink or Path.rmdir, called on a path or unbound on Path; no str,
     bytes or module function of those names takes no path argument."""
@@ -314,6 +336,12 @@ def problems(path, relative):
     for node in ast.walk(tree):
         if not isinstance(node, ast.Call):
             continue
+        if bare_cap(node) and not marked(node):
+            yield (
+                f"{where(node)}read_json takes a bare number as its limit; a "
+                "file that grows with the game takes none, and a small one "
+                "names its cap (translation.files)."
+            )
         method = moved_by(node)
         if method is None or marked(node):
             continue
@@ -356,8 +384,8 @@ def main():
         print(problem)
     if found:
         print(
-            f"{len(found)} file call(s) outside the platform layer. A call that"
-            " must stay raw is marked `# platform: <reason>`."
+            f"{len(found)} call(s) outside the platform layer or the JSON size"
+            " rule. A call that must stay raw is marked `# platform: <reason>`."
         )
         return 1
     return 0

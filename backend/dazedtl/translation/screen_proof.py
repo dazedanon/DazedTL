@@ -93,7 +93,7 @@ from dazedtl import system
 from dazedtl.storage import exclusive, hold
 
 from . import launch_check, originals
-from .files import project_path, read_json, size
+from .files import MARKER_LIMIT, RECORD_LIMIT, project_path, read_json, size
 
 # The operation a begin or look runs as, which launch_check counts as a look.
 ACTION = launch_check.SCREEN_PROOF
@@ -330,7 +330,7 @@ def _mark(place):
     if _linked(path) or not path.is_file():
         return None
     try:
-        value = read_json(path, limit=4096)
+        value = read_json(path, limit=MARKER_LIMIT)
     except ValueError, OSError:
         return None
     return value if isinstance(value, dict) else None
@@ -1571,7 +1571,7 @@ def status(
 def _left(workspace, project_id):
     """Why copies of the project stayed at DazedTL's last start (`sweep`)."""
     try:
-        said = read_json(Path(workspace) / LEFT, limit=1_000_000)
+        said = read_json(Path(workspace) / LEFT, limit=RECORD_LIMIT)
     except ValueError, OSError:
         return []
     kept = said.get("kept") if isinstance(said, dict) else None

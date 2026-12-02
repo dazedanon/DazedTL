@@ -58,20 +58,54 @@ def decode_json(raw):
     )
 
 
-# The largest JSON file DazedTL reads, its runs' and units files included.
-JSON_LIMIT = 128_000_000
+# Which JSON files have a size cap: the one rule for it.
+#
+# A file whose size follows the game has none, here or at its reader: the
+# game's data, their working copies and outputs, units, the census, results,
+# run records, plans, queues, receipts, glossaries, and the state a task keeps
+# for each file, line or image. A cap there only stops a large game, whose
+# data the engine reads without one: a 970-map game saved a 75 MB census, a
+# 107 MB Batch queue and a 165 MB plan, and each cap they met had to go.
+#
+# A cap is for a file that stays small however large the game is, where more
+# is damage or another program's file and would be parsed on every poll. Its
+# reader names one of these, or the limit its own writer or provider keeps to
+# (translation_file.LIMIT, screen_proof.TABLE_LIMIT, openrouter_batch
+# .MAX_RESPONSE_BYTES); scripts/platform_calls.py refuses a bare number.
+#
+# A marker of a few fixed fields: who owns the workspace, a stop request, an
+# approval's receipt.
+MARKER_LIMIT = 4096
+# A record of choices, not of the game's text: settings, a project's options
+# and drafts, its task list, a setup task's request and its assistant's
+# report, an image editing task's exchange.
+RECORD_LIMIT = 8_000_000
 
 
-def read_json(path, *, limit: int | None = JSON_LIMIT):
-    """A regular JSON file of at most `limit` bytes; None reads any size."""
+def read_json(path, *, limit: int | None = None):
+    """The JSON of a regular file, which is never a link; `limit` is one of
+    the caps above for a file that stays small, in bytes. What it refuses
+    names the file and why, so a report of it says what to look at."""
     path = Path(path)
-    if (
-        path.is_symlink()
-        or not path.is_file()
-        or limit is not None
-        and path.stat().st_size > limit
-    ):
-        raise ValueError("Choose a regular JSON file within the supported size limit.")
+    if path.is_symlink():
+        raise ValueError(
+            f"DazedTL can't read {path}: it is a symbolic link, and DazedTL "
+            "reads only the file itself."
+        )
+    if not path.is_file():
+        raise ValueError(
+            f"DazedTL can't read {path}: "
+            + (
+                "it is a folder or a special file, not a file."
+                if path.exists()
+                else "the file is missing."
+            )
+        )
+    if limit is not None and (held := path.stat().st_size) > limit:
+        raise ValueError(
+            f"DazedTL can't read {path}: it is {size(held)}, and this kind of "
+            f"file is at most {size(limit)}."
+        )
     return decode_json(system.read_bytes(path))
 
 
