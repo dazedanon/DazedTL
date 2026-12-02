@@ -6,6 +6,7 @@ import os
 import re
 import shutil
 import unittest
+from contextlib import nullcontext
 from copy import deepcopy
 from functools import partial
 from pathlib import Path
@@ -60,6 +61,7 @@ from dazedtl.translation.requests import (
     SKILL_USERS,
     logical_request,
     plan_input,
+    provider_sources,
     provider_view,
 )
 from dazedtl.translation.result_checks import CHECK_STEP
@@ -2190,8 +2192,8 @@ class WorkflowTests(unittest.TestCase):
                 self.service.jobs.store.load(run["id"])[0]
             )
         )
-        with self.assertRaises(ValueError):
-            self.service.refresh_progress(self.identity, frozen)
+        # Its run still saves what it collects, but publishes no report.
+        self.service.refresh_progress(self.identity, frozen)
         self.assertEqual(len(self.engine.reports), reports)
         if before is not None:
             self.assertEqual(
@@ -3097,6 +3099,108 @@ class WorkflowTests(unittest.TestCase):
             extraction("extraction-3")
             self.service.start(self.identity, run["id"])
             self.assertEqual(started.call_count, 2)
+
+    def test_a_sent_batch_is_collected_after_its_units_change(self):
+        # The user's Alvatia run: the extraction worker wrote the units again
+        # after the user approved a Batch, so every resume of the run's
+        # worker failed before collecting the paid results, and organize was
+        # refused as work in flight until the file was put back.
+        from dazedtl.translation import worker
+        from dazedtl.translation.runner import Runner
+
+        selected = self.project.read()
+        self.service.save(
+            self.identity,
+            selected["revision"],
+            {**selected["options"], "mode": "batch"},
+        )
+        units = WORK + "/work/source-units.json"
+        rows = [
+            {"id": "a/1", "scene": "a", "source": "はい。"},
+            {"id": "b/1", "scene": "b", "source": "いいえ。"},
+        ]
+        write_json(self.game / units, {"version": 1, "units": rows})
+
+        def organized():
+            operation = self.service.organize(self.identity, units, True)
+            with patch("dazedtl.translation.run_compiler.require_coverage"):
+                return self.prepared(operation)
+
+        run = organized()["run"]
+        with patch.object(self.service.jobs, "start"):
+            self.service.start(self.identity, run["id"], run["approval_token"])
+        store = self.service.jobs.store
+        _job, plan = store.load(run["id"])
+        sent = {request["id"]: request for request in plan["requests"]}
+
+        class Provider:
+            calls = 0
+            ended = False
+            input_tokens = staticmethod(self.engine.input_tokens)
+
+            def check_submit(self):
+                pass
+
+            def submit(self, _items):
+                self.calls += 1
+                return {"id": "provider-job"}
+
+            def status(self, _identity):
+                return {
+                    "ended": self.ended,
+                    "terminal_failure": False,
+                    "api_status": "ended",
+                    "counts": {},
+                }
+
+            def collect(self, _identity, mapping):
+                keys = {
+                    identity: provider_sources(sent[identity], plan["configuration"])
+                    for identity in mapping.values()
+                }
+                return (
+                    {
+                        identity: {"text": json.dumps(dict.fromkeys(lines, "Yes."))}
+                        for identity, lines in keys.items()
+                    },
+                    [],
+                    {},
+                )
+
+        provider = Provider()
+        Runner(store, run["id"], provider, lambda: None).step()
+        # Extracted again, one line reads otherwise.
+        self.assertIn(units, plan["evidence"])
+        rows[1]["source"] = "いいえ、違う。"
+        write_json(self.game / units, {"version": 1, "units": rows})
+        with self.assertRaisesRegex(ValueError, "still in flight"):
+            organized()
+
+        provider.ended = True
+        self.engine.context = nullcontext
+        self.engine.profile = self.root / "engine"
+        self.engine.error_message = str
+        with (
+            patch.dict(os.environ),
+            patch.object(worker, "TranslationEngine", lambda _path: self.engine),
+            patch.object(worker, "TranslationProvider", lambda *_a, **_k: provider),
+            patch.object(worker, "worker_secret", lambda *_args: ""),
+        ):
+            worker.run_locked(self.profile, run["id"], store)
+        job, _plan = store.load(run["id"])
+        self.assertEqual(
+            (job["status"], {row["state"] for row in job["states"].values()}),
+            ("complete", {"accepted"}),
+        )
+        self.assertEqual(provider.calls, 1)
+        # The unchanged line keeps its paid translation, and only the changed
+        # one is quoted again.
+        next_run = organized()
+        _job, again = store.load(next_run["run"]["id"])
+        self.assertEqual(next_run["summary"]["translated"], 1)
+        self.assertEqual(
+            [list(request["sources"]) for request in again["requests"]], [["b/1"]]
+        )
 
     def test_starting_prompt_runs_text_qa_review_as_options_choose(self):
         # Projects keep Text QA's full review unless Options turn it off; the

@@ -228,12 +228,20 @@ def refresh(workspace, project_id, engine, plan, *, started=False):
     New results reopen translation and every phase after it. A run that
     starts or resumes answers the question the assistant last stopped on,
     such as approving this run; a question it reports during the run stays.
+
+    A plan the game no longer matches, such as one whose units the assistant
+    extracted again after its approval, publishes nothing: its export would
+    no longer describe the game. Its run still saves what it collects, and
+    the next organize keeps each line whose unit is unchanged (unit_results).
     """
     if not reports(plan):
         return
     source, options = plan["source"], plan["options"]
-    verify_evidence(source, plan["evidence"])
-    engine.verify_bindings(source, plan["original_bindings"])
+    try:
+        verify_evidence(source, plan["evidence"])
+        engine.verify_bindings(source, plan["original_bindings"])
+    except ValueError:
+        return
     with _lock(workspace, project_id):
         report: dict[str, Any] = (
             _last(workspace, project_id, source, _checked(engine, source, options))
