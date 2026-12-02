@@ -223,6 +223,12 @@ test("Assistant-led alerts come from the assistant, never its helper steps", () 
     quote: { cost: 1 } as TranslationJob["quote"],
     created: "2026-10-12T11:00:00.000Z",
   };
+  // Its assistant may still change the text, so the call comes once it can
+  // be approved.
+  assert.equal(
+    alerts.observe(len([{ ...quote, preparing: true }]), 61_500),
+    null,
+  );
   assert.deepEqual(alerts.observe(len([quote]), 62_000)?.lines, [
     "An API estimate waits for your approval",
   ]);

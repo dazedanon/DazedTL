@@ -244,6 +244,10 @@ QA_OPERATIONS = {
 # The methods whose Release shows the finished build's launch check.
 LAUNCH_METHODS = ("len", "guided")
 
+# Why an Assistant-led estimate can't be approved while its text is still
+# being extracted (phases.preparing), which Progress says in place of Approve.
+PREPARING = "Your assistant is still preparing the text, so this estimate may change. Approve it once that is done."
+
 # The launch check's own step, which only its launch-check command starts
 # (launch_check), never the helper's operation command.
 LAUNCH_OPERATIONS = {
@@ -793,13 +797,15 @@ class Translation:
         by the current settings or a pricing fix, with an approval token for
         that price; otherwise it notes that the settings it priced have
         changed, or that a pricing fix changed its price in a way its counts
-        can't be priced again by. An estimate for declined requests keeps its
+        can't be priced again by, and whether its text is still being
+        extracted (phases.preparing). An estimate for declined requests keeps its
         own mode, whatever the project's. A run's recorded usage is priced at
         the rates it froze, a Live run's requests each at the price of the
         time it arrived. A run is the project's own when its pages show it:
         one of its *method*, Manual's or Assistant-led's for every other."""
         current = {}
         views = []
+        preparing = None
         # The units of the file a Manual project has loaded now, which its
         # runs record (jobs.create).
         units = (
@@ -864,6 +870,12 @@ class Translation:
                 view["settings_changed"] = (
                     not reading.current and not view["pricing_changed"]
                 )
+                # Not yet approvable while its text may still change, as
+                # start refuses.
+                if job.get("method") != MANUAL:
+                    if preparing is None:
+                        preparing = phases.preparing(self.workspace, job["project_id"])
+                    view["preparing"] = preparing
             # Its method's pages show it, unless a change to the translations
             # superseded it or it is a Manual run of another file than the
             # one loaded now that has ended; History lists every run.
@@ -2036,6 +2048,12 @@ class Translation:
                 raise ValueError(
                     "This estimate was canceled or replaced by a newer one, so it can no longer be approved."
                 )
+            # Its assistant may still change the text it was organized from,
+            # which would fail the run after it was paid for.
+            if job.get("method") != MANUAL and phases.preparing(
+                self.workspace, project_id
+            ):
+                raise ValueError(PREPARING)
             # The quote priced the settings the run froze under the price
             # rules of its day; approving it after either changed would
             # approve a cost the user no longer sees. A quote priced again

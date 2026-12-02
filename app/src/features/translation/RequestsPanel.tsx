@@ -139,6 +139,12 @@ export function RequestsPanel({ state }: { state: TranslationState }) {
                   · Rates: {job.quote.rates.source}
                 </p>
                 <small>{job.quote.basis}</small>
+                {job.preparing && (
+                  <p className="muted">
+                    Your assistant is still preparing the text, so this estimate
+                    may change.
+                  </p>
+                )}
                 {job.mode === "batch" &&
                   job.quote.provider === "openrouter" && (
                     <p className="muted">
@@ -157,7 +163,7 @@ export function RequestsPanel({ state }: { state: TranslationState }) {
                 !job.superseded &&
                 (job.approved
                   ? !["complete", "uncertain"].includes(job.status)
-                  : job.status === "ready") && (
+                  : job.status === "ready" && !job.preparing) && (
                   <Button
                     variant="primary"
                     disabled={

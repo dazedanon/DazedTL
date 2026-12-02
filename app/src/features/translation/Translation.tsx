@@ -34,8 +34,8 @@ import { useProjectOptions } from "./useProjectOptions";
 import { ContextPanel } from "./ContextPanel";
 import { GameUpdateConfig, OptionsPanel } from "./OptionsPanel";
 import {
+  approvableQuote,
   attemptJobs,
-  awaitingQuote,
   estimateOutdated,
   latestApiRun,
 } from "./apiRun";
@@ -383,7 +383,8 @@ function Workspace({
               {/* An estimate the user can approve or estimate again holds
                   the one primary; declined lines estimate in their panel. */}
               {copyControl(
-                awaitingQuote(run) && !(estimateOutdated(run) && run?.finishes)
+                (approvableQuote(run) || estimateOutdated(run)) &&
+                  !(estimateOutdated(run) && run?.finishes)
                   ? "default"
                   : "primary",
               )}

@@ -20,7 +20,7 @@ It asks before it changes files or runs commands unless you allow it, so read wh
 An **editor**, or IDE, shows a folder's files and runs your assistant in a panel beside them.
 [VS Code](https://code.visualstudio.com/) is free; [Cursor](https://cursor.com/) has free and paid plans with its own AI.
 You can also run an assistant in its own app or a terminal.
-Wherever it runs, open the game folder in it and give it access to the DazedTL folder: its tasks read the game and run DazedTL's project helper, which lives there.
+Wherever it runs, open the game folder in it and give it access to the DazedTL folder: its tasks read the game and run DazedTL's project helper there.
 
 ## How it works
 
@@ -171,15 +171,15 @@ Your assistant translates the whole game from one starting prompt.
    - **Live API**: your API key at the full price.
    - **Assistant only**: no API key, but your assistant translates every line itself, which uses far more of its plan.
 2. Check the game's **Languages**, **Text in images**, the tools your assistant installs, such as **GameUpdate**, how much **Text QA** reviews, and any instructions for your assistant.
-   Changing a tool later takes effect the next time your assistant prepares the game.
+   Changing a tool later takes effect when your assistant next prepares the game.
 3. Click **Copy starting prompt** and paste it into your assistant.
    It needs access to the game folder and the DazedTL folder.
-   It hands each part of the work to a subagent of its own.
+   It hands each part of the work to its own subagents.
    Tell it to work alone if you'd rather it did everything itself.
 4. Keep DazedTL open.
    **Progress** shows each phase and anything that needs you.
    A problem your assistant couldn't fix shows above the patch.
-   In the API modes, approve your assistant's estimate there; it can't spend anything until you do.
+   In the API modes, approve your assistant's estimate there once its text is ready; it can't spend anything until you do.
 5. Use **Release** to build a clean game ZIP or save the patch, even before your assistant finishes: the patch's review lists what's left.
 
 Your assistant also runs [Text QA](#4-check), and for RPG Maker games fits the text to the game's windows, with the playtest for MV and MZ games; the **Text QA** and **Playtest** tabs show the results.

@@ -272,6 +272,17 @@ class Phases(unittest.TestCase):
             self.take("extraction", name)
             self.finish("extraction", name)
 
+    def test_only_extraction_held_keeps_an_estimate_from_approval(self):
+        """Catches an estimate of a project without a record, such as a
+        Guided one, held back or given a record by asking, as every snapshot
+        asks, or one held back by another phase's worker."""
+        self.assertFalse(phases.preparing(self.workspace, "game"))
+        self.assertFalse(any(self.workspace.rglob("*")))
+        self.take("preparation", "preparation-1")
+        self.assertFalse(phases.preparing(self.workspace, "game"))
+        self.take("extraction", "extraction-1")
+        self.assertTrue(phases.preparing(self.workspace, "game"))
+
     def test_no_worker_takes_the_thorough_investigation(self):
         """Catches a worker told to start no subagents being handed the
         three-pass discovery, which starts three."""

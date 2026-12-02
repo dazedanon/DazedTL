@@ -495,6 +495,8 @@ export function ApiRun({
   const charged = run.usage.openrouter_cost;
   const quote = awaitingQuote(run);
   const outdated = estimateOutdated(run);
+  // Approve waits while the assistant may still change the text.
+  const preparing = !!quote && !outdated && !!run.preparing;
   const reminder = ["running", "waiting"].includes(run.status)
     ? "tell your assistant you approved this run here, so it waits for the results and carries on."
     : run.status === "complete"
@@ -522,9 +524,11 @@ export function ApiRun({
       state={
         outdated
           ? "outdated"
-          : quote
-            ? "needs_review"
-            : runStates[run.status] || "blocked"
+          : preparing
+            ? "waiting"
+            : quote
+              ? "needs_review"
+              : runStates[run.status] || "blocked"
       }
       progress={modeLabels[mode]}
       description={
@@ -532,9 +536,11 @@ export function ApiRun({
           ? `${outdatedBy(run)} after this estimate, so it can no longer be approved.`
           : outdated
             ? `${outdatedBy(run)} after this estimate in a way that needs a new one.`
-            : quote
-              ? "Nothing is sent until you approve this estimate."
-              : run.message
+            : preparing
+              ? "Your assistant is still preparing the text, so this estimate may change."
+              : quote
+                ? "Nothing is sent until you approve this estimate."
+                : run.message
       }
     >
       <div className="status-panel-body">
@@ -591,45 +597,49 @@ export function ApiRun({
               }}
               mode={mode}
             />
-            {mode === "batch" && quote.provider === "openrouter" && (
-              <Notice>
-                OpenRouter uses a 24-hour window, and a submitted Batch cannot
-                be canceled through this app.
-              </Notice>
+            {!preparing &&
+              mode === "batch" &&
+              quote.provider === "openrouter" && (
+                <Notice>
+                  OpenRouter uses a 24-hour window, and a submitted Batch cannot
+                  be canceled through this app.
+                </Notice>
+              )}
+            {!preparing && (
+              <ActionControl
+                variant="primary"
+                label={
+                  mode === "batch"
+                    ? "Approve and submit Batch"
+                    : "Approve and start Live"
+                }
+                disabled={action.busy || state.active || !state.providerEnabled}
+                disabledReason={
+                  !state.providerEnabled
+                    ? "Provider execution is off for this launch."
+                    : state.active
+                      ? "Wait for the current work to finish."
+                      : ""
+                }
+                pending={action.busy && action.key === "approve"}
+                pendingText={mode === "batch" ? "Submitting…" : "Starting…"}
+                error={action.key === "approve" ? action.error : ""}
+                onClick={() =>
+                  void action.run(
+                    async () => {
+                      await flushDrafts();
+                      await api.translation.start(
+                        state.projectId,
+                        run.id,
+                        run.approval_token,
+                      );
+                    },
+                    "",
+                    "approve",
+                  )
+                }
+              />
             )}
-            <ActionControl
-              variant="primary"
-              label={
-                mode === "batch"
-                  ? "Approve and submit Batch"
-                  : "Approve and start Live"
-              }
-              disabled={action.busy || state.active || !state.providerEnabled}
-              disabledReason={
-                !state.providerEnabled
-                  ? "Provider execution is off for this launch."
-                  : state.active
-                    ? "Wait for the current work to finish."
-                    : ""
-              }
-              pending={action.busy && action.key === "approve"}
-              pendingText={mode === "batch" ? "Submitting…" : "Starting…"}
-              error={action.key === "approve" ? action.error : ""}
-              onClick={() =>
-                void action.run(
-                  async () => {
-                    await flushDrafts();
-                    await api.translation.start(
-                      state.projectId,
-                      run.id,
-                      run.approval_token,
-                    );
-                  },
-                  "",
-                  "approve",
-                )
-              }
-            />
           </>
         ) : (
           <>
