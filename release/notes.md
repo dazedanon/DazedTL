@@ -9,3 +9,7 @@
 
 - **Assistant-led:** your assistant now hands each part of the work, and in Assistant only the translation too, to subagents of its own.
 - **Guided steps:** your assistant now hands each copied task, except Text QA and a thorough Names & glossary task, to a subagent of its own.
+
+### Fixed
+
+- **Assistant-led:** Approve now waits until your assistant has finished preparing the text, so an approved run no longer stops with "Source or guidance changed".
