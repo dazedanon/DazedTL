@@ -1704,6 +1704,7 @@ export type TranslationJob = {
   app_approved_at: string | null;
   settings_changed?: boolean;
   pricing_changed?: boolean;
+  preparing?: boolean;
   own?: boolean;
   superseded: boolean;
   result: Record<string, unknown> | null;

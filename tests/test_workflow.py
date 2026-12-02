@@ -3043,6 +3043,61 @@ class WorkflowTests(unittest.TestCase):
             ),
         )
 
+    def test_an_estimate_waits_while_its_text_is_still_extracted(self):
+        # The user approved a Batch while the extraction worker still held
+        # its phase; the worker then rewrote the units the run was organized
+        # from, which failed the paid run.
+        selected = self.project.read()
+        self.service.save(
+            self.identity, selected["revision"], {**selected["options"], "mode": "live"}
+        )
+        options = self.project.read()["options"]
+        workspace = self.service.workspace
+
+        def shown(run):
+            jobs = self.service.state(self.identity)["jobs"]
+            return next(job for job in jobs if job["id"] == run["id"])["preparing"]
+
+        def extraction(worker=None, alone=None):
+            phases.take(
+                workspace,
+                self.identity,
+                "extraction",
+                options,
+                worker=worker,
+                alone=alone,
+            )
+
+        # A project with no phases record, as before them, never waits.
+        run = self.prepared(self.service.compile(self.identity, self.plan_path))
+        self.assertFalse(shown(run))
+        extraction("extraction-1")
+        run = self.prepared(self.service.compile(self.identity, self.plan_path))
+        with patch.object(self.service.jobs, "start") as started:
+            self.assertTrue(shown(run))
+            with self.assertRaisesRegex(ValueError, "still preparing the text"):
+                self.service.start(self.identity, run["id"], run["approval_token"])
+            started.assert_not_called()
+            self.assertFalse(self.service.run(self.identity, run["id"])["approved"])
+            # The gate follows the record: a released phase holds nothing, and
+            # one started again, by a worker or the session alone, waits again.
+            phases.release(workspace, self.identity, "extraction")
+            self.assertFalse(shown(run))
+            extraction("extraction-2")
+            self.assertTrue(shown(run))
+            phases.release(workspace, self.identity, "extraction")
+            extraction(alone="The user asked me to work alone.")
+            self.assertTrue(shown(run))
+            phases.finish(workspace, self.identity, "extraction", options)
+            self.assertFalse(shown(run))
+            self.service.start(self.identity, run["id"], run["approval_token"])
+            started.assert_called_once()
+            # An approved run resumes after a failure or restart whoever
+            # holds the phase.
+            extraction("extraction-3")
+            self.service.start(self.identity, run["id"])
+            self.assertEqual(started.call_count, 2)
+
     def test_starting_prompt_runs_text_qa_review_as_options_choose(self):
         # Projects keep Text QA's full review unless Options turn it off; the
         # orchestrator coordinates it, and the checks worker does the rest.

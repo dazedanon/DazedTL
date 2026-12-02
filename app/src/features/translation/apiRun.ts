@@ -55,6 +55,13 @@ export const awaitingQuote = (run: TranslationJob | undefined) =>
   run?.status === "ready" && !run.approved ? run.quote : null;
 
 /**
+ * An estimate the user can approve now: not while the assistant is still
+ * preparing the text it was organized from, which may change it.
+ */
+export const approvableQuote = (run: TranslationJob | undefined) =>
+  run?.preparing ? null : awaitingQuote(run);
+
+/**
  * A price that may be a range, such as a Claude Batch that may reuse its
  * cached instructions or none of them.
  */

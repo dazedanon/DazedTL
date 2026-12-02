@@ -193,6 +193,18 @@ def update_applied(workspace, project_id):
     reopened(workspace, project_id, ["images"], unreported=True)
 
 
+def preparing(workspace, project_id):
+    """Whether the project's text is still being extracted: a worker, or the
+    session alone, holds the extraction phase and may still change the units
+    the newest estimate was organized from, which would fail a run approved
+    meanwhile. The app offers no approval until then (Translation.start); a
+    project with no record, as before the phases, never waits."""
+    if not _path(workspace, project_id).is_file():
+        return False
+    with _held(workspace, project_id) as record:
+        return bool((record["phases"].get("extraction") or {}).get("holder"))
+
+
 def update(workspace, project_id):
     """The official update whose task the prompt last built was, or None."""
     with _held(workspace, project_id) as record:

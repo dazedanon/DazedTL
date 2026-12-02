@@ -159,6 +159,10 @@ class TranslationJob(TypedDict):
     # can't be priced again by (translation/repricing).
     settings_changed: NotRequired[bool]
     pricing_changed: NotRequired[bool]
+    # Only on an Assistant-led estimate waiting for approval in a project's
+    # state: its assistant still holds the extraction phase, so the text it
+    # was organized from may change and approval waits (phases.preparing).
+    preparing: NotRequired[bool]
     # Only in a project's state: the project's pages show it, as one of its
     # method that is still current (Translation.job_views).
     own: NotRequired[bool]

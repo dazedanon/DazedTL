@@ -381,6 +381,8 @@ class Application:
                         project.update(
                             status="Estimate is out of date"
                             if outdated
+                            else "Estimate may still change"
+                            if job.get("preparing")
                             else "Estimate needs your approval",
                             detail=(
                                 "Estimate again on Progress."
@@ -388,6 +390,8 @@ class Application:
                                 else "Ask your assistant for a new estimate."
                             )
                             if outdated
+                            else "Your assistant is still preparing the text."
+                            if job.get("preparing")
                             else "Approve it on Progress.",
                         )
                     else:

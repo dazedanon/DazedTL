@@ -59,7 +59,7 @@ Which comments players read comes from the plugins the game loads ([rpgmaker_mar
 - Approved work is saved before its worker starts, and its frozen request stays authoritative for recovery, never silently rebuilt.
 - Navigation never submits work, approval alone never establishes success, and a cancelled late reply cannot open a review or start paid work; new remaining work and a Live resume, which pays for unfinished files without a new estimate, need their own review.
 - Translate reopens the phase's latest estimate while it is current by the [freshness](../backend/dazedtl/engine/util/freshness.py) rule, so declining a review costs no second estimate.
-- A saved figure is priced again only by rule: a model switch reprices an estimate whose requests stay the same ([repricing](../backend/dazedtl/translation/repricing.py)), and a pricing fix names the routes it changes in `ROUTE_PRICE_RULES` in [provider_costs](../backend/dazedtl/engine/util/provider_costs.py), so figures on those routes are priced again from their counts or read outdated, while a fix to a Live price changes no saved figure; an approved run keeps the price it was approved at.
+- A saved figure is priced again only by rule: a model switch reprices an estimate whose requests stay the same ([repricing](../backend/dazedtl/translation/repricing.py)), and a pricing fix names the routes it changes in `ROUTE_PRICE_RULES` in [provider_costs](../backend/dazedtl/engine/util/provider_costs.py), so figures on those routes are priced again from their counts or read outdated, while a fix to a Live price changes no saved figure; an approved run keeps its approved price.
 - A change to how output tokens are counted outdates estimates: `RUN_VERSION` or `ESTIMATE_VERSION` for Guided, `OUTPUT_RULES_VERSION` in [estimate_prices](../backend/dazedtl/compatibility/estimate_prices.py) for Assistant-led.
 - Both methods price by one rule: estimates and quotes through [estimate_prices](../backend/dazedtl/compatibility/estimate_prices.py), and each Live response's usage, cache reads and writes included, through `usage_cost` in [provider_costs](../backend/dazedtl/engine/util/provider_costs.py).
   Batch cache hits are best effort, so a Batch whose provider caches prompts is priced as a range.
@@ -200,14 +200,14 @@ Resync archives a file's working copy, staged outputs and cache, and advances it
 
 - Every task that hands work to an assistant shows the shared [AssistantTask](../app/src/ui/AssistantTask.tsx) panel, which reports only copied instructions or saved findings, never a process inferred from a click.
 - The [assistant task registry](../backend/dazedtl/translation/assistant_tasks.py) records each copy's handoff, features keep their own requests, reports and validation, and [assistantTasks.ts](../app/src/features/assistant/assistantTasks.ts) derives one display state per task for the Project page, the top bar and the feature's panel.
-- Saved findings stay a record of the source they inspected, and a saved scan that is no longer current says why.
+- Saved findings stay a record of the source they inspected, and a saved scan no longer current says why.
 - Speaker findings ([speaker_setup.py](../backend/dazedtl/translation/speaker_setup.py)) enable only confirmed rules on verified sources, from a scan without credentials or network that never translates names.
 - Event text findings ([event_text](../backend/dazedtl/translation/event_text.py)) bind to the selected files, original data, plugin dependencies and the parser's registry, and text no handler captures gets the game's own [custom patterns](../backend/dazedtl/engine/util/custom_patterns.py) instead of an engine change.
 
 #### Assistant-led
 
 - Assistant-led's starting prompt runs the whole method without the user: it asks only for spending approval, a missing API connection, denied access or a decision no source evidence settles, and a check it cannot make stays pending instead of stopping the run.
-- Its API run panel holds the assistant's estimate, and its button is the only approval: the project helper resumes only runs the user approved there, and a newer estimate replaces the one waiting ([newest_estimate](../backend/dazedtl/translation/jobs.py)).
+- Its API run panel holds the assistant's estimate, and its button is the only approval, offered once the extraction phase has no holder ([preparing](../backend/dazedtl/translation/phases.py)): the helper resumes only runs approved there, and a newer estimate replaces the one waiting ([newest_estimate](../backend/dazedtl/translation/jobs.py)).
 - New games start on API Batch, since the assistant's own plan pays for every turn.
 - In both methods, a Batch the connection can't run shows and runs as Live, with the reason beside the choice ([runnable_mode](../backend/dazedtl/settings/execution.py)), and the saved choice stays.
 - Start over is one checkpoint back to the original game's current version, so the attempt stays in Git history; what Git doesn't keep moves to `.dazedtl/archived`, settings stay, guidance stays unless the user lets it go, and only the user can start it.

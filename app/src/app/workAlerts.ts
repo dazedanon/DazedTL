@@ -15,8 +15,8 @@ import {
   historyPhase,
 } from "../features/guided/historyView.ts";
 import {
+  approvableQuote,
   attemptJobs,
-  awaitingQuote,
   estimateOutdated,
 } from "../features/translation/apiRun.ts";
 import { finalCheckOpen } from "../features/guided/qaView.ts";
@@ -164,7 +164,7 @@ function needs(snapshot: WorkspaceSnapshot, projectId: string) {
     if (state === "done")
       found.set("done", "Your assistant finished the translation");
     for (const job of attemptJobs(translation))
-      if (job.kind === "translation" && awaitingQuote(job))
+      if (job.kind === "translation" && approvableQuote(job))
         if (!estimateOutdated(job))
           found.set(
             `quote:${job.id}`,
