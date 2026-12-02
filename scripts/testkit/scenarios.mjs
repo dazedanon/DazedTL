@@ -1961,6 +1961,18 @@ const assistantQa = [
           )
       )
         throw new Error("Text QA's apply wrote no correction into the game.");
+      // The plugin text the run translated lies outside the review, which
+      // reads the game's data files, so QA is not done until qa --check
+      // checks it.
+      const status = await helper(page, state, "qa", "--status");
+      if (
+        !status.outside?.files.some((row) => row.file === "js/plugins.js") ||
+        !status.next.includes("qa --check")
+      )
+        throw new Error(
+          `Text QA names no plugin text outside its review: ${JSON.stringify(status.outside)} ${status.next}`,
+        );
+      console.log(`  Outside the review: ${JSON.stringify(status.outside)}`);
     },
   ],
   [
@@ -1992,6 +2004,9 @@ const assistantQa = [
       // The assistant's report of the playtest, which settled it.
       await page.waitText("Final check settled");
       await progressShowsQa(page, state, { state: "done" }, "qa-done.png");
+      const { outside } = await helper(page, state, "qa", "--status");
+      if (outside && outside.open !== 0)
+        throw new Error(`QA reads done with ${JSON.stringify(outside)}.`);
     },
   ],
 ];

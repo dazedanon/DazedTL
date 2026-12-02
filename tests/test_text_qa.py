@@ -20,6 +20,7 @@ from dazedtl.translation.project import WORK
 from dazedtl.translation.result_checks import CHECK_FILE, CHECK_STEP, CHECK_VERSION
 from dazedtl.translation.run_compiler import SCOPE_RULES
 from dazedtl.translation.text_qa import (
+    OUTSIDE_STEP,
     REVIEW_OFF,
     UNTRANSLATED_FILE,
     UNTRANSLATED_STEP,
@@ -56,7 +57,8 @@ def fake_guided(folder, qa, method="guided"):
             calls.append(("preview", action, options)) or {"token": action}
         ),
         execute=execute,
-        path=lambda _id, name: Path(folder) / f"{name}.json",
+        # The project's records, where no game file is.
+        path=lambda _id, name: Path(folder) / ".dazedtl/records" / f"{name}.json",
         translation=SimpleNamespace(
             project=lambda _id: (
                 {"method": method},
@@ -703,6 +705,147 @@ class TextQATests(unittest.TestCase):
             state = service.run("project", "status")
             TypeAdapter(TextQaStatus).validate_json(json.dumps(state), strict=True)
             self.assertEqual((state["focus"], state["next"]), ("checks", REVIEW_OFF))
+
+    def test_status_names_translated_units_its_review_leaves_out(self):
+        # Text QA's review of an RPG Maker game reads its data files alone,
+        # so dialogue a plugin read from a CSV of its own, 87% of a user's
+        # game, was never reviewed while qa --status read complete, applied
+        # and current, and qa --check refused (Alvatia, 2026-12-02).
+        from util.rpgmaker_qa_manifest import build_manifest
+
+        with TemporaryDirectory() as folder:
+            game = Path(folder) / "game"
+            (game / "data").mkdir(parents=True)
+            (game / "js").mkdir()
+
+            def files(hello, price):
+                line = {"code": 401, "parameters": [hello]}
+                if hello != "こんにちは":
+                    line["_original"] = "こんにちは"
+                (game / "data/Map001.json").write_text(
+                    json.dumps(
+                        {"events": [None, {"pages": [{"list": [line]}]}]},
+                        ensure_ascii=False,
+                    ),
+                    encoding="utf-8",
+                )
+                (game / "js/plugins.js").write_text(
+                    "var $plugins =\n"
+                    + json.dumps(
+                        [
+                            {
+                                "name": "Shop",
+                                "status": True,
+                                "parameters": {"text": price},
+                            }
+                        ],
+                        ensure_ascii=False,
+                    )
+                    + ";\n",
+                    encoding="utf-8",
+                )
+                return {
+                    name: (game / name).read_bytes()
+                    for name in ("data/Map001.json", "js/plugins.js")
+                }
+
+            original = files("こんにちは", "宿代は100ゴールドだよ。")
+            workspace = Path(folder) / "workspace"
+            counted = census_path(workspace, "project")
+            counted.parent.mkdir(parents=True)
+            counted.write_text(
+                json.dumps(
+                    census.scan(sorted(original), original.__getitem__, None),
+                    ensure_ascii=False,
+                ),
+                encoding="utf-8",
+            )
+            # Both translated and written, the price by the assistant's own
+            # injector, outside the data files Text QA reads.
+            files("Hello.", "The inn costs 10 gold.")
+            (game / "data/System.json").write_text("{}", encoding="utf-8")
+            # The review's task, which the game's workspace names.
+            task = game / "text-qa/project/task"
+            task.mkdir(parents=True)
+            (task / "inventory.json").write_text(
+                json.dumps(build_manifest(game / "data", "release")),
+                encoding="utf-8",
+            )
+            (game / "text-qa-release.json").write_text(
+                json.dumps({"task": str(task)}), encoding="utf-8"
+            )
+
+            def export(price):
+                rows = [
+                    ("Map001/1", "こんにちは", "Hello."),
+                    ("js/plugins.js#/Shop/text", "宿代は100ゴールドだよ。", price),
+                ]
+                part = WORK + "/work/translation-units/part-0001.json"
+                (game / part).parent.mkdir(parents=True, exist_ok=True)
+                (game / part).write_text(
+                    json.dumps(
+                        {
+                            "units": [
+                                {
+                                    "batch": "scene-1",
+                                    "source_id": unit,
+                                    "source": source,
+                                    "translation": english,
+                                    "request_sha256": "a" * 64,
+                                }
+                                for unit, source, english in rows
+                            ]
+                        },
+                        ensure_ascii=False,
+                    ),
+                    encoding="utf-8",
+                )
+                (game / WORK / "work/translation-units.json").write_text(
+                    json.dumps({"complete": True, "parts": [part], "version": 3}),
+                    encoding="utf-8",
+                )
+
+            export("The inn costs 10 gold.")
+            qa = {
+                "task": str(task),
+                "current": True,
+                "applied": True,
+                "message": "",
+                "findings": [],
+                "questions": [],
+                "status": {"stage": "complete"},
+            }
+            guided, _calls = fake_guided(game, qa, method="len")
+            guided.translation.workspace = workspace
+            guided.translation.settings = SimpleNamespace(
+                language=lambda: "English", source_language=lambda: "Japanese"
+            )
+            service = TextQA(guided)  # type: ignore[arg-type]
+            state = service.run("project", "status")
+            _close_contracts()
+            TypeAdapter(TextQaStatus).validate_json(json.dumps(state), strict=True)
+            outside = {"units": 1, "files": [{"file": "js/plugins.js", "units": 1}]}
+            self.assertEqual((state["outside"], state["next"]), (outside, OUTSIDE_STEP))
+            self.assertIn("leaves out 1 unit your run", service.unfinished("project"))
+            # The Text QA tab reads it without reading the game's text.
+            self.assertEqual(service.outside_saved("project"), outside)
+            # qa --check checks that unit alone, and its hit waits.
+            checked = service.check("project")
+            self.assertEqual((checked["lines"], checked["open"]), (1, 1))
+            state = service.run("project", "status")
+            self.assertEqual(
+                (state["outside"]["open"], state["next"]), (1, OUTSIDE_STEP)
+            )
+            # Once the assistant corrects it, QA is done.
+            export("The inn costs 100 gold.")
+            self.assertEqual(service.check("project")["open"], 0)
+            state = service.run("project", "status")
+            self.assertEqual(
+                (state["outside"]["open"], state["next"]),
+                (0, "Findings are applied; report the qa phase complete."),
+            )
+            self.assertEqual(service.unfinished("project"), "")
+            self.assertEqual(service.outside_saved("project"), {**outside, "open": 0})
 
     def test_size_counts_what_each_focus_reviews_from_either_source(self):
         # Neither method said how much of the game a review reads before it
