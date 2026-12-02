@@ -450,6 +450,11 @@ def _translation_problems(
                     },
                 },
                 {"line": correction},
+                # A units task's record names no game, and its games are
+                # mostly ones whose text reads no backslash codes; read so,
+                # a stray slash is text the line keeps, which is never
+                # looser than the receipt check apply runs on the game.
+                codes=False,
             ).values()
         )
         check = "accept's check of the receipt apply saves"

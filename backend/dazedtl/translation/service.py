@@ -2405,7 +2405,9 @@ class Translation:
                 else {**request, "constraints": {**request["constraints"], **kept}}
             )
             problems = line_problems(
-                checked, {identity: text for identity, (_, text) in lines.items()}
+                checked,
+                {identity: text for identity, (_, text) in lines.items()},
+                codes=results.codes,
             )
             for identity, problem in problems.items():
                 for label in labels[identity]:
@@ -2423,9 +2425,9 @@ class Translation:
                 continue
             # Checked as Results.correct checks it, before anything is saved.
             if kept is None:
-                translated(request, translations)
+                translated(request, translations, codes=results.codes)
             else:
-                _within(request, value, translations, kept)
+                _within(request, value, translations, kept, results.codes)
             writes.append((request, translations, value["result_sha256"], kept))
         mode = (
             "agent" if plan["configuration"]["mode"] == "agent" else "reviewed_import"

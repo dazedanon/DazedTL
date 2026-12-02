@@ -8,6 +8,7 @@ import time
 import unittest
 from contextlib import suppress
 from copy import deepcopy
+from functools import partial
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
@@ -298,8 +299,13 @@ class TranslationTests(unittest.TestCase):
             "font": "\\fn[和風]名前はここにいる。",
             "face": "\\face[主人公]こんにちは。",
             "pum": "_pum[名前]音がする。",
+            # A stray slash before a name, a source typo MV/MZ draws nothing
+            # for, which a model leaves out as often as not.
+            "stray": "\\F[k5]\\AA[F]\\カナデさん……。",
+            "stray_first": "\\ヘレン\\C[1]の体力は高い。",
         }
         row = logical_request({"id": "scene", "sources": sources}, {"user": ""})
+        checked = partial(result_files.translated, row, codes=True)
         good = {
             # Codes may move with the translation's word order.
             "colour": "Here is \\C[2]Name\\C[0].",
@@ -310,6 +316,10 @@ class TranslationTests(unittest.TestCase):
             "font": "\\fn[和風]Name is here.",
             "face": "\\face[主人公]Hello.",
             "pum": "_pum[名前]A sound plays.",
+            # It may be left out, and a real code after it keeps its own
+            # slash.
+            "stray": "\\F[k5]\\AA[F]Kanade-san...",
+            "stray_first": "Helen's \\C[1]stamina is high.",
         }
         for identity, reply in [
             ("colour", "\\C[2]Name is here."),
@@ -321,6 +331,10 @@ class TranslationTests(unittest.TestCase):
             ("pum", "A sound plays."),
             ("pum", "_pum[名前]_pum[名前]A sound plays."),
             ("ruby", "Can you read \\r[kanji,kanji] \\r[kan,ji]?"),
+            ("stray", "\\F[k5]Kanade-san..."),
+            # A slash it adds is still an extra code.
+            ("stray", "\\F[k5]\\AA[F]\\Kanade-\\San..."),
+            ("stray", "\\F[k5]\\AA[F]Kanade-san\\."),
         ]:
             with (
                 self.subTest(identity=identity, reply=reply),
@@ -329,21 +343,36 @@ class TranslationTests(unittest.TestCase):
                     f"{identity} is no usable translation: its control codes",
                 ),
             ):
-                result_files.translated(row, {**good, identity: reply})
+                checked({**good, identity: reply})
         with self.assertRaisesRegex(ValueError, "formatting scope order changed"):
-            result_files.translated(
-                row, {**good, "colour": "\\C[0]Name\\C[2] is here."}
-            )
-        self.assertEqual(result_files.translated(row, good), good)
+            checked({**good, "colour": "\\C[0]Name\\C[2] is here."})
+        self.assertEqual(checked(good), good)
         self.assertEqual(
-            result_files.translated(row, {**good, "ruby": "Can you read this kanji?"})[
-                "ruby"
-            ],
+            checked({**good, "ruby": "Can you read this kanji?"})["ruby"],
             "Can you read this kanji?",
+        )
+        # Kept, as the source spells it or as Guided escapes it, the slash
+        # passes too.
+        for stray in ["\\", "\\\\"]:
+            reply = {**good, "stray": f"\\F[k5]\\AA[F]{stray}Kanade-san..."}
+            self.assertEqual(checked(reply), reply)
+        # Where the game's text reads no backslash codes, the slash is text,
+        # such as a path's, which the translation keeps.
+        with self.assertRaisesRegex(ValueError, "stray is no usable translation"):
+            result_files.translated(row, good, codes=False)
+        kept_slash = {
+            **good,
+            "stray": "\\F[k5]\\AA[F]\\Kanade-san...",
+            "stray_first": "\\Helen's \\C[1]stamina is high.",
+        }
+        self.assertEqual(
+            result_files.translated(row, kept_slash, codes=False), kept_slash
         )
         # A paid result keeps such a line in its source text, as for any
         # line that fails the content check.
-        output, failing = result_files.kept(row, {**good, "wolf": "The hero has come."})
+        output, failing = result_files.kept(
+            row, {**good, "wolf": "The hero has come."}, codes=True
+        )
         self.assertEqual(output, {**good, "wolf": sources["wolf"]})
         self.assertEqual(list(failing), ["wolf"])
 
@@ -750,7 +779,9 @@ class TranslationTests(unittest.TestCase):
         )
         self.assertEqual(
             result_files.translated(
-                row, {"u1": "Mika came with Rio and Mika.", "u2": "\\N[3] stayed."}
+                row,
+                {"u1": "Mika came with Rio and Mika.", "u2": "\\N[3] stayed."},
+                codes=True,
             )["u1"],
             "\\N[1] came with \\N[2] and \\N[1].",
         )

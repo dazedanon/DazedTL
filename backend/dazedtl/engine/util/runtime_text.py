@@ -8,9 +8,11 @@ from collections import Counter
 # Patterns to protect from translation (sound effects, control codes, etc.)
 # A control code after its backslash run: a word with an optional [parameter],
 # such as \C[2], \I[5] or \G, or one of the symbol codes, such as \{ or \!.
+# The symbols that are a code by themselves after a backslash.
+_SYMBOL_CODE = r'[{}.!|^><#$@,\-]'
 CONTROL_CODE = (
     r'(?:[A-Za-z_][A-Za-z0-9_]*(?:\[(?:[^\[\]]|\[[^\]]*\])*\])?'
-    r'|[{}.!|^><#$@,\-])'
+    r'|' + _SYMBOL_CODE + ')'
 )
 _GENERAL_CONTROL_PATTERN = r'[\\]+' + CONTROL_CODE
 _ORPHAN_BACKSLASH_PATTERN = r'[\\]+(?=[^\W\d_])'
@@ -106,35 +108,62 @@ def without_control_codes(text):
 _CHECKED_CODE_RE = re.compile('|'.join([_GENERAL_CONTROL_PATTERN, *ASSET_PATTERNS]))
 
 
-def _mask_mapped_control_codes(text, replacements):
-    """Mask restored placeholder codes regardless of their translated order."""
+def _orphan_forms(code, codes):
+    """The spellings an orphan slash run *code* may have in a translation,
+    most specific first: Guided's escaped form (_escaped_orphan_backslash)
+    and the run as the source spells it. In a game whose text reads backslash codes (*codes*),
+    the last slash of an odd run starts an escape that draws nothing before
+    a letter no code names (MV/MZ ``obtainEscapeCode``), so the run without
+    it may stand in its place, and a run of one may be left out: an empty
+    form. Elsewhere every slash is text the translation keeps."""
+    forms = [_escaped_orphan_backslash(code), code]
+    if codes and len(code) % 2:
+        forms.append(code[:-1])
+    return list(dict.fromkeys(forms))
+
+
+def _mask_mapped_control_codes(text, replacements, codes=True):
+    """Mask restored placeholder codes regardless of their translated order,
+    with which of them *text* lacks. Real codes are masked first, then
+    orphan slash runs, longest first, in what is left, so an orphan never
+    takes a real code's slash (_orphan_forms says which spellings of an
+    orphan count, by *codes*). An orphan is matched only as a whole slash
+    run that starts no symbol code, so a slash the translation adds, such as
+    the one of ``\\.``, is still counted as an extra code."""
     masked = str(text)
     missing = []
 
     # Match exact restored codes before using the generic parser. This matters
     # for unparameterized codes such as ``\vc``: once restored before English
     # text, ``\vcThat's`` would otherwise be greedily parsed as ``\vcThat``.
-    # Orphan slash placeholders are also masked. Cached/final translations may
-    # contain their even, literal-safe form, so prefer that form when present.
     # Search from the beginning for each occurrence so normal translation word
     # order may move standalone values/icons without making them look missing.
-    for original in replacements.values():
-        code = str(original)
-        is_orphan_backslash = _ORPHAN_BACKSLASH_RE.fullmatch(code) is not None
-        if _CHECKED_CODE_RE.fullmatch(code) is None and not is_orphan_backslash:
-            continue
-        matched_code = (
-            _escaped_orphan_backslash(code) if is_orphan_backslash else code
-        )
-        index = masked.find(matched_code)
-        if index < 0 and matched_code != code:
-            matched_code = code
-            index = masked.find(matched_code)
+    mapped = [str(code) for code in replacements.values()]
+    orphans = sorted(
+        (code for code in mapped if _ORPHAN_BACKSLASH_RE.fullmatch(code)),
+        key=len,
+        reverse=True,
+    )
+    for code in [code for code in mapped if _CHECKED_CODE_RE.fullmatch(code)]:
+        index = masked.find(code)
         if index < 0:
             missing.append(code)
             continue
-        end = index + len(matched_code)
-        masked = masked[:index] + (" " * len(matched_code)) + masked[end:]
+        masked = masked[:index] + (" " * len(code)) + masked[index + len(code):]
+    for code in orphans:
+        for form in _orphan_forms(code, codes):
+            if not form:
+                break
+            match = re.search(
+                rf"(?<![\\]){re.escape(form)}(?![\\]|{_SYMBOL_CODE})", masked
+            )
+            if match:
+                masked = (
+                    masked[:match.start()] + (" " * len(form)) + masked[match.end():]
+                )
+                break
+        else:
+            missing.append(code)
 
     return masked, missing
 
@@ -161,7 +190,9 @@ def _format_scope_signature(text):
     return signatures
 
 
-def validate_control_codes(original_items, translated_items, replacements_by_line=None):
+def validate_control_codes(
+    original_items, translated_items, replacements_by_line=None, codes=True
+):
     """Require exact control tokens while allowing translation-driven movement.
 
     ``replacements_by_line`` is the per-line placeholder mapping produced by
@@ -170,7 +201,10 @@ def validate_control_codes(original_items, translated_items, replacements_by_lin
     adjacent English letters as part of an unparameterized code name. Token
     spelling, parameters, and counts remain strict, while standalone tokens may
     move with translated grammar. Known formatting scopes must retain their
-    open/close structure.
+    open/close structure. *codes* says whether the game's text reads
+    backslash codes, which decides whether an orphan slash run's silent last
+    slash may be left out (_orphan_forms); Guided translates RPG Maker games
+    only, whose text does.
     """
     originals = original_items if isinstance(original_items, list) else [original_items]
     translations = translated_items if isinstance(translated_items, list) else [translated_items]
@@ -185,10 +219,10 @@ def validate_control_codes(original_items, translated_items, replacements_by_lin
             else {}
         )
         source_text, source_mapping_missing = _mask_mapped_control_codes(
-            original, replacements
+            original, replacements, codes
         )
         target_text, target_mapping_missing = _mask_mapped_control_codes(
-            translated, replacements
+            translated, replacements, codes
         )
         source_sequence = _CHECKED_CODE_RE.findall(source_text)
         target_sequence = _CHECKED_CODE_RE.findall(target_text)
@@ -232,7 +266,7 @@ def validate_control_codes(original_items, translated_items, replacements_by_lin
     return not errors, errors
 
 
-def validate_unmasked_control_codes(source, translated):
+def validate_unmasked_control_codes(source, translated, codes):
     """validate_control_codes for one line its request sent with its codes
     as the source holds them, unmasked, as Assistant-led sends them.
 
@@ -240,7 +274,10 @@ def validate_unmasked_control_codes(source, translated):
     as Guided restores each from its placeholder: a font, face or picture
     name such as ``\\fn[和風]`` and an asset code such as ``\\SE[タイプライター]``
     or ``_pum[名前]`` alike. Only a ruby (util/source_text RUBY), which Guided
-    sends as its base, may be translated or left out.
+    sends as its base, may be translated or left out, and, in a game whose
+    text reads backslash codes (*codes*), the silent slash of a stray one
+    before text no code names, such as the slash of ``\\カナデ`` in MV/MZ,
+    which draws nothing (_orphan_forms).
     """
     from util.source_text import RUBY
 
@@ -251,11 +288,12 @@ def validate_unmasked_control_codes(source, translated):
         # translation adds is an extra code.
         source = RUBY.sub(" ", source)
         translated = RUBY.sub(" ", translated, count=rubies)
-    codes = split_protected_codes(source)[1::2]
+    held = split_protected_codes(source)[1::2]
     return validate_control_codes(
         source,
         translated,
-        {0: {_PLACEHOLDER.format(index): code for index, code in enumerate(codes)}},
+        {0: {_PLACEHOLDER.format(index): code for index, code in enumerate(held)}},
+        codes,
     )
 
 

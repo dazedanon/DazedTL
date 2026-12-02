@@ -64,7 +64,11 @@ class UnitLines:
 
     def problems(self, translations):
         return unit_results.import_problems(
-            self.by_id, translations, self.pair["source"], self.pair["target"]
+            self.root,
+            self.by_id,
+            translations,
+            self.pair["source"],
+            self.pair["target"],
         )
 
     def idle(self):
