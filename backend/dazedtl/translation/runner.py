@@ -51,10 +51,6 @@ SHARED_PAYLOADS = "shared-payloads-v1"
 # ends with it once the chunks sent before it ended, and a Resume of that
 # failed run sends the rest, as it does for a run sending one at a time.
 STOPPED_SENDING = "stopped_sending"
-# Why an earlier worker of the run stopped sending as its game no longer
-# matched the approval; a Resume that finds it so still gives up what the
-# run has not sent (Runner.unchanged).
-CHANGED = "game_changed"
 # The STOPPED_SENDING of a chunk with requests not saved, which the run says
 # in its requests' words (Runner.stopped); runs halted before it keep their
 # message.
@@ -158,7 +154,8 @@ class Runner:
         # Why the game no longer matches the approved plan, "" while it does,
         # or None before this pass checked (changed).
         self.checked = None
-        # Whether this pass is its worker's first (step).
+        # Whether its worker has sent nothing yet: a Batch's first pass, or
+        # a Live pass before its first send (unchanged).
         self.first = True
         self.saved = time.monotonic()
         # Sums of request_usage, kept as rows change; see record_usage.
@@ -436,6 +433,7 @@ class Runner:
                 "message": "Awaiting provider response.",
             }
             self.save("running", "Translating " + identity)
+            self.first = False
             tries = []
             try:
                 response = self.send_live(params, tries)
@@ -904,22 +902,17 @@ class Runner:
             self.unchanged(str(exc))
             self.save("failed", str(exc))
             return False
-        self.unchanged("")
         return True
 
     def unchanged(self, reason):
-        """Notes *reason*, why the game no longer matches the approval, or ""
-        once it does. The worker that first finds it so keeps the requests
-        not sent yet for a Resume once the game matches again, such as after
-        a Git merge is finished; a Resume that finds it so still gives them
-        up (withdraw), since the run's message asks for a new estimate,
-        which may quote their lines only once no run owes them (owed)."""
-        if not reason:
-            self.job.pop(CHANGED, None)
-        elif CHANGED in self.job and self.first:
+        """Gives up the requests not sent yet (withdraw) when *reason* says
+        the game no longer matches the approval before this worker sent
+        anything, as it starts or Resume does: the run's message asks for a
+        new estimate, which may quote their lines only once no run owes them
+        (owed). A change found after the worker sent keeps them for a Resume
+        once the game matches again, such as after a Git merge is finished."""
+        if reason and self.first:
             withdraw(self.job, reason, self.sender)
-        else:
-            self.job[CHANGED] = reason
 
     def room(self, chunk):
         """Whether the provider's Batch window has room for the chunk now,

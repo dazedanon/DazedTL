@@ -229,10 +229,11 @@ def withdraw(job, message, keep=()):
 def held_back(job):
     """Whether the run stopped sending with requests it has not sent, which
     Resume sends, and none at the provider, so canceling it sends nothing
-    (RunStore.give_up)."""
+    (RunStore.give_up); a run set aside (RunStore.retire) sends nothing more."""
     states = [row["state"] for row in job["states"].values()]
     return (
         job["status"] not in {"running", "waiting", "complete", "canceled"}
+        and not job.get("superseded")
         and "pending" in states
         and IN_FLIGHT.isdisjoint(states)
     )

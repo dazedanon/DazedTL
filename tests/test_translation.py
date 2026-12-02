@@ -1773,9 +1773,10 @@ class TranslationTests(unittest.TestCase):
         write_json(self.store.folder(job["id"]) / "cancel.json", {"requested": True})
         Runner(self.store, job["id"], Failing(), lambda: None).step()
         self.store.overlapping("project", again)
-        held()
+        job = held()
         self.store.retire("project")
         self.store.overlapping("project", again)
+        self.assertFalse(self.store.view(self.store.record(job["id"]))["held_back"])
         held(approve=False)
         self.store.overlapping("project", again)
         # A Live run whose provider refuses every request has nothing at the
@@ -1858,12 +1859,12 @@ class TranslationTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "still in flight"):
                 self.store.overlapping("project", [asking("other", unit)])
 
-    def test_a_run_whose_game_changed_sends_nothing_and_then_gives_it_up(self):
+    def test_a_run_whose_game_changed_sends_nothing_and_holds_back_nothing(self):
         # Approval leaves comparing the compiled requests to the worker, so a
-        # run whose game changed since its estimate sends nothing, and keeps
-        # it for a Resume once the game matches again. Its message asks for a
-        # new estimate, which the lines it holds back refuse until a Resume
-        # that finds the game still changed gives them up (owed).
+        # run whose game changed since its estimate sends nothing. Its
+        # message asks for a new estimate, which the lines it held back for
+        # Resume refused (owed), and one Resume gave them up only after
+        # another.
         def stale():
             raise ValueError("Project scope changed.")
 
@@ -1876,32 +1877,36 @@ class TranslationTests(unittest.TestCase):
                 self.store.save(job)
                 self.store.authorize(job)
                 provider = LiveProvider() if mode == "live" else BatchProvider()
-                for kept in (True, False):
-                    Runner(self.store, job["id"], provider, stale).step()
-                    current = self.store.load(job["id"])[0]
-                    self.assertEqual(
-                        (current["status"], current["message"]),
-                        ("failed", "Project scope changed."),
-                    )
-                    self.assertEqual(
-                        {row["state"] for row in current["states"].values()},
-                        {"pending" if kept else "failed"},
-                    )
-                    if kept:
-                        with self.assertRaisesRegex(ValueError, "Resume that run"):
-                            self.store.overlapping("project", plan["requests"])
+                Runner(self.store, job["id"], provider, stale).step()
+                current = self.store.load(job["id"])[0]
+                self.assertEqual(
+                    (current["status"], current["message"]),
+                    ("failed", "Project scope changed."),
+                )
+                self.assertEqual(
+                    {row["state"] for row in current["states"].values()}, {"failed"}
+                )
                 self.store.overlapping("project", plan["requests"])
                 # Nor does Resume send them once the game is back.
                 Runner(self.store, job["id"], provider, lambda: None).step()
                 self.assertEqual(provider.calls, 0)
 
-        # A Resume once it matches again sends them.
-        job, _plan = self.run_record("live")
+        # Changed once the run has sent, it keeps the rest for a Resume once
+        # the game matches again, such as after a Git merge is finished.
+        job, _plan = self.run_record("live", [request("one"), request("two")])
+        checks = iter([None])
+
+        def midway():
+            if next(checks, "changed") == "changed":
+                raise ValueError("Finish the Git merge to continue.")
+
         provider = LiveProvider()
-        Runner(self.store, job["id"], provider, stale).step()
+        Runner(self.store, job["id"], provider, midway).step()
+        current = self.store.load(job["id"])[0]
+        self.assertEqual(current["states"]["two"]["state"], "pending")
         Runner(self.store, job["id"], provider, lambda: None).step()
         self.assertEqual(
-            (provider.calls, self.store.load(job["id"])[0]["status"]), (1, "complete")
+            (provider.calls, self.store.load(job["id"])[0]["status"]), (2, "complete")
         )
 
     def test_refusal_clarification_is_bounded_and_retains_both_paid_attempts(self):
