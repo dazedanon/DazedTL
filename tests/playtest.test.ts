@@ -543,9 +543,10 @@ async function menuStop(
 ) {
   const shown = new Set<number>();
   let quit = false;
-  // A common event the menu started holds the map, as one showing pictures
-  // does, so cancel opens no menu there.
+  // A common event a menu command started, which waits on the map for OK,
+  // as one showing a picture does, and one that locks the menu.
   let event = false;
+  let locked = false;
   type Scene = { key(name: string): void };
   let current: Scene;
   const stack: (new () => Scene)[] = [];
@@ -580,7 +581,9 @@ async function menuStop(
       stack.length = 0;
     }
     key(name: string) {
-      if (name === "Escape" && !event) SceneManager.push(Scene_Menu);
+      if (name === "Enter") event = false;
+      else if (name === "Escape" && !event && !locked)
+        SceneManager.push(Scene_Menu);
     }
   }
   class Scene_Menu {
@@ -598,8 +601,9 @@ async function menuStop(
       if (name === "Escape") pop();
       else if (symbol === "equip") SceneManager.push(Scene_Equip);
       // TorigoyaMZ_CommonMenu's commands run a common event on the map.
-      else if (symbol === "event") {
-        event = true;
+      else if (symbol === "event" || symbol === "lock") {
+        event ||= symbol === "event";
+        locked ||= symbol === "lock";
         SceneManager.goto(Scene_Map);
       }
     }
@@ -697,7 +701,7 @@ async function menuStop(
     await new Promise((resolve) => setTimeout(resolve, 10));
   }
   const result = sent.find((event) => event.type === "stop")!.value;
-  return { stop: result, shown: [...shown], quit };
+  return { stop: result, shown: [...shown], quit, event };
 }
 
 const equipStop = (commands: string[] | null) =>
@@ -722,15 +726,18 @@ test("the tour shows every equipment list of a standard equip screen and of one 
   assert.deepEqual(shown, []);
 });
 
-test("the menu stop returns to a menu it had to open by force without quitting the game", async () => {
-  // A menu command left the tour on the map, held by its common event, so
-  // the tour opens the menu again itself; leaving that menu must find the
-  // map beneath it.
-  const { stop, shown, quit } = await menuStop({ id: "menu" }, null, [
-    "equip",
+test("the menu stop plays a command's common event and returns to a menu it opened by force without quitting the game", async () => {
+  // The first command's event waits for OK on the map; the second's locks
+  // the menu, so the tour opens it itself, and leaving that menu must find
+  // the map beneath it.
+  const { stop, shown, quit, event } = await menuStop({ id: "menu" }, null, [
     "event",
+    "lock",
+    "equip",
   ]);
   assert.equal(quit, false);
+  assert.equal(event, false);
   assert.equal(stop.status, "done", String(stop.note));
+  assert.equal(stop.note, "Scene_Equip");
   assert.deepEqual(shown, [0, 1]);
 });

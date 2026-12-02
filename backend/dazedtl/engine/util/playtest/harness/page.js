@@ -2049,20 +2049,26 @@
     return { messages: state.messages - first, calm: false };
   }
 
+  /** Plays the event running on the map as the player answers it, and
+   * ends it if it runs on past `seconds`: the rest of the tour needs the map
+   * to itself, as when the player can move. */
+  async function finishEvent(seconds) {
+    const result = await play(seconds);
+    if (!result.calm && isScene("Scene_Map")) {
+      $gameMessage.clear();
+      $gameMap._interpreter.clear();
+      await frames(10);
+    }
+    return result;
+  }
+
   stops.opening = async (options) => {
-    const result = await play(options.opening || 120);
+    const result = await finishEvent(options.opening || 120);
     if (result.calm)
       return {
         status: "done",
         note: `${result.messages} messages until the player could move.`,
       };
-    // The rest of the tour needs the map to itself, as when the player can
-    // move, so it ends the event still running.
-    if (isScene("Scene_Map")) {
-      $gameMessage.clear();
-      $gameMap._interpreter.clear();
-      await frames(10);
-    }
     return {
       status: "done",
       note:
@@ -2170,6 +2176,19 @@
       )
         continue;
       await settle();
+      // A command that runs a common event, as TorigoyaMZ_CommonMenu's do,
+      // goes to the map, where the event may open a screen of its own.
+      if (isScene("Scene_Map")) {
+        await until(
+          () => !isScene("Scene_Map") || !$gameMap.isEventRunning(),
+          3,
+        );
+        await settle();
+      }
+      if (isScene("Scene_Map")) {
+        await finishEvent(30);
+        continue;
+      }
       const name = sceneName();
       opened.push(name);
       const part = await exploreScene(name);
