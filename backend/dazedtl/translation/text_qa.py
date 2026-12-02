@@ -67,6 +67,11 @@ UNTRANSLATED_STEP = (
     "report's findings; then run qa --prepare, which reads the game again. "
     "Text the census sets aside and lines you declined are not counted."
 )
+# What the assistant reviewing a task hears of a capture of the game's
+# screens that failed, as the Text QA page's report says it.
+CAPTURE_SKIPPED = (
+    "Not captured: the game's screens. {why}. QA reviews the text without them."
+)
 # What an Assistant-led assistant does when the project's Options turn Text
 # QA's review off: the mechanical checks alone, and no review task.
 REVIEW_OFF = (
@@ -339,6 +344,13 @@ def _next(qa, native, step) -> str:
     else:
         following = (
             "Review with the task README's commands until status reports complete."
+        )
+    # A capture that failed is a named skip, never a step: preparing again
+    # tries it, and the helper asks for that only once the plugins change.
+    failed = (qa["status"].get("interface") or {}).get("error")
+    if failed and step in {"review", "one_at_a_time"}:
+        following = (
+            CAPTURE_SKIPPED.format(why=str(failed).rstrip(".")) + " " + following
         )
     return following
 

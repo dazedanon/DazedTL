@@ -16,6 +16,7 @@ from util.qa.interface import (
     _capture_record,
     _capture_round,
     _save_capture_record,
+    capture_failed,
     capture_outdated,
 )
 from util.qa.ledger import REVIEWED_FILE
@@ -36,15 +37,16 @@ def _recapture(
     progress: Callable[[str], None] | None,
 ) -> None:
     """Capture a reused task's interface screens again once the plugin files
-    they ran with changed, keeping its review. Lines the new capture finds
-    squeezed go to deep review as observations; a complete task goes back to
-    deep review for them, as for an observation made after deep review.
+    they ran with changed, or once its last capture failed, keeping its
+    review. Lines the new capture finds squeezed go to deep review as
+    observations; a complete task goes back to deep review for them, as for
+    an observation made after deep review.
 
     A reused task always holds the text it reviewed, since applying its
     corrections changes the inventory and so the task, so no correction of
     it is in the game when its findings are made again."""
     previous = _capture_record(root)
-    if previous is None or not capture_outdated(root, data):
+    if previous is None or not (capture_outdated(root, data) or capture_failed(root)):
         return
     record, places = _capture_round(
         data, root, previous["round"] + 1, manifest, progress
