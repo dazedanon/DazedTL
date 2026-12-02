@@ -14,6 +14,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
+import { commonDir } from "./land-lock.mjs";
 import { repository } from "./release.mjs";
 import { mirrors } from "./update.mjs";
 
@@ -90,10 +91,7 @@ export function installHooks(folder) {
   // A folder inside some other repository, such as a home folder kept in Git.
   if (top.status !== 0 || real(top.stdout.trim()) !== real(folder)) return null;
   const set = git("config", "--get", "core.hooksPath").stdout.trim();
-  const common = path.resolve(
-    folder,
-    git("rev-parse", "--git-common-dir").stdout.trim(),
-  );
+  const common = commonDir((args) => git(...args), folder);
   /**
    * `place` with links and Windows short names resolved as far as it
    * exists, since the hooks folder may not yet.

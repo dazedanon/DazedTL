@@ -72,6 +72,7 @@ import {
   devMoved,
   evaluationDue,
   findingSeverities,
+  commonDir,
   gitIn,
   LockBusy,
   maxReviews,
@@ -1139,10 +1140,7 @@ export async function land(cwd, deps, reviewFile) {
     log(reason(error));
     return 1;
   }
-  const common = path.resolve(
-    top,
-    git(["rev-parse", "--git-common-dir"]).stdout.trim(),
-  );
+  const common = commonDir(git, top);
   const main = path.dirname(common);
   // The author's evaluation and E2E answer for the change that was checked,
   // so they go by the branch before formatting; CI, below, by what lands.
@@ -1783,10 +1781,7 @@ export async function finishHandOff(cwd, deps, dir, reviewFile) {
     log(`Finish from the main checkout; ${cwd} is not in a Git repository.`);
     return 1;
   }
-  const common = path.resolve(
-    top,
-    here(["rev-parse", "--git-common-dir"]).stdout.trim(),
-  );
+  const common = commonDir(here, top);
   const main = path.dirname(common);
   const git = sealedGit(main);
   if (git(["check-ref-format", `refs/heads/${handoff.branch}`]).status !== 0) {

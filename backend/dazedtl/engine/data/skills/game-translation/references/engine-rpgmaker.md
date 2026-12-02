@@ -918,7 +918,12 @@ A mismatch is a hard failure that retries.
 
 Add `[\\]+(?=[^\W\d_])` to the protected-pattern set as a token in its own right, alongside the real codes.
 
-**Escape on the write path only.** When restoring for the final file, append one extra backslash to any slash-only replacement whose length is **odd**, so `\` becomes `\\` and renders as one literal backslash instead of opening a command. Restoration done purely for validation must NOT escape, or the multiset check compares against a string the player never sees. Values coming back from a cache or from an already-patched file carry the doubled form, so every re-protect and mask step must try the **escaped form first** and fall back to the raw form.
+**Drop the silent slash on the write path only.** In the source, the last slash of an odd run before a letter no code names draws nothing: MV/MZ read it as an escape and `obtainEscapeCode` returns nothing before a kana.
+When restoring for the final file, write such a run without that slash, so `\` becomes nothing and `\\\` becomes `\\`: `\C[1]\ヘレンの体力` is written `\C[1]Helen's Stamina`.
+Never double it to `\\`, which MV/MZ draw as a backslash the Japanese never showed.
+Where dropping it would join a word to a code without an argument before it, as `\fb\カナデ` would give `\fbKanade`, write a space instead.
+Restoration done purely for validation keeps the run as it is, or the multiset check compares against a string the player never sees.
+Values from a cache or an already-patched file may hold the run doubled, single or left out, so every re-protect and mask step accepts each of those forms.
 
 ### Codes that expand to a word need spaces in English
 

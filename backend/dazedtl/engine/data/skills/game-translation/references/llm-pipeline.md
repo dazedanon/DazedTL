@@ -622,7 +622,7 @@ One regex covering bracket codes, bare singles, internal sentinels and printf fo
 TOKEN = r"\\(?:[A-Za-z]+\[[^\]\r\n]*\]|[{}.!|^><])|__PROTECTED_\d+__|%(?:\d+\$)?[-+#0 ]*(?:\d+|\*)?(?:\.\d+)?[A-Za-z]"
 ```
 
-**Escape orphan backslashes on restore.** A lone `\` that survives into English can form a *new* control code once Latin letters follow it, so emit `\\`: `\C[1]\ヘレンの体力－100` becomes `\C[1]\\Helen's Stamina -100`. Invert that when re-protecting cached text for reuse.
+**Drop orphan backslashes on restore.** A lone `\` that survives into English can form a *new* control code once Latin letters follow it, and its doubled form `\\` draws a backslash the source never showed, so write the odd run without its last slash: `\C[1]\ヘレンの体力－100` becomes `\C[1]Helen's Stamina -100` ([engine-rpgmaker](engine-rpgmaker.md#orphan-backslashes-manufacture-new-control-codes)). When re-protecting cached text for reuse, accept the run doubled, single or left out.
 
 **A missing SENTINEL is not automatically a missing CODE - but relaxing that
 check has a hole.** The model often restores a code itself, writing `%1's
