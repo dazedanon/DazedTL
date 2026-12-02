@@ -226,10 +226,17 @@ test("a release pushes main, dev and its tag to every mirror and reads each back
     refused[0],
     /^ {2}two \(file:\/\/.+\) lacks main, dev and v1\.0\.1 as this checkout has them$/,
   );
-  assert.ok(
-    refused.some((line) => /declined|refused by two/.test(line)),
-    refused.join("\n"),
-  );
+  // Git's words on why, the server's first and each ref it turned down.
+  const turnedDown = (ref: string) =>
+    new RegExp(`! \\[remote rejected\\] +${ref} -> ${ref}`);
+  for (const words of [
+    /^ {4}remote: refused by two$/,
+    ...["main", "dev", "v1\\.0\\.1"].map(turnedDown),
+  ])
+    assert.ok(
+      refused.some((line) => line.match(words)),
+      `${words} in:\n${refused.join("\n")}`,
+    );
   assert.deepEqual(held("one", second), ours(second));
   assert.deepEqual(held("two", second), [main, dev, ""]);
 
@@ -241,8 +248,10 @@ test("a release pushes main, dev and its tag to every mirror and reads each back
   // A mirror out of reach is named too.
   fs.renameSync(path.join(dir, "two"), path.join(dir, "gone"));
   const third = release("1.0.2");
-  const [unreachable] = pushMirrors(gitIn(checkout), checkout, third);
+  const [unreachable, ...why] = pushMirrors(gitIn(checkout), checkout, third);
   assert.match(unreachable, /^ {2}two \(file:\/\/.+\) could not be read$/);
+  // Its cause, which Git says first, ahead of its advice on access rights.
+  assert.match(why[0], /^ {4}fatal: .*does not appear to be a git repository/);
   assert.deepEqual(held("one", third), ours(third));
 });
 

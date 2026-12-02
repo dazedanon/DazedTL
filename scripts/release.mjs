@@ -417,8 +417,8 @@ const listed = (/** @type {string[]} */ names) =>
 /**
  * Pushes `refs` of the checkout at `dir` to every mirror (mirrorTargets),
  * then reads each mirror back. Resolves a line for each mirror that does not
- * hold every ref exactly as `dir` does, with why its push failed, if it did;
- * none once every mirror matches.
+ * hold every ref exactly as `dir` does, with Git's words on why its push or
+ * read failed, if one did; none once every mirror matches.
  * @param {import("./land-lock.mjs").Git} gitAt runs Git in `dir`
  * @param {string} dir
  * @param {string[]} refs whole ref names, such as refs/heads/dev
@@ -430,18 +430,19 @@ export function pushMirrors(gitAt, dir, refs) {
       gitAt(["rev-parse", "--verify", "--quiet", ref]).stdout.trim(),
     ]),
   );
+  /** What Git said of a failed run: its cause comes first, so all of it. */
+  const said = (/** @type {{ stdout: string, stderr: string }} */ run) =>
+    `${run.stderr}\n${run.stdout}`
+      .split("\n")
+      .filter((line) => line.trim())
+      .slice(0, 12)
+      .map((line) => `    ${line.trimEnd()}`);
   const problems = [];
   for (const target of mirrorTargets(gitAt, dir)) {
     const pushed = gitAt(["push", "--quiet", target.url, ...refs]);
-    const why =
-      pushed.status === 0
-        ? []
-        : (pushed.stderr || pushed.stdout)
-            .trim()
-            .split("\n")
-            .slice(-3)
-            .map((line) => `    ${line}`);
     const read = gitAt(["ls-remote", target.url, ...refs]);
+    const why =
+      pushed.status !== 0 ? said(pushed) : read.status !== 0 ? said(read) : [];
     const held = new Map(
       read.stdout
         .split("\n")
