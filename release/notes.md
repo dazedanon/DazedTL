@@ -1,5 +1,9 @@
 <!-- The next release's notes; see docs/development.md#release-notes. -->
 
+### Changed
+
+- **Projects:** the app answers faster while a translation runs in a project with a long history of saved runs.
+
 ### Fixed
 
 - **Translate:** a file left at Needs review with lines in Japanese, such as a question or narration, sends them instead of saying Nothing to translate.
