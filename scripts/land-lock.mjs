@@ -117,7 +117,7 @@ export const screenChanging = (changed) =>
 export const platformPaths = [
   // Setup, launching and updates.
   /^START\.(bat|command|sh)$/,
-  /^scripts\/((setup|start|update|runtimes|dependencies|files|paths|shortcuts|tar|zip)\.mjs|bootstrap\.ps1|runtimes\.lock|(node|python|mingit)-version)$/,
+  /^scripts\/((setup|start|run-copy|update|runtimes|dependencies|files|paths|shortcuts|tar|zip)\.mjs|bootstrap\.ps1|runtimes\.lock|(node|python|mingit)-version)$/,
   /^(pyproject\.toml|app\/package(-lock)?\.json)$/,
   /^app\/electron\//,
   // The classes of files that past fixes for Windows alone touched, each

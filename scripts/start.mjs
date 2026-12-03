@@ -1,5 +1,6 @@
 // Starts DazedTL from this folder: brings the install up to date, rebuilds a
-// stale interface and opens the app. START.bat and START.sh pass --detach, so
+// stale interface and opens the app, which a Git checkout runs from its copy
+// (run-copy.mjs). START.bat and START.sh pass --detach, so
 // their console closes once the window opens; development runs stay attached.
 import fs from "node:fs";
 import os from "node:os";
@@ -18,6 +19,7 @@ import {
 import { ensureSetup, readState, writeState } from "./setup.mjs";
 import { shortcuts, desktopEntry } from "./shortcuts.mjs";
 import { applyPending } from "./update.mjs";
+import { runCopy } from "./run-copy.mjs";
 
 const args = process.argv.slice(2);
 const detach = args.includes("--detach");
@@ -204,23 +206,41 @@ async function launch() {
     console.error(
       `The update to ${swap.version} could not be installed: ${swap.message}`,
     );
-  const state = readState();
-  await ensureSetup({
-    mode:
-      state.mode || (fs.existsSync(path.join(root, ".git")) ? "dev" : "user"),
-  });
-  title();
-  // The backend refuses a renderer built from older contracts, so an update
-  // or a changed source rebuilds it. build.mjs needs the installed packages.
-  const { rendererStale, buildRenderer } = await import("./build.mjs");
-  if (rendererStale()) {
-    console.log("Building the interface…");
-    buildRenderer();
+  const run = runCopy();
+  if (run.kind === "inside") {
+    // A shortcut or notification may name a checkout copy's own launcher;
+    // the checkout's launches it.
+    release();
+    return (
+      spawnSync(
+        process.execPath,
+        [path.join(run.checkout, "scripts", "start.mjs"), ...args],
+        { cwd: run.checkout, stdio: "inherit" },
+      ).status ?? 1
+    );
   }
-  const current = readState();
-  if (current.mode === "user") {
-    shortcuts(current);
-    writeState(current);
+  // An open DazedTL only comes to the front, so nothing changes under it.
+  let folder = run.kind === "open" ? run.app : app;
+  if (run.kind !== "open") {
+    const state = readState();
+    await ensureSetup({
+      mode: state.mode || (run.kind === "install" ? "user" : "dev"),
+    });
+    title();
+    // The backend refuses a renderer built from older contracts, so an
+    // update or a changed source rebuilds it. build.mjs needs the installed
+    // packages.
+    const { rendererStale, buildRenderer } = await import("./build.mjs");
+    if (rendererStale()) {
+      console.log("Building the interface…");
+      buildRenderer();
+    }
+    const current = readState();
+    if (current.mode === "user") {
+      shortcuts(current);
+      writeState(current);
+    }
+    if (run.kind === "ready") folder = run.prepare();
   }
 
   const require = createRequire(
@@ -240,7 +260,7 @@ async function launch() {
     .filter(Boolean)
     .join(path.delimiter);
   if (!detach) {
-    const child = spawn(electron, [app, ...forward], {
+    const child = spawn(electron, [folder, ...forward], {
       cwd: root,
       env,
       stdio: "inherit",
@@ -258,7 +278,7 @@ async function launch() {
     `dazedtl-${crypto.createHash("sha256").update(root).digest("hex").slice(0, 12)}.log`,
   );
   const output = fs.openSync(log, "w");
-  const child = spawn(electron, [app, ...forward], {
+  const child = spawn(electron, [folder, ...forward], {
     cwd: root,
     env: { ...env, DAZEDTL_LAUNCH_SIGNAL: "1" },
     detached: true,

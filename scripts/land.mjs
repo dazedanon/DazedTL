@@ -4,9 +4,10 @@
 // branches.mjs says the mirrors no longer need. No landing waits for CI: the
 // push of dev runs CI's checks on Windows, the next landing says when they
 // are red and goes on, and the next release runs all of CI on Windows before
-// it ships (release.mjs). Runs on Linux and macOS.
-// A wait on the user's DazedTL or a slow landing lock is told to the user on
-// the desktop too, since agents run this in the background. Each landing carries a record of its evaluation by an agent
+// it ships (release.mjs). Runs on Linux and macOS. It never waits for the
+// user's DazedTL, which runs from its own copy of the checkout (run-copy.mjs).
+// A slow landing lock is told to the user on the desktop too, since agents
+// run this in the background. Each landing carries a record of its evaluation by an agent
 // other than its author, or of its author's checked criteria where the
 // evaluation rule (land-lock.mjs evaluationDue) calls for none, kept in the
 // shared Git directory. See "Landing" in docs/development.md.
@@ -25,13 +26,12 @@
 // Exits 0 when landed, handed off or with nothing to hand off, 1 when refused
 // or a check failed and 2 on a merge conflict. --finish never waits without
 // a limit: it exits 3 when dev moved after the hand-off's checks, so the
-// worker merges dev and hands off again, 4 at once while the user's DazedTL
-// runs from the main checkout, and 5 when the main checkout cannot take it
+// worker merges dev and hands off again, and 5 when the main checkout cannot take it
 // now, such as with uncommitted changes or while another session holds the
 // lock over 10 minutes.
 import fs from "node:fs";
 import path from "node:path";
-import { spawn, spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { setTimeout as sleep } from "node:timers/promises";
 import { parseArgs } from "node:util";
 import { ghToken, githubReader, plainJob, redDev } from "./ci-wait.mjs";
@@ -66,7 +66,6 @@ import { failureReport, tail, testsWithRetry } from "./testkit/retry.mjs";
 import { scenarios } from "./testkit/scenarios.mjs";
 import { mirrors } from "./update.mjs";
 
-const appPoll = 30_000;
 const pushRetry = 60_000;
 const pushTimeout = 5 * 60_000;
 const icon = path.join(import.meta.dirname, "..", "resources", "icon.png");
@@ -84,8 +83,10 @@ const handoffBundle = "handoff.bundle";
 const handoffRef = "refs/dazedtl/handoff";
 /** Keeps hooks and the file system monitor from running while --finish works. */
 const sealed = ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false"];
-/** --finish's exit codes for a hand-off to retry later, beside devMoved. */
-const appOpen = 4;
+/**
+ * --finish's exit code for a hand-off to retry later, beside devMoved. 4 was
+ * "your DazedTL is open", retired since a checkout's app runs from its copy.
+ */
 const mainBusy = 5;
 /** How long --finish waits for another session's landing lock. */
 const lockLimit = 10 * 60_000;
@@ -439,33 +440,6 @@ export function untrailedFixes(git, base, then = "") {
   ].join("\n");
 }
 
-/** Whether the user's own DazedTL runs from the main checkout. */
-export function appRunning(
-  /** @type {string} */ main,
-  /** @type {string} */ processes,
-) {
-  const electron = path.join(main, "app", "node_modules", "electron");
-  return processes.split("\n").some((line) => line.includes(electron));
-}
-
-/**
- * Waits while the user's DazedTL runs from the main checkout, telling them
- * once when the wait starts and once when it ends. Resolves whether it waited.
- * @param {string} main
- * @param {Pick<Deps, "processes" | "wait">} deps
- * @param {(line: string) => void} tell
- */
-export async function waitForApp(main, { processes, wait }, tell) {
-  if (!appRunning(main, processes())) return false;
-  tell(
-    `Your DazedTL is open from ${main}; this lands when it closes (checking every ${appPoll / 1000} s).`,
-  );
-  do await wait(appPoll);
-  while (appRunning(main, processes()));
-  tell("Your DazedTL closed; landing now.");
-  return true;
-}
-
 /**
  * Shows a desktop notification with notify-send on Linux or osascript on
  * macOS, and nothing where the command is missing; never fails the landing.
@@ -547,7 +521,6 @@ const outcome = (
 /**
  * @typedef {{
  *   run: (cwd: string, command: string, args: string[], timeout?: number) => Promise<{ status: number, output: string }>,
- *   processes: () => string,
  *   read: ((route: string) => Promise<any>) | null,
  *   wait: (ms: number) => Promise<unknown>,
  *   log: (line: string) => void,
@@ -640,7 +613,7 @@ function reported(
  * @param {ReturnType<typeof gitIn>} git
  * @param {{ branch: string, worktree: string }} who
  * @param {ReturnType<typeof timer>} time
- * @param {(tell: (line: string) => void) => Promise<Outcome>} task
+ * @param {() => Promise<Outcome>} task
  * @param {number} [limit]
  */
 async function lockedRun(deps, git, who, time, task, limit) {
@@ -650,7 +623,7 @@ async function lockedRun(deps, git, who, time, task, limit) {
   };
   let result;
   try {
-    result = await withLock(git, who, () => task(tell), {
+    result = await withLock(git, who, task, {
       log: deps.log,
       notify: tell,
       onStop: deps.onStop,
@@ -727,8 +700,8 @@ export async function land(cwd, deps, reviewFile) {
   }
   time.lap("format");
   const checked = git(["rev-parse", "HEAD"]).stdout.trim();
-  return lockedRun(deps, git, { branch, worktree: top }, time, (tell) =>
-    underLock(deps, { top, main, branch, checked }, time, tell, (range) =>
+  return lockedRun(deps, git, { branch, worktree: top }, time, () =>
+    underLock(deps, { top, main, branch, checked }, time, (range) =>
       recordReview(deps, common, { branch, range, review }),
     ),
   );
@@ -1024,17 +997,10 @@ function landed(git, before, head, unpushed) {
  * @param {Deps} deps
  * @param {{ top: string, main: string, branch: string, checked: string }} where `checked` is the head the review covered
  * @param {ReturnType<typeof timer>} time
- * @param {(line: string) => void} tell
  * @param {(range: string) => void} record records the review of a landed range
  * @returns {Promise<Outcome>}
  */
-async function underLock(
-  deps,
-  { top, main, branch, checked },
-  time,
-  tell,
-  record,
-) {
+async function underLock(deps, { top, main, branch, checked }, time, record) {
   const { run, log } = deps;
   const git = gitIn(top);
   const atMain = gitIn(main);
@@ -1056,8 +1022,6 @@ async function underLock(
   const failed = await runChecks(deps, top, branch, time);
   if (failed) return failed;
 
-  // The fast-forward rewrites the files the user's DazedTL runs from.
-  if (await waitForApp(main, deps, tell)) time.lap("app wait");
   // Read before dev moves, so a branch never chooses where it is pushed.
   const targets = mirrorTargets(atMain, main);
   const refused = moveDev(atMain, main, head);
@@ -1244,9 +1208,6 @@ function sealedGit(/** @type {string} */ cwd) {
   );
 }
 
-const appOpenLine = (/** @type {string} */ main) =>
-  `Your DazedTL is open from ${main}; nothing landed. Finish again once it closes.`;
-
 /**
  * Lands the hand-off in `dir` on the main checkout's dev, with the review
  * of exactly its bundle: under the landing lock it fetches the bundle, checks
@@ -1310,12 +1271,6 @@ export async function finishHandOff(cwd, deps, dir, reviewFile) {
   if (git(["check-ref-format", `refs/heads/${handoff.branch}`]).status !== 0) {
     log(`The hand-off's branch ${handoff.branch} is not a valid branch name.`);
     return 1;
-  }
-  // A landing waiting for the user's DazedTL holds the lock, so this answers
-  // before waiting for it.
-  if (appRunning(main, deps.processes())) {
-    log(appOpenLine(main));
-    return appOpen;
   }
   await warnRedDev(deps, main);
   const time = timer(deps.now);
@@ -1407,8 +1362,6 @@ async function finishUnderLock(
         devMoved,
         `dev moved since the hand-off's checks (from ${base.slice(0, 7)} to ${dev.slice(0, 7)}); merge dev into ${branch} and hand off again.`,
       );
-    if (appRunning(main, deps.processes()))
-      return outcome(appOpen, appOpenLine(main));
     const targets = mirrorTargets(git, main);
     const refused = moveDev(git, main, head);
     // Only a busy main checkout clears by itself; a retry would hit
@@ -1464,8 +1417,6 @@ function realDeps() {
           });
         });
       }),
-    processes: () =>
-      spawnSync("ps", ["-eo", "args"], { encoding: "utf8" }).stdout ?? "",
     read: token ? githubReader({ token, log: console.log }) : null,
     wait: sleep,
     log: (line) => console.log(line),
