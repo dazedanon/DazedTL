@@ -1,4 +1,5 @@
-"""A translated game's window title: "<English title> v<version> | TL: <translator>".
+"""A translated game's window title: "<English title> v<version> | TL: <translator>",
+and " | Cheats: <key>" after it while the game loads the Forge cheat overlay.
 
 `form` is the one rule for the text, `text` reads its parts for a game, and a
 game shows it through `sync` on RPG Maker MV/MZ or `ini_title` on VX Ace.
@@ -7,7 +8,9 @@ The translator's name is a setting (`SETTING`); while it is empty DazedTL
 leaves every window title as the game sets it. The English title is the
 game's translated title, which on MV/MZ and VX Ace is also the title the game
 draws, so it stays as translation wrote it; the version is the one the
-game's `original` branch registers. Only a game whose Git is set up gets the
+game's `original` branch registers. The cheats key is the one the game's
+Forge opens with, read from the game itself, so installing or removing Forge
+brings the title up to date in its own write. Only a game whose Git is set up gets the
 title, so preparation, the record of the original files and the copies a
 game update stages never hold it: their files are what an update's merge
 compares, and a title in them would make every new version conflict there.
@@ -31,6 +34,7 @@ SETTING = "translatorName"
 # What DazedTL's window title holds and a game's own title does not, so a
 # cleared name finds the title it gave a VX Ace game's Game.ini.
 CREDIT = " | TL: "
+CHEATS = " | Cheats: "
 PLUGIN_NAME = "DazedTLWindowTitle"
 PLUGIN_SOURCE = Path(__file__).with_name(f"{PLUGIN_NAME}.js")
 _PLUGIN_DESCRIPTION = "Translation window title"
@@ -43,10 +47,11 @@ _versions: dict[tuple[str, str], str | None] = {}
 _TITLE_KEY = re.compile(r'"title"\s*:\s*"(?:[^"\\]|\\.)*"')
 
 
-def form(title: object, version: object, translator: object) -> str:
+def form(title: object, version: object, translator: object, cheats: object = None) -> str:
     """The window title, or "" when there is no title or translator name.
     " v<version>" is left out while no version is registered, or the one
-    registered says the game states none."""
+    registered says the game states none; `cheats` is the key that opens
+    the game's Forge, None while it has none."""
     from util.version_update.git_workflow import is_unversioned
 
     def clean(value):
@@ -54,11 +59,11 @@ def form(title: object, version: object, translator: object) -> str:
 
     if is_unversioned(version):
         version = None
-    title, version, translator = clean(title), clean(version), clean(translator)
+    title, version, translator, cheats = map(clean, (title, version, translator, cheats))
     if not title or not translator:
         return ""
     version = version[1:] if version[:1] in {"v", "V"} and version[1:2].isdigit() else version
-    return f"{title}{f' v{version}' if version else ''}{CREDIT}{translator}"
+    return f"{title}{f' v{version}' if version else ''}{CREDIT}{translator}{f'{CHEATS}{cheats}' if cheats else ''}"
 
 
 def translator() -> str:
@@ -105,7 +110,7 @@ def text(root: str | Path, title: str | None = None, checkout=None, name: str | 
         from util.version_update.git_workflow import read_checkout
 
         checkout = read_checkout(root)
-    return form(title, version(checkout), name)
+    return form(title, version(checkout), name, _cheats(root))
 
 
 def preview(root: str | Path | None, name: str) -> str:
@@ -119,7 +124,7 @@ def preview(root: str | Path | None, name: str) -> str:
         from util.version_update.git_workflow import read_checkout
 
         checkout = read_checkout(root)
-    return form(title or "<English title>", version(checkout), name)
+    return form(title or "<English title>", version(checkout), name, _cheats(root) if root else None)
 
 
 def ini_title(root: str | Path, title: object, language: str = "English") -> object:
@@ -246,6 +251,13 @@ def _originals(root: Path) -> Callable[[Path], str | None]:
         return original_files.peek(root, blob, size).decode("utf-8", errors="replace")
 
     return read
+
+
+def _cheats(root: str | Path) -> str | None:
+    """The key that opens the game's Forge, or None while it loads none."""
+    from util.forge.installer import hotkey
+
+    return hotkey(Path(root))
 
 
 def _package_title(content: str | None) -> str | None:

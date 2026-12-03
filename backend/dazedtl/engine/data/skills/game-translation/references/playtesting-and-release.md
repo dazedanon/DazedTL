@@ -444,7 +444,7 @@ When Git LFS is used, verify the working payload contains the real binary;
 a Git pointer is not a usable drop-in file. Use repository-local settings and
 the established binary policy without changing global Git configuration.
 
-The window title is `<English title> v<game version> | TL: <translator>`, which the project helper's `window-title` prints exactly from Settings and the game's registered version; it belongs in the field or runtime call that sets the visible caption.
+The window title is `<English title> v<game version> | TL: <translator>`, with ` | Cheats: <key>` after it in a game that loads Forge, which the project helper's `window-title` prints exactly from Settings and the game's registered version; it belongs in the field or runtime call that sets the visible caption.
 It leaves ` v<game version>` out while no version is registered, or only the label [project-lifecycle.md](project-lifecycle.md) gives a game that states none.
 Preserve separate internal project IDs and save-directory names, then read the exact title from the running process.
 A title change does not imply a logo redraw.

@@ -15,6 +15,7 @@ from util.forge.config import (
     plugin_entry,
     prepare_forge_js,
 )
+from util.forge.modern_patches import toggle_key
 from util.paths import (
     GameProjectPathError,
     ensure_game_tool_gitignore,
@@ -23,6 +24,8 @@ from util.paths import (
 from util.rpgmaker_plugin_registry import (
     atomic_write_text,
     install_plugin_files,
+    loaded_entries,
+    loads,
     update_plugin_entry,
 )
 
@@ -114,6 +117,39 @@ def status(game_root: Path) -> dict:
             else "Not installed"
         ),
     }
+
+
+def hotkey(game_root: Path) -> str | None:
+    """The key that opens Forge in the game, such as "F10" or "Ctrl+F10",
+    or None while the game doesn't load Forge: plugins.js has no enabled
+    entry for it, or its file is missing. The key is the one Forge was
+    installed with; a player can still change it in Forge's own settings."""
+    info = detect_engine(game_root)
+    if info is None:
+        return None
+    engine, plugins_js, plugins_dir = info
+    plugin_name = _plugin_name(engine)
+    target = plugins_dir / f"{plugin_name}.js"
+    try:
+        entries = loaded_entries(_read_plugins_js(plugins_js)[0])
+        source = target.read_text(encoding="utf-8") if target.is_file() else None
+    except (OSError, ValueError):
+        return None
+    entry = next(
+        (
+            entry
+            for entry, loaded in zip(entries, loads(entries, engine == "MZ"))
+            if loaded and entry.get("name") == plugin_name
+        ),
+        None,
+    )
+    if entry is None or source is None:
+        return None
+    parameters = entry.get("parameters")
+    if is_legacy_forge_plugin(source) and isinstance(parameters, dict):
+        key = parameters.get("hotkey" if engine == "MZ" else "Hotkey")
+        return key.strip() if isinstance(key, str) and key.strip() else "F10"
+    return toggle_key(source) or "F10"
 
 
 def install(game_root: Path, source_js: Path | None = None, cfg: dict | None = None) -> tuple[bool, str]:

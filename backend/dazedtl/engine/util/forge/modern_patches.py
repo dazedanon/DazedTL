@@ -76,6 +76,19 @@ def forge_key_str(hotkey: str) -> str:
     return " ".join(out) or "f10"
 
 
+def toggle_key(text: str) -> str | None:
+    """The key the bootstrap in a patched Forge opens it with, as a player
+    reads it ("Ctrl+F10"), or None without one."""
+    found = re.search(r'var toggleKey = ("(?:[^"\\]|\\.)*");', text)
+    try:
+        key = json.loads(found.group(1)) if found else None
+    except ValueError:
+        return None
+    if not isinstance(key, str):
+        return None
+    return "+".join(part.capitalize() for part in key.split()) or None
+
+
 def _bootstrap_js(hotkey: str) -> str:
     key_str = json.dumps(forge_key_str(hotkey))
     return f"""{_BOOTSTRAP_START}

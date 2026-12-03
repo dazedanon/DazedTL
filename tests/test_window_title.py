@@ -4,6 +4,7 @@ which leaves what saves depend on and every game without a name alone."""
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import unittest
@@ -22,6 +23,7 @@ from desktop.backend.settings import validate_values
 from util import window_title
 from util.ace import game_ini
 from util.ace.actions import write_window_title
+from util.forge import installer as forge
 from util.len_git import setup_git
 from util.len_patch_scope import setup_files
 from util.len_translation import LenProject
@@ -264,6 +266,94 @@ class WindowTitleTests(unittest.TestCase):
                 window_title.PLUGIN_NAME,
                 (game / "js/plugins.js").read_text(encoding="utf-8"),
             )
+
+    def test_a_game_with_forge_names_its_cheats_key(self):
+        with TemporaryDirectory() as temporary:
+            game = Path(temporary) / "game"
+            shutil.copytree(ROOT / "tests/fixtures/mz-game", game)
+            system = json.loads((game / "data/System.json").read_text(encoding="utf-8"))
+            system["gameTitle"] = "Magical Girl Adventure"
+            (game / "data/System.json").write_text(
+                json.dumps(system, ensure_ascii=False), encoding="utf-8"
+            )
+            original_files.ensure_found(game)
+            setup_git(LenProject(game), version="1.0.9", current_is_untranslated=True)
+            plain = "Magical Girl Adventure v1.0.9 | TL: Tester"
+
+            def act(name, operation, **options):
+                with (
+                    running(for_action(name)),
+                    write_game(game, paths=["js/plugins.js"]),
+                ):
+                    ok, message = operation(game, **options)
+                    self.assertTrue(ok, message)
+
+            def shown():
+                package = json.loads(
+                    (game / "package.json").read_text(encoding="utf-8")
+                )
+                index = (game / "index.html").read_text(encoding="utf-8")
+                entry = next(
+                    entry
+                    for entry in plugin_entries(
+                        (game / "js/plugins.js").read_text(encoding="utf-8")
+                    )
+                    if entry["name"] == window_title.PLUGIN_NAME
+                )
+                return {
+                    package["window"]["title"],
+                    window_title._TITLE_TAG.search(index).group(2),
+                    entry["parameters"]["title"],
+                }
+
+            with named("Tester"):
+                act("export_selected", lambda root: (True, ""))
+                self.assertEqual(shown(), {plain})
+                # Installing Forge brings the title up to date in its own checkpoint.
+                act("forge_install", forge.install, cfg={"forgeHotkey": "Ctrl+F9"})
+                titled = f"{plain} | Cheats: Ctrl+F9"
+                self.assertEqual(shown(), {titled})
+                self.assertIn(
+                    "package.json",
+                    git(game, "show", "--name-only", "--format=", "HEAD"),
+                )
+                # Settings' preview and the assistant's title say the same.
+                self.assertEqual(window_title.preview(game, "Tester"), titled)
+                self.assertEqual(window_title.text(game), titled)
+                act("forge_install", forge.install, cfg={"forgeHotkey": "F10"})
+                self.assertEqual(shown(), {f"{plain} | Cheats: F10"})
+                # A Forge the game doesn't load gives no cheats key.
+                plugins = game / "js/plugins.js"
+                listed = plugins.read_text(encoding="utf-8")
+                disabled = re.sub(
+                    r'("name"\s*:\s*"Forge_MZ",\s*"status"\s*:\s*)true',
+                    r"\1false",
+                    listed,
+                )
+                self.assertNotEqual(disabled, listed)
+                plugins.write_text(disabled, encoding="utf-8")
+                self.assertIsNone(forge.hotkey(game))
+                self.assertEqual(window_title.text(game), plain)
+                act("forge_install", forge.install)
+                self.assertEqual(forge.hotkey(game), "F10")
+                act("forge_remove", lambda root: forge.uninstall(root))
+                self.assertEqual(shown(), {plain})
+                act("forge_install", forge.install)
+            # Clearing the name takes the title with its cheats key out.
+            with named(""):
+                act("export_selected", lambda root: (True, ""))
+            self.assertEqual(
+                (game / "package.json").read_bytes(),
+                (ROOT / "tests/fixtures/mz-game/package.json").read_bytes(),
+            )
+            self.assertIn(
+                "<title>魔法少女の冒険</title>",
+                (game / "index.html").read_text(encoding="utf-8"),
+            )
+            self.assertNotIn(
+                window_title.PLUGIN_NAME, plugins.read_text(encoding="utf-8")
+            )
+            self.assertEqual(forge.hotkey(game), "F10")
 
     def test_vx_ace_game_ini_takes_the_title_in_ascii(self):
         with TemporaryDirectory() as temporary:
