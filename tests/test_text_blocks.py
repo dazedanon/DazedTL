@@ -594,6 +594,27 @@ class TextBlockTests(unittest.TestCase):
                 [(0,), (1,)],
                 row,
             )
+        # A row between colour codes or ending in ： names a speaker by its
+        # shape alone, so a coloured notice stayed in Japanese the same way.
+        reading = blocks.Reading.of({})
+        for row in (
+            "\\c[20]研究所内に異形生命体が放牧されました。\\c[0]",
+            "使い方は次の通り、よく読むこと：",
+        ):
+            self.assertEqual(
+                [
+                    found.rows
+                    for found in blocks.texts([row, "※戦闘にはなりません。"], reading)
+                ],
+                [(0, 1)],
+                row,
+            )
+        for row in ("\\c[2]アリス\\c[0]", "アリス："):
+            self.assertEqual(
+                [found.rows for found in blocks.texts([row, "ねえ。"], reading)],
+                [(0,), (1,)],
+                row,
+            )
 
     def test_assistant_led_fits_a_nameplate_apart_from_its_speech(self):
         # Assistant-led's writer keeps one source over a message's rows, and
