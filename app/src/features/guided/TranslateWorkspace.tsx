@@ -13,9 +13,8 @@ import {
   countedPhase,
   fileCounts,
   filePreviewRun,
-  fileLines,
   fileWork,
-  translationFileStatus,
+  translationFileRow,
 } from "./translationView";
 import type { RequestInspectionTarget } from "./ProcessPanel";
 import { retainOtherScope } from "./selection";
@@ -208,66 +207,29 @@ export function TranslateWorkspace({
               ),
               details: (row) => {
                 const work = works.get(row.name)!;
-                const status = translationFileStatus(
+                const shown = translationFileRow(
                   state,
                   phase,
                   row.name,
-                  work.run,
                   languages.source,
+                  work,
+                  changedFiles.has(row.name),
                 );
                 const metricRun = work.changed,
                   metrics = metricRun?.process?.fileMetrics?.[row.name];
-                const lines = fileLines(state, phase, row.name, work);
                 return (
                   <>
                     <span
                       className="translation-file-lines"
-                      title={
-                        lines.running
-                          ? counted
-                            ? "Lines saved so far; the file's count returns once the run is done with it"
-                            : "Lines saved so far; the total is known when the run ends"
-                          : lines.total
-                            ? counted
-                              ? `Lines translated of the lines in this file that hold ${languages.source}`
-                              : "Lines saved of the lines the latest run prepared"
-                            : lines.counting
-                              ? "DazedTL is counting this file's lines"
-                              : lines.done
-                                ? "Lines saved before the latest run ended; it did not reach the rest of the file"
-                                : lines.total === 0
-                                  ? "Nothing to translate in this file"
-                                  : counted
-                                    ? "This file could not be read as game data"
-                                    : "Line counts appear once a run prepares this file"
-                      }
+                      title={shown.linesTitle}
                     >
-                      {lines.running || (!lines.total && lines.done)
-                        ? `${lines.done.toLocaleString()} so far`
-                        : lines.total
-                          ? `${lines.done.toLocaleString()} / ${lines.total.toLocaleString()}`
-                          : lines.counting
-                            ? "Counting…"
-                            : "-"}
+                      {shown.lines}
                     </span>
-                    {/* A file changed in the game needs reloading before
-                        new work, whatever its last run left. */}
                     <span
                       className="translation-file-status"
-                      title={
-                        changedFiles.has(row.name) && !status.pending
-                          ? "Changed in the game since its working copy was made."
-                          : status.detail || undefined
-                      }
+                      title={shown.detail || undefined}
                     >
-                      <StatusMark
-                        state={
-                          changedFiles.has(row.name) && !status.pending
-                            ? "outdated"
-                            : status.state
-                        }
-                        size={14}
-                      />
+                      <StatusMark state={shown.state} size={14} />
                     </span>
                     <span
                       className="translation-file-cost"

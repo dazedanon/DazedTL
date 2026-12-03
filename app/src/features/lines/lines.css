@@ -1,0 +1,257 @@
+/* Lines: the file list beside the open file's lines. Both panes scroll on
+   their own, so the page body only frames them. */
+.page-layout--editor .lines-body {
+  position: relative;
+  display: flex;
+  gap: var(--space-5);
+  overflow: hidden;
+  padding-block: 0;
+}
+/* Every state of the page starts on the line the panes do. */
+.page-layout--editor.lines-page .page-body {
+  padding-top: 0;
+}
+.lines-page .page-body > :is(p, .notice) {
+  margin-top: 0;
+}
+.lines-files {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  inline-size: 290px;
+  min-height: 0;
+  padding-inline-end: var(--space-4);
+  border-inline-end: 1px solid var(--color-border);
+}
+.lines-files-backdrop,
+.ui-button.lines-picker {
+  display: none;
+}
+.lines-view {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.lines-page .virtual-list {
+  padding-bottom: var(--space-6);
+}
+.lines-section,
+.lines-scene {
+  padding: var(--space-3) var(--space-2) var(--space-1);
+  color: var(--color-muted);
+  font-size: var(--font-small);
+  font-weight: var(--weight-semibold);
+}
+.lines-empty {
+  margin: var(--space-4) var(--space-2);
+}
+.lines-counting {
+  margin: 0 var(--space-2);
+  font-size: var(--font-small);
+}
+
+/* A file: its name over its map's, its lines translated, and its status as
+   the mark alone, which its tooltip names. */
+.lines-file {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 1.4em;
+  gap: var(--space-2);
+  align-items: center;
+  width: 100%;
+  min-height: var(--control-height);
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  border-bottom: 1px solid
+    color-mix(in srgb, var(--color-border) 45%, transparent);
+  border-radius: 0;
+  background: transparent;
+  font-size: var(--font-control);
+  text-align: start;
+}
+.lines-file:hover:not(:disabled) {
+  background: var(--color-control);
+}
+.lines-file[aria-current="true"] {
+  background: var(--color-accent-subtle);
+  box-shadow: inset 2px 0 var(--color-accent);
+}
+.lines-file-name {
+  min-width: 0;
+}
+.lines-file-name > small {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--color-muted);
+  font-size: var(--font-small);
+  line-height: 1.4;
+}
+.lines-file-count {
+  color: var(--color-label);
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+  white-space: nowrap;
+}
+.lines-file-state {
+  display: inline-flex;
+  justify-content: center;
+}
+
+.lines-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--control-height);
+  padding-bottom: var(--space-3);
+}
+.lines-head > h2 {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0 auto 0 0;
+  font-size: var(--font-heading);
+}
+.lines-head > h2 > .muted,
+.lines-picker > .muted {
+  flex-shrink: 0;
+  font-size: var(--font-control);
+  font-weight: var(--weight-regular);
+}
+.lines-head > .muted {
+  font-size: var(--font-control);
+  white-space: nowrap;
+}
+.lines-toolbar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding-bottom: var(--space-3);
+}
+.lines-toolbar > input {
+  flex: 1;
+}
+.lines-toolbar > .segmented-control {
+  flex: none;
+  flex-wrap: nowrap;
+}
+.lines-view > .notice {
+  margin-top: 0;
+}
+
+/* Who speaks, the game's text and its translation, in the columns their
+   heads name. */
+.lines-columns,
+.lines-line {
+  display: grid;
+  /* One width at both font sizes, so the heads sit on their columns. */
+  grid-template-columns: 5.75rem minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--space-4);
+  padding: var(--space-2);
+}
+.lines-columns {
+  flex: none;
+  overflow: hidden;
+  padding-block: var(--space-1);
+  border-bottom: 1px solid var(--color-border);
+  color: var(--color-muted);
+  font-size: var(--font-small);
+  scrollbar-gutter: stable;
+}
+.lines-line {
+  align-items: start;
+  width: 100%;
+  border: 0;
+  border-bottom: 1px solid
+    color-mix(in srgb, var(--color-border) 45%, transparent);
+  border-radius: 0;
+  background: transparent;
+  text-align: start;
+  user-select: text;
+}
+button.lines-line {
+  justify-content: stretch;
+  cursor: pointer;
+}
+button.lines-line:hover {
+  background: var(--color-control);
+}
+.lines-line[data-marked] {
+  background: var(--color-accent-subtle);
+  box-shadow: inset 2px 0 var(--color-accent);
+}
+.lines-speaker {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--color-label);
+  font-size: var(--font-small);
+  line-height: 1.7;
+}
+.lines-text {
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+/* A found file's heading opens the file. */
+.lines-found-file {
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-start;
+  gap: var(--space-2);
+  width: 100%;
+  padding: var(--space-4) var(--space-2) 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  font-weight: var(--weight-semibold);
+  text-align: start;
+}
+.lines-found-file:hover:not(:disabled) {
+  background: transparent;
+  color: var(--color-accent);
+}
+.lines-found-file > .muted {
+  font-size: var(--font-control);
+  font-weight: var(--weight-regular);
+}
+
+/* Narrow windows give the lines the width: the file's name becomes the
+   button that opens the file list over them. */
+@media (max-width: 1099px) {
+  .lines-head > .lines-title {
+    display: none;
+  }
+  .ui-button.lines-picker {
+    display: inline-flex;
+    min-width: 0;
+    margin-inline-end: auto;
+  }
+  .lines-files {
+    display: none;
+  }
+  .lines-files[data-open="true"] {
+    position: absolute;
+    z-index: 2;
+    inset-block: calc(var(--control-height) + var(--space-1)) var(--space-4);
+    inset-inline-start: var(--frame-inline);
+    display: flex;
+    inline-size: min(340px, calc(100% - 2 * var(--frame-inline)));
+    padding: var(--space-3);
+    border: 1px solid var(--color-dialog-border);
+    border-radius: var(--panel-radius);
+    background: var(--color-dialog);
+    box-shadow: var(--shadow-popover);
+  }
+  .lines-files-backdrop {
+    position: fixed;
+    z-index: 1;
+    inset: 0;
+    display: block;
+  }
+}

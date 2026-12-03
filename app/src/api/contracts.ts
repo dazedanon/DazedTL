@@ -2036,6 +2036,46 @@ export type TranslationFileExport = {
   glossary: number;
 };
 
+/** A file the Lines page lists (translation/exchange `files`): a Guided
+game's data file or another method's group, the name its game gives it,
+the heading it lists under, and its lines and how many are translated.
+A Guided file's counts are None, where the Translate task's own apply,
+and so is a group's `translated` until it is counted (LinesFiles
+`more`). */
+export type LinesFile = {
+  name: string;
+  title: string;
+  section: string;
+  lines: number | null;
+  translated: number | null;
+};
+
+export type LinesFiles = {
+  lacks: "organize" | "file" | null;
+  files: LinesFile[];
+  more: boolean;
+};
+
+/** A line as a person reads it: where it sits in words (`scene`), who
+says it or what it is (`label`), and its translation, None while it
+holds none. */
+export type LinesRow = {
+  id: string;
+  file: string;
+  scene: string;
+  label: string;
+  source: string;
+  translation: string | null;
+  translated: boolean;
+};
+
+export type LinesRows = {
+  rows: LinesRow[];
+  more: boolean;
+  next: string | null;
+  left: number;
+};
+
 export type ManualLoad = TranslationFileImport & {
   loaded: ManualFile;
 };
@@ -3534,6 +3574,7 @@ export type Screen =
   | "translation"
   | "guided"
   | "manual"
+  | "lines"
   | "compare"
   | "settings"
   | "guide";
@@ -3918,6 +3959,17 @@ export type ToolFeedbackReply = {
 export type TranslationFileRequest = {
   project_id: string;
   path: string;
+};
+
+/** One file's lines, or with no `file` those of every file, narrowed
+to the ones holding `query` and, with `untranslated`, not translated;
+`after` is the `next` of the read before, for the files it left. */
+export type LinesRequest = {
+  project_id: string;
+  file: string | null;
+  query: string;
+  untranslated: boolean;
+  after?: string | null;
 };
 
 export type TranslationFileImportRequest = {
@@ -4707,6 +4759,8 @@ export type RpcContract = {
     request: TranslationFileImportRequest;
     response: TranslationFileImport;
   };
+  project_lines_files: { request: ProjectRequest; response: LinesFiles };
+  project_lines: { request: LinesRequest; response: LinesRows };
   manual_load: { request: TranslationFileRequest; response: ManualLoad };
   manual_example: {
     request: TranslationFileRequest;

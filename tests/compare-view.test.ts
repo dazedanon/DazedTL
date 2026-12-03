@@ -31,9 +31,9 @@ import {
   runningStatus,
   runStatus,
   runStep,
-  shownKey,
   shownOperation,
 } from "../app/src/features/compare/compareView.ts";
+import { shownKey } from "../app/src/state/useShownKey.ts";
 import { changesAgainst } from "../app/src/ui/changedWords.ts";
 
 const model = (index: number, extra: Partial<CompareModel> = {}) =>

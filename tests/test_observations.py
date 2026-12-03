@@ -12,9 +12,8 @@ from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from dazedtl.compatibility import process_view
+from dazedtl.compatibility import observations, process_view
 from dazedtl.compatibility.dazedmtl import ExistingBackend
-from dazedtl.compatibility import observations
 from dazedtl.compatibility.observations import RECHECKS, RunObservations
 from dazedtl.compatibility.run_evidence import Evidence
 from dazedtl.storage import write_json

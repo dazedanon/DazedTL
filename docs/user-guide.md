@@ -205,6 +205,11 @@ On the Project page's **Export/Import** tab, **Export…** saves every line with
 **Import…** shows what a file changes, then takes its translations for the lines whose ID and source text match; the glossary only gains the terms it lacks.
 In Guided steps the translations go into your working copies, so apply them in Translate.
 
+## Lines
+
+**Lines** in the sidebar shows every line of the game's text beside its translation, file by file, with how many of each file's lines are translated.
+**Search lines…** finds a word in the open file or in **All files**, and **Not translated** shows only the lines still to translate.
+
 ## Compare models
 
 **Compare** in the sidebar translates a few lines with up to four models side by side, as a real run sends them; nothing goes into the game.

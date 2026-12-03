@@ -387,7 +387,13 @@ def translations(store, project_id, source, units, language, target, quotes=True
     results = Results(source)
     listing = results.listing()
     found = entries(store, project_id, source, listing)
-    answered = current(source, units, language, target, found, listing)
+    return _translations(results, listing, found, units, language, target, quotes)
+
+
+def _translations(results, listing, found, units, language, target, quotes):
+    """translations() of *units* from receipts read already: their *listing*
+    and, in *found*, the entries of those that may answer the units."""
+    answered = current(results.source, units, language, target, found, listing)
     value = {}
     if answered:
         reused = record(units, answered, found)
@@ -398,6 +404,79 @@ def translations(store, project_id, source, units, language, target, quotes=True
     for identity, unit in organize.unsent(left, language, target, quotes).items():
         value[identity] = unsent_line(unit["source"], target, quotes)
     return value
+
+
+class GroupTranslations:
+    """translations() for a reader that asks a group at a time and asks
+    again, as the Lines page does. A unit's translation never depends on
+    another unit's, so a group's answer is read from the receipts holding
+    its units alone and kept while those stay as they were: opening one file
+    of a game of 80,000 lines reads a few receipts, not all of them, which
+    takes ten seconds there, and a new receipt costs only the groups whose
+    lines it holds. `refresh` reads which receipts are saved now; the other
+    methods answer from that reading.
+    """
+
+    def __init__(self, store, project_id, source, units, language, target, quotes):
+        self.store, self.project_id, self.source = store, project_id, source
+        self.pair, self.quotes = (language, target), quotes
+        self.groups = {}
+        for unit in units:
+            self.groups.setdefault(unit["group"], []).append(unit)
+        self.results = Results(source)
+        self.listing, self.found, self.holders = {}, {}, {}
+        # Each group's answer with the receipts it was read from, and the
+        # groups whose answer is known to match the receipts last read.
+        self.kept, self.current = {}, set()
+
+    def refresh(self):
+        self.results = Results(self.source)
+        listing = self.results.listing()
+        if listing == self.listing:
+            return
+        self.found = entries(self.store, self.project_id, self.source, listing)
+        holders = {}
+        for fingerprint, value in self.found.items():
+            for identity in value["sources"]:
+                holders.setdefault(identity, []).append(fingerprint)
+        self.listing, self.holders, self.current = listing, holders, set()
+
+    def _receipts(self, group):
+        """The receipts holding the group's units, each with its stat
+        signature, which changes when the receipt is saved again."""
+        return {
+            fingerprint: self.listing[fingerprint][1]
+            for unit in self.groups[group]
+            for fingerprint in self.holders.get(unit["id"], ())
+        }
+
+    def known(self, group):
+        """Whether of() answers for the group without reading receipts."""
+        if group not in self.current:
+            kept = self.kept.get(group)
+            if kept is None or kept[0] != self._receipts(group):
+                return False
+            self.current.add(group)
+        return True
+
+    def of(self, group):
+        """The current translation of each of the group's units that has
+        one, by unit ID."""
+        if not self.known(group):
+            receipts = self._receipts(group)
+            self.kept[group] = (
+                receipts,
+                _translations(
+                    self.results,
+                    self.listing,
+                    {fingerprint: self.found[fingerprint] for fingerprint in receipts},
+                    self.groups[group],
+                    *self.pair,
+                    self.quotes,
+                ),
+            )
+            self.current.add(group)
+        return self.kept[group][1]
 
 
 # What a spreadsheet program writes in place of a cell it read as a broken

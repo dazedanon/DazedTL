@@ -222,6 +222,20 @@ main > p {
     text-align: center;
   }
 }
+/* A short rail tightens its entries, so every page stays reachable at the
+   smallest window: unpadded, eight entries are taller than it. */
+@media (max-width: 1099px) and (max-height: 600px) {
+  .sidebar {
+    padding-block: var(--space-2);
+  }
+  .sidebar button:not(.link-button) {
+    min-height: 44px;
+    padding-block: var(--space-1);
+  }
+  .sidebar-bottom {
+    padding-top: var(--space-2);
+  }
+}
 @media (max-width: 1000px) {
   .topbar {
     gap: var(--space-5);

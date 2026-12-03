@@ -103,6 +103,8 @@ from dazedtl.api.contracts.translation import (
     LaunchCheckReply,
     LaunchPictureFile,
     LaunchStepName,
+    LinesFiles,
+    LinesRows,
     ManualLoad,
     PhaseReply,
     PreparedHandoff,
@@ -420,6 +422,18 @@ class ToolFeedbackReply(TypedDict):
 class TranslationFileRequest(TypedDict):
     project_id: str
     path: str
+
+
+class LinesRequest(TypedDict):
+    """One file's lines, or with no `file` those of every file, narrowed
+    to the ones holding `query` and, with `untranslated`, not translated;
+    `after` is the `next` of the read before, for the files it left."""
+
+    project_id: str
+    file: str | None
+    query: str
+    untranslated: bool
+    after: NotRequired[str | None]
 
 
 class TranslationFileImportRequest(TypedDict):
@@ -1178,6 +1192,10 @@ METHODS: dict[str, Method] = {
     "project_translation_import": Method(
         TranslationFileImportRequest, TranslationFileImport
     ),
+    # The Lines page: its files, one file's lines and a search across them
+    # (translation/exchange), each asked for, never polled.
+    "project_lines_files": Method(ProjectRequest, LinesFiles, refresh=False),
+    "project_lines": Method(LinesRequest, LinesRows, refresh=False),
     "manual_load": Method(TranslationFileRequest, ManualLoad),
     "manual_example": Method(
         TranslationFileRequest, TranslationFileExport, refresh=False

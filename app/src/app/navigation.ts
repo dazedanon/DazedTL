@@ -166,6 +166,7 @@ export class Navigation {
         "translation",
         "guided",
         "manual",
+        "lines",
         "compare",
         "settings",
         "guide",
@@ -173,7 +174,9 @@ export class Navigation {
     )
       throw new Error("Choose an available screen.");
     if (
-      ["translation", "guided", "manual", "compare"].includes(screen) &&
+      ["translation", "guided", "manual", "lines", "compare"].includes(
+        screen,
+      ) &&
       !snapshot.application.project
     )
       throw new Error("Open a game project first.");

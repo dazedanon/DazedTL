@@ -277,6 +277,25 @@ export const api = {
   ) => request("guided_preview", { project_id, action, files, options }),
   execute: (project_id: string, token: string) =>
     request("guided_execute", { project_id, token }),
+  /** Every line of a game's text and its translation, read by file. */
+  lines: {
+    files: (project_id: string) =>
+      request("project_lines_files", { project_id }),
+    rows: (
+      project_id: string,
+      file: string | null,
+      query: string,
+      untranslated: boolean,
+      after: string | null = null,
+    ) =>
+      request("project_lines", {
+        project_id,
+        file,
+        query,
+        untranslated,
+        after,
+      }),
+  },
   compare: {
     state: (project_id: string) => request("compare_state", { project_id }),
     estimate: (

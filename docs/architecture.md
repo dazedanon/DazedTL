@@ -124,12 +124,17 @@ A later run reuses it line by line, never as a whole-file skip, while the source
 - Approved runs stay in History, failed and cancelled ones included.
 - Saved run status never vetoes a new translation: overlapping submitted or uncertain requests get a duplicate-charge advisory in the cost review, and automatic recovery never resends them.
 - Request rows, payloads and logs stay out of observations and browser preferences.
+- A status poll's time doesn't grow with the history: an ended run's folder reads are kept in memory while its job record stays equal, and compared with the folder on every poll while the Batch monitor watches the run, then a few runs per poll ([RunReads](../backend/dazedtl/compatibility/observations.py)).
 
 ### File status and Lines
 
 Database files and Maps & events read each file's status and Lines from the file through [file_lines](../backend/dazedtl/translation/file_lines.py), whatever runs wrote it.
 [rpgmaker_scope](../backend/dazedtl/engine/util/rpgmaker_scope.py) defines what an event file holds, and a line is left while it holds source-language text by the engine's own rule ([source_text](../backend/dazedtl/engine/util/source_text.py)), read against the value's `_original` or the game's recorded original file ([original_values](../backend/dazedtl/engine/util/original_values.py)) in the game's language pair ([languages](../backend/dazedtl/engine/util/languages.py)), or while it holds a refusal note.
 The engine probe ([engine_runtime](../tests/fixtures/engine_runtime.py)) checks that the engine sends exactly the lines this counts as left.
+
+The [Lines page](../app/src/features/lines/Lines.tsx) lists the current method's files and lines through the translation files' line sets ([exchange](../backend/dazedtl/translation/exchange.py)), a file at a time, when it shows or the observed state says they changed ([linesInputs](../app/src/features/lines/linesView.ts)): no line text enters a snapshot and nothing polls.
+A Guided file's rows are the lines this counts, and its status and count the Translate task's own ([translationFileRow](../app/src/features/guided/translationView.ts)).
+Assistant-led and Manual count their units by group from accepted results, kept per group and, on a large game, counted a few groups per read ([GroupTranslations](../backend/dazedtl/translation/unit_results.py)).
 
 ### Apply and release
 

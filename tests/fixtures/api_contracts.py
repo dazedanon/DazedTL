@@ -140,6 +140,17 @@ try:
     call("guided_output_folder", {"project_id": project_id})
     call("translation_speakers", {"project_id": project_id, "scan": False})
     call("guided_file_preview", {"project_id": project_id, "name": "Items.json"})
+    # Lines lists the game's files and reads one file's lines or a search's.
+    listed = call("project_lines_files", {"project_id": project_id})
+    assert [file["name"] for file in listed["files"]] == [
+        "Items.json",
+        "System.json",
+    ], listed
+    asked = {"project_id": project_id, "query": "", "untranslated": True}
+    found = call("project_lines", {**asked, "file": "Items.json"})
+    assert [row["source"] for row in found["rows"]] == ["薬"], found
+    found = call("project_lines", {**asked, "file": None, "query": "テスト"})
+    assert [row["file"] for row in found["rows"]] == ["System.json"], found
     call(
         "guided_preview",
         {"project_id": project_id, "action": "prepare_game", "options": {}},

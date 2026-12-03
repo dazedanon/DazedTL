@@ -654,6 +654,63 @@ export function translationFileStatus(
     notesOf(fileCounts(state, name)),
   );
 }
+/**
+ * A file's row as Translate's list and Lines both show it: its status, which
+ * reads Outdated once the game changed the file since its working copy was
+ * made, whatever its last run left, and its Lines cell with what the cell
+ * means. This is the one rule for a file row's status and count.
+ */
+export function translationFileRow(
+  state: Pick<GuidedState, "runs" | "sourceStatus" | "readiness">,
+  phase: Phase,
+  name: string,
+  source = DEFAULT_LANGUAGES.source,
+  work = fileWork(state.runs, phase, name, state.sourceStatus.retired),
+  changed = state.sourceStatus.changed.includes(name),
+): {
+  state: DisplayState;
+  detail: string;
+  lines: string;
+  linesTitle: string;
+  amounts: ReturnType<typeof fileLines>;
+} {
+  const status = translationFileStatus(state, phase, name, work.run, source);
+  const amounts = fileLines(state, phase, name, work);
+  const counted = countedPhase(phase);
+  const outdated = changed && !status.pending;
+  return {
+    state: outdated ? "outdated" : status.state,
+    detail: outdated
+      ? "Changed in the game since its working copy was made."
+      : status.detail,
+    amounts,
+    lines:
+      amounts.running || (!amounts.total && amounts.done)
+        ? `${amounts.done.toLocaleString()} so far`
+        : amounts.total
+          ? `${amounts.done.toLocaleString()} / ${amounts.total.toLocaleString()}`
+          : amounts.counting
+            ? "Counting…"
+            : "-",
+    linesTitle: amounts.running
+      ? counted
+        ? "Lines saved so far; the file's count returns once the run is done with it"
+        : "Lines saved so far; the total is known when the run ends"
+      : amounts.total
+        ? counted
+          ? `Lines translated of the lines in this file that hold ${source}`
+          : "Lines saved of the lines the latest run prepared"
+        : amounts.counting
+          ? "DazedTL is counting this file's lines"
+          : amounts.done
+            ? "Lines saved before the latest run ended; it did not reach the rest of the file"
+            : amounts.total === 0
+              ? "Nothing to translate in this file"
+              : counted
+                ? "This file could not be read as game data"
+                : "Line counts appear once a run prepares this file",
+  };
+}
 /** A file's refusal notes outside its counted lines, as fileStatus reads them. */
 const notesOf = (counted: ReturnType<typeof fileCounts>) =>
   counted === "counting" ? counted : counted?.otherNotes;

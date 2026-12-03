@@ -12,7 +12,16 @@ from dazedtl.translation.files import read_json
 METHODS = {"guided", "len", "manual", "translation"}
 # The methods a user chooses: Guided steps, Assistant-led and Manual.
 CHOSEN = METHODS - {"translation"}
-SCREENS = {"project", "translation", "guided", "manual", "compare", "settings", "guide"}
+SCREENS = {
+    "project",
+    "translation",
+    "guided",
+    "manual",
+    "lines",
+    "compare",
+    "settings",
+    "guide",
+}
 SCHEMA_VERSION = 6
 # What the engine detection names a folder it recognizes no game in
 # (TranslationEngine.detect).
@@ -276,7 +285,7 @@ class Projects:
         if screen not in SCREENS:
             raise ValueError("That page is not available.")
         if (
-            screen in {"translation", "guided", "manual", "compare"}
+            screen in {"translation", "guided", "manual", "lines", "compare"}
             and not self.current
         ):
             raise ValueError("Open a game project first.")

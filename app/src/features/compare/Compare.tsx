@@ -11,6 +11,7 @@ import { useApplication } from "../../app/ApplicationProvider";
 import { useOnChange } from "../../state/useOnChange";
 import type { Observer } from "../../state/useAction";
 import { useRead } from "../../state/useRead";
+import { useShownKey } from "../../state/useShownKey";
 import { unavailableReason } from "../../ui/displayText";
 import { Message } from "../../ui/Feedback";
 import { Notice } from "../../ui/Notice";
@@ -28,7 +29,6 @@ import {
   compareOperations,
   Rereads,
   runningComparison,
-  shownKey,
   type RunningComparison,
 } from "./compareView";
 import type { ChosenModel } from "./ModelChoice";
@@ -54,14 +54,6 @@ export type CompareContext = {
    * has read them again. */
   observer: Observer;
 };
-
-/** `key` while the page shows; hidden, the last key it read under. */
-function useShownKey(shown: boolean, key: string) {
-  const [last, setLast] = useState<string | null>(null);
-  const next = shownKey(shown, key, last);
-  if (next !== last) setLast(next);
-  return next;
-}
 
 /**
  * Compare models: a few of this game's lines translated by one to four

@@ -10,7 +10,14 @@ from dazedtl.api.contracts.settings import SourceLanguage
 from dazedtl.api.contracts.translation import TranslationState
 
 type Screen = Literal[
-    "project", "translation", "guided", "manual", "compare", "settings", "guide"
+    "project",
+    "translation",
+    "guided",
+    "manual",
+    "lines",
+    "compare",
+    "settings",
+    "guide",
 ]
 type TranslationMethod = Literal["guided", "len", "manual"]
 

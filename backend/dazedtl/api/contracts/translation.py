@@ -520,6 +520,56 @@ class TranslationFileExport(TypedDict):
     glossary: int
 
 
+class LinesFile(TypedDict):
+    """A file the Lines page lists (translation/exchange `files`): a Guided
+    game's data file or another method's group, the name its game gives it,
+    the heading it lists under, and its lines and how many are translated.
+    A Guided file's counts are None, where the Translate task's own apply,
+    and so is a group's `translated` until it is counted (LinesFiles
+    `more`)."""
+
+    name: str
+    title: str
+    section: str
+    lines: int | None
+    translated: int | None
+
+
+class LinesFiles(TypedDict):
+    # What the method still needs before it has lines: its text organized,
+    # or its text file loaded.
+    lacks: Literal["organize", "file"] | None
+    files: list[LinesFile]
+    # Whether some files' translated lines are still to count, which the
+    # next read goes on with.
+    more: bool
+
+
+class LinesRow(TypedDict):
+    """A line as a person reads it: where it sits in words (`scene`), who
+    says it or what it is (`label`), and its translation, None while it
+    holds none."""
+
+    id: str
+    file: str
+    scene: str
+    label: str
+    source: str
+    translation: str | None
+    translated: bool
+
+
+class LinesRows(TypedDict):
+    rows: list[LinesRow]
+    # A search found more lines than it lists.
+    more: bool
+    # What the next read passes as `after` for the `left` files this one
+    # didn't reach, on a game too large to search in one read; None once
+    # all are read.
+    next: str | None
+    left: int
+
+
 class ManualLoad(TranslationFileImport):
     loaded: ManualFile
 
