@@ -67,12 +67,13 @@ LEFT_ROWS = "event-left-rows-v7"
 # Each left-rows policy a saved run may hold, by the engine level it enables:
 # v7 reads a row only its shape marks as a speaker, a short row before
 # speech with First-line names on, a row between colour codes or one ending
-# in ：, as one only when it doesn't read as text (engine util/speakers
-# `inferred_name`), as a translation file lists it, so narration before a
-# quote, a question before its note, such as お風呂で体の汚れを落としますか？,
-# or a coloured notice is sent as text, where v6 sent it to the speaker step,
-# which never collects it, and a Batch kept it in Japanese, Needs review with
-# nothing for Translate to send;
+# in ：, as one only when the speaker step can resolve it (engine
+# util/speakers `inferred_name`), as a translation file lists it, so
+# narration before a quote, a question before its note, such as
+# お風呂で体の汚れを落としますか？, a coloured notice or a name such as スライム？
+# is sent as text, where v6 sent it to the speaker step, which never
+# collects it, and a Batch kept it in Japanese, Needs review with nothing for
+# Translate to send;
 # v6 reads every text of a message or scrolling text, its rows, its source,
 # its speakers and whether it is sent, its skip check's included, from the
 # one split a translation file lists them by (engine util/rpgmaker_blocks

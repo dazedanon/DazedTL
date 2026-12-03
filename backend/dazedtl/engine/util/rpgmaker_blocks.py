@@ -890,7 +890,7 @@ class Reading:
     speaker, or None for every one). *named* decides which short rows before
     speech name their speaker, after any other form, and *marked* which rows
     only colour codes around them or a ： after them mark as a name, each None
-    for every one: by default every one but a row that reads as text
+    for every one: by default only a row the speaker step can resolve
     (util/speakers `inferred_name`), as a run from event-left-rows-v7
     reads them."""
 

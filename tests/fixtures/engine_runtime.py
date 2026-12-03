@@ -1811,7 +1811,8 @@ try:
             # before a quote included. The speaker step never collects such a
             # row and a Batch keeps it as it is, so it stayed in Japanese and
             # Translate found nothing to send. Under v7 a short row is read as
-            # a speaker only when it reads as a name, as the export lists it.
+            # a speaker only when the speaker step can resolve it, as the
+            # export lists it.
             v6 = {**letters, "leftRows": "event-left-rows-v6"}
             question = "お風呂で体の汚れを落としますか？"
             note = "（体の精液がすべて洗い流されます）"
@@ -1860,7 +1861,8 @@ try:
                 )
             # A notice between colour codes was read as a coloured nameplate
             # whatever First-line names says, and stayed in Japanese the same
-            # way. Under v7 it is read as one only when it reads as a name.
+            # way. Under v7 it is read as one only when the speaker step can
+            # resolve it.
             notice = "\\c[20]研究所内に異形生命体が放牧されました。\\c[0]"
             battle = "※戦闘にはなりません。"
             coloured = [

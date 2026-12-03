@@ -3667,10 +3667,11 @@ CODE_NAMEPLATES = False
 # (`_keep_block_sources`); below it the run reads them as each level above
 # says, its bugs included. From level 7 a row only its shape marks as a
 # speaker, a short row before speech with First-line names on, a row between
-# colour codes or one ending in ：, is read as one only when it doesn't read
-# as text (`_reading`), so narration before a quote, a question before its
-# note or a coloured notice is sent, where a run before it sent such a row to
-# the speaker step, which never collects it, and a Batch kept it in Japanese.
+# colour codes or one ending in ：, is read as one only when the speaker step
+# can resolve it (`_reading`), so narration before a quote, a question before
+# its note, a coloured notice or a name such as スライム？ is sent as text,
+# where a run before it sent such a row to the speaker step, which never
+# collects it, and a Batch kept it in Japanese.
 # Frozen per run (settings/preferences LEFT_ROWS_LEVELS): older runs send
 # that first row's source alone and write its translation over those rows
 # too, and record none.
@@ -3791,9 +3792,9 @@ def _reading():
     and scrolling text's texts (util/rpgmaker_blocks `Reading`): its speaker
     and skip settings with the nameplate reading of its frozen policy, as
     `_message_speakers` reads a row; from level 7 a short row before speech,
-    a coloured row and a row ending in ： name a speaker only when they don't
-    read as text (util/speakers `inferred_name`), as the export reads
-    them."""
+    a coloured row and a row ending in ： name a speaker only when the
+    speaker step can resolve them (util/speakers `inferred_name`), as the
+    export reads them."""
     reads_as_name = inferred_name if LEFT_ROWS >= 7 else None
     return rpgmaker_blocks.Reading(
         first_line=FIRSTLINESPEAKERS is True,

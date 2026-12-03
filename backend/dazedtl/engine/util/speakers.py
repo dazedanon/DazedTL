@@ -184,8 +184,6 @@ def inline_speaker(text: str, form: str = ANY) -> InlineSpeaker | None:
 
 # Codes such as \c[1], \n[2], \F[tt07], \F1[hana] or \FF[\w[3]].
 MARKUP_RE = re.compile(rf"[\\]+{_CODE_NAME}\[(?:[^\[\]]|\[[^\]]*\])*\]")
-# Codes without a bracket, such as \{ (text size) or \. (wait).
-_BARE_CODE_RE = re.compile(r"[\\]+[{}<>|.!^$]")
 # Actor and variable codes that are the speaker, such as \n[1] or \v[7].
 _VARIABLE_NAME_RE = re.compile(r"[\\]+[nNvV]\[\d+\]")
 
@@ -254,17 +252,16 @@ def plausible_speaker(name: str) -> bool:
 def inferred_name(row: str) -> bool:
     """Whether *row*, which only its shape marks as a speaker, names one: a
     short row before speech with First-line names on (FIRSTLINESPEAKERS), a
-    row between colour codes or one ending in ：. Any row names one but a
-    row that reads as text, such as narration before a quote, a question
-    before its note, like 街から出ますか？, or a coloured notice, which the
-    speaker step never collects. A row of codes alone, such as \\N[2], or
-    holding no source text, such as ？？？, names one; so does a name an
-    uncertain speaker's ？ follows, such as スライム？; any other must read
-    as a name (`plausible_speaker`), its codes, \\{ included, aside."""
-    clean = _BARE_CODE_RE.sub("", MARKUP_RE.sub("", str(row or ""))).strip()
-    if not holds_source(clean):
-        return True
-    return not re.search(r"か[？?]$", clean) and plausible_speaker(clean.rstrip("？?"))
+    row between colour codes or one ending in ：. It does only when the
+    speaker step can resolve it: a name holding no source text, such as
+    \\N[2] or ？？？, which it keeps as it is, or one its scan collects
+    (`plausible_speaker`), which a Batch translates. Any other row is text,
+    since a Batch keeps a name its scan never collects in Japanese: a
+    question before its note, narration before a quote, a coloured notice,
+    but also スライム？ or \\{\\{ニーナ, which a text with its speech
+    translates."""
+    shown = display_name(row)
+    return not holds_source(shown) or plausible_speaker(shown)
 
 
 def standalone_speaker(name: str, holds: Callable[[str], bool] = holds_source) -> bool:
