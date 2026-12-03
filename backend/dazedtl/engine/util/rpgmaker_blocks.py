@@ -51,6 +51,7 @@ from util import target_text
 from util.speakers import (
     MessageSpeakers,
     display_name,
+    inferred_name,
     message_speakers,
     plausible_speaker,
     standalone_speaker,
@@ -886,21 +887,25 @@ class Reading:
     reading of nameplates (util/speakers `message_speakers`): by default the
     newest, which a run's frozen CODE_NAMEPLATES and SPEAKER_CONTEXT set
     (*code_nameplates*, and *standalone* deciding which [Name] rows name a
-    speaker, or None for every one). *named* reads a short row before speech
-    as its speaker only when it reads as a name (util/speakers
-    `plausible_speaker`)."""
+    speaker, or None for every one). *named* decides which short rows before
+    speech name their speaker, after any other form, and *marked* which rows
+    only colour codes around them or a ： after them mark as a name, each None
+    for every one: by default only a row the speaker step can resolve
+    (util/speakers `inferred_name`), as a run from event-left-rows-v7
+    reads them."""
 
     first_line: bool = False
     inline: bool = False
     skip_translated: bool = True
-    named: bool = False
+    named: Callable[[str], bool] | None = inferred_name
     code_nameplates: bool = True
     standalone: Callable[[str], bool] | None = standalone_speaker
+    marked: Callable[[str], bool] | None = inferred_name
 
     @classmethod
     def of(cls, options: dict | None) -> Reading:
-        """The reading of a project's MV/MZ engine *options*, each left out
-        at the engine's default."""
+        """The newest reading of a project's MV/MZ engine *options*, each
+        left out at the engine's default."""
         options = options or {}
         return cls(
             bool(options.get("FIRSTLINESPEAKERS", False)),
@@ -919,15 +924,16 @@ class Reading:
                 inline=self.inline,
                 code_nameplates=self.code_nameplates,
                 standalone=self.standalone,
+                marked=self.marked,
             )
 
-        if not self.named:
+        if self.named is None:
             return read(self.first_line)
         # A short row before speech is read last, when no other form is.
         found = read(False)
         if found is None and self.first_line:
             found = read(True)
-            if found is not None and not plausible_speaker(found.names[0]):
+            if found is not None and not self.named(found.names[0]):
                 return None
         return found
 
@@ -939,8 +945,13 @@ class Reading:
 # The reading of text no engine settings read, such as Assistant-led's and
 # Text QA's: a speaker in any form the engine reads, a short row before speech
 # that reads as a name included, is a text of its own, as the game's rows lay
-# it out.
-EVERY_SPEAKER = Reading(first_line=True, inline=True, named=True)
+# it out. Read in every game, whatever its settings, a short row there must
+# read as a name to the speaker step too (util/speakers `plausible_speaker`),
+# and every coloured row or row ending in ： names one, as it did before
+# event-left-rows-v7.
+EVERY_SPEAKER = Reading(
+    first_line=True, inline=True, named=plausible_speaker, marked=None
+)
 
 
 class Text(NamedTuple):

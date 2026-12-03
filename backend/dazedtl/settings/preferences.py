@@ -63,8 +63,17 @@ CODE_NAMEPLATES = "event-code-nameplates-v1"
 # was refused. Those rows are sent and written as texts of their own. A run
 # frozen without it sends the first row's source alone for them and writes
 # its translation over them all, emptying them, as it did when approved.
-LEFT_ROWS = "event-left-rows-v6"
+LEFT_ROWS = "event-left-rows-v7"
 # Each left-rows policy a saved run may hold, by the engine level it enables:
+# v7 reads a row only its shape marks as a speaker, a short row before
+# speech with First-line names on, a row between colour codes or one ending
+# in ：, as one only when the speaker step can resolve it (engine
+# util/speakers `inferred_name`), as a translation file lists it, so
+# narration before a quote, a question before its note, such as
+# お風呂で体の汚れを落としますか？, a coloured notice or a name such as スライム？
+# is sent as text, where v6 sent it to the speaker step, which never
+# collects it, and a Batch kept it in Japanese, Needs review with nothing for
+# Translate to send;
 # v6 reads every text of a message or scrolling text, its rows, its source,
 # its speakers and whether it is sent, its skip check's included, from the
 # one split a translation file lists them by (engine util/rpgmaker_blocks
@@ -108,7 +117,8 @@ LEFT_ROWS_LEVELS = {
     "event-left-rows-v3": 3,
     "event-left-rows-v4": 4,
     "event-left-rows-v5": 5,
-    LEFT_ROWS: 6,
+    "event-left-rows-v6": 6,
+    LEFT_ROWS: 7,
 }
 # Small RPG Maker event pages of one file share a request, each page labelled,
 # because each request otherwise repeats the full system prompt: a 970-map

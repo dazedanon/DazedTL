@@ -249,6 +249,21 @@ def plausible_speaker(name: str) -> bool:
     return True
 
 
+def inferred_name(row: str) -> bool:
+    """Whether *row*, which only its shape marks as a speaker, names one: a
+    short row before speech with First-line names on (FIRSTLINESPEAKERS), a
+    row between colour codes or one ending in ：. It does only when the
+    speaker step can resolve it: a name holding no source text, such as
+    \\N[2] or ？？？, which it keeps as it is, or one its scan collects
+    (`plausible_speaker`), which a Batch translates. Any other row is text,
+    since a Batch keeps a name its scan never collects in Japanese: a
+    question before its note, narration before a quote, a coloured notice,
+    but also スライム？ or \\{\\{ニーナ, which a text with its speech
+    translates."""
+    shown = display_name(row)
+    return not holds_source(shown) or plausible_speaker(shown)
+
+
 def standalone_speaker(name: str, holds: Callable[[str], bool] = holds_source) -> bool:
     """Whether a [Name] row names a speaker, *holds* saying whether text
     holds source text.
@@ -307,6 +322,7 @@ def message_speakers(
     inline: bool,
     code_nameplates: bool,
     standalone: Callable[[str], bool] | None,
+    marked: Callable[[str], bool] | None = None,
 ) -> MessageSpeakers | None:
     """The speakers *line*, the first row of a message or of scrolling text,
     names as the MV/MZ parser reads them, or None. *following* is the next
@@ -315,8 +331,10 @@ def message_speakers(
     reads a short row before speech as its speaker (FIRSTLINESPEAKERS) and
     *inline* a name in front of the speech (INLINE401SPEAKERS).
     *code_nameplates* reads a Name\\m[N]\\z[N] row as a nameplate only when
-    a name comes before the codes, and *standalone*, when given, decides
-    which [Name] rows name a speaker; the run's policy sets both."""
+    a name comes before the codes, *standalone*, when given, decides which
+    [Name] rows name a speaker, and *marked*, when given, which rows only
+    their shape marks as a name, colour codes around them or a ： after
+    them; the run's policy sets them."""
     names: list[str] = []
     found_inline = None
     match = _CODE_NAMEPLATE.search(line)
@@ -331,10 +349,11 @@ def message_speakers(
             names = [bracketed.group(1).strip()]
         elif re.match(r"^\s*【", line) and _BRACKETS_END.search(line):
             names = [name.strip() for name in re.findall(r"【(.*?)】", line)]
-    if not names:
-        names = COLOURED_NAME_RE.findall(line)
-    if not names:
-        names = _COLON_NAME.findall(line)
+    for shape in (COLOURED_NAME_RE, _COLON_NAME):
+        if not names:
+            names = [
+                name for name in shape.findall(line) if marked is None or marked(name)
+            ]
     if not names:
         row = _BRACKETED_ROW.match(line)
         if row and (standalone is None or standalone(row.group(1))):

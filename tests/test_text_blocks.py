@@ -568,6 +568,58 @@ class TextBlockTests(unittest.TestCase):
             "華",
         )
 
+    def test_inferred_names_read_a_row_of_text_as_text(self):
+        # With First-line names on, a question before its note or narration
+        # before a quote was read as a speaker the speaker step never
+        # collects, so it stayed in Japanese with nothing for Translate to
+        # send. So did a name the scan never collects, such as スライム？ or
+        # はるか？, which is now translated with its speech. Names holding no
+        # Japanese stay names: a check that took plausible_speaker alone
+        # dropped 872 \N[2] rows of one game.
+        reading = blocks.Reading.of({"FIRSTLINESPEAKERS": True})
+        for row in (
+            "お風呂で体の汚れを落としますか？",
+            "肝心の異形生命体はというと、長年目を付けていた好みのメスが",
+            "スライム？",
+            "はるか？",
+            "\\{\\{ニーナ",
+        ):
+            self.assertEqual(
+                [
+                    found.rows
+                    for found in blocks.texts([row, "（全部流れます）"], reading)
+                ],
+                [(0, 1)],
+                row,
+            )
+        for row in ("アリス", "アリス\\F[tt07]", "\\N[2]", "？？？", "\\F1[un]"):
+            self.assertEqual(
+                [found.rows for found in blocks.texts([row, "「ねえ」"], reading)],
+                [(0,), (1,)],
+                row,
+            )
+        # A row between colour codes or ending in ： names a speaker by its
+        # shape alone, so a coloured notice stayed in Japanese the same way.
+        reading = blocks.Reading.of({})
+        for row in (
+            "\\c[20]研究所内に異形生命体が放牧されました。\\c[0]",
+            "使い方は次の通り、よく読むこと：",
+        ):
+            self.assertEqual(
+                [
+                    found.rows
+                    for found in blocks.texts([row, "※戦闘にはなりません。"], reading)
+                ],
+                [(0, 1)],
+                row,
+            )
+        for row in ("\\c[2]アリス\\c[0]", "アリス："):
+            self.assertEqual(
+                [found.rows for found in blocks.texts([row, "ねえ。"], reading)],
+                [(0,), (1,)],
+                row,
+            )
+
     def test_assistant_led_fits_a_nameplate_apart_from_its_speech(self):
         # Assistant-led's writer keeps one source over a message's rows, and
         # fitting it as one text wrapped the name row into the speech.
