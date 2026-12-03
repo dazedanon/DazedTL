@@ -52,9 +52,13 @@ function listProcesses() {
             "-Command",
             'Get-CimInstance Win32_Process | ForEach-Object { "$($_.ProcessId) $($_.ParentProcessId) $($_.CommandLine)" }',
           ],
-          { encoding: "utf8", windowsHide: true },
+          { encoding: "utf8", windowsHide: true, maxBuffer: Infinity },
         )
-      : spawnSync("ps", ["-eo", "pid=,ppid=,args="], { encoding: "utf8" });
+      : // Agent shells' long command lines can pass the default 1 MB.
+        spawnSync("ps", ["-eo", "pid=,ppid=,args="], {
+          encoding: "utf8",
+          maxBuffer: Infinity,
+        });
   if (listed.status !== 0) throw new Error("The process list is unreadable.");
   return listed.stdout.split(/\r?\n/).flatMap((row) => {
     const match = /^\s*(\d+)\s+(\d+)\s?(.*)$/.exec(row);
