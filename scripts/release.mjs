@@ -1,6 +1,7 @@
-// Publishes a DazedTL release from the dev branch: runs the release check
-// (release-check.mjs), signs a manifest of every file, tags it, pushes it with
-// dev to every mirror and reads each mirror back (publish). A stable release
+// Publishes a DazedTL release from the dev branch: prints the commits and
+// notes it ships (shipping), runs the release check (release-check.mjs), signs
+// a manifest of every file, tags it, pushes it with dev to every mirror and
+// reads each mirror back (publish). A stable release
 // fast-forwards main to dev and commits there, once CI's full run on Windows
 // has passed for that commit on GitHub (requireCI), files release/notes.md
 // under its version in CHANGELOG.md and publishes them as the tag's GitHub
@@ -653,6 +654,42 @@ function requireHead(
   );
 }
 
+/**
+ * The phase line that opens a release: the commits since the last stable
+ * release `head` contains and the pending notes it ships, so whoever runs it
+ * sees what ships now, not what was pending when the user said yes. On
+ * 2026-12-02 a yes to ship one fix came six hours later and shipped three.
+ * @param {import("./land-lock.mjs").Git} gitAt
+ * @param {string} version
+ * @param {string} head
+ * @param {import("./changelog.mjs").Section[]} notes
+ */
+export function shipping(gitAt, version, head, notes) {
+  const run = (/** @type {string[]} */ args) => {
+    const result = gitAt(args);
+    if (result.status !== 0)
+      throw new Error(result.stderr.trim() || `git ${args[0]} failed.`);
+    return result.stdout.trim();
+  };
+  const previous = run(["tag", "--list", "v*", "--merged", head])
+    .split("\n")
+    .map((tag) => tag.slice(1))
+    .filter((tag) => isVersion(tag) && !tag.includes("-"))
+    .sort(compare)
+    .at(-1);
+  const at = head.slice(0, 8);
+  const count = Number(
+    run(["rev-list", "--count", previous ? `v${previous}..${head}` : head]),
+  );
+  const commits = `${count} commit${count === 1 ? "" : "s"}`;
+  const since = previous
+    ? `${commits} since v${previous} (v${previous}..${at})`
+    : `${commits}, the first release`;
+  return notes.length
+    ? `Releasing ${version} from dev at ${at}, ${since}, with these notes:\n${formatSections(notes).trimEnd()}`
+    : `Releasing ${version} from dev at ${at}, ${since}, with no notes.`;
+}
+
 async function release(version, push, approved) {
   if (!isVersion(version))
     throw new Error(
@@ -682,7 +719,7 @@ async function release(version, push, approved) {
 
   // main moves to exactly the commit the release check and CI passed.
   const checked = git("rev-parse", "HEAD");
-  console.log(`Releasing ${version} from dev at ${checked.slice(0, 8)}.`);
+  console.log(shipping(gitIn(root), version, checked, notes));
   await releaseCheck();
   // The lock can be taken over while the check runs longer than it lasts.
   const head = git("rev-parse", "HEAD");

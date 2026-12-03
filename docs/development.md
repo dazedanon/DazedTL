@@ -170,7 +170,7 @@ A fix you found in a game but didn't code can go through the guide's [Share a fi
 
 ### Landing
 
-`node scripts/land.mjs --review <file.json>` lands a finished branch on `dev` from the worktree it was made in, as [AGENTS.md](../AGENTS.md) says: it formats the branch, merges `dev` into it, runs the tests and build checks, fast-forwards the main checkout's `dev` and pushes it to every mirror.
+`node scripts/land.mjs --review <file.json>` lands a finished branch on `dev` from its worktree ([AGENTS.md](../AGENTS.md)): it formats the branch, merges `dev` into it, runs the tests and build checks, fast-forwards the main checkout's `dev` and pushes it to every mirror.
 One landing runs at a time, under a lock that a release also holds.
 
 - A branch that [evaluationDue](../scripts/land-lock.mjs) or its author marks lands only once a fresh evaluator passes it, as dazedtl-land's Evaluate step says; any other branch lands on its checks and the author's checked criteria.
@@ -191,8 +191,8 @@ It never waits without a limit; [land.mjs's header](../scripts/land.mjs) lists i
 
 ### Releasing
 
-A session that judges landed user-visible work ready asks the user whether to release, and releases only on their yes.
-No review pass or real-game check follows: the release check and CI's full run install it and translate a game, fresh and as an update, on Linux and Windows.
+A session that judges landed user-visible work ready asks the user whether to release, quoting the pending [notes](#release-notes), and releases only on their yes, rereading them right before release.mjs and asking again if they changed.
+No review pass or real-game check follows: the release check and CI's full run install and translate a game, fresh and as an update, on Linux and Windows.
 A release whose notes hold only fixes is a patch, such as `2.0.1`; any other is a minor release.
 
 From the main checkout's clean `dev`, outside a sandbox:
@@ -201,7 +201,7 @@ From the main checkout's clean `dev`, outside a sandbox:
 node scripts/release.mjs 2.0.1
 ```
 
-It runs the [release check](#ci), then [CI](#ci)'s full run on Windows for that commit unless one already ran, rerunning failed jobs once; fast-forwards `main`, files the [release notes](#release-notes), signs a manifest of every file, tags `v2.0.1` and moves `dev` there; pushes `main`, `dev` and the tag to every mirror and reads each back; and publishes the notes as the tag's GitHub Release.
+It prints the notes and commits it ships, runs the [release check](#ci), then [CI](#ci)'s full run on Windows for that commit unless one already ran, rerunning failed jobs once; fast-forwards `main`, files the [release notes](#release-notes), signs a manifest, tags `v2.0.1` and moves `dev` there; pushes `main`, `dev` and the tag to every mirror and reads each back; and publishes the notes as the tag's GitHub Release.
 Once tagged, `node scripts/release.mjs publish 2.0.1` finishes a release a mirror or GitHub stopped.
 A prerelease such as `2.1.0-beta.1` is tagged on `dev` for the Beta channel without CI, and `--local` stops before pushing.
 

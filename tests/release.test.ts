@@ -10,6 +10,7 @@ import {
   publishRelease,
   pushMirrors,
   requireCI,
+  shipping,
 } from "../scripts/release.mjs";
 
 const changelog = `# Changelog
@@ -143,6 +144,59 @@ test("a release given --head refuses once locked if a landing moved dev past it,
   await lockedRelease(git, dir, landed.toUpperCase(), ship);
   await lockedRelease(git, dir, undefined, ship);
   assert.deepEqual(shipped, [landed, undefined]);
+});
+
+test("a release opens by naming the commits since the last stable release it contains and the notes it ships", (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dazedtl-release-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const git = gitIn(dir);
+  const run = (...args: string[]) => {
+    const result = git(args);
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout.trim();
+  };
+  run("init", "-q", "-b", "dev");
+  const commit = (message: string) => {
+    run(
+      ...["-c", "user.name=t", "-c", "user.email=t@t"],
+      ...["-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null"],
+      ...["commit", "-q", "--allow-empty", "-m", message],
+    );
+    return run("rev-parse", "HEAD");
+  };
+  const first = commit("first");
+  assert.equal(
+    shipping(git, "2.0.0", first, []),
+    `Releasing 2.0.0 from dev at ${first.slice(0, 8)}, 1 commit, the first release, with no notes.`,
+  );
+  run("tag", "v2.0.0");
+  commit("fix");
+  run("tag", "v2.0.1-beta.1");
+  // A newer release dev never held is not where dev's commits start.
+  run("switch", "-q", "-c", "side");
+  commit("side");
+  run("tag", "v2.0.5");
+  run("switch", "-q", "dev");
+  const head = commit("feature");
+  const notes = [
+    { kind: "Added", items: ["**Progress:** a new view."] },
+    { kind: "Fixed", items: ["**Set up:** a fix.", "**Batch:** another."] },
+  ];
+  const at = head.slice(0, 8);
+  assert.equal(
+    shipping(git, "2.1.0", head, notes),
+    [
+      `Releasing 2.1.0 from dev at ${at}, 2 commits since v2.0.0 (v2.0.0..${at}), with these notes:`,
+      "### Added",
+      "",
+      "- **Progress:** a new view.",
+      "",
+      "### Fixed",
+      "",
+      "- **Set up:** a fix.",
+      "- **Batch:** another.",
+    ].join("\n"),
+  );
 });
 
 test("a release pushes main, dev and its tag to every mirror and reads each back, naming a mirror that refused or could not be reached", async (t) => {
