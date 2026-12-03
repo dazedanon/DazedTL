@@ -75,6 +75,7 @@ from .helper_command import (
 )
 from .jobs import (
     IN_FLIGHT,
+    REVIEWED,
     Jobs,
     declined_message,
     finished_message,
@@ -3039,7 +3040,7 @@ If you won't translate a request, skip it and go on; it stays declined. Use the 
             raise ValueError("Choose the exact unresolved Live request.")
         job["states"][batch_id] = {
             "state": "failed",
-            "message": "Uncertain outcome reviewed. A new remaining-work quote is required before another attempt.",
+            "message": REVIEWED,
         }
         # The quote that message asks for takes the rest too (owed).
         withdraw(job, "Not sent: a new remaining-work quote sends it.")

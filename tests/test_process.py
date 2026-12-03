@@ -1821,10 +1821,12 @@ class ProcessTests(unittest.TestCase):
         files = [["Map001.json"], ["Map002.json", "Map003.json"], ["Map004.json"]]
         with TemporaryDirectory() as temporary:
 
-            def collect(root, mode, plan=None):
-                evidence = Evidence(root, mode, plan)
+            def collect(root, mode, plan=None, line_names=True):
+                evidence = Evidence(root, mode, plan, line_names=line_names)
 
-                def native_ai(text, history, config, filename, line_files=None):
+                def native_ai(
+                    text, history, config, filename, line_files=None, line_places=None
+                ):
                     # The translator names the lines each request sends.
                     for start in range(0, len(text), 2):
                         lines = text[start : start + 2]
@@ -1864,7 +1866,12 @@ class ProcessTests(unittest.TestCase):
                 evidence.install(translation)
                 config = SimpleNamespace(batchSize=2)
                 translation.translateAI(
-                    names, [], config, "Map001.json", line_files=files
+                    names,
+                    [],
+                    config,
+                    "Map001.json",
+                    line_files=files,
+                    line_places=["/displayName"] * len(names),
                 )
                 return evidence, translation._batch_queue_pending
 
@@ -1877,6 +1884,33 @@ class ProcessTests(unittest.TestCase):
                     for entry in queued.values()
                 ],
                 [("Map001.json", files[:2]), ("Map001.json", files[2:])],
+            )
+            # A run frozen with the line-names policy records each line's
+            # place in every map it names, beside requests an older run
+            # queues the same.
+            place = "/displayName"
+            self.assertEqual(
+                [entry["dazedtl_lines"] for entry in queued.values()],
+                [
+                    {
+                        "Map001.json": [[place, False]],
+                        "Map002.json": [[False, place]],
+                        "Map003.json": [[False, place]],
+                    },
+                    {"Map004.json": [[place]]},
+                ],
+            )
+            _, older = collect(Path(temporary) / "older", "batch", line_names=False)
+            self.assertEqual(
+                older,
+                {
+                    key: {
+                        name: value
+                        for name, value in entry.items()
+                        if name != "dazedtl_lines"
+                    }
+                    for key, entry in queued.items()
+                },
             )
             write_json(root / "log/batch_requests.json", queued)
             results = {key: {"text": key} for key in queued}
@@ -1942,6 +1976,20 @@ class ProcessTests(unittest.TestCase):
             self.assertEqual(
                 process_view.summary(root, job, view)["validationIssues"],
                 [{"file": "Map004.json", "rejected": 1}],
+            )
+            # Lines reads which line the ended Batch left, and why.
+            self.assertEqual(
+                view["lines"],
+                {
+                    "names": {},
+                    "files": {
+                        "Map004.json": {
+                            "places": {place: ["unkept", ""]},
+                            "texts": {},
+                            "whole": [],
+                        }
+                    },
+                },
             )
             # An estimate finds each map's text, and a reused name leaves the
             # rest in one request that keeps their maps.
@@ -2438,6 +2486,17 @@ class ProcessTests(unittest.TestCase):
             self.assertIn('"field": "name"', emitted[0][1])
             self.assertEqual(
                 {tuple(row[3]["glossary_names"]) for row in emitted}, {("ミカ",)}
+            )
+            # A grouped request names each line's place in the file, for the
+            # run's line record, from the fields its saved calls hold.
+            self.assertEqual(
+                [place for row in emitted for place in row[3]["line_places"]],
+                [
+                    f"/{index}/{field}"
+                    for row in emitted
+                    for value in row[0]
+                    for index, field in re.findall(r"^項目(\d+)_([a-z]+\d?)", value)
+                ],
             )
             for before, after in zip(data[1:], actual[1:]):
                 self.assertEqual(after["id"], before["id"])

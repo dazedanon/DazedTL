@@ -1,6 +1,7 @@
 """Transport-independent acceptance, submission journaling, and safe resume."""
 
 import os
+import re
 import time
 from contextlib import nullcontext
 from functools import partial
@@ -86,14 +87,50 @@ def askers(requests):
     return found
 
 
+# The message of a request never sent because the request whose payload it
+# asks got no translation (Runner.save), around that request's ID.
+_ASKS = ("Not sent: it asks what ", " asks, which got no translation.")
+
+
+def asked(row):
+    """The ID of the request whose payload a request's saved state *row*
+    says it asked and so was never sent, or None."""
+    message = row.get("message") or ""
+    if row["state"] == "failed" and message.startswith(_ASKS[0]):
+        return message[len(_ASKS[0]) :].removesuffix(_ASKS[1])
+    return None
+
+
+_KEPT = "Kept in the original text, as no usable translation: "
+
+
 def kept_message(failing):
     """The note of an accepted request whose failing lines kept their source
     text (results.kept), naming each and why; empty when none did."""
     if not failing:
         return ""
-    return "Kept in the original text, as no usable translation: " + "; ".join(
+    return _KEPT + "; ".join(
         f"{identity} ({reason})" for identity, reason in failing.items()
     )
+
+
+def kept_lines(message, identities):
+    """kept_message's failing lines back from a saved request's *message*,
+    for the request's unit *identities*: each one it names, with why."""
+    if not message.startswith(_KEPT):
+        return {}
+    body = message[len(_KEPT) :]
+    starts = sorted(
+        (found.start(), found.end(), identity)
+        for identity in identities
+        for found in [re.search(rf"(?:^|; ){re.escape(identity)} \(", body)]
+        if found
+    )
+    ends = [start for start, _end, _identity in starts[1:]] + [len(body)]
+    return {
+        identity: body[opened:end].removesuffix(")")
+        for (_start, opened, identity), end in zip(starts, ends)
+    }
 
 
 class JobRetries:
@@ -177,7 +214,7 @@ class Runner:
             ):
                 row: dict[str, object] = {
                     "state": "failed",
-                    "message": f"Not sent: it asks what {sender} asks, which got no translation.",
+                    "message": sender.join(_ASKS),
                 }
                 # It is quoted again as its sender is.
                 if self.job["states"][sender].get(FAILED_VALIDATION):

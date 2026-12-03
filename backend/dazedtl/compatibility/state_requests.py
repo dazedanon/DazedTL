@@ -84,6 +84,22 @@ def remaining_calls(current, frozen):
     return result
 
 
+def places(calls):
+    """The place in States.json of each line of saved *calls* (the engine's
+    util/line_places), or None when a call's lines are not its fields."""
+    from util.rpgmaker_qa_preflight import pointer
+
+    found = []
+    for call in calls:
+        fields = (
+            call["fields"] if call["kind"] == "basic" else ["note"] * len(call["text"])
+        )
+        if len(fields) != len(call["text"]):
+            return None
+        found += [pointer((call["stateIndex"], field)) for field in fields]
+    return found
+
+
 LAYER = "state-groups"
 
 
@@ -138,6 +154,8 @@ def configure(module, translation, root, limit):
         state = getattr(local, "state", None)
         if state is None:
             return native(text, history, *extra, **options)
+        # A grouped request names its lines' places from the saved calls.
+        options.pop("line_places", None)
         if state["capture"]:
             state["calls"].append(
                 {
@@ -199,6 +217,7 @@ def configure(module, translation, root, limit):
                 history,
                 *extra,
                 **replayed(state["frozen"][first].get("options", {})),
+                line_places=places(state["frozen"][member] for member in group),
             )
             if not isinstance(response, list) or len(response) != len(sources):
                 raise ValueError(

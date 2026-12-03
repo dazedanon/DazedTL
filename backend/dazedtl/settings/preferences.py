@@ -266,11 +266,24 @@ RUN_STOPS = "repeated-errors-v1"
 # run frozen without it sends every failed call again whole, each try up to
 # three times in the SDK, as it did when approved.
 RESENDS = "unprocessed-only-v1"
+# A run records, beside each request, the place in its file of every line the
+# request holds (engine util/line_places; compatibility/run_evidence), so
+# Lines can say of each line a request left why it was left
+# (compatibility/line_record). No request holds a place. A run frozen without
+# it records none from start to end, resumed after an update too, and Lines
+# says what its requests left of each file as a whole.
+LINE_NAMES = "line-names-v1"
 # The policies every new run freezes in its request policy alone, unlike
-# FROZEN_POLICIES: they shape only how a reply or a provider's error is read,
-# never what a request holds or an estimate counts, so its estimate, which its
-# Guided settings identify, stays current.
-REPLY_POLICIES = {"smallKana": SMALL_KANA, "runStops": RUN_STOPS, "resends": RESENDS}
+# FROZEN_POLICIES: they shape only how a reply or a provider's error is read
+# or what the run records beside a request, never what a request holds or an
+# estimate counts, so its estimate, which its Guided settings identify, stays
+# current.
+REPLY_POLICIES = {
+    "smallKana": SMALL_KANA,
+    "runStops": RUN_STOPS,
+    "resends": RESENDS,
+    "lineNames": LINE_NAMES,
+}
 
 DEFAULT_OPTIONS = {
     "entriesPerRequest": None,

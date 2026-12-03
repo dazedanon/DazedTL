@@ -228,6 +228,20 @@ def withdraw(job, message, keep=()):
             job["states"][identity] = {"state": "failed", "message": message}
 
 
+# A request the run was not sure it sent, once the user reviewed it
+# (TranslationService.resolve_uncertain): it never came back.
+REVIEWED = "Uncertain outcome reviewed. A new remaining-work quote is required before another attempt."
+
+
+def never_sent(row):
+    """Whether a failed request was failed without being sent: withdrawn
+    (withdraw, RunStore.discard and give_up), or asking the payload of a
+    request that got no translation (runner.Runner.save)."""
+    return row["state"] == "failed" and row.get("message", "").startswith(
+        ("Not sent", "Canceled before submission")
+    )
+
+
 def held_back(job):
     """Whether the run stopped sending with requests it has not sent, which
     Resume sends, and none at the provider, so canceling it sends nothing
@@ -1092,6 +1106,10 @@ class Jobs:
                 and self._working(job["id"])
             ):
                 yield job
+
+    def at_work(self, project_id):
+        """The IDs of the project's runs and operations at work."""
+        return {job["id"] for job in self._at_work(project_id)}
 
     def _working(self, identity):
         """Whether a worker still holds the run: this app's, or one a

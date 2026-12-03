@@ -17,6 +17,8 @@ from dazedtl.translation.files import digest, live_path, read_json
 
 # Provider Batch statuses after which a Batch takes no more work.
 BATCH_ENDED = {"completed", "ended", "failed", "expired", "cancelled", "canceled"}
+# The states a run's worker leaves it in for good; any other is still working.
+RUN_ENDED = frozenset({"complete", "failed", "stopped", "interrupted", "canceled"})
 
 # The engine's names pass translates the speakers of every file in one list and
 # records its requests under this name (engine util/speakers.NAMES_FILE).
@@ -217,6 +219,7 @@ _FIELDS = (
     "clarification_of",
     "retry_of",
     "kept_lines",
+    "lines",
 )
 
 
@@ -309,6 +312,7 @@ def _read_ledger(root, consumed, filename):
                 "response",
                 "raw_response",
                 "kept_lines",
+                "lines",
             ):
                 entry[key] = json.loads(entry[key]) if entry[key] is not None else None
             params = entry.pop("params")
@@ -1085,9 +1089,18 @@ def request_view(root, job):
     from .request_scope import requests as source_requests
 
     rows = []
+    # What an ended Batch left of each line (line_record), which opening a
+    # file reads without this queue.
+    notes = None
+    if job.get("mode") == "batch" and job.get("status") in RUN_ENDED:
+        from .line_record import Notes
+
+        notes = Notes(job)
 
     def add(items, ledger, offset=0):
         for item in items:
+            if notes is not None:
+                notes.add(item)
             lines = file_lines(item)
             row = {
                 "index": item["index"] + offset,
@@ -1130,6 +1143,7 @@ def request_view(root, job):
         "files": file_requests(latest, receipts),
         "attention": attention(latest),
         "revision": digest(groups)[:16],
+        "lines": notes.record() if notes is not None else None,
     }
 
 

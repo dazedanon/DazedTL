@@ -304,9 +304,11 @@ class GuidedInputs:
     def newest(self, name):
         """A file's newest copy: its translated working copy, else its working
         copy, else the game's own file."""
-        return self.working_copy(name) or self.game_path(
-            (self.data / name).relative_to(self.source).as_posix()
-        )
+        return self.working_copy(name) or self.game_copy(name)
+
+    def game_copy(self, name):
+        """The game's own copy of a data file."""
+        return self.game_path((self.data / name).relative_to(self.source).as_posix())
 
     def drawn_variables(self, names):
         """The ids of the variable names the game's plugins draw

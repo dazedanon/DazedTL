@@ -547,8 +547,9 @@ class LinesFiles(TypedDict):
 
 class LinesRow(TypedDict):
     """A line as a person reads it: where it sits in words (`scene`), who
-    says it or what it is (`label`), and its translation, None while it
-    holds none."""
+    says it or what it is (`label`), its translation, None while it holds
+    none, and for a line that is not translated the sentence saying why
+    (`reason`, translation/left_reason)."""
 
     id: str
     file: str
@@ -557,10 +558,14 @@ class LinesRow(TypedDict):
     source: str
     translation: str | None
     translated: bool
+    reason: str | None
 
 
 class LinesRows(TypedDict):
     rows: list[LinesRow]
+    # An opened file's lines that are not translated, summed by reason in
+    # words; None of a search across files or a file with none.
+    reasons: str | None
     # A search found more lines than it lists.
     more: bool
     # What the next read passes as `after` for the `left` files this one

@@ -335,6 +335,9 @@ export default function Lines({
                 )
               )}
             </div>
+            {!across && rows?.reasons && (
+              <p className="muted lines-left">{rows.reasons}</p>
+            )}
             <div className="lines-toolbar">
               <input
                 type="search"
@@ -527,8 +530,11 @@ function LineCells({
       <span className="lines-text" lang={sourceTag ?? undefined}>
         {row.source}
       </span>
-      {row.translation === null ? (
-        <span className="lines-text muted">Not translated</span>
+      {row.reason !== null || row.translation === null ? (
+        // Why the line is not translated, in place of a translation.
+        <span className="lines-text lines-reason">
+          {row.reason ?? "Not translated"}
+        </span>
       ) : (
         <span className="lines-text">{row.translation}</span>
       )}

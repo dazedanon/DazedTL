@@ -1194,7 +1194,7 @@ try:
 
         calls, names = [], []
 
-        def translate(text, history, *args):
+        def translate(text, history, *args, **_places):
             calls.append((deepcopy(text), history))
             return [
                 [
@@ -2114,7 +2114,7 @@ try:
                 FIXTEXTWRAP=True,
                 WIDTH=55,
                 translateAI=extensions.point(
-                    lambda text, *_: [[english for _value in text], [0, 0]]
+                    lambda text, *_, **_places: [[english for _value in text], [0, 0]]
                 ),
             ):
                 result = parse(help_lines)
@@ -2253,7 +2253,10 @@ try:
                 SPACES_108=["text_indicator"],
                 KEEP_356=["D_TEXT [マップ表示名] 24"],
                 translateAI=extensions.point(
-                    lambda text, *_: [[english[value] for value in text], [0, 0]]
+                    lambda text, *_, **_places: [
+                        [english[value] for value in text],
+                        [0, 0],
+                    ]
                 ),
             ):
                 result = parse(
@@ -2298,7 +2301,10 @@ try:
                     {"plugin": "QuestLog", "command": "add", "args": ["title"]}
                 ],
                 translateAI=extensions.point(
-                    lambda text, *_: [[english[value] for value in text], [0, 0]]
+                    lambda text, *_, **_places: [
+                        [english[value] for value in text],
+                        [0, 0],
+                    ]
                 ),
             ):
                 result = parse(
@@ -2344,7 +2350,10 @@ try:
                 ENABLED_PATTERNS_355655={"_subject="},
                 CUSTOM_355655=[],
                 translateAI=extensions.point(
-                    lambda text, *_: [[english[value] for value in text], [0, 0]]
+                    lambda text, *_, **_places: [
+                        [english[value] for value in text],
+                        [0, 0],
+                    ]
                 ),
             ):
                 result = parse(
@@ -2413,7 +2422,7 @@ try:
             sources = {True: '"#{name}の部屋";', False: "`${name}の部屋`;"}
             texts = {True: "'#{name}の部屋';", False: "'${name}の部屋';"}
 
-            def variable(text, *_):
+            def variable(text, *_, **_places):
                 requests.extend(text)
                 return [[replies[value] for value in text], [0, 0]]
 
@@ -2461,7 +2470,7 @@ try:
 
             payloads = []
 
-            def queued(text, *_args):
+            def queued(text, *_args, **_places):
                 payloads.append(deepcopy(text))
                 return [deepcopy(text), [0, 0]]
 
@@ -2527,7 +2536,7 @@ try:
             # first visit leaves it untranslated as collect and estimate do.
             menus = []
 
-            def untranslated(text, *_args):
+            def untranslated(text, *_args, **_places):
                 if text == ["特別な品", "やめる"]:
                     menus.append(text)
                 return [list(text), [0, 0]]
@@ -2547,7 +2556,7 @@ try:
             # play order. A reply of the wrong length writes nothing of it.
             sent = []
 
-            def answer(text, history, *_args):
+            def answer(text, history, *_args, **_places):
                 sent.append((list(text), history))
                 packed = isinstance(history, dict) and history["instructions"][
                     0
@@ -2713,7 +2722,7 @@ try:
                 events = [None, {"pages": [{"list": [*commands, command(0, [])]}]}]
                 (folder / "Map001.json").write_text(json.dumps({"events": events}))
 
-            def record(text, history, *_args, glossary_names=()):
+            def record(text, history, *_args, glossary_names=(), **_places):
                 requests.append((list(text), history, glossary_names))
                 return [["EN:" + value for value in text], [0, 0]]
 
@@ -5237,9 +5246,15 @@ try:
             prefix = re.match(r"^(\[[^\n]*?\]:\s*)", text)
             return (prefix[1] if prefix else "") + reply
 
-        def answer_all(text, *_args, **_kwargs):
+        # The place each value sent was given, None for one given none.
+        sent_places: list[str | None] = []
+
+        def answer_all(text, *_args, line_places=None, **_kwargs):
             values = list(text) if isinstance(text, list) else [text]
             sent.extend(values)
+            places = [None] * len(values) if line_places is None else line_places
+            assert len(places) == len(values), (values, places)
+            sent_places.extend(places)
             answers = [replied(value) for value in values]
             return [answers if isinstance(text, list) else answers[0], [0, 0]]
 
@@ -5264,11 +5279,13 @@ try:
                 **settings,
             }
             sent.clear()
+            sent_places.clear()
             with (
                 patch.multiple(parser, **options),
                 patch.dict(os.environ, {"DAZED_GAME_ROOT": str(lines_game)}),
                 # As openFiles reads a file, against its staged original.
                 parser._MIRRORS.opened(parser._mirror(file, document)),
+                parser._PLACES.opened(document),
             ):
                 if kind in parsers:
                     result = parsers[kind](document, file)
@@ -5453,7 +5470,40 @@ try:
                             file, document, phase, markers, variables=variables
                         )
                     )
+                    # Where Lines shows each text the engine sends of the
+                    # file. A run's records name a line a request left by the
+                    # place the engine gave it, so each line sent carries its
+                    # own; a speaker's name carries none and is told by its text.
+                    listed = file_lines.lines(
+                        file,
+                        document,
+                        phase,
+                        markers,
+                        variables,
+                        None if phase == "database" else blocks.Reading(),
+                    )
+                    shown = {
+                        file_lines._pointer(paths[0]): text
+                        for line in listed
+                        for (text, _source), paths, name in zip(
+                            line.sent(),
+                            line.places(),
+                            line.names or [""] * len(line.sent()),
+                        )
+                        if not name
+                        and not file_lines.name_box(paths)
+                        and line.kind != "name change"
+                    }
                     sends = engine_pass(file, translated, vxace)
+                    placed = [place for place in sent_places if place is not None]
+                    assert set(placed) <= set(shown), (file, placed)
+                    assert len(set(placed)) == len(placed), (file, placed)
+                    unplaced = {
+                        place: text
+                        for place, text in shown.items()
+                        if place not in placed and holds_source(text)
+                    }
+                    assert not unplaced, (folder.name, file, unplaced)
                     # Players read the names, nicknames and profiles events
                     # change, as the Ace fixture's common event does.
                     changed = [

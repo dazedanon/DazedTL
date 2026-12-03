@@ -14,7 +14,7 @@ const amount = (lines: number) =>
 /**
  * What a game's observed state says changed its lines, as the key Lines
  * reads them again under: its method, a run or assistant job starting,
- * ending or saving a result, a newly loaded Manual file, Start over, and in
+ * ending or saving a result, a Batch's results being collected, a newly loaded Manual file, Start over, and in
  * Guided steps the count of the `file` asked about, or every file's with
  * none. The page reads once more each time it shows, which covers edits
  * made on other pages, so it never polls.
@@ -40,7 +40,15 @@ export function linesInputs(
       guided.files.length,
       file === undefined ? null : file ? status?.lines?.[file] : status?.lines,
       file ? status?.changed.includes(file) : status?.changed,
-      guided.runs.map((run) => `${run.id}:${run.status}`),
+      // A run's worker and the watch on its Batch end apart from its
+      // status, and each changes why its lines are not translated.
+      guided.runs.map((run) => [
+        run.id,
+        run.status,
+        run.workerStatus,
+        run.process?.monitoring?.state,
+        run.process?.resultsCollected,
+      ]),
       guided.operations.map((job) => `${job.id}:${job.status}`),
     ],
     translation && [

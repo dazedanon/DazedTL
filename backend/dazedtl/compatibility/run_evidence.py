@@ -14,7 +14,7 @@ from typing import cast
 from dazedtl.translation.files import digest
 
 from . import transmission
-from .batch_evidence import joined
+from .batch_evidence import LINES, asked, joined
 from .process_view import paid_record, source_values
 from .request_scope import columns, identities, source_locations
 
@@ -121,6 +121,7 @@ class Evidence:
         stretch_neighbours=False,
         map_name_identities=False,
         source_aware=False,
+        line_names=False,
     ):
         self.path = Path(root) / "log/dazedtl-process.sqlite3"
         self.mode = mode
@@ -141,6 +142,12 @@ class Evidence:
         # response check reads as left; older runs reuse every saved line, so
         # their Batch requests rebuild identically.
         self.source_aware = source_aware
+        # Runs frozen with the line-names policy record, beside each request,
+        # the place in its file of every line it holds (the engine's
+        # util/line_places), so a line a request left can be told from the
+        # file's others (line_record); older runs record none, from start to
+        # end, and say what a request left of its file as a whole.
+        self.line_names = line_names
         self.local = threading.local()
         # The translator's own thread state, once installed.
         self.translation_local = None
@@ -160,6 +167,8 @@ class Evidence:
                 "response",
                 "raw_response",
                 "kept_lines",
+                # The place of each of the request's lines (line_names).
+                "lines",
                 # The UTC time a Live response arrived, the time the run's
                 # cost priced its usage at (engine translation._log_live_response).
                 "received_at",
@@ -279,14 +288,25 @@ class Evidence:
             if identity is not None and getattr(self.local, "call", None) is not None
             else []
         )
+        places = getattr(self.local, "places", None)
+        lines = (
+            asked(
+                places,
+                getattr(self.local, "line_files", None),
+                getattr(self.local, "filename", None),
+            )
+            if places
+            else None
+        )
         with self.connect() as connection:
             row = connection.execute(
-                "INSERT INTO requests(params,state,sources,filename,clarification_of,retry_of) VALUES (?,?,?,?,?,?)",
+                "INSERT INTO requests(params,state,sources,filename,lines,clarification_of,retry_of) VALUES (?,?,?,?,?,?,?)",
                 (
                     json.dumps(params, ensure_ascii=False),
                     state,
                     json.dumps(getattr(self.local, "sources", [])),
                     getattr(self.local, "filename", None),
+                    json.dumps(lines) if lines else None,
                     clarification_of,
                     attempts[0] if attempts else None,
                 ),
@@ -309,12 +329,17 @@ class Evidence:
         # leaves out lines without source text. A request built outside its
         # chunks takes the call's next lines.
         lines = getattr(self.translation_local, "request_lines", None)
+        places = getattr(self.local, "all_places", None)
         if lines is not None and all(0 <= line < len(keys) for line in lines):
             self.local.sources = [keys[line] for line in lines]
             self.local.line_files = [files[line] for line in lines] if files else None
+            self.local.places = [places[line] for line in lines] if places else None
         else:
             self.local.sources = keys[cursor : cursor + len(values)] or keys
             self.local.line_files = None
+            self.local.places = (
+                (places[cursor : cursor + len(values)] or places) if places else None
+            )
         self.local.cursor = cursor + len(values)
         self.prepared(
             params,
@@ -345,6 +370,9 @@ class Evidence:
         # Identical requests of several files, such as a scene two maps
         # repeat, are queued once; each file asking for one, first asker first.
         askers = {}
+        # The places of a queued request's lines in each file asking for it,
+        # once for each of the file's blocks that asks.
+        placed = {}
 
         def queued(native, *args, **kwargs):
             key = native(*args, **kwargs)
@@ -369,6 +397,16 @@ class Evidence:
                         entry["dazedtl_line_files"] = files
                     else:
                         entry.pop("dazedtl_line_files", None)
+                    places = getattr(self.local, "places", None)
+                    if places:
+                        for name, (mine,) in asked(places, files, filename).items():
+                            asks = placed.setdefault(key, {}).setdefault(name, [])
+                            if mine not in asks:
+                                asks.append(mine)
+                    if key in placed:
+                        entry[LINES] = {
+                            name: list(asks) for name, asks in placed[key].items()
+                        }
             return key
 
         translation.queue_batch_request.layer(LAYER, queued)
@@ -622,10 +660,11 @@ class Evidence:
                 part = call_signature.bind(*bound.args, **bound.kwargs)
                 lines = [index for start, end in group for index in range(start, end)]
                 part.arguments["text"] = [values[index] for index in lines]
-                if part.arguments.get("line_files"):
-                    part.arguments["line_files"] = [
-                        part.arguments["line_files"][index] for index in lines
-                    ]
+                for named in ("line_files", "line_places"):
+                    if part.arguments.get(named):
+                        part.arguments[named] = [
+                            part.arguments[named][index] for index in lines
+                        ]
                 history = part.arguments.get("history")
                 start = group[0][0]
                 if len(group) > 1 or (self.stretch_neighbours and start):
@@ -687,6 +726,10 @@ class Evidence:
             if line_files is None or len(line_files) != len(values):
                 line_files = None
             self.local.all_line_files = line_files
+            places = bound.arguments.get("line_places") if self.line_names else None
+            if places is None or len(places) != len(values):
+                places = None
+            self.local.all_places = places
             if self.mode == "estimate":
                 config = bound.arguments.get("config")
                 if line_files is None:

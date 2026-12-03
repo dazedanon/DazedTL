@@ -126,6 +126,12 @@
   font-size: var(--font-control);
   white-space: nowrap;
 }
+/* The opened file's lines that are not translated, summed by reason. */
+.lines-left {
+  flex: none;
+  margin: 0 0 var(--space-3);
+  font-size: var(--font-control);
+}
 .lines-toolbar {
   flex: none;
   display: flex;
@@ -197,6 +203,10 @@ button.lines-line:hover {
   line-height: 1.5;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+.lines-reason {
+  color: var(--color-muted);
+  white-space: normal;
 }
 /* A found file's heading opens the file. */
 .lines-found-file {

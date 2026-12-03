@@ -44,18 +44,26 @@ from collections import defaultdict
 from typing import Any
 
 from dazedtl import system
-from dazedtl.compatibility.text import engine_json, imported_document
+from dazedtl.compatibility.text import (
+    engine_json,
+    imported_document,
+    qa_corrections,
+)
 from dazedtl.freshness import signature
 from dazedtl.languages import reading_game
 
-from . import comment_text, file_lines
-from .files import decode_json
+from . import comment_text, file_lines, guided_reasons
+from .files import decode_json, digest
 from .results import game_line
 
 # The rows the Lines page last read of each file of one project, each with
 # what they were read from (GuidedLines._inputs), so a search across a large
-# game's files reads each file once.
-_ROWS: dict[str, dict[str, tuple[Any, list]]] = {}
+# game's files reads each file once; beside them, what each row that is not
+# translated asks its file's last run about (guided_reasons.of_row).
+_ROWS: dict[str, dict[str, tuple[Any, list, list]]] = {}
+# Why each of those rows is not translated, with the last run's facts it
+# was read from (guided_reasons.FileRuns.key).
+_REASONS: dict[str, dict[str, tuple[Any, list]]] = {}
 # The kind each line is read as, beside its speaker (organize KINDS).
 _KINDS = {"message": "dialogue", "scroll": "narration"}
 # Lines whose rows or sources an import leaves alone.
@@ -216,6 +224,11 @@ class GuidedLines:
         self.reading = Reading.of(self.native["engine_options"])
         self._found = None
         self._identities = None
+        self._asked: dict = {}
+        self._qa = None
+        self._runs = guided_reasons.FileRuns(
+            guided, self.native, self.files, self.inputs
+        )
 
     def _units(self):
         """Each sent text: its ID, kind, scene, speaker, source, translation
@@ -227,15 +240,50 @@ class GuidedLines:
                 }
         return self._found
 
+    def _corrections(self, name):
+        """The corrections Text QA's applies wrote into the game's copy of
+        the file *name* (compatibility/text `qa_corrections`), oldest first
+        with a digest of them, read once for each read of Lines."""
+        if self._qa is None:
+            try:
+                found = qa_corrections(
+                    self.guided.backend.workflows.folder(self.native["id"])
+                )
+            except OSError, ValueError:
+                found = {}
+            self._qa = {
+                file: (operations, digest(operations))
+                for file, operations in found.items()
+            }
+        return self._qa.get(name, ((), None))
+
+    def _carry(self, name, document):
+        """Keeps in *document*, the file's newest copy, each Text QA
+        correction the game still holds on a line the copy gives as Text QA
+        corrected it, in place, as the next Apply keeps them (util/qa/apply
+        `carry`): the copy alone shows text the game no longer has."""
+        operations, _digest = self._corrections(name)
+        if not operations:
+            return
+        from util.qa.apply import carry
+
+        try:
+            game = decode_json(system.read_bytes(self.inputs.game_copy(name)))
+        except OSError, ValueError:
+            return
+        carry(document, game, list(operations))
+
     def _read(self, name, counted=False):
         """_units() of one file, read alone, so opening a file of a large
         game reads no other. Each names the line a person reads it in, as
         Translate counts them (file_lines `state`): its place among the
         file's lines (`row`), whether that line is translated (`state`),
         where it sits in words (`where`) and whether it is the line's name
-        box or nameplate (`names`). *counted* adds the one line the count
-        holds and a translation file doesn't: a translated map display
-        name, whose source only the original game file keeps."""
+        box or nameplate (`names`). *counted* reads the file as the Lines
+        page shows it and a translation file doesn't hold it: with Text QA's
+        corrections the game holds (_carry), and with the one line only the
+        count holds, a translated map display name, whose source only the
+        original game file keeps."""
         from util import rpgmaker_blocks as blocks
         from util.source_text import holds_source, source_left
 
@@ -243,6 +291,8 @@ class GuidedLines:
         phase = self.files[name]
         raw = system.read_bytes(self.inputs.newest(name))
         document = decode_json(raw)
+        if counted:
+            self._carry(name, document)
         # A copy translation never touched keeps the original's
         # places, so only a translated one reads the original's.
         original = (
@@ -368,6 +418,8 @@ class GuidedLines:
                     "state": state,
                     "where": where,
                     "names": name_box or nameplate,
+                    # Where a run's line record names it (line_record).
+                    "place": _pointer(places.of(paths[0])),
                 }
         return list(found.values())
 
@@ -399,14 +451,22 @@ class GuidedLines:
 
     def _inputs(self, name):
         """What rows() reads a file's lines from: its newest copy as its
-        folder lists it, the original version it is read against, and the
-        project's settings its lines are read by."""
+        folder lists it, the original version it is read against, the
+        project's settings its lines are read by and, for a file Text QA
+        corrected, its corrections and the game's copy they are kept from."""
         if self._identities is None:
             self._identities = self.inputs.identities(list(self.files))
         path = self.inputs.newest(name)
+        corrected = self._corrections(name)[1]
+        if corrected is not None:
+            try:
+                corrected = (corrected, signature(self.inputs.game_copy(name).stat()))
+            except OSError, ValueError:
+                pass
         return (
             str(path),
             signature(path.stat()),
+            corrected,
             json.dumps(self._identities[name], sort_keys=True),
             self.files[name],
             self.markers,
@@ -424,12 +484,40 @@ class GuidedLines:
         changes (_inputs), which the rows of another project end."""
         if name not in self.files:
             raise ValueError("Lines doesn't list this file.")
-        if self.project_id not in _ROWS:
-            _ROWS.clear()
-        kept = _ROWS.setdefault(self.project_id, {})
-        inputs = self._inputs(name)
-        if name not in kept or kept[name][0] != inputs:
-            kept[name] = (inputs, self._rows(name))
+        return self._kept(name)[1]
+
+    def _kept(self, name):
+        # One read of Lines asks for a file's rows and their reasons.
+        if name not in self._asked:
+            if self.project_id not in _ROWS:
+                _ROWS.clear()
+                _REASONS.clear()
+            kept = _ROWS.setdefault(self.project_id, {})
+            inputs = self._inputs(name)
+            if name not in kept or kept[name][0] != inputs:
+                kept[name] = (inputs, *self._rows(name))
+            self._asked[name] = kept[name]
+        return self._asked[name]
+
+    def reasons(self, name):
+        """Why each of rows(name) is not translated (left_reason), None for
+        a translated one. A file's are kept until its rows or what its last
+        run left of them change."""
+        inputs, _rows, asked = self._kept(name)
+        if all(row is None for row in asked):
+            # Every line is translated, and no run is asked what it left.
+            return asked
+        kept = _REASONS.setdefault(self.project_id, {})
+        key = (inputs, self._runs.key(name))
+        if name not in kept or kept[name][0] != key:
+            facts = self._runs.of(name)
+            kept[name] = (
+                key,
+                [
+                    None if row is None else guided_reasons.of_row(facts, *row)
+                    for row in asked
+                ],
+            )
         return kept[name][1]
 
     def _rows(self, name):
@@ -439,8 +527,20 @@ class GuidedLines:
         for unit in units:
             if unit["state"] in {"translated", "untranslated", "note"}:
                 grouped[unit["row"]].append(unit)
-        rows = []
+        rows, asked = [], []
         for members in grouped.values():
+            asked.append(
+                None
+                if members[0]["state"] == "translated"
+                else (
+                    members[0]["state"] == "note",
+                    [
+                        (unit["place"], unit["source"])
+                        for unit in members
+                        if unit["translation"] is None
+                    ],
+                )
+            )
             # A line holding only a name, its speech empty or out of scope,
             # shows the name itself.
             texts = [unit for unit in members if not unit["names"]] or members
@@ -460,7 +560,7 @@ class GuidedLines:
                     "translated": members[0]["state"] == "translated",
                 }
             )
-        return rows
+        return rows, asked
 
     def lines(self):
         return [

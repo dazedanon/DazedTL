@@ -144,6 +144,7 @@ test("Lines reads again when its game's lines may have changed", () => {
     count?: number;
     other?: number;
     run?: string;
+    collected?: boolean;
     job?: number;
   }) =>
     ({
@@ -160,7 +161,13 @@ test("Lines reads again when its game's lines may have changed", () => {
           },
           changed: [],
         },
-        runs: [{ id: "r1", status: change.run ?? "running" }],
+        runs: [
+          {
+            id: "r1",
+            status: change.run ?? "running",
+            process: { resultsCollected: change.collected ?? false },
+          },
+        ],
         operations: [],
       },
       translation: {
@@ -186,6 +193,12 @@ test("Lines reads again when its game's lines may have changed", () => {
     key({ run: "completed" }, "Map001.json"),
   );
   assert.notEqual(key({}, "Map001.json"), key({ job: 2 }, "Map001.json"));
+  // So does a Batch whose results come in after its run ended, which changes
+  // why its lines are not translated.
+  assert.notEqual(
+    key({ run: "failed" }, "Map001.json"),
+    key({ run: "failed", collected: true }, "Map001.json"),
+  );
   // Another project's snapshot is no reason to read.
   assert.equal(linesInputs(snapshot({}), "other"), "");
 });

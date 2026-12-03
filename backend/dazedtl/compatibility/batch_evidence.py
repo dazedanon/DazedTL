@@ -11,8 +11,13 @@ ARCHIVE = "dazedtl-batch-evidence.json"
 # A queued request's fields naming the files it serves. Identical requests of
 # several files share one queue entry, so two copies of one request can differ
 # here, as each file that asked for it wrote its own.
+# The places of a queued request's lines (the engine's util/line_places) in
+# each file asking for it, one list for each of the file's blocks that asks
+# (asked): a run frozen with the line-names policy records them
+# (run_evidence), and line_record reads what became of each line from them.
+LINES = "dazedtl_lines"
 ATTRIBUTION = frozenset(
-    {"dazedtl_file", "dazedtl_sources", "dazedtl_line_files", "dazedtl_files"}
+    {"dazedtl_file", "dazedtl_sources", "dazedtl_line_files", "dazedtl_files", LINES}
 )
 
 
@@ -31,7 +36,30 @@ def joined(kept, entry):
     if request(kept) != request(entry):
         return None
     files = list(dict.fromkeys([*served_files(kept), *served_files(entry)]))
-    return kept if files == served_files(kept) else {**kept, "dazedtl_files": files}
+    lines = {name: list(asks) for name, asks in (kept.get(LINES) or {}).items()}
+    for name, asks in (entry.get(LINES) or {}).items():
+        mine = lines.setdefault(name, [])
+        mine += [ask for ask in asks if ask not in mine]
+    return {
+        **kept,
+        **({} if files == served_files(kept) else {"dazedtl_files": files}),
+        **({LINES: lines} if lines else {}),
+    }
+
+
+def asked(places, files, filename):
+    """LINES for one asking block: the place of each of its request's lines
+    in every file the line belongs to, *files* naming each line's files
+    where the request gathers several files' lines and *filename* the one
+    asking otherwise. A line of another file is False there, and one of the
+    file's that has no place, such as a speaker's name, None."""
+    owners = files or [[filename]] * len(places)
+    return {
+        name: [
+            [place if name in names else False for place, names in zip(places, owners)]
+        ]
+        for name in dict.fromkeys(name for names in owners for name in names)
+    }
 
 
 def extends(retained, value):

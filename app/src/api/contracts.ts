@@ -2057,8 +2057,9 @@ export type LinesFiles = {
 };
 
 /** A line as a person reads it: where it sits in words (`scene`), who
-says it or what it is (`label`), and its translation, None while it
-holds none. */
+says it or what it is (`label`), its translation, None while it holds
+none, and for a line that is not translated the sentence saying why
+(`reason`, translation/left_reason). */
 export type LinesRow = {
   id: string;
   file: string;
@@ -2067,10 +2068,12 @@ export type LinesRow = {
   source: string;
   translation: string | null;
   translated: boolean;
+  reason: string | null;
 };
 
 export type LinesRows = {
   rows: LinesRow[];
+  reasons: string | null;
   more: boolean;
   next: string | null;
   left: number;

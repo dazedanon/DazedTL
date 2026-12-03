@@ -207,8 +207,8 @@ In Guided steps the translations go into your working copies, so apply them in T
 
 ## Lines
 
-**Lines** in the sidebar shows every line of the game's text beside its translation, file by file, with how many of each file's lines are translated.
-**Search lines…** finds a word in the open file or in **All files**, and **Not translated** shows only the lines still to translate.
+**Lines** in the sidebar shows every line of the game beside its translation, file by file, with each file's translated count.
+**Search lines…** searches the open file or **All files**, and **Not translated** shows only lines still to translate, each saying why; the open file's header sums the reasons.
 
 ## Compare models
 

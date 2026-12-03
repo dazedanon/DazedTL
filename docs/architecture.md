@@ -128,13 +128,14 @@ A later run reuses it line by line, never as a whole-file skip, while the source
 
 ### File status and Lines
 
-Database files and Maps & events read each file's status and Lines from the file through [file_lines](../backend/dazedtl/translation/file_lines.py), whatever runs wrote it.
+Database files and Maps & events read each file's status and Lines from the file ([file_lines](../backend/dazedtl/translation/file_lines.py)), whatever runs wrote it.
 [rpgmaker_scope](../backend/dazedtl/engine/util/rpgmaker_scope.py) defines what an event file holds, and a line is left while it holds source-language text by the engine's own rule ([source_text](../backend/dazedtl/engine/util/source_text.py)), read against the value's `_original` or the game's recorded original file ([original_values](../backend/dazedtl/engine/util/original_values.py)) in the game's language pair ([languages](../backend/dazedtl/engine/util/languages.py)), or while it holds a refusal note.
-The engine probe ([engine_runtime](../tests/fixtures/engine_runtime.py)) checks that the engine sends exactly the lines this counts as left.
+The engine probe ([engine_runtime](../tests/fixtures/engine_runtime.py)) checks the engine sends exactly those lines.
 
-The [Lines page](../app/src/features/lines/Lines.tsx) lists the current method's files and lines through the translation files' line sets ([exchange](../backend/dazedtl/translation/exchange.py)), a file at a time, when it shows or the observed state says they changed ([linesInputs](../app/src/features/lines/linesView.ts)): no line text enters a snapshot and nothing polls.
-A Guided file's rows are the lines this counts, and its status and count the Translate task's own ([translationFileRow](../app/src/features/guided/translationView.ts)).
-Assistant-led and Manual count their units by group from accepted results, kept per group and, on a large game, counted a few groups per read ([GroupTranslations](../backend/dazedtl/translation/unit_results.py)).
+The [Lines page](../app/src/features/lines/Lines.tsx) lists the method's files and lines through [exchange](../backend/dazedtl/translation/exchange.py)'s line sets, a file at a time, when it shows or [linesInputs](../app/src/features/lines/linesView.ts) says they changed: no line text enters a snapshot and nothing polls.
+A Guided file's rows are the lines this counts, its status and count the Translate task's own ([translationFileRow](../app/src/features/guided/translationView.ts)).
+Assistant-led and Manual count units by group from accepted results, a few groups per read on a large game ([GroupTranslations](../backend/dazedtl/translation/unit_results.py)).
+A line left says why by one rule ([left_reason](../backend/dazedtl/translation/left_reason.py)): Guided from its file's last run ([line_record](../backend/dazedtl/compatibility/line_record.py)), others from their jobs ([unit_reasons](../backend/dazedtl/translation/unit_reasons.py)).
 
 ### Apply and release
 

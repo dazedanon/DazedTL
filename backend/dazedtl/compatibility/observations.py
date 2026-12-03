@@ -2,6 +2,7 @@
 
 import marshal
 import os
+import sqlite3
 import stat
 import threading
 from collections import OrderedDict
@@ -13,7 +14,7 @@ from dazedtl.freshness import Digests
 from dazedtl.languages import SOURCE_ENV
 from dazedtl.translation.files import ObservedFiles, digest
 
-from . import process_view
+from . import line_record, process_view
 from .batch_continuation import APPROVAL
 
 
@@ -303,6 +304,15 @@ class RunObservations:
             self.views.move_to_end(root)
             return cached[1]
         value = process_view.request_view(root, job)
+        # An ended Batch's line record is kept as its requests are read, so
+        # opening a file in Lines never loads its queue; the view itself
+        # holds none of it.
+        lines = value.pop("lines", None)
+        if lines is not None and line_record.ready(root):
+            try:
+                line_record.keep(root, line_record.signature(stamp, job), lines)
+            except OSError, ValueError, sqlite3.Error:
+                pass
         previous = self.views.pop(root, None)
         if previous:
             self.request_rows -= len(previous[1]["rows"])

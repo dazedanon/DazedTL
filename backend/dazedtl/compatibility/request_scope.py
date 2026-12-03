@@ -8,7 +8,7 @@ import json
 
 from dazedtl.translation.files import digest, read_json
 
-from .batch_evidence import served_files
+from .batch_evidence import LINES, served_files
 from .process_view import (
     batch_results,
     batch_state,
@@ -96,7 +96,7 @@ def requests(root, job, queued=None, records=None):
             for row in state.get("batches", [])
             if row.get("id")
         }
-        outcomes, provider_finished = {}, {}
+        outcomes, provider_finished, provider_errors = {}, {}, {}
         for batch in batches:
             mapping = batch.get("custom_ids", {})
             counts = batch.get("request_counts") or {}
@@ -161,6 +161,8 @@ def requests(root, job, queued=None, records=None):
                     ),
                     None,
                 )
+                if error and error.get("message"):
+                    provider_errors[key] = error["message"]
                 # Multiple submissions retain the strictest known outcome. A
                 # Batch being canceled is still at the provider.
                 pending = (
@@ -252,6 +254,11 @@ def requests(root, job, queued=None, records=None):
                 "error": receipt.get("error"),
                 "unused": receipt.get("unused"),
                 "keptLines": receipt.get("keptLines"),
+                # Why the provider failed the request, for a line's reason
+                # (line_record): NO_REASON where it gave none, as of a Batch
+                # that was canceled or expired.
+                "providerError": provider_errors.get(key),
+                "lines": entry.get(LINES),
             }
         return
     rows = ledger_records(root) if records is None else records
@@ -271,6 +278,7 @@ def requests(root, job, queued=None, records=None):
                 "keptLines": kept_lines(row["kept_lines"])
                 if row.get("kept_lines") and state == "validated"
                 else None,
+                "lines": row.get("lines"),
             }
         if rows:
             return

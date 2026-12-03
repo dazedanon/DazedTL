@@ -279,7 +279,9 @@ def prepare_inputs(directory, plan, stopped=lambda: False, *, link=False):
 
     ``link`` shares the source files instead, for a source nothing writes to
     while the run lasts, such as a private staged copy."""
-    for folder in ("inputs", "files", "translated", "log"):
+    # line-record is where DazedTL keeps what the run left of its lines: made
+    # here, so that keeping it after the run changes no folder a poll stamps.
+    for folder in ("inputs", "files", "translated", "log", "line-record"):
         path = directory / folder
         if path.is_symlink():
             raise ValueError("An isolated run folder became a symbolic link.")

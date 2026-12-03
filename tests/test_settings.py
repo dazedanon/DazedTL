@@ -2034,8 +2034,9 @@ class SettingsTests(unittest.TestCase):
             frozen = deepcopy(adapter.manual.request_policy)
             # A run freezes how its replies are read, which its estimate's
             # identity leaves out, so the estimate stays current.
-            self.assertEqual(frozen["smallKana"], preferences.SMALL_KANA)
-            self.assertNotIn("smallKana", settings.guided_configuration("batch"))
+            for name, value in preferences.REPLY_POLICIES.items():
+                self.assertEqual(frozen[name], value)
+                self.assertNotIn(name, settings.guided_configuration("batch"))
             self.assertEqual(frozen["batchInputTokens"], 8_000_000)
             self.assertEqual(frozen["maxOutputTokens"], 65536)
             self.assertEqual(

@@ -19,7 +19,7 @@ from dazedtl.api.contracts.validation import _close_contracts
 from dazedtl.compatibility.translation import TranslationEngine
 from dazedtl.projects.store import SCHEMA_VERSION
 from dazedtl.storage import WorkspaceLock, write_json
-from dazedtl.translation import jobs, organize, unit_results
+from dazedtl.translation import jobs, organize, unit_reasons, unit_results
 from dazedtl.translation import results as result_files
 from dazedtl.translation.files import (
     MARKER_LIMIT,
@@ -29,6 +29,16 @@ from dazedtl.translation.files import (
     size,
 )
 from dazedtl.translation.jobs import Jobs, Progress, RunStore, scratch
+from dazedtl.translation.left_reason import (
+    DECLINED,
+    FAILED,
+    REFUSED,
+    STOPPED,
+    UNKEPT,
+    UNSURE,
+    WORKING,
+    Reason,
+)
 from dazedtl.translation.project import ProjectWorkspace, scope
 from dazedtl.translation.requests import (
     LINE_KEYS,
@@ -1079,6 +1089,20 @@ class TranslationTests(unittest.TestCase):
                 if mode == "rejected":
                     self.assertEqual(current["states"]["copy"]["state"], "failed")
                     self.assertIn("Not sent", current["states"]["copy"]["message"])
+                    # Lines says of the asker's line what became of the
+                    # request that asked for both.
+                    units = {
+                        unit: {"source": source}
+                        for row in rows
+                        for unit, source in row["sources"].items()
+                    }
+                    self.assertEqual(
+                        unit_reasons.UnitRuns(self.store, mode, set).left(units),
+                        dict.fromkeys(
+                            units,
+                            Reason(FAILED, current["states"]["scene"]["message"]),
+                        ),
+                    )
                     continue
                 self.assertEqual(len(current["request_usage"]), calls)
                 if not policy:
@@ -1092,6 +1116,107 @@ class TranslationTests(unittest.TestCase):
                         [item["request"] for item in current["batches"][0]["items"]],
                         ["scene"],
                     )
+
+    def test_lines_reads_what_a_run_left_of_each_line_from_its_record(self):
+        from dazedtl.translation.refusals import MESSAGE as REFUSAL
+        from dazedtl.translation.runner import kept_message
+
+        rule = {"tokens": ["⟦P0⟧"], "max_lines": 1}
+
+        def asked(identity):
+            lines = {f"{identity}/1": "はい。⟦P0⟧", f"{identity}/2": "いいえ。⟦P0⟧"}
+            return logical_request(
+                {
+                    "id": identity,
+                    "sources": lines,
+                    "constraints": dict.fromkeys(lines, rule),
+                },
+                {"speakers": {}},
+            )
+
+        def unusable(reply):
+            row = asked("unkept")
+            with self.assertRaises(ValueError) as refused:
+                result_files.translated(
+                    row, dict.fromkeys(row["sources"], reply), codes=True
+                )
+            return str(refused.exception)
+
+        short, note = unusable(". ⟦P0⟧"), unusable("[Not translated] ⟦P0⟧")
+        checked = {"state": "failed", jobs.FAILED_VALIDATION: True}
+        settles = Reason(UNSURE, "History on the Project page")
+        # Each request's saved state, and what Lines says of its lines.
+        states = {
+            "failed": ({"state": "failed", "message": "HTTP 400"}, FAILED),
+            "unkept": ({**checked, "message": short}, UNKEPT),
+            "noted": ({**checked, "message": note}, Reason(REFUSED)),
+            "refused": ({"state": "failed", "message": REFUSAL}, Reason(REFUSED)),
+            "declined": ({"state": "declined", "message": "No."}, Reason(DECLINED)),
+            "unsure": ({"state": "uncertain"}, settles),
+            "sending": ({"state": "sending"}, settles),
+            "reviewed": (
+                {"state": "failed", "message": jobs.REVIEWED},
+                Reason(STOPPED),
+            ),
+            "queued": ({"state": "queued"}, Reason(STOPPED)),
+            "pending": ({"state": "pending"}, Reason(STOPPED)),
+            # A withdrawn request was never sent, and a translated one has
+            # nothing to say.
+            "withdrawn": ({"state": "failed", "message": "Not sent: quote."}, None),
+            "accepted": ({"state": "accepted", "message": ""}, None),
+        }
+        rows = [asked(identity) for identity in [*states, "kept"]]
+        job, _plan = self.run_record(requests=rows)
+        job["status"] = "failed"
+        job["states"] = {identity: row for identity, (row, _reason) in states.items()}
+        # An accepted reply names the line it kept in its source text.
+        job["states"]["kept"] = {
+            "state": "accepted",
+            "message": kept_message({"kept/2": "collapsed to a mark"}),
+        }
+        self.store.save(job)
+        units = {
+            unit: {"source": source}
+            for row in rows
+            for unit, source in row["sources"].items()
+        }
+        left = unit_reasons.UnitRuns(self.store, "project", set).left(units)
+        # A check's finding is quoted without the unit it names and its
+        # advice to the assistant.
+        found = left.pop("unkept/1")
+        self.assertEqual((found.kind, left.pop("unkept/2")), (UNKEPT, found))
+        self.assertTrue(found.detail and found.detail in short)
+        self.assertNotRegex(found.detail, "unkept|Translate it")
+        self.assertEqual(left.pop("failed/1"), Reason(FAILED, "HTTP 400"))
+        self.assertEqual(left.pop("kept/2"), Reason(UNKEPT, "collapsed to a mark"))
+        self.assertEqual(
+            left,
+            {
+                f"{identity}/{line}": reason
+                for identity, (_row, reason) in states.items()
+                for line in (1, 2)
+                if isinstance(reason, Reason) and (identity, line) != ("failed", 1)
+            }
+            | {"failed/2": Reason(FAILED, "HTTP 400")},
+        )
+        # While the run works its unanswered lines are in it, and a line
+        # whose source changed since is one no run sent.
+        units["pending/2"] = {"source": "ええ。⟦P0⟧"}
+        working = unit_reasons.UnitRuns(
+            self.store, "project", lambda: {job["id"]}
+        ).left(units)
+        self.assertEqual(
+            (working["pending/1"], working["queued/1"], "pending/2" in working),
+            (Reason(WORKING), Reason(WORKING), False),
+        )
+        # An estimate nobody approved says nothing, so the last run to send
+        # the line still does.
+        later, _plan = self.run_record(requests=rows)
+        self.assertEqual(later["status"], "ready")
+        self.assertEqual(
+            unit_reasons.UnitRuns(self.store, "project", set).left(units)["failed/1"],
+            Reason(FAILED, "HTTP 400"),
+        )
 
     def test_a_live_split_scenes_later_part_carries_the_english_delivered_before(
         self,

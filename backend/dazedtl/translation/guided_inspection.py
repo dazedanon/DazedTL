@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 
 from dazedtl import system
 from dazedtl.compatibility.observations import own
+from dazedtl.compatibility.process_view import RUN_ENDED
 from dazedtl.storage import write_json
 
 from .files import digest, project_path
@@ -15,8 +16,7 @@ from .files import digest, project_path
 if TYPE_CHECKING:
     from .guided import Guided
 
-# The states a run's worker leaves it in for good; any other is still working.
-ENDED = {"complete", "failed", "stopped", "interrupted", "canceled"}
+ENDED = RUN_ENDED
 
 
 class RunInspection:

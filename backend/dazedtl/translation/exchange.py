@@ -27,7 +27,7 @@ from dazedtl.freshness import signature
 from dazedtl.projects.store import working_method
 from dazedtl.settings import language_pair
 
-from . import organize, translation_file, unit_results
+from . import left_reason, organize, translation_file, unit_reasons, unit_results
 from .files import project_path, read_json
 from .project import MANUAL_UNITS
 from .results import run_quotes
@@ -58,8 +58,13 @@ class UnitLines:
     are read once (unit_results.GroupTranslations): `read` takes the
     receipts saved now, which `listing` and `rows` then answer from."""
 
-    def __init__(self, store, project_id, root, units, pair, quotes):
+    def __init__(
+        self, store, project_id, root, units, pair, quotes, at_work=lambda: ()
+    ):
         self.store, self.project_id, self.root = store, project_id, Path(root)
+        # The IDs of the project's runs at work now (jobs.Jobs.at_work).
+        self.at_work = at_work
+        self._runs = unit_reasons.UnitRuns(store, project_id, at_work)
         self.units = units
         self.by_id = {unit["id"]: unit for unit in units}
         self.pair, self.quotes = pair, quotes
@@ -95,6 +100,7 @@ class UnitLines:
 
     def read(self):
         self.groups.refresh()
+        self._runs = unit_reasons.UnitRuns(self.store, self.project_id, self.at_work)
 
     def names(self):
         """The groups Lines lists as files, in the units file's order."""
@@ -140,6 +146,21 @@ class UnitLines:
                 "translated": unit["id"] in found,
             }
             for unit in self.groups.groups[name]
+        ]
+
+    def reasons(self, name):
+        """Why each of rows(name) is not translated (left_reason), None for
+        a translated one: what the project's runs left of its unit
+        (unit_reasons), read once for each read() that asks."""
+        found = self.groups.of(name)
+        units = self.groups.groups[name]
+        # Another read of Lines may start meanwhile (read).
+        left = self._runs.left(
+            {unit["id"]: unit for unit in units if unit["id"] not in found}
+        )
+        return [
+            None if unit["id"] in found else left.get(unit["id"], left_reason.NOT_SENT)
+            for unit in units
         ]
 
     def problems(self, translations):
@@ -302,6 +323,7 @@ class Exchange:
                 units_file(root, relative),
                 pair,
                 quotes,
+                lambda: self.translation.jobs.at_work(project_id),
             )
             self._units = (key, lines)
         lines = self._units[1]
@@ -380,26 +402,49 @@ class Exchange:
         nothing until a query or *untranslated* narrows them, lists
         SEARCH_LIMIT lines at most, saying whether there are `more`, and
         reads a large game's files for about BUDGET seconds a call: `next`
-        then is what to pass as *after* for the lines of the `left` files."""
+        then is what to pass as *after* for the lines of the `left` files.
+        A line that is not translated says why (`reason`, left_reason
+        `sentence`), and an opened file sums its left lines by reason
+        (`reasons`, left_reason `summary`), whatever narrows its rows."""
         lines = self._found(project_id)[-1]
         wanted = query.strip().casefold()
-        done = {"rows": [], "more": False, "next": None, "left": 0}
+        done = {"rows": [], "more": False, "next": None, "left": 0, "reasons": None}
         if isinstance(lines, str) or (file is None and not wanted and not untranslated):
             return done
 
-        def found(name):
-            for row in lines.rows(name):
-                if untranslated and row["translated"]:
-                    continue
-                if wanted and not (
-                    wanted in row["source"].casefold()
+        def found(name, reasons=None):
+            # rows refuses a file Lines doesn't list.
+            listed = lines.rows(name)
+            kept = [
+                index
+                for index, row in enumerate(listed)
+                if not (untranslated and row["translated"])
+                and (
+                    not wanted
+                    or wanted in row["source"].casefold()
                     or wanted in (row["translation"] or "").casefold()
-                ):
-                    continue
-                yield row
+                )
+            ]
+            # A search asks only the files it finds lines in why.
+            if kept and reasons is None:
+                reasons = lines.reasons(name)
+            for index in kept:
+                reason = (reasons or [])[index]
+                yield {
+                    **listed[index],
+                    "reason": reason and left_reason.sentence(reason),
+                }
 
         if file is not None:
-            return {**done, "rows": list(found(file))}
+            lines.rows(file)
+            reasons = lines.reasons(file)
+            return {
+                **done,
+                "rows": list(found(file, reasons)),
+                "reasons": left_reason.summary(
+                    reason for reason in reasons if reason is not None
+                ),
+            }
         names = lines.names()
         first, held = 0, 0
         if after is not None:
@@ -415,8 +460,8 @@ class Exchange:
         for index in range(first, len(names)):
             if index > first and time.monotonic() >= until:
                 return {
+                    **done,
                     "rows": rows,
-                    "more": False,
                     "next": json.dumps([names[index - 1], held + len(rows)]),
                     "left": len(names) - index,
                 }
