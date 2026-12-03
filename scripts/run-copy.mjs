@@ -139,18 +139,21 @@ function refresh(checkout, folder) {
     atCheckout(["worktree", "prune"]);
     atCheckout(["worktree", "add", "--quiet", "--detach", folder, commit]);
   }
-  // What the checkout changed, added or removed since its commit; a nested
-  // repository lists as a folder and stays out.
-  const changed = atCheckout([
-    "ls-files",
-    "-z",
-    "--modified",
-    "--deleted",
-    "--others",
-    "--exclude-standard",
-  ])
-    .split("\0")
-    .filter((name) => name && !name.endsWith("/"));
+  // What the checkout changed, added or removed since its commit, staged or
+  // not; a nested repository lists as a folder and stays out.
+  const changed = [
+    ...atCheckout(["diff", "--name-only", "-z", "--no-renames", "HEAD"]).split(
+      "\0",
+    ),
+    ...atCheckout([
+      "ls-files",
+      "-z",
+      "--modified",
+      "--deleted",
+      "--others",
+      "--exclude-standard",
+    ]).split("\0"),
+  ].filter((name) => name && !name.endsWith("/"));
   for (const name of new Set(changed)) {
     const from = path.join(checkout, name);
     const to = path.join(folder, name);

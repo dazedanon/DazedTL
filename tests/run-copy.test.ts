@@ -36,12 +36,21 @@ test("a checkout's app runs from a copy that changes only while nothing runs fro
     write(checkout, "app/electron/main.cjs", "one");
     write(checkout, "backend/server.py", "one");
     write(checkout, "backend/gone.py", "old");
+    write(checkout, "backend/staged.py", "one");
+    write(checkout, "backend/removed.py", "old");
+    write(checkout, "backend/moved.py", "moved");
     git(checkout, "add", ".");
     git(checkout, "commit", "-qm", "one");
     // Uncommitted work, the built interface and what setup installed.
     write(checkout, "backend/server.py", "edited");
     write(checkout, "backend/new.py", "new");
     fs.rmSync(path.join(checkout, "backend/gone.py"));
+    // Staged work, which matches the index but not the commit.
+    write(checkout, "backend/staged.py", "staged");
+    write(checkout, "backend/added.py", "added");
+    git(checkout, "add", "backend/staged.py", "backend/added.py");
+    git(checkout, "rm", "-q", "backend/removed.py");
+    git(checkout, "mv", "backend/moved.py", "backend/renamed.py");
     write(checkout, "app/dist/index.html", "built");
     write(checkout, ".venv/pyvenv.cfg", "venv");
     write(checkout, "app/node_modules/acorn/index.js", "acorn");
@@ -62,6 +71,11 @@ test("a checkout's app runs from a copy that changes only while nothing runs fro
     assert.equal(read(copy, "backend/server.py"), "edited");
     assert.equal(read(copy, "backend/new.py"), "new");
     assert.equal(fs.existsSync(path.join(copy, "backend/gone.py")), false);
+    assert.equal(read(copy, "backend/staged.py"), "staged");
+    assert.equal(read(copy, "backend/added.py"), "added");
+    assert.equal(read(copy, "backend/renamed.py"), "moved");
+    for (const name of ["removed.py", "moved.py"])
+      assert.equal(fs.existsSync(path.join(copy, "backend", name)), false);
     assert.equal(read(copy, "app/dist/index.html"), "built");
     assert.equal(read(copy, ".venv/pyvenv.cfg"), "venv");
     assert.equal(read(copy, "app/node_modules/acorn/index.js"), "acorn");
