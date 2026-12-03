@@ -28,11 +28,17 @@ every letter of the source language is left (`holds_source`): the value may
 be text never translated. A message's row is read against the whole
 message's source (`row_left`), and what a player reads as left drops a
 Latin source's abbreviations (`words_left`).
+
+A line the user edited by hand is finished as they wrote it, source text
+and all, such as Sakura (桜) for 桜 (`keeping`): read against the source
+of an edit, a value or a row the edit's text holds has nothing left.
 """
 
 import re
 import unicodedata
 from collections import Counter
+from contextlib import contextmanager
+from contextvars import ContextVar
 from functools import lru_cache
 
 from util import languages
@@ -100,6 +106,8 @@ def source_left(text, source=None, language=None, target=None) -> list[str]:
     runs = _WORDS[language].findall(spoken)
     if not runs or not isinstance(source, str):
         return runs
+    if _edited(spoken, source, language):
+        return []
     found = _left(runs, spoken, source, language)
     if languages.shares_kanji(language, target):
         return [run for run in found if languages.KANA.search(run)]
@@ -112,6 +120,8 @@ def row_left(row, source=None, language=None, target=None) -> list[str]:
     translated nothing, as a value that gives back its source does."""
     if isinstance(row, str) and isinstance(source, str) and row != source:
         language = language or languages.active_source()
+        if _edited(_spoken(row, language), source, language):
+            return []
         letters = tuple(_letters_and_digits(_spoken(row, language)))
         if letters and letters in _rows_letters(source, language):
             source = row
@@ -127,6 +137,111 @@ def _rows_letters(source: str, language: str) -> frozenset[tuple[str, ...]]:
         tuple(_letters_and_digits(_spoken(part, language)))
         for part in source.split("\n")
     )
+
+
+# The hand edits text is read with: (source, text) pairs, None for the
+# process's own (`keep_always`).
+_KEPT: ContextVar[tuple[tuple[str, str], ...] | None] = ContextVar(
+    "kept_lines", default=None
+)
+_ALWAYS: tuple[tuple[str, str], ...] = ()
+
+
+def kept(pairs, language=None) -> tuple[tuple[str, str], ...]:
+    """The hand edits among *pairs*, each a line's (source, text), that
+    change how text is read (`keeping`): those whose text holds letters of
+    the source *language*, the active source by default, and is not its
+    source given back, since any other reads as it would without them.
+    Sorted, so the same edits make the same value for whoever keys saved
+    work on it."""
+    language = language or languages.active_source()
+    found = set()
+    for source, text in pairs:
+        if not isinstance(source, str) or not isinstance(text, str):
+            continue
+        spoken = _spoken(text, language)
+        if _WORDS[language].search(spoken) and _signature(spoken) != _signature(
+            _spoken(source, language)
+        ):
+            found.add((source, text))
+    return tuple(sorted(found))
+
+
+@contextmanager
+def keeping(pairs):
+    """Reads text within the block with the hand edits *pairs*, each a
+    line's (source, text): a value or a row read against the source of one
+    has nothing left where the edit's text holds it, so a line the user
+    wrote with source text in it, such as Sakura (桜), is finished. A value
+    that gives its source back translated nothing, edit or no edit."""
+    token = _KEPT.set(tuple(sorted(set(pairs))))
+    try:
+        yield
+    finally:
+        _KEPT.reset(token)
+
+
+def keep_always(pairs) -> None:
+    """Reads text with the hand edits *pairs* (`keeping`) for the life of
+    the process wherever no block names its own, as a run's worker does
+    with the edits its run froze."""
+    global _ALWAYS
+    _ALWAYS = tuple(sorted(set(pairs)))
+
+
+# The hand edits a run froze, in its folder: each line's [source, text].
+STAGED = "kept-lines.json"
+
+
+def keep_staged(folder) -> None:
+    """Reads text with the hand edits staged in the run folder *folder*
+    for the life of the process (`keep_always`), with none for a run that
+    staged none or with *folder* None."""
+    import json
+    from pathlib import Path
+
+    from util import system
+
+    pairs = []
+    if folder is not None:
+        path = Path(folder) / STAGED
+        if path.is_file() and not path.is_symlink():
+            pairs = [
+                (source, text) for source, text in json.loads(system.read_text(path))
+            ]
+    keep_always(pairs)
+
+
+@lru_cache(maxsize=8)
+def _edits(pairs: tuple[tuple[str, str], ...], language: str) -> dict[str, tuple[str, ...]]:
+    """The letters and digits of each edit's text in *pairs*, by those of
+    its source."""
+    found: dict[str, list[str]] = {}
+    for source, text in kept(pairs, language):
+        found.setdefault(_signature(_spoken(source, language)), []).append(
+            _signature(_spoken(text, language))
+        )
+    return {source: tuple(texts) for source, texts in found.items()}
+
+
+def _signature(spoken: str) -> str:
+    return "".join(_letters_and_digits(spoken))
+
+
+def _edited(spoken: str, source: str, language: str) -> bool:
+    """Whether *spoken*, a value or a row as the player reads it, is text a
+    hand edit of a line with this *source* wrote (`keeping`)."""
+    pairs = _KEPT.get()
+    if pairs is None:
+        pairs = _ALWAYS
+    if not pairs:
+        return False
+    origin = _signature(_spoken(source, language))
+    edits = _edits(pairs, language).get(origin)
+    if not edits:
+        return False
+    letters = _signature(spoken)
+    return letters != origin and any(letters in edit for edit in edits)
 
 
 def holds_source(text, language=None) -> bool:

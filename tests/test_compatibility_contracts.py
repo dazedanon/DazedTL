@@ -4680,9 +4680,12 @@ class ManualJobs:
                     phases.folder("owner") / "source-inputs.json",
                     {"version": 1, "inputs": {}, "retired_runs": ["older-source-run"]},
                 )
-                phases._collect({"id": "owner", "manual_job": "older-source-run"})
+                # A project names its game, as each the app holds does; a
+                # game whose folder is gone holds back no collection.
+                located = {"id": "owner", "source": str(source / "game")}
+                phases._collect({**located, "manual_job": "older-source-run"})
                 self.assertEqual(collected, [])
-                phases._collect({"id": "owner", "manual_job": "current-source-run"})
+                phases._collect({**located, "manual_job": "current-source-run"})
                 self.assertEqual(collected, ["current-source-run"])
                 # Reloading Items must not resurrect its old checkpoint, while
                 # an unaffected file in the same interrupted run remains usable.
@@ -4729,7 +4732,7 @@ class ManualJobs:
                 }
                 # Scratch collection before cost approval cannot become saved output.
                 phases.manual.jobs["partial"]["dazedtl_preapproval"] = True
-                phases._collect({"id": "owner", "manual_job": "partial"})
+                phases._collect({**located, "manual_job": "partial"})
                 self.assertFalse(
                     (phases.folder("owner") / "translated/System.json").exists()
                 )
@@ -4738,7 +4741,7 @@ class ManualJobs:
                 # Approval starts provider work, but collection-pass JSON is
                 # still scratch data until the consume pass actually runs.
                 phases.manual.jobs["partial"].update(mode="batch", phase="poll_status")
-                phases._collect({"id": "owner", "manual_job": "partial"})
+                phases._collect({**located, "manual_job": "partial"})
                 self.assertFalse(
                     (phases.folder("owner") / "translated/System.json").exists()
                 )
@@ -4751,7 +4754,7 @@ class ManualJobs:
                     "status": "running",
                 }
                 collected.clear()
-                phases._collect({"id": "owner", "manual_job": "partial"})
+                phases._collect({**located, "manual_job": "partial"})
                 self.assertEqual(collected, [])
                 self.assertFalse(
                     (phases.folder("owner") / "translated/System.json").exists()
@@ -4765,7 +4768,7 @@ class ManualJobs:
                     },
                 )
                 operations.jobs["reload"]["status"] = "complete"
-                project = {"id": "owner", "manual_job": "partial"}
+                project = {**located, "manual_job": "partial"}
                 phases._collect(project)
                 self.assertFalse(
                     (phases.folder("owner") / "translated/Items.json").exists()
@@ -4877,7 +4880,7 @@ class ManualJobs:
                 "status": "interrupted",
                 "plan_hash": plan_hash,
             }
-            project = {"id": "owner", "manual_job": "old"}
+            project = {"id": "owner", "source": str(root / "game"), "manual_job": "old"}
             reads = []
             outputs = checkpoints.outputs
 

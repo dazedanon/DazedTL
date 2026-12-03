@@ -472,6 +472,10 @@ class Workflows:
         project["files_marker"] = marker
         self.save(project)
 
+    def _collect_output(self, project, output, destination):
+        """Saves a completed phase's *output* as its file's working copy."""
+        shutil.copyfile(output, destination)
+
     def _collect(self, project):
         identity = project.get("manual_job")
         job = self.manual.jobs.get(identity)
@@ -494,7 +498,7 @@ class Workflows:
                         raise ValueError("The game glossary changed during this phase. Review the run's glossary before continuing; both copies are retained.")
                     self.document_save(project["id"], "glossary", current["revision"], glossary)
                 for name in job["outputs"]:
-                    shutil.copyfile(source / "translated" / name, regular(folder, folder / "translated" / name))
+                    self._collect_output(project, source / "translated" / name, regular(folder, folder / "translated" / name))
                 cache = source / "log/var_translation_map.json"
                 if cache.is_file():
                     regular(source, cache)

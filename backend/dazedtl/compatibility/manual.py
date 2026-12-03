@@ -23,13 +23,19 @@ DECLINED_SPEAKERS = (
 )
 
 
-def stage_originals(directory, plan, policy):
-    """Stages in a run's folder the game's recorded originals of its files
-    (translation/originals `stage`), for an RPG Maker MV/MZ run whose
-    frozen request policy reads them (engine util/original_values); a run
-    of a game whose originals are not recorded reads without them."""
+def stage_sources(directory, plan, policy):
+    """Stages in a run's folder what its frozen request policy reads text
+    still to translate by, for an RPG Maker MV/MZ run: the game's recorded
+    originals of its files (translation/originals `stage`, engine
+    util/original_values), where a game's are recorded, and the lines the
+    user edited by hand that hold source text (engine util/hand_edits
+    `pairs`, util/source_text `STAGED`), where it has any, so the run sends
+    none of them."""
+    from util import hand_edits
     from util.original_values import FOLDER
+    from util.source_text import STAGED
 
+    from dazedtl.languages import reading_game
     from dazedtl.settings.preferences import SOURCE_TEXT_LEVELS
     from dazedtl.translation import originals
 
@@ -44,6 +50,12 @@ def stage_originals(directory, plan, policy):
         plan["source"],
         Path(directory) / FOLDER,
     )
+    if level < 5:
+        return
+    with reading_game(plan["context_source"]):
+        edits = hand_edits.pairs(plan["context_source"])
+    if edits:
+        system.write_json(Path(directory) / STAGED, [list(pair) for pair in edits])
 
 
 def freeze_variables(plan):
@@ -670,6 +682,6 @@ def manual_jobs(source, workspace, lock, allow_providers):
                 # Included before the native plan hash is computed and launch starts.
                 plan["dazedtl_request_policy"] = deepcopy(self.request_policy)
                 freeze_variables(plan)
-            stage_originals(directory, plan, self.request_policy)
+            stage_sources(directory, plan, self.request_policy)
 
     return ManualJobs(workspace, lock, allow_providers=allow_providers)

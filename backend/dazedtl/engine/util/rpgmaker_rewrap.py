@@ -1218,6 +1218,16 @@ def _command_slots(commands: list, pointer: str, layout: Layout, reading=None) -
         yield slot
 
 
+def boxes(document, file_name: str, layout: Layout, reading=None) -> dict[str, Box]:
+    """The window of each display value DazedTL fits in *document*, by the
+    value's pointer, a message's text by its first row's (see
+    :func:`_slots`): what a hand edit of a line is laid out for."""
+    return {
+        slot.pointer: slot.box
+        for slot in _slots(document, file_name, layout, reading)
+    }
+
+
 def _fitted_slots(document, file_name: str, layout: Layout, areas, reading=None):
     """The translated values in *document* DazedTL fits, limited to boxes
     measured by the Line widths entries in *areas* when given."""

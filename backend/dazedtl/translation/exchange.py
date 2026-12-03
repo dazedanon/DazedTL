@@ -27,7 +27,14 @@ from dazedtl.freshness import signature
 from dazedtl.projects.store import working_method
 from dazedtl.settings import language_pair
 
-from . import left_reason, organize, translation_file, unit_reasons, unit_results
+from . import (
+    hand_edits,
+    left_reason,
+    organize,
+    translation_file,
+    unit_reasons,
+    unit_results,
+)
 from .files import project_path, read_json
 from .project import MANUAL_UNITS
 from .results import run_quotes
@@ -147,6 +154,11 @@ class UnitLines:
             }
             for unit in self.groups.groups[name]
         ]
+
+    def edited(self):
+        """The files holding lines edited by hand: none, since these
+        methods' lines can't be edited on the Lines page yet."""
+        return frozenset()
 
     def reasons(self, name):
         """Why each of rows(name) is not translated (left_reason), None for
@@ -291,6 +303,13 @@ def glossary_counts(root, entries):
     return added, counts
 
 
+# What a line says whose source the game changed under the user's edit.
+_DROPPED = (
+    "The game's text changed, so your edit \u201c{}\u201d was dropped. "
+    "Translate sends this line."
+)
+
+
 class Exchange:
     """Translation files for the projects the Translation service and
     Guided hold. *guided_lines* gives a Guided project's line set."""
@@ -392,24 +411,62 @@ class Exchange:
         more = isinstance(lines, UnitLines) and any(
             listed["translated"] is None for listed in files
         )
-        return {"lacks": None, "files": files, "more": more}
+        return {
+            "lacks": None,
+            "files": files,
+            "more": more,
+            "editable": not isinstance(lines, UnitLines),
+        }
 
-    def rows(self, project_id, file=None, query="", untranslated=False, after=None):
+    def _editable(self, project_id):
+        """The line set of a project whose lines the Lines page edits."""
+        lines = self._lines(project_id)[-1]
+        if isinstance(lines, UnitLines):
+            raise ValueError("Lines can be edited in Guided projects for now.")
+        return lines
+
+    def line(self, project_id, file, line):
+        """The editor of the line *line*, a row of rows(), of the file
+        *file* (hand_edits `view`)."""
+        return hand_edits.view(self._editable(project_id), file, line)
+
+    def edit(self, project_id, file, line, parts, remove=False):
+        """Starts saving the texts an editor changed, *parts*, as the line
+        *line*, or with *remove* taking the line's edit back (hand_edits
+        `start`): the operation that saves it, or why it is refused."""
+        lines = self._editable(project_id)
+        return hand_edits.start(
+            lines.guided, lines, project_id, file, line, parts, remove
+        )
+
+    def rows(
+        self,
+        project_id,
+        file=None,
+        query="",
+        untranslated=False,
+        after=None,
+        edited=False,
+    ):
         """The lines of one of files()'s files in play order, or with no
         *file* those of every file, in file order: the ones whose source or
-        translation holds *query*, whatever its case, and with
-        *untranslated* only those not translated yet. Across files it gives
-        nothing until a query or *untranslated* narrows them, lists
+        translation holds *query*, whatever its case, with *untranslated*
+        only those not translated yet and with *edited* only those the user
+        edited by hand, read from the files that hold any. Across files it
+        gives nothing until one of the three narrows them, lists
         SEARCH_LIMIT lines at most, saying whether there are `more`, and
         reads a large game's files for about BUDGET seconds a call: `next`
         then is what to pass as *after* for the lines of the `left` files.
         A line that is not translated says why (`reason`, left_reason
-        `sentence`), and an opened file sums its left lines by reason
+        `sentence`, or that the game's new text dropped the user's edit of
+        it), and an opened file sums its left lines by reason
         (`reasons`, left_reason `summary`), whatever narrows its rows."""
         lines = self._found(project_id)[-1]
         wanted = query.strip().casefold()
         done = {"rows": [], "more": False, "next": None, "left": 0, "reasons": None}
-        if isinstance(lines, str) or (file is None and not wanted and not untranslated):
+        if isinstance(lines, str) or (
+            file is None and not wanted and not untranslated and not edited
+        ):
             return done
 
         def found(name, reasons=None):
@@ -419,6 +476,7 @@ class Exchange:
                 index
                 for index, row in enumerate(listed)
                 if not (untranslated and row["translated"])
+                and not (edited and not row.get("edited"))
                 and (
                     not wanted
                     or wanted in row["source"].casefold()
@@ -430,9 +488,14 @@ class Exchange:
                 reasons = lines.reasons(name)
             for index in kept:
                 reason = (reasons or [])[index]
+                row = {key: value for key, value in listed[index].items()}
+                dropped = row.pop("dropped", None)
                 yield {
-                    **listed[index],
-                    "reason": reason and left_reason.sentence(reason),
+                    **row,
+                    "edited": row.get("edited", False),
+                    "reason": _DROPPED.format(" ".join(dropped.split()))
+                    if dropped
+                    else reason and left_reason.sentence(reason),
                 }
 
         if file is not None:
@@ -446,6 +509,9 @@ class Exchange:
                 ),
             }
         names = lines.names()
+        if edited:
+            mine = lines.edited()
+            names = [name for name in names if name in mine]
         first, held = 0, 0
         if after is not None:
             try:

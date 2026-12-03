@@ -16,7 +16,7 @@ from contextlib import nullcontext
 from pathlib import Path
 from typing import Any, Callable, Iterable
 
-from util import languages, rpgmaker_blocks, rpgmaker_fonts, rpgmaker_window
+from util import hand_edits, languages, rpgmaker_blocks, rpgmaker_fonts, rpgmaker_window
 from util.dazedwrap import breaks_characters, cells
 from util.original_values import Originals
 from util.game_settings import (
@@ -29,6 +29,7 @@ from util.playtest import boxes
 from util.playtest.checks import GROUP_TEXT_LIMIT, HELP_ROWS, reading, static_checks
 from util.rpgmaker_markers import comment_markers, data_plugins
 from util.rpgmaker_qa_preflight import pointer
+from util.source_text import keeping
 
 SCHEMA = "rpgmaker-playtest-report-v1"
 LAYOUT_SCHEMA = "rpgmaker-layout-check-v2"
@@ -793,7 +794,11 @@ def layout(
         language,
     )
     source = _source(game_root)
-    with languages.reading(source, language) if source else nullcontext():
+    with (
+        languages.reading(source, language) if source else nullcontext(),
+        # A line the user edited by hand is finished as they wrote it.
+        keeping(hand_edits.pairs(game_root)),
+    ):
         box_plan = boxes.plan(
             data,
             language,
@@ -914,7 +919,8 @@ def run(
     with (
         languages.reading(source, game_target_language(game))
         if source
-        else nullcontext()
+        else nullcontext(),
+        keeping(hand_edits.pairs(game)),
     ):
         log("Checking the game's files")
         static = static_checks(game, data, kept, literals, originals)

@@ -1161,4 +1161,39 @@ assert checks[2]["answered"] and "Nothing changed" in checks[2]["boxes"][0]["why
 # which keeps it when a later check replaces the record's.
 kept = temporary / "layout-3" / checks[3]["boxes"][0]["capture"]
 assert kept.parent == temporary / "layout-3" / "captures" and kept.is_file(), kept
+# The playtest reads a game with the lines its user edited by hand on Lines
+# (util/hand_edits): one that keeps source text, as the edit wrote it, is
+# not text left, and without its edit it is.
+from util import hand_edits
+
+sunny = "/events/1/pages/1/list/2/parameters/0"
+
+
+def sunny_left(number):
+    played = playtest_run.run(
+        game, data, temporary / f"edited-{number}", log=lambda _: None
+    )
+    return any(
+        row["check"] == "visible-text" and row.get("pointer") == sunny
+        for row in played["problems"]
+    )
+
+
+playtest_run.tour = lambda *_stops, **_more: {"unavailable": "Not played."}
+try:
+    assert sunny_left(0)
+    hand_edits.write(
+        game,
+        {
+            "line": {
+                "file": "Map001.json",
+                "source": "今日は晴れだ",
+                "text": "Today is 晴れ.",
+            }
+        },
+    )
+    assert not sunny_left(1)
+finally:
+    playtest_run.tour = real_tour
+    hand_edits.write(game, {})
 print("ok")

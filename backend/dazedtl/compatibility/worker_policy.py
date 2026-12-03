@@ -131,6 +131,11 @@ def configure_states(plan, root, policy):
             if isinstance(source_text, str)
             else 0
         )
+        from util.source_text import keep_staged
+
+        # The lines the user edited by hand, which the run froze (level 5)
+        # in its folder beside its staged originals, where its worker runs.
+        keep_staged(Path.cwd() if cast(Any, module).SOURCE_TEXT >= 5 else None)
         users = (policy or {}).get("battleMessageUsers")
         cast(Any, module).BATTLE_MESSAGE_USERS = (
             BATTLE_MESSAGE_USERS_LEVELS.get(users, 0) if isinstance(users, str) else 0

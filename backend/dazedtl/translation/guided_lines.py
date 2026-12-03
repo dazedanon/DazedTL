@@ -35,12 +35,17 @@ each text's on its first row, so Translate's Apply puts the translations in
 the game as one checkpoint, fitted to the Line widths. Choice help and note
 labels are left out of an import: their rows and sources follow rules of
 their own.
+
+A line edited by hand on the Lines page (hand_edits) is written the same
+way, as it was typed, and its row says so (`edited`); an edit its line's
+source dropped is said on the line it was made on (`dropped`).
 """
 
 import copy
 import json
 import re
 from collections import defaultdict
+from pathlib import Path
 from typing import Any
 
 from dazedtl import system
@@ -200,45 +205,54 @@ class _Places:
         return tuple(found)
 
 
-class GuidedLines:
-    """The lines of a Guided project's game data files (file_lines)."""
+def _phases(names, database):
+    """The task that translates each of a project's files *names*."""
+    return {name: "database" if name in database else "dialogue" for name in names}
 
-    def __init__(self, guided, project_id, pair, quotes):
-        self.guided, self.project_id = guided, project_id
-        _project, self.native = guided.record(project_id)
-        self.pair, self.quotes = pair, quotes
-        self.inputs = guided.inputs(self.native)
-        database = set(guided.backend.phase_files(self.native, "database"))
-        self.files = {
-            name: "database" if name in database else "dialogue"
-            for name in sorted(guided.supported_files(self.native))
-        }
+
+class LineReader:
+    """Reads a copy of a Guided project's data file into the texts the
+    engine sends of it, by the project's own settings: what the Lines page
+    and a translation file list (GuidedLines), and what finds a line in a
+    copy about to be written (hand_edits)."""
+
+    def __init__(self, native, inputs, files):
+        self.native, self.inputs = native, inputs
+        # Each file the project translates, with the task that does.
+        self.files = files
         self.markers = (
-            comment_text.markers(self.native["source"])
-            if self.native["phase1_comments"]
+            comment_text.markers(native["source"])
+            if native["phase1_comments"]
             else frozenset()
         )
-        self.variables = self.inputs.drawn_variables(self.files)
+        self.variables = inputs.drawn_variables(self.files)
         from util.rpgmaker_blocks import Reading
 
-        self.reading = Reading.of(self.native["engine_options"])
-        self._found = None
-        self._identities = None
-        self._asked: dict = {}
+        self.reading = Reading.of(native["engine_options"])
         self._qa = None
-        self._runs = guided_reasons.FileRuns(
-            guided, self.native, self.files, self.inputs
-        )
 
-    def _units(self):
-        """Each sent text: its ID, kind, scene, speaker, source, translation
-        or None, file and the paths it covers, by ID, in file order."""
-        if self._found is None:
-            with reading_game(self.native["source"]):
-                self._found = {
-                    unit["id"]: unit for name in self.files for unit in self._read(name)
-                }
-        return self._found
+    @classmethod
+    def of_plan(cls, plan):
+        """The reader of a tool action's project, as its worker builds one
+        (compatibility/guided `run_refresh`)."""
+        from dazedtl.compatibility.dazedmtl import ExistingBackend
+        from dazedtl.compatibility.translation import TranslationEngine
+
+        from .guided_inputs import GuidedInputs
+
+        project = plan["project"]
+        engine = TranslationEngine(Path(plan["folder"]).parent.parent)
+        inputs = GuidedInputs(
+            plan["folder"],
+            project["source"],
+            project["data"],
+            engine.source_bindings,
+            engine.original_bytes,
+            native_exports=project["engine"] == "ACE",
+        )
+        database = set(ExistingBackend.phase_files(project, "database"))
+        dialogue = set(ExistingBackend.phase_files(project, "dialogue"))
+        return cls(project, inputs, _phases(sorted(database | dialogue), database))
 
     def _corrections(self, name):
         """The corrections Text QA's applies wrote into the game's copy of
@@ -246,9 +260,7 @@ class GuidedLines:
         with a digest of them, read once for each read of Lines."""
         if self._qa is None:
             try:
-                found = qa_corrections(
-                    self.guided.backend.workflows.folder(self.native["id"])
-                )
+                found = qa_corrections(self.inputs.folder)
             except OSError, ValueError:
                 found = {}
             self._qa = {
@@ -273,26 +285,58 @@ class GuidedLines:
             return
         carry(document, game, list(operations))
 
-    def _read(self, name, counted=False):
-        """_units() of one file, read alone, so opening a file of a large
-        game reads no other. Each names the line a person reads it in, as
+    def shown(self, name):
+        """units() of the file *name*'s newest copy as the Lines page shows
+        it and a translation file doesn't hold it: with Text QA's
+        corrections the game holds (_carry), and with the one line only the
+        count holds."""
+        raw = system.read_bytes(self.inputs.newest(name))
+        document = decode_json(raw)
+        self._carry(name, document)
+        return self.units(name, raw, document, counted=True)
+
+    def editing(self, name):
+        """shown() of the file *name* for its lines' editors (hand_edits),
+        read anew, and the window each text shows in, by the text's ID,
+        where DazedTL lays text out (util/rpgmaker_rewrap `boxes`)."""
+        from util import rpgmaker_rewrap as rewrap
+
+        from dazedtl.compatibility.text import fitting_layout
+
+        if name not in self.files:
+            raise ValueError("Lines doesn't list this file.")
+        with reading_game(self.native["source"]):
+            raw = system.read_bytes(self.inputs.newest(name))
+            document = decode_json(raw)
+            self._carry(name, document)
+            units = self.units(name, raw, document, counted=True)
+            layout = fitting_layout({"project": self.native})
+            boxes = rewrap.boxes(document, name, layout, self.reading) if layout else {}
+        return units, {
+            unit["id"]: boxes[place]
+            for unit in units
+            if not unit["name_box"] and (place := _pointer(unit["paths"][0])) in boxes
+        }
+
+    def units(self, name, raw, document=None, counted=False):
+        """Each sent text of the file *name* as its copy *raw* holds it,
+        *document* when the caller decoded or changed it: its ID, kind,
+        scene, speaker, source, translation or None, file and the paths it
+        covers, in file order. Each names the line a person reads it in, as
         Translate counts them (file_lines `state`): its place among the
         file's lines (`row`), whether that line is translated (`state`),
         where it sits in words (`where`) and whether it is the line's name
-        box or nameplate (`names`). *counted* reads the file as the Lines
-        page shows it and a translation file doesn't hold it: with Text QA's
-        corrections the game holds (_carry), and with the one line only the
+        box or nameplate (`names`). *counted* adds the one line only the
         count holds, a translated map display name, whose source only the
         original game file keeps."""
         from util import rpgmaker_blocks as blocks
+        from util.rpgmaker_scope import kept
         from util.source_text import holds_source, source_left
 
         found = {}
         phase = self.files[name]
-        raw = system.read_bytes(self.inputs.newest(name))
-        document = decode_json(raw)
-        if counted:
-            self._carry(name, document)
+        if document is None:
+            document = decode_json(raw)
         # A copy translation never touched keeps the original's
         # places, so only a translated one reads the original's.
         original = (
@@ -318,23 +362,35 @@ class GuidedLines:
             state = file_lines.state(line, notes)
             where = _where(name, document, line)
             if state == "unknown" and line.kind == "map name":
-                kept = (
+                named = (
                     self.inputs.original_names({name: line.texts[0]}).get(name)
                     if counted
                     else None
                 )
-                if kept and holds_source(kept):
+                if named and holds_source(named):
                     identity = f"{name}#{_pointer(line.paths[0])}"
                     found[identity] = {
                         "id": identity,
                         "file": name,
                         "speaker": None,
-                        "source": kept,
+                        "source": named,
                         "translation": line.texts[0],
+                        "text": line.texts[0],
+                        "held": line.texts[0],
+                        "noted": False,
+                        "paths": line.paths,
+                        "line": line.kind,
+                        "name_box": False,
+                        "choice": None,
+                        "start": None,
+                        "block": None,
+                        # The copy keeps no source beside it.
+                        "plain": True,
                         "row": row,
                         "state": "translated",
                         "where": where,
                         "names": False,
+                        "place": _pointer(line.paths[0]),
                     }
                 continue
             # A block names its texts by the command it starts at.
@@ -401,6 +457,17 @@ class GuidedLines:
                     "speaker": said if kind in {"dialogue", "unknown"} else None,
                     "source": shown,
                     "translation": text if translated else None,
+                    # What the copy holds for it, translated or not: as the
+                    # engine reads it, and row by row as the game shows it,
+                    # blank rows inside it included, which a hand edit
+                    # keeps (hand_edits).
+                    "text": text,
+                    "held": "\n".join(
+                        str(_parent(document, path)[path[-1]]) for path in paths
+                    ).rstrip("\n")
+                    if block is not None and not name_box
+                    else text,
+                    "noted": noted,
                     "file": name,
                     "paths": paths,
                     "line": line.kind,
@@ -414,6 +481,11 @@ class GuidedLines:
                     if block is not None and not name_box
                     else None,
                     "block": block,
+                    # A map name translated without a source beside it,
+                    # which the original game file gave (file_lines `read`).
+                    "plain": line.kind == "map name"
+                    and text != shown
+                    and kept(document, "displayName") is None,
                     "row": row,
                     "state": state,
                     "where": where,
@@ -422,6 +494,45 @@ class GuidedLines:
                     "place": _pointer(places.of(paths[0])),
                 }
         return list(found.values())
+
+
+class GuidedLines(LineReader):
+    """The lines of a Guided project's game data files (file_lines)."""
+
+    def __init__(self, guided, project_id, pair, quotes):
+        self.guided, self.project_id = guided, project_id
+        _project, native = guided.record(project_id)
+        self.pair, self.quotes = pair, quotes
+        super().__init__(
+            native,
+            guided.inputs(native),
+            _phases(
+                sorted(guided.supported_files(native)),
+                set(guided.backend.phase_files(native, "database")),
+            ),
+        )
+        self._found = None
+        self._identities = None
+        self._asked: dict = {}
+        self._runs = guided_reasons.FileRuns(
+            guided, self.native, self.files, self.inputs
+        )
+
+    def _units(self):
+        """Each sent text: its ID, kind, scene, speaker, source, translation
+        or None, file and the paths it covers, by ID, in file order."""
+        if self._found is None:
+            with reading_game(self.native["source"]):
+                self._found = {
+                    unit["id"]: unit for name in self.files for unit in self._read(name)
+                }
+        return self._found
+
+    def _read(self, name):
+        """units() of one file's newest copy, read alone, so opening a file
+        of a large game reads no other."""
+        raw = system.read_bytes(self.inputs.newest(name))
+        return self.units(name, raw)
 
     def names(self):
         """The files Lines lists, in its order: each task's together."""
@@ -454,6 +565,8 @@ class GuidedLines:
         folder lists it, the original version it is read against, the
         project's settings its lines are read by and, for a file Text QA
         corrected, its corrections and the game's copy they are kept from."""
+        from util import hand_edits as edits
+
         if self._identities is None:
             self._identities = self.inputs.identities(list(self.files))
         path = self.inputs.newest(name)
@@ -474,6 +587,8 @@ class GuidedLines:
             json.dumps(self.native["engine_options"], sort_keys=True),
             self.pair["source"],
             self.pair["target"],
+            # Which lines are edited by hand, and the edits lines read with.
+            edits.stamp(self.native["source"]),
         )
 
     def rows(self, name):
@@ -521,14 +636,13 @@ class GuidedLines:
         return kept[name][1]
 
     def _rows(self, name):
+        from . import hand_edits
+
         with reading_game(self.native["source"]):
-            units = self._read(name, counted=True)
-        grouped = defaultdict(list)
-        for unit in units:
-            if unit["state"] in {"translated", "untranslated", "note"}:
-                grouped[unit["row"]].append(unit)
+            units = self.shown(name)
+        held, dropped = hand_edits.marks(self.native["source"], name, units)
         rows, asked = [], []
-        for members in grouped.values():
+        for members in grouped(units):
             asked.append(
                 None
                 if members[0]["state"] == "translated"
@@ -558,9 +672,27 @@ class GuidedLines:
                     if None in translated
                     else "\n".join(translated),
                     "translated": members[0]["state"] == "translated",
+                    "edited": any(unit["id"] in held for unit in members),
+                    # The text of an edit this line's source dropped.
+                    "dropped": None
+                    if members[0]["state"] == "translated"
+                    else next(
+                        (
+                            dropped[unit["id"]]
+                            for unit in members
+                            if unit["id"] in dropped
+                        ),
+                        None,
+                    ),
                 }
             )
         return rows, asked
+
+    def edited(self):
+        """The files holding lines the user edited by hand."""
+        from util import hand_edits as record
+
+        return {edit["file"] for edit in record.read(self.native["source"]).values()}
 
     def lines(self):
         return [
@@ -628,57 +760,18 @@ class GuidedLines:
     def save(self, translations, _name):
         """Writes *translations* into their files' working copies, each file
         whole, as Guided writes a reply's lines (results.game_line)."""
-        from util import rpgmaker_blocks as blocks
-
         units = self._units()
         by_file = defaultdict(list)
         for identity, text in translations.items():
             unit = units[identity]
             written = game_line(unit["source"], text, self.pair["target"], self.quotes)
-            if unit["choice"] is not None:
-                # With the condition clauses the engine keeps around it.
-                written = unit["choice"].written(written)
             by_file[unit["file"]].append((unit, written))
         written = {}
         with reading_game(self.native["source"]):
             for name, rows in by_file.items():
                 before = decode_json(system.read_bytes(self.inputs.newest(name)))
-                # The texts a writer kept one source over with the ones
-                # written keep their own, as the export reads them
-                # (rpgmaker_blocks `keep_sources`), and each text written
-                # keeps its source on its first row, as a run writes the texts
-                # it sends, so each keeps its line and Apply fits it on its own.
-                for _name, start in {unit["block"] for unit, _text in rows} - {None}:
-                    listed = _parent(before, start)
-                    block = blocks.block_at(listed, start[-1])
-                    if block is not None:
-                        blocks.keep_sources(listed, block, self.reading)
-                for unit, _text in rows:
-                    if unit["start"] is not None:
-                        path, source = unit["start"]
-                        command = _parent(before, path[:-1])
-                        command["_original"] = source
-                        # The rows it lays the text over, the game's own after.
-                        blocks.record_rows(command, len(unit["paths"]))
-                staged = copy.deepcopy(before)
-                for unit, text in rows:
-                    paths = unit["paths"]
-                    if unit["name_box"]:
-                        holder = _parent(staged, paths[0])
-                        value = holder[paths[0][-1]]
-                        current = file_lines.speaker_name(value)
-                        holder[paths[0][-1]] = (
-                            value.replace(current, text, 1) if current else text
-                        )
-                    elif len(paths) > 1 or unit["line"] in _KINDS:
-                        for path, row in zip(
-                            paths, blocks.spread(text, len(paths)), strict=True
-                        ):
-                            _parent(staged, path)[path[-1]] = row
-                    else:
-                        _parent(staged, paths[0])[paths[0][-1]] = text
                 written[name] = engine_json(
-                    imported_document(before, staged, name, self.pair["target"])
+                    write_units(before, rows, name, self.pair["target"], self.reading)
                 )
         prepared = [name for name in written if not self.inputs.saved("files", name)]
         if prepared:
@@ -686,6 +779,89 @@ class GuidedLines:
         for name, raw in written.items():
             system.write_bytes(self.inputs.path("translated", name), raw)
         self._found = None
+        from . import hand_edits
+
+        # An imported line is the user's newer word on it.
+        hand_edits.replaced(self.native["source"], translations)
+
+
+def grouped(units):
+    """The *units* of a file (LineReader.units) by the line a person reads
+    them in, in play order, as Translate counts lines (file_lines `state`):
+    the rows of the Lines page."""
+    found = defaultdict(list)
+    for unit in units:
+        if unit["state"] in {"translated", "untranslated", "note"}:
+            found[unit["row"]].append(unit)
+    return list(found.values())
+
+
+def member_units(units, identity):
+    """The units of the line the Lines page names *identity*, its first
+    text's ID (GuidedLines._rows), or ValueError for a line the file no
+    longer lists."""
+    for members in grouped(units):
+        texts = [unit for unit in members if not unit["names"]] or members
+        if texts[0]["id"] == identity:
+            return members
+    raise ValueError("This line changed. Open its file on Lines again.")
+
+
+def write_units(before, rows, name, target, reading, *, typed=False):
+    """*before*, a copy of the file *name*, with each of *rows*, a unit of
+    its own (LineReader.units) and the text it gets, written as Guided's
+    own output keeps it (compatibility/text `imported_document`); *before*
+    gains the sources the written texts keep. The texts a writer kept one
+    source over with the ones written keep their own, as the export reads
+    them (rpgmaker_blocks `keep_sources`), and each text written keeps its
+    source on its first row, as a run writes the texts it sends, so each
+    keeps its line and Apply fits it on its own. A choice is written with
+    the condition clauses the engine keeps around its label. *typed* text,
+    a hand edit's, is written as it is, without the full stops and spacing
+    Guided writes a reply's messages with."""
+    from util import rpgmaker_blocks as blocks
+
+    for _name, start in {unit["block"] for unit, _text in rows} - {None}:
+        listed = _parent(before, start)
+        block = blocks.block_at(listed, start[-1])
+        if block is not None:
+            blocks.keep_sources(listed, block, reading)
+    plain = [(unit, text) for unit, text in rows if unit["plain"]]
+    rows = [(unit, text) for unit, text in rows if not unit["plain"]]
+    for unit, _text in rows:
+        if unit["start"] is not None:
+            path, source = unit["start"]
+            command = _parent(before, path[:-1])
+            command["_original"] = source
+            # The rows it lays the text over, the game's own after.
+            blocks.record_rows(command, len(unit["paths"]))
+    staged = copy.deepcopy(before)
+    for unit, text in rows:
+        paths = unit["paths"]
+        if unit["name_box"]:
+            holder = _parent(staged, paths[0])
+            value = holder[paths[0][-1]]
+            current = file_lines.speaker_name(value)
+            holder[paths[0][-1]] = value.replace(current, text, 1) if current else text
+        elif len(paths) > 1 or unit["line"] in _KINDS:
+            for path, row in zip(paths, blocks.spread(text, len(paths)), strict=True):
+                _parent(staged, path)[path[-1]] = row
+        else:
+            if unit["choice"] is not None:
+                text = unit["choice"].written(text)
+            _parent(staged, paths[0])[paths[0][-1]] = text
+    if typed:
+        from util.len_originals import preserve_originals
+
+        result = preserve_originals(before, staged, filename=name, language=target)
+    else:
+        result = imported_document(before, staged, name, target)
+    # A value whose source only the original game file keeps, such as a
+    # translated map name, keeps none beside it.
+    for unit, text in plain:
+        path = unit["paths"][0]
+        _parent(result, path)[path[-1]] = text
+    return result
 
 
 def _label(text, choice):

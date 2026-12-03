@@ -370,6 +370,8 @@ def current(path, expected):
 def _read(task, git_blobs):
     if task["kind"] == "hits":
         return _hits(current(task["path"], task["digest"]), task)
+    from util.source_text import keeping
+
     from dazedtl.languages import reading
 
     from .file_lines import read_counts
@@ -384,7 +386,8 @@ def _read(task, git_blobs):
             raise Unread from None
 
     raw = current(task["path"], task["digest"])
-    with reading(*task["pair"]):
+    # With the lines the user edited by hand, as their asker read them.
+    with reading(*task["pair"]), keeping(map(tuple, task.get("kept") or ())):
         return read_counts(
             task["name"],
             raw,

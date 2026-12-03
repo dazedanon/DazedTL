@@ -1219,6 +1219,54 @@ def prepare_publication(plan):
     from desktop.backend.workflow_actions import validate_plan
 
     validate_plan(plan)
+    return _frozen(plan)
+
+
+def frozen_edit(plan, name):
+    """Freezes the publication of the file *name* for a save of one of its
+    lines (translation/hand_edits), whose working copy holds the edit: the
+    file as an Apply writes it, None where the game holds it so already.
+    Nobody reviews it, so it replaces only the bytes it froze."""
+    from dazedtl.translation import hand_edits
+
+    edit = {**plan, "action": hand_edits.ACTION, "options": {"files": [name]}}
+    rows = _frozen(edit)["publication"]
+    if all(row["before"] == row["after"] for row in rows):
+        publication.discard(plan["folder"], edit["publication"])
+        return None
+    return edit["publication"]
+
+
+def edited_outside(plan, name):
+    """Whether the game's copy of the file *name* holds edits made outside
+    DazedTL since its last Apply, which that file's next publication
+    replaces: an Apply's review asks about them first, and a write nobody
+    reviews, such as a save of a line (translation/hand_edits), is refused
+    instead. Text QA's corrections there are DazedTL's own."""
+    from dazedtl.translation import hand_edits
+
+    root, folder = Path(plan["project"]["source"]), Path(plan["folder"])
+    receipt = applied_receipt(folder)
+    relative = (Path(plan["project"]["data"]).relative_to(root) / name).as_posix()
+    game = project_path(root, relative, exists=False)
+    if name not in receipt.get("files", {}) or not game.exists():
+        return False
+    if as_applied(receipt, name, digest(game.read_bytes())):
+        return False
+    if not qa_corrections(folder).get(name):
+        return True
+    # What an Apply of the file as it is would ask about.
+    probe = {**plan, "action": hand_edits.ACTION, "options": {"files": [name]}}
+    rows = _frozen(probe)["publication"]
+    publication.discard(folder, probe["publication"])
+    return any(row["later_edits"] for row in rows)
+
+
+def _frozen(plan):
+    """Freezes the batch *plan* publishes and returns its review; the plan
+    gains the frozen batch (`publication`)."""
+    from dazedtl.translation import hand_edits
+
     root, data, folder = (
         Path(plan["project"]["source"]),
         Path(plan["project"]["data"]),
@@ -1246,12 +1294,17 @@ def prepare_publication(plan):
         }
     prefix = data.relative_to(root)
     candidates, outputs, restored, sources, written = {}, {}, None, {}, {}
+    # The corrections a Text QA batch applies or undoes, and the ones an
+    # apply leaves as they were, each with why.
+    corrected, left_out = None, []
     # Files whose game copy, edits and all, Apply keeps.
     kept_edits = set()
     # Each file's hash without the Text QA corrections an Apply keeps in it,
     # so those alone read as no later edit.
     qa_only = {}
-    if action == "export_selected":
+    # An Apply, and a save of a line, which publishes its file as one does.
+    applies = action in {"export_selected", hand_edits.ACTION}
+    if applies:
         from util.qa.apply import _render_json_like, carry
         from util.qa.records import _set_pointer
         from util.rpgmaker_blocks import restore_conditions
@@ -1284,7 +1337,7 @@ def prepare_publication(plan):
                     _kept_with_conditions(
                         root, prefix / name, outputs[name], receipt, repaired
                     )
-                    if repaired and not saved
+                    if repaired and not saved and action == "export_selected"
                     else None
                 )
                 if kept is not None:
@@ -1326,6 +1379,13 @@ def prepare_publication(plan):
                         for pointer, value in line.items():
                             _set_pointer(held, pointer, value)
                     qa_only[name] = digest(_render_json_like(raw, held))
+            # The lines the user edited by hand keep their text.
+            if hand_edits.hold(plan, name, document, layout):
+                fitted = (
+                    engine_json(document)
+                    if fitted is not None
+                    else _render_json_like(output, document)
+                )
             if fitted is not None:
                 candidates[(prefix / name).as_posix()] = fitted
                 written[name] = digest(fitted)
@@ -1364,6 +1424,12 @@ def prepare_publication(plan):
                 resized=True,
                 reading=reading,
             )
+            # A line edited by hand keeps the rows it was typed with in a
+            # window as wide as before.
+            if hand_edits.hold(plan, name, document, layout):
+                fitted = engine_json(document, newline=raw.endswith(b"\n"))
+                if fitted == raw:
+                    fitted = None
             # What no wrap fits at these widths, in every area, as the game
             # will hold it once this fit is written.
             misfits = unfitted(document, name, layout, reading)
@@ -1406,6 +1472,37 @@ def prepare_publication(plan):
             )
         except ValueError as exc:
             raise ValueError(str(exc)) from exc
+        # A line the user edited by hand keeps their text: its correction
+        # is left out, with why, and the others apply.
+        mine = (
+            hand_edits.kept_from(plan, selected["operations"])
+            if action == "qa_apply"
+            else {}
+        )
+        if mine:
+            left_out = [
+                {
+                    "id": identity,
+                    "reason": f"You edited \u201c{' '.join(mine[identity].split())}"
+                    "\u201d by hand on Lines, and a line you edited keeps your "
+                    "text.",
+                }
+                for identity in sorted(mine)
+            ]
+            # A batch that leaves every correction out still names their
+            # files, as the game holds them.
+            for name in {
+                row["file"]
+                for row in selected["operations"]
+                if row["finding_id"] in mine
+            }:
+                candidates[(prefix / name).as_posix()] = project_path(
+                    root, (prefix / name).as_posix()
+                ).read_bytes()
+            chosen = [value for value in chosen if value not in mine]
+            proposals = [value for value in proposals if value not in mine]
+            selected = qa.correction_map(task_root, chosen, proposals)
+        corrected = chosen + proposals
         with system.staging_folder(folder, "qa-candidates-") as staging:
             scratch = staging / "data"
             scratch.mkdir()
@@ -1458,7 +1555,7 @@ def prepare_publication(plan):
                 # The game's text with this batch in it is the task's own, so
                 # its Apply or Undo leaves the task current; a batch on text
                 # changed since leaves it as it was.
-                named = set(chosen + proposals)
+                named = set(corrected)
                 in_game = set(_in_game(state["findings"], state["questions"]))
                 after = in_game | named if action == "qa_apply" else in_game - named
                 text = qa.game_text(
@@ -1477,6 +1574,8 @@ def prepare_publication(plan):
         action,
         outputs=outputs,
         restore=restored,
+        # An Apply replaces what the game holds as it writes, as its
+        # review said it would.
         overwrite=action == "export_selected",
         sources=sources,
         written=written,
@@ -1485,9 +1584,8 @@ def prepare_publication(plan):
         else None,
         runs=plan.get("output_runs") if action == "export_selected" else None,
         task=options["task"] if action in {"qa_apply", "qa_undo"} else None,
-        findings=options.get("findings", []) + options.get("proposals", [])
-        if action in {"qa_apply", "qa_undo"}
-        else None,
+        findings=corrected,
+        left_out=left_out,
     )
     if action == "qa_apply":
         _keep_corrections(
@@ -1507,7 +1605,7 @@ def prepare_publication(plan):
             "destination": str(root / row["path"]),
             # An Apply that leaves a file as the game holds it replaces none
             # of its edits, and the Text QA corrections it keeps are none.
-            "later_edits": action == "export_selected"
+            "later_edits": applies
             and name in previous
             and name not in kept_edits
             and row["before"] != row["after"]

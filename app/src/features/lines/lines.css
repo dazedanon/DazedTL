@@ -208,6 +208,120 @@ button.lines-line:hover {
   color: var(--color-muted);
   white-space: normal;
 }
+/* Under a translation: that the user edited it by hand, or what a click on
+   it said, such as why it can't be edited. */
+.lines-note {
+  display: block;
+  margin-top: var(--space-1);
+  color: var(--color-muted);
+  font-size: var(--font-small);
+  line-height: 1.5;
+  white-space: normal;
+}
+.lines-note--failed {
+  color: var(--color-error-text);
+}
+/* A translation that a click turns into its editor: it sits where plain
+   text does, and the pointer shows it as a field. */
+.lines-edit {
+  display: block;
+  margin: calc(-1 * var(--space-1)) calc(-1 * var(--space-2));
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--control-radius);
+  cursor: text;
+}
+.lines-edit:hover {
+  background: var(--color-control);
+}
+.lines-edit + .lines-note {
+  margin-top: var(--space-2);
+}
+
+/* A line's editor, in its translation's place: a name box's field, the
+   text with the codes the game reads as chips, and its actions. */
+.lines-editing {
+  white-space: normal;
+}
+.lines-chip {
+  display: inline-block;
+  margin: 0 1px;
+  padding: 0 var(--space-1);
+  border: 1px solid var(--color-control-border);
+  border-radius: var(--control-radius);
+  background: var(--color-badge);
+  color: var(--color-label);
+  font-size: var(--font-small);
+  line-height: 1.45;
+  white-space: nowrap;
+  cursor: grab;
+}
+/* What a choice plugin reads around a choice stays where it is. */
+.lines-chip[data-fixed],
+.lines-edit-box[contenteditable="false"] > .lines-chip {
+  cursor: default;
+}
+button.lines-chip {
+  min-height: 0;
+  cursor: pointer;
+}
+.lines-edit-box {
+  min-height: calc(1.6em + 2 * var(--space-2) + 2px);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-control-border);
+  border-radius: var(--control-radius);
+  background: var(--color-inset);
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  cursor: text;
+}
+.lines-edit-box + .lines-edit-box {
+  margin-top: var(--space-2);
+}
+/* A field marks focus with its border, as the app's other fields do. */
+.lines-edit-box:focus {
+  border-color: var(--color-accent);
+  outline: none;
+}
+.lines-edit-box[aria-invalid="true"] {
+  border-color: var(--color-error-text);
+}
+.lines-edit-box[contenteditable="false"] {
+  opacity: 0.45;
+  cursor: default;
+}
+.lines-edit-name {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 14rem);
+  justify-content: start;
+  align-items: center;
+  gap: var(--space-3);
+  margin-bottom: var(--space-2);
+  color: var(--color-muted);
+  font-size: var(--font-small);
+}
+.lines-edit-box--name {
+  min-height: var(--control-height);
+  padding-block: 0;
+  color: var(--color-text);
+  font-size: var(--font-body);
+  line-height: calc(var(--control-height) - 2px);
+}
+.lines-edit-refused {
+  margin-top: var(--space-2);
+  align-items: baseline;
+  flex-wrap: wrap;
+  white-space: normal;
+}
+.lines-edit-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+.lines-edit-actions > .lines-edit-remove {
+  margin-inline-start: auto;
+}
 /* A found file's heading opens the file. */
 .lines-found-file {
   display: flex;

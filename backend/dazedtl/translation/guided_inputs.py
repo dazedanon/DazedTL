@@ -327,6 +327,8 @@ class GuidedInputs:
         game's language pair. Given a *counting* list, files too many to
         read at once go to readers (translation/derived) and their names to
         that list, without counts until a later look."""
+        from util import hand_edits
+
         from dazedtl.languages import active_source, active_target, reading_game
 
         with reading_game(self.source):
@@ -336,9 +338,11 @@ class GuidedInputs:
                 (active_source(), active_target()),
                 counting,
                 self.drawn_variables(phases),
+                # The hand edits a line is read finished by (reading_game).
+                [list(pair) for pair in hand_edits.pairs(self.source)],
             )
 
-    def _line_counts(self, phases, markers, pair, counting, variables):
+    def _line_counts(self, phases, markers, pair, counting, variables, kept):
         from util.source_text import holds_source
 
         from . import derived
@@ -368,6 +372,9 @@ class GuidedInputs:
                 # Counted before it held the currency unit and drawn names,
                 # System.json alone is counted again.
                 *([sorted(variables)] if name == "System.json" else []),
+                # A game with hand edits that keep source text is counted
+                # with them, and again when they change.
+                *([{"kept": kept}] if kept else []),
             )
             used.add(key)
             if store.has(section, key):
@@ -397,6 +404,7 @@ class GuidedInputs:
                     "pair": list(pair),
                     "names": [blob, ace] if blob else None,
                     "names_section": NAMES_SECTION,
+                    **({"kept": kept} if kept else {}),
                 }
 
             handed = store.defer(

@@ -7,6 +7,7 @@ import type {
   CompareKind,
   ImageEditorSave,
   LaunchStep,
+  LineSavePart,
   Screen,
   TranslationMethod,
   SourceLanguage,
@@ -286,6 +287,7 @@ export const api = {
       file: string | null,
       query: string,
       untranslated: boolean,
+      edited: boolean,
       after: string | null = null,
     ) =>
       request("project_lines", {
@@ -293,8 +295,21 @@ export const api = {
         file,
         query,
         untranslated,
+        edited,
         after,
       }),
+    /** A line's editor: its texts as the game holds them. */
+    line: (project_id: string, file: string, line: string) =>
+      request("project_line", { project_id, file, line }),
+    /** Saves a line's texts as edited, or takes its edit back. */
+    save: (
+      project_id: string,
+      file: string,
+      line: string,
+      parts: LineSavePart[],
+      remove: boolean,
+    ) =>
+      request("project_line_save", { project_id, file, line, parts, remove }),
   },
   compare: {
     state: (project_id: string) => request("compare_state", { project_id }),

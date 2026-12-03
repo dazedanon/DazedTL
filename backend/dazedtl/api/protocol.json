@@ -1,5 +1,5 @@
 {
-  "version": "e79dcefcd843150e",
+  "version": "70d7dffe3b43d822",
   "methods": {
     "workspace_snapshot": {
       "refresh": false,
@@ -467,6 +467,14 @@
     },
     "project_lines": {
       "refresh": false,
+      "duringClose": false
+    },
+    "project_line": {
+      "refresh": false,
+      "duringClose": false
+    },
+    "project_line_save": {
+      "refresh": true,
       "duringClose": false
     },
     "manual_load": {

@@ -1863,6 +1863,33 @@ class GuidedTests(unittest.TestCase):
             self.folder / "translated/Items.json", [{"name": "Manual game edit"}]
         )
         self.assertEqual(self.guided.applied_outputs(native)[1], ["Items.json"])
+        # A working copy that hand edits were written into counts as the
+        # output under them, so that output applied again stays applied and a
+        # Line widths fit still covers its file.
+        edited = self.folder / "translated/Items.json"
+        write_json(edited, [{"name": "Edited by hand"}])
+        write_json(self.source / "Items.json", [{"name": "Held edit"}])
+        held = digest((self.source / "Items.json").read_bytes())
+        write_json(
+            self.folder / "applied-outputs.json",
+            {"files": {"Items.json": later_output}, "written": {"Items.json": held}},
+        )
+        self.assertEqual(self.guided.applied_outputs(native)[1:], ([], []))
+        write_json(
+            self.folder / "hand-edited-copies.json",
+            {
+                "Items.json": {
+                    "digest": digest(edited.read_bytes()),
+                    "base": later_output,
+                }
+            },
+        )
+        self.assertEqual(self.guided.applied_outputs(native)[1:], (["Items.json"], []))
+        (self.folder / "hand-edited-copies.json").unlink()
+        write_json(
+            self.folder / "applied-outputs.json",
+            {"files": {"Items.json": later_output}},
+        )
         # A game file holding a choice an earlier import wrote without its
         # source's condition waits for the Apply that puts it back, though
         # DazedTL applied it, so a Line widths fit still covers it.

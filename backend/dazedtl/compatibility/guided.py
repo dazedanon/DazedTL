@@ -328,15 +328,32 @@ def phased_workflows(workspace, lock, operations, manual, locate):
             self.projects[identity] = updated
             return updated
 
+        def _collect_output(self, project, output, destination):
+            # A line the user edited by hand keeps their text.
+            from dazedtl.storage import write_bytes
+            from dazedtl.translation import hand_edits
+
+            data = system.read_bytes(output)
+            held = hand_edits.collected(
+                project, self.folder(project["id"]), destination.name, data
+            )
+            if held is data:
+                super()._collect_output(project, output, destination)
+            else:
+                write_bytes(destination, held)
+
         def _collect(self, project):
+            from dazedtl.translation import hand_edits
+
             from .preparations import temporary
             from .process_view import _read_cached, _verified_digest, file_stamp
 
             # Reload runs in a separate tool process. Do not collect between
-            # its archive, version update and file replacements.
+            # its archive, version update and file replacements, nor between
+            # a hand edit's working copy and its record (hand_edits `save`).
             if any(
                 job.get("project_id") == project["id"]
-                and job.get("action") == "refresh_sources"
+                and job.get("action") in {"refresh_sources", hand_edits.ACTION}
                 and job.get("status") in {"ready", "running", "waiting"}
                 for job in self.operations.jobs.values()
             ):
@@ -376,6 +393,9 @@ def phased_workflows(workspace, lock, operations, manual, locate):
             settled = self.__dict__.setdefault("_settled_collections", {})
             versions_key = tuple(sorted(versions.items()))
             changed = False
+            # A working copy hand edits were written into is the copy under
+            # them to a run.
+            under = hand_edits.under(self.folder(project["id"]))
             for identity, job in self.manual.jobs.items():
                 if (
                     identity in retired
@@ -445,14 +465,22 @@ def phased_workflows(workspace, lock, operations, manual, locate):
                             working.read_bytes()
                         ) not in {before.get(name), expected}:
                             continue
-                        if destination.exists() and digest(
-                            destination.read_bytes()
+                        if destination.exists() and under(
+                            name, digest(destination.read_bytes())
                         ) not in {before.get(name), expected, collected.get(marker)}:
                             continue
                         destination.parent.mkdir(parents=True, exist_ok=True)
                         from dazedtl.storage import write_bytes
 
-                        write_bytes(destination, output.read_bytes())
+                        write_bytes(
+                            destination,
+                            hand_edits.collected(
+                                project,
+                                self.folder(project["id"]),
+                                name,
+                                output.read_bytes(),
+                            ),
+                        )
                         collected[marker] = expected
                         changed = True
                     if signature is not None and all(

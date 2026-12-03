@@ -91,6 +91,10 @@ TOOL_STOPPED = "It did not finish. Running it again starts it over."
 FIT_STOPPED = (
     "Text already fitted stays as it is. Saving the line widths fits the text again."
 )
+EDIT_STOPPED = (
+    "Where Lines shows the edit, the game may not hold it yet: applying its "
+    "file on Translate puts it there."
+)
 ESTIMATE_STOPPED = "No new estimate was saved. Estimating again starts over."
 COMPARE_STOPPED = (
     "Models that finished before it stopped keep their lines, and each "
@@ -477,6 +481,18 @@ ROWS = (
         writes_text=True,
         restorable=True,
         stopped=FIT_STOPPED,
+    ),
+    # A line saved on the Lines page: its file's publication, as an Apply
+    # writes it, which Checkpoints undoes.
+    ActionSpec(
+        "line_edit",
+        "Edit a line",
+        "background",
+        stage="Translate",
+        handler="dazedtl.translation.hand_edits:save",
+        writes_text=True,
+        restorable=True,
+        stopped=EDIT_STOPPED,
     ),
     ActionSpec(
         "full_estimate",

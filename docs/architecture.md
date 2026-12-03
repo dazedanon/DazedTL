@@ -137,6 +137,8 @@ A Guided file's rows are the lines this counts, its status and count the Transla
 Assistant-led and Manual count units by group from accepted results, a few groups per read on a large game ([GroupTranslations](../backend/dazedtl/translation/unit_results.py)).
 A line left says why by one rule ([left_reason](../backend/dazedtl/translation/left_reason.py)): Guided from its file's last run ([line_record](../backend/dazedtl/compatibility/line_record.py)), others from their jobs ([unit_reasons](../backend/dazedtl/translation/unit_reasons.py)).
 
+Lines saves a Guided line's edit through [hand_edits](../backend/dazedtl/translation/hand_edits.py), whose docstring holds the rules: every writer of translated text keeps the edit (`hold`), and no reader counts its line left (`keeping` in source_text).
+
 ### Apply and release
 
 - Apply is a full overwrite that binds the frozen candidates by hash; it never settles receipts or establishes completion, and Reapply uses a run's verified output, never the latest working copy.

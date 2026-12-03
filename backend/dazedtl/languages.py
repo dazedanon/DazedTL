@@ -3,6 +3,7 @@ engine's ``util/languages.py`` so run workers follow it without importing
 the app; this module makes it importable from the app, with the game's own
 source language."""
 
+from contextlib import contextmanager
 from pathlib import Path
 
 from util.languages import (
@@ -80,13 +81,24 @@ def read_source(root: str | Path) -> str:
         return DEFAULT_SOURCE
 
 
+@contextmanager
 def reading_game(root: str | Path):
     """Reads text in the language of the game at *root* (`read_source`),
     translated into the target its pair records, within the block; a game
     without a pair, or whose settings can't be read, reads for the run's
-    target."""
+    target. A line the user edited by hand reads finished as they wrote it
+    (util/hand_edits, util/source_text `keeping`)."""
+    from util.hand_edits import pairs
+    from util.source_text import keeping
+
     try:
         pair = load_language_pair(root)
     except OSError, ValueError:
         pair = None
-    return reading(read_source(root), pair["target"] if pair else None)
+    # The edits are read in the game's source language, which says what an
+    # edit holds.
+    with (
+        reading(read_source(root), pair["target"] if pair else None),
+        keeping(pairs(root)),
+    ):
+        yield

@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { ChevronDown } from "lucide-react";
 import { api } from "../../api/client";
 import { messageOf } from "../../api/errors";
@@ -29,6 +36,13 @@ import { SegmentedControl } from "../../ui/SegmentedControl";
 import { StatusIcon } from "../../ui/StatusIcon";
 import { StatusMark } from "../../ui/StatusMark";
 import { VirtualList } from "../../ui/VirtualList";
+import { EditableText } from "./LineEditor";
+import {
+  closeSaved,
+  entryChanges,
+  settleSaves,
+  watchEntries,
+} from "./lineEdit";
 import {
   fileItems,
   foundFiles,
@@ -40,7 +54,7 @@ import {
 } from "./linesView";
 
 type Scope = "file" | "all";
-type Filter = "all" | "untranslated";
+type Filter = "all" | "untranslated" | "edited";
 
 const fileKey = (item: FileItem) => item.key;
 const lineKey = (item: LineItem) => item.key;
@@ -120,9 +134,11 @@ export default function Lines({
   const asked = useSettled(query, 200).trim();
   const across = scope === "all";
   const untranslated = filter === "untranslated";
+  // Only a game whose lines can be edited has lines edited by hand.
+  const edited = filter === "edited" && !!listing?.editable;
   const target = across ? null : (open?.name ?? null);
-  const wanted = across ? !!asked || untranslated : target !== null;
-  const request = JSON.stringify([target, asked, untranslated]);
+  const wanted = across ? !!asked || untranslated || edited : target !== null;
+  const request = JSON.stringify([target, asked, untranslated, edited]);
   const reading = JSON.stringify([
     project.id,
     visits,
@@ -135,7 +151,8 @@ export default function Lines({
   const after = left?.reading === reading ? left.after : null;
   const rowsRead = useRead(
     useShownKey(shown && wanted, JSON.stringify([reading, after])),
-    () => api.lines.rows(project.id, target, asked, untranslated, after),
+    () =>
+      api.lines.rows(project.id, target, asked, untranslated, edited, after),
   );
   // The last lines read stay up while the same list reads again, so a
   // refresh or a narrower search never blanks it.
@@ -157,6 +174,15 @@ export default function Lines({
     if (value.next !== null) setLeft({ reading, after: value.next });
   });
   const rows = wanted && kept?.target === target ? kept.rows : undefined;
+  // A save started in a line's editor ends in the game's operations, and
+  // its editor closes once the lines are read again with the saved text.
+  const edits = useSyncExternalStore(watchEntries, entryChanges);
+  const operations = guided?.operations;
+  const listedFile = kept?.target ?? null;
+  useEffect(() => {
+    if (operations) settleSaves(project.id, operations, listedFile);
+  }, [project.id, operations, listedFile, edits]);
+  useEffect(() => closeSaved(project.id), [project.id, kept]);
   const lines = useMemo(
     () => lineItems(rows?.rows ?? [], across),
     [rows, across],
@@ -364,6 +390,9 @@ export default function Lines({
                 options={[
                   { value: "all", label: "All" },
                   { value: "untranslated", label: "Not translated" },
+                  ...(listing.editable
+                    ? [{ value: "edited" as const, label: "Edited by you" }]
+                    : []),
                 ]}
                 onChange={setFilter}
               />
@@ -399,12 +428,16 @@ export default function Lines({
                           ? "Searching…"
                           : "Reading lines…"
                       : asked
-                        ? `No ${untranslated ? "untranslated " : ""}line holds “${asked}”.`
+                        ? `No ${untranslated ? "untranslated " : ""}line ${edited ? "you edited " : ""}holds “${asked}”.`
                         : untranslated
                           ? across
                             ? "Every line is translated."
                             : "Every line in this file is translated."
-                          : "Nothing to translate in this file."}
+                          : edited
+                            ? across
+                              ? "You haven’t edited a line of this game."
+                              : "You haven’t edited a line in this file."
+                            : "Nothing to translate in this file."}
                 </p>
               }
             >
@@ -431,7 +464,11 @@ export default function Lines({
                     className="lines-line"
                     data-marked={item.row.id === marked || undefined}
                   >
-                    <LineCells item={item} sourceTag={languages.sourceTag} />
+                    <LineCells
+                      item={item}
+                      sourceTag={languages.sourceTag}
+                      editIn={listing.editable ? project.id : undefined}
+                    />
                   </div>
                 )
               }
@@ -517,9 +554,12 @@ function FoundFile({
 function LineCells({
   item,
   sourceTag,
+  editIn,
 }: {
   item: Extract<LineItem, { kind: "line" }>;
   sourceTag: string | null;
+  /** The project whose line this is, where a click edits its translation. */
+  editIn?: string;
 }) {
   const { row } = item;
   return (
@@ -530,13 +570,18 @@ function LineCells({
       <span className="lines-text" lang={sourceTag ?? undefined}>
         {row.source}
       </span>
-      {row.reason !== null || row.translation === null ? (
+      {editIn ? (
+        <EditableText projectId={editIn} row={row} />
+      ) : row.reason !== null || row.translation === null ? (
         // Why the line is not translated, in place of a translation.
         <span className="lines-text lines-reason">
           {row.reason ?? "Not translated"}
         </span>
       ) : (
-        <span className="lines-text">{row.translation}</span>
+        <span className="lines-text">
+          {row.translation}
+          {row.edited && <span className="lines-note">Edited by you</span>}
+        </span>
       )}
     </>
   );

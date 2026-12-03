@@ -64,7 +64,7 @@ Pick Manual if you have your own tools that extract a game's text and write it b
 
 DazedTL already does the safekeeping inside the game folder:
 
-- Every change it makes is a [checkpoint](#checkpoints-and-undo) you can undo, and edits outside DazedTL get one of their own, so nothing needs saving by hand.
+- Every change it makes is a [checkpoint](#checkpoints-and-undo) you can undo, so nothing needs saving by hand.
 - Before it first changes the game, it records the original files in the game folder's Git repository.
 - A new version of the game merges into your checkpoints through [Game updates](#game-updates).
 
@@ -135,7 +135,6 @@ To ask for changes, write **Revision notes** in **Compare images**; they stay wi
 The **Notes** view lists the noted images; **Copy revision task** sends one from Compare images, or all from the footer.
 
 If a run fails, a banner says why, and **Run history > Inspect** shows each request and the AI's reply.
-Failed lines keep their original text until translated again.
 
 ### 4. Check
 
@@ -207,8 +206,10 @@ In Guided steps the translations go into your working copies, so apply them in T
 
 ## Lines
 
-**Lines** in the sidebar shows every line of the game beside its translation, file by file, with each file's translated count.
-**Search lines…** searches the open file or **All files**, and **Not translated** shows only lines still to translate, each saying why; the open file's header sums the reasons.
+**Lines** in the sidebar shows every line beside its translation, file by file.
+**Search lines…** searches the open file or **All files**, and **Not translated** lists the lines left, each saying why.
+In Guided steps, click a translation to edit it; **Save** writes the game, and runs and Text QA keep your edit until the game's text changes or you **Remove my edit**.
+**Edited by you** lists them.
 
 ## Compare models
 

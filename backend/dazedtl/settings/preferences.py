@@ -173,9 +173,12 @@ BATTLE_MESSAGE_USERS = "battle-message-users-v2"
 # reads as Japanese, the rule Guided's line counts share, and finished labels
 # and map names are not sent again. A run frozen without it reads Japanese by
 # LANGREGEX and sends map names and labels on every pass.
-SOURCE_TEXT = "source-letters-v4"
+SOURCE_TEXT = "source-letters-v5"
 # Each source-text policy a saved run may hold, by the engine level it
-# enables: v4 reads a value that keeps no source of its own against the
+# enables: v5 reads a line the user edited by hand as finished, whatever
+# source text they left in it, from the edits staged in the run's folder
+# (compatibility/manual stage_sources), so no run sends it again; v4 reads
+# a value that keeps no source of its own against the
 # game's original files, staged in the run's folder, so a Chinese plugin
 # command argument, script string or label reads translated and a name
 # translated before it kept a source keeps the original's; v3 reads a value
@@ -189,7 +192,8 @@ SOURCE_TEXT_LEVELS = {
     "source-letters-v1": 1,
     "source-letters-v2": 2,
     "source-letters-v3": 3,
-    SOURCE_TEXT: 4,
+    "source-letters-v4": 4,
+    SOURCE_TEXT: 5,
 }
 # A translation's short-output check measures its text without the codes,
 # placeholders and protected tokens around it (engine util/translation

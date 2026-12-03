@@ -15,6 +15,7 @@ from . import (
     checkpoint_records,
     comment_text,
     context_setup,
+    hand_edits,
     preparation,
     reference_folders,
     speaker_setup,
@@ -543,8 +544,15 @@ class Guided:
                     if inputs.get(name) not in {None, output}:
                         built_from.setdefault((name, output), set()).add(inputs[name])
             versions = {}
+            # An applied copy that hand edits were written into counts with
+            # the copy under them, such as a run's output.
+            under = hand_edits.under(self.backend.workflows.folder(native["id"]))
             for name in {name for name, _ in built_from} | set(recorded):
-                found = {recorded[name]} if name in recorded else set()
+                found = (
+                    {recorded[name], under(name, recorded[name])}
+                    if name in recorded
+                    else set()
+                )
                 try:
                     found.add(
                         self.observed_digest(self.observed_path(native["data"], name))
@@ -607,20 +615,24 @@ class Guided:
             return outputs, applied, edited
         versions = self.applied_versions(native)
         written = self.fitted_outputs(native)
+        # A copy that hand edits were written into counts as the copy under
+        # them too, such as a run's output applied again since.
+        under = hand_edits.under(folder)
         for name in outputs:
             source = self.observed_path(
                 native["source"],
                 (Path(native["data"]) / name).relative_to(native["source"]).as_posix(),
             )
             output_hash = self.observed_digest(folder / "translated" / name)
+            copies = {output_hash, under(name, output_hash)}
             game_hash = self.observed_digest(source)
             # Apply may have fitted the output to the Line widths on the way.
             matches = game_hash == output_hash or (
                 name in written
                 and game_hash == written[name][1]
-                and written[name][0] == output_hash
+                and written[name][0] in copies
             )
-            if matches or output_hash in versions.get(name, ()):
+            if matches or copies & set(versions.get(name, ())):
                 applied.append(name)
                 if not matches:
                     edited.append(name)
@@ -651,13 +663,14 @@ class Guided:
         }
 
     def newest_output(self, native, name):
-        """The hash of a file's newest saved output, its working copy, or
-        None while it has none."""
+        """The hash of a file's newest saved output, its working copy or the
+        copy under that one's hand edits, or None while it has none."""
 
         def read():
+            folder = self.backend.workflows.folder(native["id"])
             try:
-                return self.observed_digest(
-                    self.backend.workflows.folder(native["id"]) / "translated" / name
+                return hand_edits.under(folder)(
+                    name, self.observed_digest(folder / "translated" / name)
                 )
             except OSError, ValueError:
                 return None
@@ -687,8 +700,11 @@ class Guided:
         too; a copy a later run saved unchanged stays the earlier run's."""
         folder = self.backend.workflows.folder(native["id"])
         jobs = getattr(getattr(self.backend, "manual", None), "jobs", {})
+        # A copy that hand edits were written into is still its run's.
+        under = hand_edits.under(folder)
         newest = {
-            name: self.observed_digest(folder / "translated" / name) for name in names
+            name: under(name, self.observed_digest(folder / "translated" / name))
+            for name in names
         }
         found = {}
         for identity in reversed(self.owned_runs(native)):

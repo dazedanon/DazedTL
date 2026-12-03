@@ -149,6 +149,7 @@ def freeze(
     overwrite=False,
     task=None,
     findings=None,
+    left_out=(),
     sources=None,
     created=(),
     written=None,
@@ -157,7 +158,8 @@ def freeze(
 ):
     """Freeze both sides before the user reviews an exact destination batch.
     `task` names the QA task whose corrections the batch applies or undoes,
-    and `findings` which of them. `sources` names saved files that hold
+    `findings` which of them, and `left_out` the ones it leaves as they
+    were, each with why. `sources` names saved files that hold
     candidates, such as a run's outputs, which publishing reads again and
     checks by hash instead of copies. `created` names files the batch may add
     to the game; a restore takes an added file out again, its candidate None,
@@ -220,6 +222,7 @@ def freeze(
         "restores": restore["id"] if restore else None,
         "task": task,
         **({"findings": sorted(findings)} if findings else {}),
+        **({"left_out": list(left_out)} if left_out else {}),
         **({"run": run} if run else {}),
         **({"runs": sorted(runs)} if runs else {}),
     }
@@ -286,6 +289,12 @@ def load(folder, plan):
     ):
         raise ValueError("This publication review expired or was already used.")
     return base, row
+
+
+def discard(folder, plan):
+    """Drops the frozen review *plan* names, which nothing will publish."""
+    base, _record = load(folder, plan)
+    system.remove_tree(base, ignore_errors=True)
 
 
 def _replaced(row, target):
@@ -514,6 +523,11 @@ def _restored(folder, root, record, commit):
         },
     )
     write_json(path, following)
+    # A save of a line leaves the working copy and the record of hand
+    # edits with its checkpoint too.
+    from . import hand_edits
+
+    hand_edits.follow(folder, root, record)
 
 
 def restore_candidates(folder, root, identity):

@@ -543,13 +543,16 @@ class LinesFiles(TypedDict):
     # Whether some files' translated lines are still to count, which the
     # next read goes on with.
     more: bool
+    # Whether the page edits these lines (translation/hand_edits).
+    editable: bool
 
 
 class LinesRow(TypedDict):
     """A line as a person reads it: where it sits in words (`scene`), who
     says it or what it is (`label`), its translation, None while it holds
-    none, and for a line that is not translated the sentence saying why
-    (`reason`, translation/left_reason)."""
+    none, whether the user edited it by hand, and for a line that is not
+    translated the sentence saying why (`reason`, translation/left_reason,
+    or that the game's new text dropped their edit)."""
 
     id: str
     file: str
@@ -558,7 +561,46 @@ class LinesRow(TypedDict):
     source: str
     translation: str | None
     translated: bool
+    edited: bool
     reason: str | None
+
+
+class LinePart(TypedDict):
+    """One text of a line in its editor (translation/hand_edits `view`): a
+    name box (`name`) or the line's text, what the editor opens with
+    (`text`), the text the game holds, which a save names it by (`loaded`),
+    the codes it must keep, drawn as chips, whether it may hold line
+    breaks, and what a choice plugin reads around a choice's label."""
+
+    id: str
+    name: bool
+    source: str
+    text: str
+    loaded: str
+    codes: list[str]
+    breaks: bool
+    before: str
+    after: str
+
+
+class LineEditor(TypedDict):
+    id: str
+    file: str
+    # Why the line can't be edited, empty for one that can.
+    locked: str
+    edited: bool
+    parts: list[LinePart]
+
+
+class LineSave(TypedDict):
+    """A save of a line: the operation that writes it, None where nothing
+    changed or it was refused, with why (`problem`), the codes the text
+    lacks (`missing`) and the text they are missing from (`part`)."""
+
+    operation: str | None
+    problem: str
+    missing: list[str]
+    part: str | None
 
 
 class LinesRows(TypedDict):

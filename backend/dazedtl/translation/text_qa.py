@@ -97,6 +97,14 @@ LEFT_OUT_STEP = (
     "with a receipt of your own that accept takes, before you get the run's "
     "results again."
 )
+# What an assistant does about the corrections an apply left out of a game
+# whose files Text QA writes: each is of a line the user edited by hand
+# (compatibility/text `prepare_publication`).
+HAND_EDITED_STEP = (
+    "Text QA left the corrections listed under left_out as they were, each "
+    "with why: the user edited those lines by hand on Lines, and a line they "
+    "edited keeps their text. Leave those lines as they are."
+)
 
 
 # What an Assistant-led assistant does about the units its run translated
@@ -305,7 +313,11 @@ def _next(qa, native, step) -> str:
             else "Findings are applied; report the qa phase complete."
         )
         if qa.get("left_out"):
-            following = LEFT_OUT_STEP + " " + following
+            following = (
+                (LEFT_OUT_STEP if native is None else HAND_EDITED_STEP)
+                + " "
+                + following
+            )
     elif step == "rebuild":
         # Its finished screening may carry over to a task under the new
         # rules; a complete task's review does anyway, as later tasks

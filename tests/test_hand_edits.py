@@ -1,0 +1,477 @@
+"""Editing a Guided game's lines by hand (translation/hand_edits): what a
+save writes and refuses, and the rule that keeps an edit through every later
+write of its line."""
+
+import unittest
+from copy import deepcopy
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import ModuleType, SimpleNamespace
+from unittest.mock import patch
+
+from dazedtl.storage import write_json
+from dazedtl.translation import hand_edits
+from dazedtl.translation.files import digest, read_json
+from dazedtl.translation.guided_lines import GuidedLines, LineReader
+from desktop.backend.workflow import stored
+
+from tests.engine import replaced_modules
+from tests.test_translation_files import (
+    ORIGINAL,
+    PAIR,
+    TRANSLATED,
+    _command,
+    _Guided,
+    _Inputs,
+    _map,
+)
+
+NAME = "Map001.json"
+HEAD = NAME + "#/events/1/pages/0/list"
+MESSAGE, SPEAKER, LEFT = f"{HEAD}/0", f"{HEAD}/0/parameters/4", f"{HEAD}/9"
+YES = f"{HEAD}/3/parameters/0/0"
+RECORD = ".dazedtl/guided/hand-edits.json"
+
+
+class _Editing(_Guided):
+    """A Guided project whose lines can be edited, with the operation a
+    save starts kept instead of run."""
+
+    def __init__(self, game, folder, original):
+        super().__init__(game, folder, original)
+        self.native.update(
+            {
+                "data": str(game / "data"),
+                "engine": "MVMZ",
+                "widths": {
+                    "width": 50,
+                    "faceWidth": 40,
+                    "listWidth": 50,
+                    "noteWidth": 50,
+                },
+            }
+        )
+        self.started = []
+        self.changed = []
+        self.backend.operations = SimpleNamespace(
+            start=lambda plan: self.started.append(plan) or {"id": "operation"}
+        )
+        self.backend.guided_guard = lambda _native, _folder: {}
+        self.translation = SimpleNamespace(ready=lambda _project: None)
+
+    def idle(self, isolated_workers=False):
+        self.idled += 1
+
+    def checkout_waiting(self, _project_id):
+        return ""
+
+    def changed_sources(self, _native, files=None):
+        return self.changed
+
+
+class HandEditTests(unittest.TestCase):
+    def setUp(self):
+        temporary = TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        self.game, self.folder = self.root / "game", self.root / "work"
+        actions = ModuleType("desktop.backend.workflow_actions")
+        actions.validate_plan = lambda _: None
+        actions.action_guard = lambda *_: {}
+        modules = replaced_modules({"desktop.backend.workflow_actions": actions})
+        modules.__enter__()
+        self.addCleanup(modules.__exit__, None, None, None)
+        # Why each row was left, by its ID, as its file's last run says.
+        self.reasons = {}
+        reasons = patch.object(
+            GuidedLines,
+            "reasons",
+            lambda lines, name: [
+                self.reasons.get(row["id"]) for row in lines.rows(name)
+            ],
+        )
+        reasons.start()
+        self.addCleanup(reasons.stop)
+
+    def project(self, document=TRANSLATED, original=ORIGINAL, applied=True):
+        """A game whose map was translated to *document*, and applied."""
+        from dazedtl.compatibility.text import engine_json
+
+        # Written as the engine writes a file, as a run's output is.
+        for path, value in (
+            (self.game / "data" / NAME, original),
+            (self.folder / "translated" / NAME, document),
+        ):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(engine_json(value, newline=True))
+        self.guided = _Editing(self.game, self.folder, original)
+        self.guided.working.prepare([NAME])
+        # The workspace's record, as the app saves one: without its game.
+        write_json(self.folder / "project.json", stored(self.guided.native))
+        reader = patch.object(
+            LineReader,
+            "of_plan",
+            classmethod(
+                lambda _cls, plan: LineReader(
+                    plan["project"],
+                    _Inputs(self.folder, Path(plan["project"]["source"]), original),
+                    {NAME: "dialogue"},
+                )
+            ),
+        )
+        reader.start()
+        self.addCleanup(reader.stop)
+        if applied:
+            self.run_action("export_selected", {"files": [NAME]})
+        return self.guided
+
+    def plan(self, action, options):
+        return {
+            "project_id": "game",
+            "project": deepcopy(self.guided.native),
+            "folder": str(self.folder),
+            "action": action,
+            "label": action,
+            "options": options,
+            "guard": {},
+        }
+
+    def run_action(self, action, options):
+        from dazedtl.compatibility.text import prepare_publication, run_publication
+
+        plan = self.plan(action, options)
+        prepare_publication(plan)
+        return run_publication(plan, lambda _: None)
+
+    def lines(self):
+        return GuidedLines(self.guided, "game", PAIR, True)
+
+    def edit(self, identity, texts=None, remove=False):
+        """Saves *texts*, by part ID, as the line *identity*'s editor would;
+        the refusal, or the worker's result."""
+        lines = self.lines()
+        view = hand_edits.view(lines, NAME, identity)
+        parts = [
+            {**part, "text": (texts or {}).get(part["id"], part["text"])}
+            for part in view["parts"]
+        ]
+        started = hand_edits.start(
+            self.guided, lines, "game", NAME, identity, parts, remove
+        )
+        if started["operation"] is None:
+            return started
+        return hand_edits.save(self.guided.started.pop(), lambda _: None)
+
+    def commands(self, where="game"):
+        path = (
+            self.game / "data" / NAME
+            if where == "game"
+            else self.folder / "translated" / NAME
+        )
+        return read_json(path)["events"][1]["pages"][0]["list"]
+
+    def texts(self, where="game"):
+        return [
+            command["parameters"][0]
+            for command in self.commands(where)
+            if command["code"] == 401
+        ]
+
+    def record(self):
+        path = self.game / RECORD
+        return read_json(path)["edits"] if path.is_file() else {}
+
+    def test_a_saved_edit_is_in_the_game_as_typed_and_refusals_write_nothing(self):
+        self.project()
+        before = (self.game / "data" / NAME).read_bytes()
+        # An editor opened and saved unchanged writes nothing.
+        self.assertEqual(self.edit(MESSAGE)["operation"], None)
+        self.assertEqual(self.guided.started, [])
+        result = self.edit(MESSAGE, {MESSAGE: "Hello there.\r\nHow have you been?\n"})
+        self.assertTrue(result["saved"])
+        for where in ("game", "working"):
+            # The file keeps the message in the one command it had.
+            self.assertEqual(
+                self.texts(where), ["Hello there.\nHow have\nyou been?", "さようなら。"]
+            )
+        self.assertEqual(self.commands()[1]["_original"], "こんにちは。\n元気？")
+        entry = self.record()[MESSAGE]
+        self.assertEqual(
+            (entry["source"], entry["text"], entry["prior"]),
+            (
+                "こんにちは。\n元気？",
+                "Hello there.\nHow have\nyou been?",
+                "Hello.\nHow are you?",
+            ),
+        )
+        self.assertNotEqual((self.game / "data" / NAME).read_bytes(), before)
+        after = (self.game / "data" / NAME).read_bytes()
+        for text, problem in (
+            ("", "empty"),
+            ("こんにちは。\n元気？", "."),
+        ):
+            with self.subTest(text):
+                refused = self.edit(MESSAGE, {MESSAGE: text})
+                self.assertIn(problem, refused["problem"])
+        self.assertEqual((self.game / "data" / NAME).read_bytes(), after)
+        self.assertEqual(self.guided.started, [])
+
+    def test_an_edit_keeps_codes_conditions_and_the_rest_of_its_line(self):
+        original = _map(
+            [
+                _command(101, "", 0, 0, 2, "リリ"),
+                _command(401, "\\C[2]リリ\\C[0]は元気。"),
+                _command(102, ["はい if(v[1]>0)", "いいえ"], 1, 0, 2, 0),
+                _command(402, 0, "はい if(v[1]>0)"),
+                _command(0, indent=1),
+                _command(402, 1, "いいえ"),
+                _command(0, indent=1),
+                _command(404),
+                _command(0),
+            ]
+        )
+        translated = deepcopy(original)
+        rows = translated["events"][1]["pages"][0]["list"]
+        rows[0]["parameters"][4], rows[0]["_original"] = "Lili", "リリ"
+        rows[1]["parameters"][0] = "\\C[2]Lili\\C[0] is well."
+        rows[1]["_original"] = "\\C[2]リリ\\C[0]は元気。"
+        rows[2]["parameters"][0] = ["Yes if(v[1]>0)", "No"]
+        rows[2]["_original"] = ["はい if(v[1]>0)", "いいえ"]
+        rows[3]["parameters"][1], rows[5]["parameters"][1] = "Yes if(v[1]>0)", "No"
+        self.project(translated, original)
+        choice = f"{HEAD}/2/parameters/0/0"
+        before = (self.game / "data" / NAME).read_bytes()
+        view = hand_edits.view(self.lines(), NAME, MESSAGE)
+        self.assertEqual(
+            [(part["name"], part["codes"], part["breaks"]) for part in view["parts"]],
+            [(True, [], False), (False, ["\\C[0]", "\\C[2]"], True)],
+        )
+        # A code the game reads can't be dropped, changed or added.
+        refused = self.edit(MESSAGE, {MESSAGE: "\\C[2]Lili is well."})
+        self.assertIn("must keep the codes", refused["problem"])
+        self.assertEqual((refused["missing"], refused["part"]), (["\\C[0]"], MESSAGE))
+        self.assertIn(
+            "doesn't have: \\V[1]",
+            self.edit(MESSAGE, {MESSAGE: "\\C[2]Lili\\C[0] is \\V[1]."})["problem"],
+        )
+        # A choice's editor holds its label alone: the condition a choice
+        # plugin reads stays where it is, and the label can't hold another.
+        view = hand_edits.view(self.lines(), NAME, choice)["parts"][0]
+        self.assertEqual(
+            (view["text"], view["before"], view["after"]), ("Yes", "", " if(v[1]>0)")
+        )
+        self.assertIn(
+            "condition", self.edit(choice, {choice: "Yeah en(s[2])"})["problem"]
+        )
+        self.assertIn("line break", self.edit(choice, {choice: "Ye\nah"})["problem"])
+        self.assertIn("line break", self.edit(MESSAGE, {SPEAKER: "Li\nli"})["problem"])
+        self.assertEqual((self.game / "data" / NAME).read_bytes(), before)
+        self.assertEqual(self.record(), {})
+        # A code may move, and each text changes alone.
+        self.assertTrue(
+            self.edit(MESSAGE, {MESSAGE: "Lili is \\C[2]well\\C[0]."})["saved"]
+        )
+        self.assertTrue(self.edit(choice, {choice: "Yeah"})["saved"])
+        self.assertTrue(self.edit(MESSAGE, {SPEAKER: "Lily"})["saved"])
+        wanted = deepcopy(rows)
+        wanted[0]["parameters"][4] = "Lily"
+        wanted[1]["parameters"][0] = "Lili is \\C[2]well\\C[0]."
+        wanted[1]["_rows"] = 1
+        # The game reads a choice from its list: the branch's label under
+        # it is the editor's, and stays.
+        wanted[2]["parameters"][0][0] = "Yeah if(v[1]>0)"
+        self.assertEqual(self.commands(), wanted)
+        self.assertEqual(self.commands("working"), wanted)
+
+    def test_a_row_too_wide_is_wrapped_and_the_rows_before_it_stay(self):
+        from util.rpgmaker_rewrap import Box
+
+        box = Box(20, 4, False, "message", "width", "English")
+        cases = [
+            # Rows that fit stay as typed, however short.
+            ("Hi.\nHow are\nyou?", "Hi.\nHow are\nyou?"),
+            # The first row too wide is wrapped with what follows it.
+            (
+                "Hi.\nThis row is much too wide for it.\nBye.",
+                "Hi.\nThis row is much too\nwide for it. Bye.",
+            ),
+        ]
+        for text, wanted in cases:
+            with self.subTest(text):
+                laid = hand_edits.lay(text, box, "こんにちは")
+                self.assertEqual(laid, wanted)
+                self.assertEqual(laid.split(), text.split())
+        # Text DazedTL lays out in no window is written as typed.
+        self.assertEqual(hand_edits.lay("a\nb", None, "あ"), "a\nb")
+        self.assertEqual(
+            hand_edits.typed("a\r\nb\rc\u2028d\u2029e\n\n"), "a\nb\nc\nd\ne"
+        )
+
+    def test_an_edit_holds_through_every_later_write_of_its_line(self):
+        from dazedtl.compatibility.text import engine_json, run_fit
+
+        self.project()
+        self.edit(MESSAGE, {MESSAGE: "Hey.\nHow are you?"})
+        edited = (self.folder / "translated" / NAME).read_bytes()
+        # A run that answers later, for the text it was sent before the edit:
+        # its collected output keeps the edit and takes the rest.
+        answered = deepcopy(TRANSLATED)
+        rows = answered["events"][1]["pages"][0]["list"]
+        rows[1]["parameters"][0] = "Good day.\nAre you well?"
+        rows[9]["parameters"][0], rows[9]["_original"] = "Goodbye.", "さようなら。"
+        output = engine_json(answered, newline=edited.endswith(b"\n"))
+        held = hand_edits.collected(self.guided.native, self.folder, NAME, output)
+        self.assertEqual(
+            [
+                command["parameters"][0]
+                for command in read_json_bytes(held)["events"][1]["pages"][0]["list"]
+                if command["code"] == 401
+            ],
+            ["Hey.\nHow are you?", "Goodbye."],
+        )
+        # The run that saved the output still knows the copy as its own.
+        self.assertEqual(
+            hand_edits.under(self.folder)(NAME, digest(held)), digest(output)
+        )
+        self.assertEqual(hand_edits.under(self.folder)(NAME, "other"), "other")
+        # Apply, and Reapply of an output saved before the edit, write it.
+        (self.folder / "translated" / NAME).write_bytes(output)
+        self.run_action("export_selected", {"files": [NAME]})
+        self.assertEqual(self.texts(), ["Hey.\nHow are you?", "Goodbye."])
+        # Text QA's apply leaves out the finding that corrects a line the
+        # user edited, by its place in the game's copy, and not another's.
+        plan = self.plan("qa_apply", {})
+
+        def correction(finding, place):
+            return {
+                "finding_id": finding,
+                "file": NAME,
+                "live_pointers": [f"/events/1/pages/0/list/{place}/parameters/0"],
+            }
+
+        self.assertEqual(
+            hand_edits.kept_from(plan, [correction("mine", 1), correction("other", 9)]),
+            {"mine": "Hey.\nHow are you?"},
+        )
+        # New Line widths rewrap the edit like any line, and keep its words.
+        self.edit(MESSAGE, {MESSAGE: "Hey there, how are you doing on this fine day?"})
+        self.guided.native["widths"] = {**self.guided.native["widths"], "width": 24}
+        write_json(self.folder / "project.json", stored(self.guided.native))
+        run_fit(
+            self.plan("fit_text", {"areas": ["width"], "files": [NAME]}),
+            lambda _: None,
+        )
+        fitted = self.texts()[0]
+        self.assertIn("\n", fitted)
+        self.assertEqual(
+            " ".join(fitted.split()), "Hey there, how are you doing on this fine day?"
+        )
+        self.assertEqual(self.lines().rows(NAME)[0]["edited"], True)
+
+    def test_an_edit_that_keeps_source_text_is_finished(self):
+        self.project()
+        self.assertTrue(self.edit(LEFT, {LEFT: "Goodbye (さようなら)."})["saved"])
+        self.assertEqual(self.texts()[1], "Goodbye (さようなら).")
+        row = next(row for row in self.lines().rows(NAME) if row["id"] == LEFT)
+        self.assertEqual((row["translated"], row["edited"]), (True, True))
+        # Without its record the same text is left, as before.
+        (self.game / RECORD).unlink()
+        row = next(row for row in self.lines().rows(NAME) if row["id"] == LEFT)
+        self.assertEqual((row["translated"], row["edited"]), (False, False))
+
+    def test_a_second_edit_and_taking_the_edit_back_replace_the_first(self):
+        self.project()
+        self.edit(MESSAGE, {MESSAGE: "Hey."})
+        self.edit(MESSAGE, {MESSAGE: "Hi!\nAll well?"})
+        self.assertEqual(self.texts()[0], "Hi!\nAll well?")
+        self.assertEqual(
+            (self.record()[MESSAGE]["text"], self.record()[MESSAGE]["prior"]),
+            ("Hi!\nAll well?", "Hello.\nHow are you?"),
+        )
+        self.assertTrue(hand_edits.view(self.lines(), NAME, MESSAGE)["edited"])
+        # Taking it back puts the line back as it was before the first.
+        self.assertTrue(self.edit(MESSAGE, remove=True)["saved"])
+        self.assertEqual(self.record(), {})
+        for where in ("game", "working"):
+            self.assertEqual(self.texts(where)[0], "Hello.\nHow are you?")
+        self.assertIn("changed since", self.edit(MESSAGE, remove=True)["problem"])
+
+    def test_an_edit_waits_only_for_a_request_that_holds_its_line(self):
+        from dazedtl.translation import left_reason
+
+        self.project()
+        self.reasons[LEFT] = left_reason.Reason(left_reason.WORKING)
+        refused = self.edit(LEFT, {LEFT: "Goodbye."})
+        self.assertIn("with the provider", refused["problem"])
+        self.assertEqual(self.texts()[1], "さようなら。")
+        self.assertTrue(self.edit(MESSAGE, {MESSAGE: "Hey."})["saved"])
+        self.reasons[LEFT] = left_reason.Reason(left_reason.UNSURE)
+        self.assertIn("with the provider", self.edit(LEFT, {LEFT: "Bye."})["problem"])
+        # Any other reason a line was left is no request at the provider.
+        self.reasons[LEFT] = left_reason.Reason(left_reason.STOPPED)
+        self.assertTrue(self.edit(LEFT, {LEFT: "Goodbye."})["saved"])
+        # A file the game changed since its working copy is reloaded first.
+        self.guided.changed = [NAME]
+        self.assertIn("Reload it", self.edit(MESSAGE, {MESSAGE: "Yo."})["problem"])
+
+    def test_undoing_a_save_takes_the_edit_back_everywhere(self):
+        from dazedtl.translation import publication
+
+        self.project()
+        game, working = self.game / "data" / NAME, self.folder / "translated" / NAME
+        before = game.read_bytes(), working.read_bytes()
+        self.edit(MESSAGE, {MESSAGE: "Hey."})
+        after = game.read_bytes(), working.read_bytes()
+        saved = publication.history(self.folder)[0]
+        self.assertEqual(saved["kind"], hand_edits.ACTION)
+        # The checkpoint's restore puts the game's file back, and its record
+        # takes the edit out of the working copy and the record too.
+        game.write_bytes(before[0])
+        publication._restored(self.folder, str(self.game), saved, "restore")
+        self.assertEqual(working.read_bytes(), before[1])
+        self.assertEqual(self.record(), {})
+        # Undoing that restore brings the edit back.
+        restore = publication.history(self.folder)[0]
+        game.write_bytes(after[0])
+        publication._restored(self.folder, str(self.game), restore, "again")
+        self.assertEqual(working.read_bytes(), after[1])
+        self.assertEqual(self.record()[MESSAGE]["text"], "Hey.")
+
+    def test_a_line_whose_source_changed_drops_its_edit_and_says_so(self):
+        self.project()
+        self.edit(MESSAGE, {MESSAGE: "Hey."})
+        self.edit(LEFT, {LEFT: "Bye."})
+        # A game update moved the lines down and reworded the first.
+        updated = deepcopy(ORIGINAL)
+        rows = updated["events"][1]["pages"][0]["list"]
+        rows[1]["parameters"][0] = "おはよう。"
+        rows[:0] = [_command(101, "", 0, 0, 2, ""), _command(401, "新しい行。")]
+        merged = deepcopy(updated)
+        merged["events"][1]["pages"][0]["list"][-2] = _command(
+            401, "Bye.", _original="さようなら。"
+        )
+        write_json(self.game / "data" / NAME, merged)
+        write_json(self.folder / "files" / NAME, updated)
+        write_json(self.folder / "translated" / NAME, merged)
+        self.guided.working.original = updated
+        rows = {row["id"]: row for row in self.lines().rows(NAME)}
+        moved, reworded = f"{HEAD}/11", f"{HEAD}/2"
+        self.assertEqual(
+            (rows[moved]["edited"], rows[moved]["translation"]), (True, "Bye.")
+        )
+        self.assertEqual(
+            (rows[reworded]["edited"], rows[reworded].get("dropped")), (False, None)
+        )
+        # The dropped edit is said on the line it was made on, while that
+        # line is still there to say it.
+        self.assertEqual(rows[MESSAGE]["dropped"], "Hey.")
+
+
+def read_json_bytes(data):
+    import json
+
+    return json.loads(data.decode("utf-8"))
+
+
+if __name__ == "__main__":
+    unittest.main()

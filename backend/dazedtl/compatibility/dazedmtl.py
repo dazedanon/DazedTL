@@ -333,7 +333,8 @@ class ExistingBackend:
             },
         }
 
-    def phase_files(self, native, phase):
+    @staticmethod
+    def phase_files(native, phase):
         import re
 
         from util.rpgmaker_profiles import DB_FILES, EVENT_FILES_EXACT

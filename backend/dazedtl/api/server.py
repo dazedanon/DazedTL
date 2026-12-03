@@ -1263,6 +1263,8 @@ def routes(app):
     for name, function in (
         ("lines_files", app.exchange.files),
         ("lines", app.exchange.rows),
+        ("line", app.exchange.line),
+        ("line_save", app.exchange.edit),
     ):
         methods["project_" + name] = (function, lambda value, _params: value)
     methods["manual_load"] = (app.manual.load, lambda value, _params: value)

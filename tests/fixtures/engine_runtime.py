@@ -5618,6 +5618,62 @@ try:
                 "[Tested 2]: うわっ、うん〇を踏んだ！",
                 "え？",
             ]
+            # A line the user edited by hand to keep Japanese, Sakura (桜),
+            # reads left without its edit and is sent. A run that froze the
+            # edit in the folder its worker runs in (source_text STAGED)
+            # reads the line finished and sends nothing, and a run frozen
+            # before hand edits sends it as it always did.
+            from util.source_text import STAGED
+
+            def edited():
+                return {
+                    "displayName": "",
+                    "events": [
+                        None,
+                        {
+                            "id": 1,
+                            "name": "",
+                            "note": "",
+                            "pages": [
+                                {
+                                    "list": [
+                                        step(101, "", 0, 0, 2),
+                                        {
+                                            **step(401, "Sakura (桜) bloomed."),
+                                            "_original": "桜が咲いた。",
+                                            "_rows": 1,
+                                        },
+                                        step(0),
+                                    ]
+                                }
+                            ],
+                        },
+                    ],
+                }
+
+            staged = Path.cwd() / STAGED
+            assert not staged.exists()
+            for frozen, level, sends in (
+                (False, SOURCE_TEXT, True),
+                (True, SOURCE_TEXT, False),
+                (True, "source-letters-v4", True),
+            ):
+                if frozen:
+                    staged.write_text(
+                        json.dumps([["桜が咲いた。", "Sakura (桜) bloomed."]]),
+                        "utf-8",
+                    )
+                configure_states(
+                    {"engine": "MVMZ"}, temporary, {**policy, "sourceText": level}
+                )
+                found = engine_pass("Map004.json", edited(), False)
+                assert bool(found) is sends, (frozen, level, found)
+                left = file_lines.count("Map004.json", edited(), "dialogue", markers)
+                assert left["translated"] == (0 if sends else 1), (frozen, level, left)
+                staged.unlink(missing_ok=True)
+            configure_states(
+                {"engine": "MVMZ"}, temporary, {**policy, "sourceText": SOURCE_TEXT}
+            )
             # Translated into Chinese, a line's hanzi are its own text and
             # only its kana read as Japanese left: read as Japanese, every
             # line was sent again and counted left. A name kept letter for

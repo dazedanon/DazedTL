@@ -20,6 +20,8 @@ const row = (file: string, id: string, scene: string): LinesRow => ({
   source: "はい",
   translation: null,
   translated: false,
+  edited: false,
+  reason: null,
 });
 
 const listed = (
