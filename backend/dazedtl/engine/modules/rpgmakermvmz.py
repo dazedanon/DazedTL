@@ -446,6 +446,43 @@ def _escape_quoted_script_text(text: str, quote: str) -> str:
     return "".join(escaped)
 
 
+def _script_string_quote(line: str, end: int) -> str:
+    """The quote of the JavaScript string open at *end* of a script line, or
+    '' outside one."""
+    quote = ""
+    escaped = False
+    for char in line[:end]:
+        if escaped:
+            escaped = False
+        elif char == "\\":
+            escaped = True
+        elif char == quote:
+            quote = ""
+        elif not quote and char in "'\"`":
+            quote = char
+    return quote
+
+
+# CBR_eroStatus splits each CBR_eroSta_change string on _ and =, reading @_,
+# @= and @@ as the characters themselves; `_subject=` captures one row's text.
+def _cbr_subject_read(text: str) -> str:
+    """A CBR_eroStatus subject as the player reads it."""
+    return re.sub(r"@([@_=])", r"\1", text)
+
+
+def _cbr_subject_write(text: str, line: str, match) -> str:
+    """Translated *text* for the subject *match* found in script *line*: the
+    plugin reads it back as written, the script's string stays valid, and it
+    fills its one row."""
+    text = re.sub(r"[@_=]", r"@\g<0>", " ".join(text.splitlines()))
+    start, end = match.span(match.lastindex)
+    quote = _script_string_quote(line, start)
+    # A string escaped inside another one, such as eval's, closes on \".
+    if not quote or line[end : end + 1] == "\\":
+        return text.replace('"', "'")
+    return _escape_quoted_script_text(text, quote)
+
+
 def _decode_game_message_show_text(text: str) -> str:
     """Expose JavaScript newline escapes to the translator as real line breaks."""
     return text.replace(r"\n", "\n")
@@ -5367,8 +5404,15 @@ def _searchCodes(page, pbar, jobList, filename):
                                     continue
 
                                 if setData:
-                                    list355655.append(cap)
+                                    list355655.append(
+                                        _cbr_subject_read(cap) if key == "_subject=" else cap
+                                    )
                                 elif (translatedText := _next_reply(list355655)) is not None:
+
+                                    if key == "_subject=":
+                                        translatedText = _cbr_subject_write(
+                                            translatedText, jaString, match
+                                        )
 
                                     if key == "$gameScreen.OriginalMessage":
                                         translatedText = _escape_quoted_script_text(
