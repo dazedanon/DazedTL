@@ -14,7 +14,8 @@ from unittest.mock import patch
 
 from dazedtl.compatibility import process_view
 from dazedtl.compatibility.dazedmtl import ExistingBackend
-from dazedtl.compatibility.observations import RunObservations
+from dazedtl.compatibility import observations
+from dazedtl.compatibility.observations import RECHECKS, RunObservations
 from dazedtl.compatibility.run_evidence import Evidence
 from dazedtl.storage import write_json
 from dazedtl.translation.files import digest, live_path, project_path
@@ -46,6 +47,119 @@ class ObservationTests(unittest.TestCase):
                         for identity in runs:
                             cache.configuration(backend, identity)
                 self.assertEqual(read.call_count, 150)
+
+    def test_an_ended_runs_folder_is_read_once_and_still_follows_every_change(self):
+        # A poll read every saved run's folder for its view, about a
+        # millisecond a run, so a history of 200 runs took a third of a
+        # second per poll. An ended run's answers are kept, and its record
+        # changing, a file changing while it was read, the Batch monitor
+        # writing there and a change nobody announced must each still show.
+        with TemporaryDirectory() as temporary:
+            base = Path(temporary)
+            jobs = {}
+            for index in range(20):
+                write_json(base / f"run{index}/log/answer.json", {"text": "first"})
+                jobs[f"run{index}"] = {"id": f"run{index}", "status": "complete"}
+            cache = RunObservations()
+            read = []
+
+            def answer(identity):
+                read.append(identity)
+                return (base / identity / "log/answer.json").read_text("utf-8")
+
+            def poll(watched=(), ended=True):
+                with cache.read():
+                    return {
+                        identity: cache.run_reads(
+                            base / identity,
+                            job,
+                            ended=ended,
+                            watched=identity in watched,
+                        ).read("answer", lambda identity=identity: answer(identity))
+                        for identity, job in jobs.items()
+                    }
+
+            with patch.object(
+                observations, "process_stamp", wraps=observations.process_stamp
+            ) as stamped:
+                first = poll()
+                self.assertEqual(len(read), 20)
+                # The poll after a read confirms nothing changed during it.
+                self.assertEqual(poll(), first)
+                self.assertEqual(stamped.call_count, 40)
+                for _ in range(10):
+                    before = stamped.call_count
+                    self.assertEqual(poll(), first)
+                    self.assertLessEqual(stamped.call_count - before, RECHECKS)
+                self.assertEqual(len(read), 20)
+                # A change nobody announced shows within a few polls.
+                write_json(base / "run5/log/answer.json", {"text": "second, by hand"})
+                seen = next(
+                    count for count in range(1, 10) if "second" in poll()["run5"]
+                )
+                self.assertLessEqual(seen, 2 * -(-20 // RECHECKS))
+                self.assertEqual(read[20:], ["run5"])
+                # A worker starts or ends by changing the run's record.
+                write_json(base / "run3/log/answer.json", {"text": "third, by a run"})
+                jobs["run3"] = {**jobs["run3"], "status": "failed"}
+                self.assertIn("third", poll()["run3"])
+                # The Batch monitor's writes show at once.
+                write_json(base / "run7/log/answer.json", {"text": "fourth, collected"})
+                self.assertIn("fourth", poll(watched={"run7"})["run7"])
+                self.assertEqual(read[20:], ["run5", "run3", "run7"])
+                # A working run, and anything outside a poll, reads each time.
+                count = len(read)
+                poll(ended=False)
+                self.assertEqual(len(read), count + 20)
+                cache.run_reads(base / "run0", jobs["run0"], ended=True).read(
+                    "answer", lambda: answer("run0")
+                )
+                self.assertEqual(len(read), count + 21)
+
+    def test_kept_run_reads_drop_a_file_changed_mid_read_a_failed_read_and_new_inputs(
+        self,
+    ):
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            path = root / "log/answer.json"
+            write_json(path, {"text": "first"})
+            job = {"id": "run", "status": "complete"}
+            cache = RunObservations()
+
+            def poll(compute, given=None):
+                with cache.read():
+                    return cache.run_reads(root, job, ended=True).read(
+                        "answer", compute, given
+                    )
+
+            def torn():
+                # The worker's last write lands while the poll reads.
+                value = path.read_text("utf-8")
+                write_json(path, {"text": "second, written during the read"})
+                return value
+
+            self.assertIn("first", poll(torn))
+            self.assertIn("second", poll(lambda: path.read_text("utf-8")))
+
+            # A read that fails, as a file another program holds open does on
+            # Windows, is read again instead of failing for good.
+            def failing():
+                raise OSError("The file is in use.")
+
+            other = RunObservations()
+            with other.read(), self.assertRaises(OSError):
+                other.run_reads(root, job, ended=True).read("answer", failing)
+            with other.read():
+                self.assertEqual(
+                    other.run_reads(root, job, ended=True).read("answer", lambda: 1),
+                    1,
+                )
+            # An answer computed from more than the folder follows that too.
+            given = {"applied": []}
+            self.assertEqual(poll(lambda: "nothing applied", given), "nothing applied")
+            given["applied"].append("Items.json")
+            self.assertEqual(poll(lambda: "applied", given), "applied")
+            self.assertEqual(poll(lambda: "unread", given), "applied")
 
     def test_plan_observations_follow_replacements_and_never_replace_execution_validation(
         self,

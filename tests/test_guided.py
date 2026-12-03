@@ -2100,6 +2100,98 @@ class GuidedTests(unittest.TestCase):
             self.guided.runs.comparisons(self.native)["files"], ["Map002.json"]
         )
 
+    def test_an_old_uncertain_run_keeps_blocking_once_polls_stop_reading_its_folder(
+        self,
+    ):
+        # Resume and the duplicate-charge advisory read an old run's saved
+        # submission receipts through its view. A poll keeps an ended run's
+        # folder reads instead of repeating them, and must neither lose what
+        # blocks a second charge nor keep showing it after the run's record,
+        # its project or, while the Batch monitor collects, its folder change.
+        from dazedtl.compatibility import process_view, speaker_results
+
+        old = {
+            "id": "old",
+            "created": "2020-01-01",
+            "mode": "batch",
+            "status": "interrupted",
+            "files": ["Items.json"],
+            "log": [],
+            "dazedtl_submission_intent": True,
+        }
+        new = {**old, "id": "new", "created": "2026-01-01", "mode": "estimate"}
+        new["status"] = "complete"
+        inputs = self.guided.runs.inputs(
+            self.identity, self.native, "database", "batch"
+        )
+        request = {"payload": '{"Line1":"薬"}', "params": {}, "provider": "openai"}
+        for job in (old, new):
+            self.backend.manual.jobs[job["id"]] = job
+            self.guided.runs.remember(self.identity, job, inputs)
+            write_json(
+                self.backend.manual.folder(job["id"])
+                / f"log/{'estimate' if job['mode'] == 'estimate' else 'batch'}_requests.json",
+                {"request": request},
+            )
+        root = self.backend.manual.folder("old")
+        plan = {
+            "mode": "batch",
+            "workflow": {"id": "native", "phase": "database"},
+            "files": [{"name": "Items.json", "sha256": "0" * 64}],
+        }
+        self.backend.saved_run_configuration = lambda _: plan
+
+        def poll():
+            with self.guided.observations.read():
+                return self.guided.run_view("old", compact=True)
+
+        with (
+            patch.object(
+                process_view, "summary", wraps=process_view.summary
+            ) as summarized,
+            patch.object(
+                speaker_results, "summary", wraps=speaker_results.summary
+            ) as named,
+        ):
+            views = [poll() for _ in range(6)]
+            self.assertEqual((summarized.call_count, named.call_count), (1, 1))
+        self.assertTrue(views[0]["process"]["uncertain"])
+        self.assertTrue(views[0]["process"]["retryBlocked"])
+        self.assertTrue(views[0]["process"]["attention"])
+        self.assertEqual(views[-1], views[0])
+        # A screen changing its copy of a view changes no later poll's.
+        views[-1]["process"]["attention"].clear()
+        self.assertEqual(poll(), views[0])
+        with self.guided.observations.read():
+            overlaps = self.guided.submission_overlap(self.native, {"jobId": "new"})
+        self.assertEqual([row["run"] for row in overlaps], ["old"])
+        # What follows the project is read on every poll.
+        self.assertEqual(poll()["retiredFiles"], [])
+        index = self.folder / "source-inputs.json"
+        record = read_json(index) if index.exists() else {"version": 1, "inputs": {}}
+        write_json(index, {**record, "file_versions": {"Items.json": "resynced"}})
+        self.assertEqual(poll()["retiredFiles"], ["Items.json"])
+        # The monitor saves the provider's answer without touching the record.
+        self.guided.batch_monitor.watches = lambda identity: identity == "old"
+        batch = {
+            "id": "provider-batch",
+            "status": "submitted",
+            "api_status": "in_progress",
+            "custom_ids": {"one": "request"},
+            "request_counts": {"processing": 1},
+        }
+        write_json(root / "log/batch_history.json", {"batches": [batch]})
+        write_json(
+            root / "log/batch_state.json", {"status": "submitted", "batches": [batch]}
+        )
+        self.assertEqual(
+            [row["id"] for row in poll()["process"]["batches"]], ["provider-batch"]
+        )
+        self.assertFalse(poll()["process"]["uncertain"])
+        # A resumed worker shows from its first poll.
+        old["status"] = "running"
+        self.assertEqual(poll()["workerStatus"], "running")
+
     def test_apply_review_accepts_partial_output_despite_batches_and_keeps_its_selected_scope(
         self,
     ):

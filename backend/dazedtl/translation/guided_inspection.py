@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from dazedtl import system
+from dazedtl.compatibility.observations import own
 from dazedtl.storage import write_json
 
 from .files import digest, project_path
@@ -14,13 +15,18 @@ from .files import digest, project_path
 if TYPE_CHECKING:
     from .guided import Guided
 
+# The states a run's worker leaves it in for good; any other is still working.
+ENDED = {"complete", "failed", "stopped", "interrupted", "canceled"}
+
 
 class RunInspection:
     def __init__(self, guided: Guided):
         self.guided = guided
 
     def run_view(self, identity, *, compact=False):
-        job = dict(self.guided.backend.manual.jobs[identity])
+        manual = self.guided.backend.manual
+        saved_job = manual.jobs[identity]
+        job = dict(saved_job)
         # Background monitoring is public run activity, not a resumed worker.
         # Preserve the actual worker state for per-file ownership and progress.
         job["workerStatus"] = job["status"]
@@ -30,12 +36,32 @@ class RunInspection:
         from dazedtl.compatibility.preparations import temporary
 
         job["temporary"] = temporary(job)
+        root = manual.folder(identity)
+        # Everything read from the run's own folder goes through `reads`,
+        # which answers for an ended run without reading it again; what
+        # follows the project (its sources, working copies and game) is
+        # read on every poll.
+        ended = (
+            job["status"] in ENDED
+            and not job["temporary"]
+            and not self.working(identity)
+        )
+        reads = self.guided.observations.run_reads(
+            root,
+            saved_job,
+            ended=ended,
+            watched=ended and self.guided.batch_monitor.watches(identity),
+        )
         try:
-            root = self.guided.backend.manual.folder(identity)
             folder = root / "translated"
-            plan = self.guided.run_configuration(identity)
-            if (root / "plan.json").is_file() and job.get("plan_hash") == digest(
-                system.read_bytes(root / "plan.json")
+            plan = reads.read("plan", lambda: self.guided.run_configuration(identity))
+            if reads.read(
+                "plan matches",
+                lambda: (
+                    (root / "plan.json").is_file()
+                    and job.get("plan_hash")
+                    == digest(system.read_bytes(root / "plan.json"))
+                ),
             ):
                 from dazedtl.compatibility.checkpoints import (
                     can_collect_outputs,
@@ -47,7 +73,9 @@ class RunInspection:
                 job["outputs"] = {
                     **job.get("outputs", {}),
                     **(
-                        checkpoint_outputs(root, plan)
+                        reads.read(
+                            "checkpoints", lambda: checkpoint_outputs(root, plan)
+                        )
                         if can_collect_outputs(job)
                         else {}
                     ),
@@ -77,7 +105,13 @@ class RunInspection:
                 ]
             # A poll answers from one listing of the folder: resolving every
             # output of every saved run took seconds per poll on Windows.
-            saved = self.guided.observed_digests(folder, job.get("outputs", {}))
+            saved = reads.read(
+                "saved outputs",
+                lambda: dict(
+                    self.guided.observed_digests(folder, job.get("outputs", {}))
+                ),
+                job.get("outputs", {}),
+            )
             job["availableOutputs"] = [
                 name
                 for name, expected in job.get("outputs", {}).items()
@@ -91,7 +125,9 @@ class RunInspection:
             if job.get("mode") == "estimate":
                 from dazedtl.compatibility.process_view import nothing_to_translate
 
-                job["nothingToTranslate"] = nothing_to_translate(root, job)
+                job["nothingToTranslate"] = reads.read(
+                    "nothing to translate", lambda: nothing_to_translate(root, job)
+                )
             project = next(
                 (
                     item
@@ -157,13 +193,18 @@ class RunInspection:
             job["availableOutputs"] = []
         from dazedtl.compatibility.speaker_results import summary as name_summary
 
-        job["nameTranslation"] = name_summary(
-            self.guided.backend.manual.folder(identity),
-            self.guided.backend.manual.jobs[identity],
+        job["nameTranslation"] = own(
+            reads.read("names", lambda: name_summary(root, saved_job))
         )
         try:
-            job["process"] = self.guided.observations.process(
-                self.guided.backend.manual.folder(identity), job, plan
+            # The summary reads the view built so far, so that is what its
+            # kept answer is for.
+            job["process"] = own(
+                reads.read(
+                    "process",
+                    lambda: self.guided.observations.process(root, job, plan),
+                    job,
+                )
             )
             rejected_files = {
                 row["file"] for row in job["process"].get("validationIssues", [])
@@ -254,6 +295,17 @@ class RunInspection:
             # log, and its cache serves the full and compact views alike.
             job["log"] = []
         return job
+
+    def working(self, identity):
+        """Whether a worker of the run is alive, whatever its record says."""
+        manual = self.guided.backend.manual
+        workers = getattr(manual, "controllers", None)
+        if workers is None:
+            # One worker runs every run of a host without a worker per run.
+            running = getattr(manual, "running", None)
+            return bool(running and running())
+        worker = workers.get(identity)
+        return bool(worker and worker.running())
 
     def discard_preparation(self, project_id, run_id):
         _, native = self.guided.record(project_id)

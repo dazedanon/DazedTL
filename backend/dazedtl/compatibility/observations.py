@@ -1,5 +1,6 @@
 """Bounded display caches; execution and inspection keep their fresh readers."""
 
+import marshal
 import os
 import stat
 import threading
@@ -14,6 +15,15 @@ from dazedtl.translation.files import ObservedFiles, digest
 
 from . import process_view
 from .batch_continuation import APPROVAL
+
+
+def own(value):
+    """A copy the caller may change: deepcopy, several times faster for the
+    plain data a poll hands out for every saved run."""
+    try:
+        return marshal.loads(marshal.dumps(value))
+    except ValueError:
+        return deepcopy(value)
 
 
 def stamp(path):
@@ -79,6 +89,33 @@ def _stamp_folder(folder, rows):
 # A poll reads every saved run's plan header and process summary, so these keep
 # a whole history; request views are only read on a miss and stay bounded.
 RUN_SUMMARIES = 4096
+# How many ended runs one poll compares with their folders again (run_reads).
+RECHECKS = 8
+
+
+class RunReads:
+    """What a poll reads from one run's own folder.
+
+    `read` returns what *compute* reads there. For an ended run it keeps the
+    answer and gives it again while *given*, what the answer was computed
+    from besides the folder, stays equal; RunObservations.run_reads decides
+    how long the folder itself is taken as unchanged. Only answers are kept:
+    a read that raises is read again by the next poll. A kept answer is
+    shared, so a caller that changes it copies it first.
+    """
+
+    def __init__(self, kept=None):
+        self.kept = kept
+
+    def read(self, name, compute, given=None):
+        if self.kept is None:
+            return compute()
+        entry = self.kept.get(name)
+        if entry is None or entry[0] != given:
+            self.kept.pop(name, None)
+            entry = (deepcopy(given), compute())
+            self.kept[name] = entry
+        return entry[1]
 
 
 class RunObservations:
@@ -88,6 +125,9 @@ class RunObservations:
         self.local = threading.local()
         self.plans = OrderedDict()
         self.processes = OrderedDict()
+        # Ended runs' kept reads by run folder: (job, stamp, kept, checked).
+        self.ended = OrderedDict()
+        self.polls = 0
         # Request views are shared read-only; callers must not modify them.
         self.views = OrderedDict()
         self.request_rows = 0
@@ -105,6 +145,8 @@ class RunObservations:
     def read(self):
         previous = self.session
         self.session = {} if previous is None else previous
+        if previous is None:
+            self.polls += 1
         try:
             yield
         finally:
@@ -162,6 +204,55 @@ class RunObservations:
             return value
 
         return self.once(("plan", identity), read)
+
+    def run_reads(self, root, job, *, ended, watched=False):
+        """The RunReads of the run saved in *root* for this poll.
+
+        A run that is still working, and any run outside a poll, is read
+        from its folder every time. An *ended* run's answers are kept while
+        its job record stays equal, since only a worker or the Batch monitor
+        writes into a run's folder and a worker starts by changing the
+        record. The kept answers are still compared with the folder
+        (process_stamp): on the poll after they were read, which also rules
+        out a file that changed while it was read; every poll while the
+        Batch monitor may still write there (*watched*); and RECHECKS runs a
+        poll in turn after that, so a change nobody announced is seen within
+        a few polls instead of never. A poll therefore reads only a few
+        ended runs' folders however many there are.
+        """
+        if self.session is None or not ended:
+            return RunReads()
+        root = Path(root)
+        cached = self.ended.get(root)
+        if cached and cached[0] == job:
+            _, stamp, kept, checked = cached
+            checks = self.session.setdefault(("run rechecks",), [0])
+            due = checked is None or self.polls - checked >= max(
+                1, -(-len(self.ended) // RECHECKS)
+            )
+            if checked == self.polls or not (
+                watched or checked is None or (due and checks[0] < RECHECKS)
+            ):
+                return RunReads(kept)
+            if checked is not None and not watched:
+                checks[0] += 1
+            try:
+                unchanged = stamp == process_stamp(root)
+            except OSError, ValueError:
+                unchanged = False
+            if unchanged:
+                self.ended[root] = (cached[0], stamp, kept, self.polls)
+                return RunReads(kept)
+        self.ended.pop(root, None)
+        try:
+            stamp = process_stamp(root)
+        except OSError, ValueError:
+            return RunReads()
+        kept = {}
+        self.ended[root] = (deepcopy(job), stamp, kept, None)
+        while len(self.ended) > RUN_SUMMARIES:
+            self.ended.popitem(last=False)
+        return RunReads(kept)
 
     def process(self, root, job, plan):
         """A run's process summary; its request rows stay in `requests`."""

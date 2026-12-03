@@ -2,6 +2,7 @@
 
 import re
 from copy import deepcopy
+from functools import partial
 from pathlib import Path
 
 from util.guidance_documents import defined, save_summary
@@ -585,8 +586,9 @@ class Guided:
         """Whether the game reads its data files at all: a VX Ace game with an
         RGSS archive beside Game.exe reads only the archive, so none of its
         translated files are in the game."""
-        return native["engine"] != "ACE" or not self.backend.guided_ace_blocked(
-            native["source"]
+        return native["engine"] != "ACE" or self.observations.once(
+            ("reads data", native["id"]),
+            lambda: not self.backend.guided_ace_blocked(native["source"]),
         )
 
     def applied_outputs(self, native):
@@ -632,22 +634,35 @@ class Guided:
         for it, though DazedTL applied them. A choice whose output holds
         them was edited so in the game, and stays as it is."""
         folder = self.backend.workflows.folder(native["id"])
+
+        def lacks(name):
+            return bool(
+                self._lacking(self.observed_path(native["data"], name))
+                & self._lacking(folder / "translated" / name)
+            )
+
+        # A poll asks once per file, not once per saved run of it.
         return {
             name
             for name in names
-            if self._lacking(self.observed_path(native["data"], name))
-            & self._lacking(folder / "translated" / name)
+            if self.observations.once(
+                ("lacking conditions", native["id"], name), partial(lacks, name)
+            )
         }
 
     def newest_output(self, native, name):
         """The hash of a file's newest saved output, its working copy, or
         None while it has none."""
-        try:
-            return self.observed_digest(
-                self.backend.workflows.folder(native["id"]) / "translated" / name
-            )
-        except OSError, ValueError:
-            return None
+
+        def read():
+            try:
+                return self.observed_digest(
+                    self.backend.workflows.folder(native["id"]) / "translated" / name
+                )
+            except OSError, ValueError:
+                return None
+
+        return self.observations.once(("newest output", native["id"], name), read)
 
     def _lacking(self, path):
         """The places of the choices in the file at *path* that lack

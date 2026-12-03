@@ -189,6 +189,15 @@ class BatchMonitor:
             and not self.backend.manual.controller(identity).running()
         )
 
+    def watches(self, identity):
+        """Whether this monitor may still write into a run's folder: it
+        saves the provider's answers and results there without changing the
+        run's record."""
+        job = self.backend.manual.jobs.get(identity)
+        return bool(
+            job and identity not in self.settled and self._checks(identity, job)
+        )
+
     def view(self, identity):
         """This monitor's latest view of a run. A worker that ended after every
         provider Batch ended, with every request submitted, leaves the results
