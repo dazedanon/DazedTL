@@ -2210,6 +2210,36 @@ try:
                 ["<Label:World map>"],
                 ["QuestLog", "add", "追加", {"title": "Quest log", "id": "q1"}],
             ], result
+            # CBR_eroStatus splits each change on _ and =, reading @_, @= and
+            # @@ as the characters themselves, inside the script's strings: a
+            # subject reads as translated, quotes and all, on its one row.
+            english["「データを弄った人へ」"] = '"For whoever_edited=it" @you\nnow'
+            english["@です"] = "It's @home"
+            with patch.multiple(
+                parser,
+                CODE355655=True,
+                ENABLED_PATTERNS_355655={"_subject="},
+                CUSTOM_355655=[],
+                translateAI=extensions.point(
+                    lambda text, *_: [[english[value] for value in text], [0, 0]]
+                ),
+            ):
+                result = parse(
+                    [
+                        command(355, ["$gameSystem.CBR_eroSta_change(["]),
+                        command(655, ['"3_t=14_subject=「データを弄った人へ」",']),
+                        command(655, ['"3_t=15_subject=@@です_x=10",']),
+                        command(655, ['"3_t=16_subject=",']),
+                        command(655, ["]);"]),
+                    ]
+                )
+            assert [row["parameters"][0] for row in result[:5]] == [
+                "$gameSystem.CBR_eroSta_change([",
+                '"3_t=14_subject=\\"For whoever@_edited@=it\\" @@you now",',
+                '"3_t=15_subject=It\'s @@home_x=10",',
+                '"3_t=16_subject=",',
+                "]);",
+            ], result
             # VX Ace evaluates a text variable's script with Ruby, where the
             # template literal MV/MZ reads ran a shell command. An Ace
             # project's runs, Batch's saved profile included, say it is Ace.
