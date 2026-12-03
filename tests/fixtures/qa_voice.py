@@ -371,9 +371,10 @@ assert {finding["category"] for finding in findings["findings"]} == {"voice"}
 # Once QA's rules change, the finished screen of the task from before voice
 # items carries over to a task under the new rules, made again as it was:
 # without her item, whose lines would number the others' anew.
+newer = prepare.QA_RULES_VERSION + 1
 with (
-    mock.patch.object(prepare, "QA_RULES_VERSION", 6),
-    mock.patch.object(storage, "QA_RULES_VERSION", 6),
+    mock.patch.object(prepare, "QA_RULES_VERSION", newer),
+    mock.patch.object(storage, "QA_RULES_VERSION", newer),
 ):
     rebuilt, state = qa.rebuild_deep_from_screen(before)
 assert rebuilt != before and state["stage"] != "screen", state

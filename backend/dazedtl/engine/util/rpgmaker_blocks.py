@@ -944,12 +944,18 @@ class Reading:
 
 # The reading of text no engine settings read, such as Assistant-led's and
 # Text QA's: a speaker in any form the engine reads, a short row before speech
-# that reads as a name included, is a text of its own, as the game's rows lay
-# it out. Read in every game, whatever its settings, a short row there must
-# read as a name to the speaker step too (util/speakers `plausible_speaker`),
-# and every coloured row or row ending in ： names one, as it did before
-# event-left-rows-v7.
-EVERY_SPEAKER = Reading(
+# included, is a text of its own, as the game's rows lay it out. A short row
+# before speech, a coloured row or one ending in ： names a speaker only where
+# the speaker step can resolve it (util/speakers `inferred_name`), as Guided
+# runs from event-left-rows-v7 read them: \N[2] or ？？？ is a name, and a
+# coloured notice is text.
+EVERY_SPEAKER = Reading(first_line=True, inline=True)
+# EVERY_SPEAKER before it read names as Guided does, which Text QA tasks of
+# earlier rules versions still read by (util/qa/schema `text_reading`): a
+# short row named a speaker only when it read as a name
+# (util/speakers `plausible_speaker`), so \N[2] and ？？？ were text, and every
+# coloured row or row ending in ： named one.
+EVERY_PLAUSIBLE_SPEAKER = Reading(
     first_line=True, inline=True, named=plausible_speaker, marked=None
 )
 

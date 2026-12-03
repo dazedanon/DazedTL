@@ -25,8 +25,8 @@ from util.qa import mechanical, units
 from util.qa.schema import (
     _QUOTED_VALUE_RE,
     ADDED_BATTLER_NAME,
-    TEXT_READING,
     TEXT_RECORDS,
+    text_reading,
 )
 from util.rpgmaker_qa_manifest import (
     QUOTED_TRANSFORMS,
@@ -632,7 +632,7 @@ def keep_corrected_texts(document: Any, operations: Iterable[dict], rules: int) 
         except (KeyError, IndexError, TypeError, ValueError):
             continue
         if blocks.is_command_list(commands):
-            blocks.keep_texts(commands, TEXT_READING, rows)
+            blocks.keep_texts(commands, text_reading(rules), rows)
 
 
 def _expected(operation: dict) -> list[Any]:

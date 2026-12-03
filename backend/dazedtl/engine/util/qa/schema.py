@@ -25,8 +25,9 @@ TASK_SCHEMA = "rpgmaker-qa-task-v3"
 # them. Version 4 sends a line whose censor masks (〇, ●) its source does not
 # share, and a pronoun against a character's glossary gender, to deep review.
 # Version 5 reads each text of a message or scrolling text as a record of its
-# own (TEXT_RECORDS).
-QA_RULES_VERSION = 5
+# own (TEXT_RECORDS). Version 6 reads the names in them as Guided does
+# (TEXT_SPEAKERS).
+QA_RULES_VERSION = 6
 # From this rules version an inventory reads a message's and scrolling text's
 # texts as the engine sends them, a record each with its own source, where a
 # writer laid one source over several, such as a name on a row of its own and
@@ -34,11 +35,25 @@ QA_RULES_VERSION = 5
 # (read_texts). A task of an earlier version keeps reading, applying and
 # comparing its game's text as it was made.
 TEXT_RECORDS = 5
-# How QA reads those texts: as the engine sends them where no engine settings
-# read them, a speaker in any form the engine reads a text of its own, the
-# reading Assistant-led's writer splits and fits by (util/len_originals
-# READING), so QA's inventory never changes with a project's speaker settings.
-TEXT_READING = blocks.EVERY_SPEAKER
+# From this rules version those texts read a row holding no source text, such
+# as \N[2] or ？？？, before speech as its speaker, and a coloured notice as
+# text, as Guided runs do (text_reading): before it, voice review left the
+# speech of such a name unnamed and gave the speech after a notice to the
+# notice.
+TEXT_SPEAKERS = 6
+
+
+def text_reading(rules: int = QA_RULES_VERSION) -> blocks.Reading:
+    """How QA's *rules* version reads the texts of a message or scrolling
+    text: as the engine sends them where no engine settings read them, a
+    speaker in any form the engine reads a text of its own, the reading
+    Assistant-led's writer splits and fits by (util/len_originals READING),
+    so QA's inventory never changes with a project's speaker settings."""
+    if rules >= TEXT_SPEAKERS:
+        return blocks.EVERY_SPEAKER
+    return blocks.EVERY_PLAUSIBLE_SPEAKER
+
+
 CHECKPOINT_SCHEMA = "rpgmaker-qa-checkpoint-v3"
 BUNDLE_SCHEMA = "rpgmaker-qa-bundle-v3"
 SCREEN_RESULT_SCHEMA = "rpgmaker-qa-screen-result-v2"
@@ -101,13 +116,13 @@ class QAResultError(ValueError):
 def read_texts(document: Any, rules: int = QA_RULES_VERSION) -> Any:
     """A data file's *document* as QA's *rules* version reads it, in place:
     from TEXT_RECORDS, each text of a message or scrolling text keeps its own
-    source on its first row, read by TEXT_READING (rpgmaker_blocks
+    source on its first row, read by :func:`text_reading` (rpgmaker_blocks
     `keep_document_texts`), so one source laid over a name and its speech
     reads as two records. Earlier versions read it as it is. The inventory
     builder and its verifier read the game by it, and Apply keeps the texts
     it corrects so in the game (util/qa/fitting `keep_corrected_texts`)."""
     if rules >= TEXT_RECORDS:
-        blocks.keep_document_texts(document, TEXT_READING)
+        blocks.keep_document_texts(document, text_reading(rules))
     return document
 
 

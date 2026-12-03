@@ -34,9 +34,9 @@ from util.qa.schema import (
     DEFAULT_SCREEN_CHAR_BUDGET,
     DEFAULT_SCREEN_ITEM_LIMIT,
     LINT_ITEM_LIMIT,
-    TEXT_READING,
     _canonical_bytes,
     _sha256,
+    text_reading,
 )
 from util.qa.storage import _decisions, _read_json, _read_optional
 from util.reference_games import reference_context
@@ -690,7 +690,7 @@ def _play_order(scene_id: str) -> list[Any]:
 def _speeches(records: list[dict[str, Any]]) -> list[tuple[dict[str, Any], str]]:
     """A scene's messages with who says each: the name its Show Text header
     shows, else the nameplate on the row before it or the name in front of
-    its speech, as the engine reads them (util/qa/schema TEXT_READING). A
+    its speech, as the engine reads them (util/qa/schema `text_reading`). A
     nameplate on a row names every text of the message after it, where each
     row keeps a source of its own; its own row is no message, and a message
     nobody names is left out. A unit names its speaker itself, by the
@@ -721,7 +721,7 @@ def _speeches(records: list[dict[str, Any]]) -> list[tuple[dict[str, Any], str]]
             after, after_number = messages[position + 1]
             if after_number == number + 1:
                 following = str(after["source"]).split("\n")[0]
-        named = TEXT_READING.speakers(rows[0], following)
+        named = text_reading().speakers(rows[0], following)
         if named is not None and named.own_line:
             plate = (display_name(named.names[0]), number + 1)
             continue

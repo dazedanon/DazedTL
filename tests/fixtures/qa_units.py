@@ -397,9 +397,10 @@ assert findings["not_translated"]["total"] == 0, findings["not_translated"]
 
 # Once QA's rules change, the finished screen carries over to a task of the
 # same units under the new rules.
+newer = prepare.QA_RULES_VERSION + 1
 with (
-    mock.patch.object(prepare, "QA_RULES_VERSION", 6),
-    mock.patch.object(storage, "QA_RULES_VERSION", 6),
+    mock.patch.object(prepare, "QA_RULES_VERSION", newer),
+    mock.patch.object(storage, "QA_RULES_VERSION", newer),
 ):
     rebuilt, state = qa.rebuild_deep_from_screen(task)
 assert rebuilt != task and state["stage"] != "screen", state
