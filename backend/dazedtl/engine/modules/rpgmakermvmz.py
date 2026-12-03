@@ -7025,9 +7025,13 @@ def _normalize_speaker_nameplate(translated: str) -> str:
     out = (translated or "").strip()
     out = re.sub(r"^(speaker:\s*)", "", out, flags=re.IGNORECASE)
     out = out.strip("'\"“”‘’「」")
-    # If the model ignored instructions and wrote a sentence, keep the lead clause.
+    # If the model ignored instructions and wrote a sentence, keep the lead
+    # clause, unless the cut leaves nothing or an open bracket: then the marks
+    # belong to the name itself, as in ??? (Girl) or Mina (?).
     if re.search(r"[.!?]", out):
-        out = re.split(r"[.!?]", out, maxsplit=1)[0].strip()
+        lead = re.split(r"[.!?]", out, maxsplit=1)[0].strip()
+        if lead and lead.count("(") <= lead.count(")"):
+            out = lead
     # Drop trailing commas / "the kind you'd..." style appositives.
     if "," in out:
         out = out.split(",", 1)[0].strip()

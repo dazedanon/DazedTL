@@ -3041,32 +3041,48 @@ try:
         speaker_glossary = saves / "glossary.txt"
         speaker_glossary.write_text("# Game Characters\n", "utf-8")
 
-        def finalize(*replaced):
+        def finalize(*replaced, names=(("アリス", "Alice"),)):
             parser._speakerCache.clear()
             with (
                 patch.multiple(
                     parser,
                     SPEAKER_PARSE_MODE=True,
-                    SPEAKER_COLLECTED=["アリス"],
+                    SPEAKER_COLLECTED=[source for source, _reply in names],
                     NAMESLIST=[],
                     active_glossary_path=lambda: speaker_glossary,
-                    translateAI=lambda *_args, **_kwargs: [["Alice"], [0, 0]],
+                    translateAI=lambda *_args, **_kwargs: [
+                        [reply for _source, reply in names],
+                        [0, 0],
+                    ],
                 ),
                 patch.object(platform, "replace", *replaced),
                 patch.object(engine_system, "replace", *replaced),
                 redirect_stdout(StringIO()),
             ):
                 saved = parser.finalizeSpeakerParse()
+                pending = parser.pendingSpeakerNames()
             parser._speakerCache.clear()
             left = sorted(path.name for path in saves.iterdir())
             assert left == ["glossary.txt", "translated"], left
-            return saved, "Alice" in speaker_glossary.read_text("utf-8")
+            return saved, pending
 
         def held(*_args):
             raise PermissionError("The glossary is held.")
 
-        assert finalize(held) == (False, False)
-        assert finalize(platform.replace) == (True, True)
+        assert finalize(held) == (False, ["アリス"])
+        assert finalize(platform.replace) == (True, [])
+
+        # A name the game marks reaches this step whatever it holds
+        # (MARKED_NAMES), so a reply holding marks of its own is the nameplate,
+        # not a sentence to cut: ??? (Girl) was cut to nothing and failed the
+        # whole list, and Mina (?) was saved as a row nothing reads back.
+        speaker_glossary.write_text("# Game Characters\n", "utf-8")
+        marked = (
+            ("？？？（少女）", "??? (Girl)"),
+            ("ミナ（？）", "Mina (?)"),
+            ("ボブ", "Bob"),
+        )
+        assert finalize(platform.replace, names=marked) == (True, [])
 
         # New lines get the QA lint fixes that need no reviewer, keeping codes,
         # line breaks and a dakuten apostrophe; a collect pass's untranslated
