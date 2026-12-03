@@ -3131,6 +3131,7 @@ class GuidedTests(unittest.TestCase):
             self.assertEqual(plan["project_id"], "native")
             self.assertEqual(plan["options"]["files"], ["Items.json"])
             result = {
+                "version": speaker_setup.SCAN_VERSION,
                 "names": ["リーナ", "\\N[1]"],
                 "files": 1,
                 "source_inputs": evidence(self.source, ["Items.json"]),
@@ -3203,6 +3204,15 @@ class GuidedTests(unittest.TestCase):
         self.assertEqual(missing["names"], [])
         self.assertTrue(missing["issue"])
         self.guided.speakers(self.identity, scan=True)
+        # A scan by a DazedTL that read speakers differently, as one from
+        # before a code's name could end in a number (\\F1[name]), is stale.
+        self.backend.operations.jobs["scan"]["result"]["version"] = 1
+        old = self.guided.speakers(self.identity)
+        self.assertFalse(old["current"])
+        self.assertTrue(old["available"])
+        self.assertIn("scans speakers differently", old["issue"])
+        self.guided.speakers(self.identity, scan=True)
+        self.assertTrue(self.guided.speakers(self.identity)["current"])
         write_json(self.source / "NewPluginData.JSON", {"events": []})
         self.assertFalse(self.guided.speakers(self.identity)["current"])
         (self.source / "NewPluginData.JSON").unlink()
