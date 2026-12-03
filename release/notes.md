@@ -4,6 +4,7 @@
 
 - **Lines:** a sidebar page lists every line of the game beside its translation, file by file, with search across files and a Not translated filter.
 - **Lines:** a line not yet translated says why, such as a provider error or a refusal, and the open file sums its reasons.
+- **Lines:** in Guided steps, click a translation to edit it; Save writes the game, and later runs, Apply and Text QA keep your edit.
 - **Window title:** a game with Forge installed adds its cheats key after your translator name, such as `| Cheats: F10`.
 
 ### Changed
