@@ -1,5 +1,9 @@
 <!-- The next release's notes; see docs/development.md#release-notes. -->
 
+### Added
+
+- **Lines:** a new sidebar page lists every line of the game beside its translation, file by file, with search across files and a Not translated filter.
+
 ### Changed
 
 - **Projects:** the app answers faster while a translation runs in a project with a long history of saved runs.
