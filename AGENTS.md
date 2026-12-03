@@ -2,14 +2,14 @@
 
 ## Changes
 
-- Preserve existing user changes and the sibling DazedMTLTool repository.
-- Work on the `dev` branch; `main` changes only through `node scripts/release.mjs`.
+- Never edit the main checkout, which runs the user's DazedTL: before the first edit, make a worktree branched from `dev` and run `node scripts/setup.mjs` there.
+  Preserve user changes and the sibling DazedMTLTool repository; `main` changes only through `node scripts/release.mjs`.
 - Land one feature or fix at a time: merge it into `dev` and verify it there before starting the next.
-  Run sessions in parallel only for areas that share no files, and never collect several feature branches to merge together at release time.
+  Run sessions in parallel only for areas that share no files, and never collect feature branches to merge at release time.
 - Put problems you notice outside the task under New in the bug list (`~/DazedTranslations/DazedTL-bugs.md`) instead of fixing them; the `dazedtl-triage` skill works through it.
-- Run every session and subagent you start or propose on Fable 5.2 or Opus 5.5 as the `scope` skill picks, never Sonnet or Haiku, and pass its effort explicitly by how hard the task is: `xhigh` for highly complex tasks; `high` for most tasks; `medium` for easier ones, such as a known one-area fix, a merge or a push; `low` for trivial mechanical ones.
+- Run every session and subagent you start or propose on Fable 5.2 or Opus 5.5 as the `scope` skill picks, never Sonnet or Haiku, and pass its effort explicitly: `xhigh` for highly complex tasks; `high` for most; `medium` for easier ones, such as a known one-area fix, a merge or a push; `low` for trivial mechanical ones.
   Keep at most three delegated sessions or subagents running at once, and start a follow-up without asking only when it is mandatory: a real bug a user can hit that gives wrong output or text, costs money, loses or corrupts saved data, leaks a credential, or fails a run.
-  Put every other follow-up under New in the bug list for triage instead of queuing it.
+  Put every other follow-up under New in the bug list instead of queuing it.
   A landing's evaluator (dazedtl-land skill, Evaluate step) takes its author's place in the three-agent count while its author waits, and counts as one when its author is not delegated.
   `start_session` cannot start a session above its starter's effort and model, so a session using it runs at the highest it hands out.
 - Before fixing a bug, read the git history of the code involved.

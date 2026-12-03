@@ -170,7 +170,7 @@ A fix you found in a game but didn't code can go through the guide's [Share a fi
 
 ### Landing
 
-`node scripts/land.mjs --review <file.json>` lands a finished branch on `dev` from its worktree: it formats the branch, merges `dev` into it, runs the tests and build checks, fast-forwards the main checkout's `dev` and pushes it to every mirror.
+`node scripts/land.mjs --review <file.json>` lands a finished branch on `dev` from the worktree it was made in, as [AGENTS.md](../AGENTS.md) says: it formats the branch, merges `dev` into it, runs the tests and build checks, fast-forwards the main checkout's `dev` and pushes it to every mirror.
 One landing runs at a time, under a lock that a release also holds.
 
 - A branch that [evaluationDue](../scripts/land-lock.mjs) or its author marks lands only once a fresh evaluator passes it, as dazedtl-land's Evaluate step says; any other branch lands on its checks and the author's checked criteria.
