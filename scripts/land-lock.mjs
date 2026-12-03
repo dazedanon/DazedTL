@@ -52,9 +52,12 @@ export const maxReviews = 3;
 
 /**
  * What an evaluation finding is: blocking, which fails the evaluation (a
- * criterion not met; something missing, broken or unsafe; new lint or test
- * failures; a doc or runbook step that would lead someone to a wrong
- * action), or minor, which the author fixes without failing it.
+ * criterion not met; something broken, unsafe or worse than before; new lint
+ * or test failures; a doc or runbook step that would lead someone to a wrong
+ * action). Every finding has been blocking since 2026-12-02, when what an
+ * evaluator notices besides went to the bug list instead (dazedtl-land,
+ * Evaluator); minor, which the author then fixed without failing the
+ * evaluation, still reads in records from before.
  */
 export const findingSeverities = ["blocking", "minor"];
 

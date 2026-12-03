@@ -70,7 +70,7 @@ const appPoll = 30_000;
 const pushRetry = 60_000;
 const pushTimeout = 5 * 60_000;
 const icon = path.join(import.meta.dirname, "..", "resources", "icon.png");
-const reviewShape = `{"reviewer": "independent", "reviews": 1, "head": "<hash of the last commit evaluated>", "e2e": ["<scenario> [--game <variants>]", "live"], "findings": [{"summary": "...", "severity": "blocking", "outcome": "fixed", "review": 1}, {"summary": "...", "severity": "minor", "outcome": "fixed", "review": 2}]}, or where no evaluation is due, {"reviewer": "none", "head": "<hash>", "criteria": ["<each criterion you checked>"], "e2e": [...]}`;
+const reviewShape = `{"reviewer": "independent", "reviews": 1, "head": "<hash of the last commit evaluated>", "e2e": ["<scenario> [--game <variants>]", "live"], "findings": [{"summary": "...", "severity": "blocking", "outcome": "fixed", "review": 1}, {"summary": "...", "severity": "blocking", "outcome": "fixed", "review": 2}]}, or where no evaluation is due, {"reviewer": "none", "head": "<hash>", "criteria": ["<each criterion you checked>"], "e2e": [...]}`;
 /** The finding kinds of records from before findings carried a severity. */
 const olderKinds = ["bug", "risk", "quality"];
 /** The subject of the commit holding what the formatter changed. */
