@@ -27,6 +27,7 @@ import {
   timer,
   unevaluated,
   untrailedFixes,
+  waitForApp,
   onWindows,
 } from "../scripts/land.mjs";
 import { addRelease, notesTemplate } from "../scripts/changelog.mjs";
@@ -82,6 +83,43 @@ test("a landing waits for a live lock, takes over a dead or unrenewed one and te
   assert.equal(releaseLock(git, ten), false);
   assert.equal(releaseLock(git, eleven), true);
   assert.equal(git(["rev-parse", "-q", "--verify", lockRef]).stdout, "");
+});
+
+test("a landing waits for a DazedTL that runs from the checkout itself, telling the user once when it starts and once when it ends", async () => {
+  const backend = path.join("/main", "backend", "dazedtl", "api", "server.py");
+  let polls = 3;
+  let waits = 0;
+  const told: string[] = [];
+  const waited = await waitForApp(
+    "/main",
+    {
+      processes: () =>
+        polls-- > 0 ? `/main/.venv/bin/python -I -u ${backend}` : "",
+      wait: async () => waits++,
+    },
+    (line) => told.push(line),
+  );
+  assert.equal(waited, true);
+  assert.equal(waits, 3);
+  assert.equal(told.length, 2);
+  // A closed DazedTL, or one running from the checkout's copy, holds nothing
+  // up and tells nothing, though its Electron is the checkout's.
+  const copy = path.join("/main", ".runtime", "run");
+  for (const processes of [
+    "",
+    [
+      `/main/app/node_modules/electron/dist/electron ${copy}/app`,
+      `${copy}/.venv/bin/python -I -u ${copy}/backend/dazedtl/api/server.py`,
+    ].join("\n"),
+  ])
+    assert.equal(
+      await waitForApp(
+        "/main",
+        { processes: () => processes, wait: async () => assert.fail() },
+        () => assert.fail(),
+      ),
+      false,
+    );
 });
 
 test("a landing's timing line gives the total and each stage reached", () => {
@@ -747,6 +785,7 @@ test("a sandboxed worker hands off a checked branch without writing the main che
   const onGitHub = () =>
     gitIn(github)(["for-each-ref", "--format=%(refname)"]).stdout;
   // Git runs for real; the format, test, build and contract scripts pass.
+  let appOpen = false;
   const logged: string[] = [];
   const deps = {
     run: async (cwd: string, command: string, args: string[]) => {
@@ -754,6 +793,10 @@ test("a sandboxed worker hands off a checked branch without writing the main che
       const ran = spawnSync("git", args, { cwd, encoding: "utf8" });
       return { status: ran.status ?? 1, output: ran.stdout + ran.stderr };
     },
+    processes: () =>
+      appOpen
+        ? `python ${path.join(main, "backend", "dazedtl", "api", "server.py")}`
+        : "",
     read: null,
     wait: async () => {},
     log: (line: string) => logged.push(line),
@@ -797,6 +840,11 @@ test("a sandboxed worker hands off a checked branch without writing the main che
     false,
   );
 
+  // The caller retries later while the user's DazedTL is open.
+  review(head);
+  appOpen = true;
+  assert.equal(await finish(), 4);
+  appOpen = false;
   // The review covers exactly the bundle, with nothing after it.
   review(work);
   logged.length = 0;
@@ -1130,6 +1178,7 @@ test("a platform-sensitive branch lands on its local checks once its record name
       const done = spawnSync("git", args, { cwd, encoding: "utf8" });
       return { status: done.status ?? 1, output: done.stdout + done.stderr };
     },
+    processes: () => "",
     read,
     wait: async () => {},
     log: (line: string) => logged.push(line),

@@ -180,11 +180,11 @@ One landing runs at a time, under a lock that a release also holds.
 - Both sides' [release notes](#release-notes) are joined, and conflicts only in the generated API contracts are resolved by writing them again.
   A branch that repeats a notes line `dev` already released stops on `release/notes.md`: keep only what's new.
 - Any other conflict stops it with exit code 2 and the merge in progress: resolve the listed files, commit and land again.
-- Your open DazedTL never holds it up ([run-copy.mjs](../scripts/run-copy.mjs)); `Notice:` lines, also desktop notifications, say when another landing or a release does.
+- `Notice:` lines and notifications say when another landing or a DazedTL not run from [its copy](../scripts/run-copy.mjs) holds it up.
 - No landing waits for [CI](#ci): the next landing names a red run and goes on, and the next release runs all of CI first.
 
 A Discord intake worker, which may never write the main checkout, lands in two steps.
-It runs `node scripts/land.mjs --hand-off <dir> --e2e <run>` with the directory its prompt gives and each scenario it ran, or `--why-no-e2e <why>`: the same format, merge and checks against `origin`'s `dev`, leaving the branch as `handoff.bundle` and `handoff.json` there, with no evaluation, lock or push.
+It runs `node scripts/land.mjs --hand-off <dir> --e2e <run>` with the directory its prompt gives and each scenario it ran, or `--why-no-e2e <why>`: the same format, merge and checks against `origin`'s `dev`, leaving the branch as `handoff.bundle` and `handoff.json` there, with no evaluation, lock, app wait or push.
 The intake evaluates that bundle by the land skill's Evaluate step where [evaluationDue](../scripts/land-lock.mjs) marks it, then runs the main checkout's `node scripts/land.mjs --finish <dir> --review <file.json>`.
 Under the lock, it checks the bundle with Git alone, runs nothing from it and lands as a landing does.
 It never waits without a limit; [land.mjs's header](../scripts/land.mjs) lists its exit codes for a retry.
