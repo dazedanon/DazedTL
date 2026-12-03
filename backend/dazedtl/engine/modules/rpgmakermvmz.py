@@ -49,6 +49,7 @@ from util.speakers import (
     COLOURED_NAME_RE,
     SPEAKER_BRACKET_INNER,
     display_name as _speaker_display_name,
+    inferred_name,
     message_speakers,
     plausible_speaker as _is_plausible_speaker,
     speaker_translated,
@@ -3664,7 +3665,12 @@ CODE_NAMEPLATES = False
 # `sent_texts`), by its own speaker reading (`_reading`), and before writing
 # one keeps each text a writer laid one source over its own
 # (`_keep_block_sources`); below it the run reads them as each level above
-# says, its bugs included.
+# says, its bugs included. From level 7 a row only its shape marks as a
+# speaker, a short row before speech with First-line names on, a row between
+# colour codes or one ending in ：, is read as one only when it doesn't read
+# as text (`_reading`), so narration before a quote, a question before its
+# note or a coloured notice is sent, where a run before it sent such a row to
+# the speaker step, which never collects it, and a Batch kept it in Japanese.
 # Frozen per run (settings/preferences LEFT_ROWS_LEVELS): older runs send
 # that first row's source alone and write its translation over those rows
 # too, and record none.
@@ -3741,19 +3747,19 @@ def _records() -> bool:
 
 
 def _written():
-    """From LEFT_ROWS level 4, the reading by which the run reads the texts
-    of a translation as the export lists them, joining each over every row
-    it was written over (util/rpgmaker_blocks `text_end`): the run's speaker
-    and skip settings, as a Guided project's export reads them
-    (`Reading.of`); None before."""
+    """At LEFT_ROWS levels 4 and 5, the reading by which the run reads the
+    texts of a translation as the export then listed them, joining each over
+    every row it was written over (util/rpgmaker_blocks `text_end`): the
+    run's speaker and skip settings, every short row before speech, coloured
+    row and row ending in ： a speaker; None before."""
     if LEFT_ROWS < 4:
         return None
-    return rpgmaker_blocks.Reading.of(
-        {
-            "FIRSTLINESPEAKERS": FIRSTLINESPEAKERS is True,
-            "INLINE401SPEAKERS": INLINE401SPEAKERS,
-            "IGNORETLTEXT": IGNORETLTEXT,
-        }
+    return rpgmaker_blocks.Reading(
+        first_line=FIRSTLINESPEAKERS is True,
+        inline=bool(INLINE401SPEAKERS),
+        skip_translated=bool(IGNORETLTEXT),
+        named=None,
+        marked=None,
     )
 
 
@@ -3784,13 +3790,19 @@ def _reading():
     """The reading by which a run from LEFT_ROWS level 6 reads a message's
     and scrolling text's texts (util/rpgmaker_blocks `Reading`): its speaker
     and skip settings with the nameplate reading of its frozen policy, as
-    `_message_speakers` reads a row."""
+    `_message_speakers` reads a row; from level 7 a short row before speech,
+    a coloured row and a row ending in ： name a speaker only when they don't
+    read as text (util/speakers `inferred_name`), as the export reads
+    them."""
+    reads_as_name = inferred_name if LEFT_ROWS >= 7 else None
     return rpgmaker_blocks.Reading(
         first_line=FIRSTLINESPEAKERS is True,
         inline=bool(INLINE401SPEAKERS),
         skip_translated=bool(IGNORETLTEXT),
+        named=reads_as_name,
         code_nameplates=bool(CODE_NAMEPLATES),
         standalone=_standalone_speaker if SPEAKER_CONTEXT else None,
+        marked=reads_as_name,
     )
 
 

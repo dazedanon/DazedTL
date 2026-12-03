@@ -568,6 +568,33 @@ class TextBlockTests(unittest.TestCase):
             "華",
         )
 
+    def test_inferred_names_read_a_row_of_text_as_text(self):
+        # With First-line names on, a question before its note or narration
+        # before a quote was read as a speaker the speaker step never
+        # collects, so it stayed in Japanese with nothing for Translate to
+        # send. Codes, unknown and uncertain speakers stay names: a check
+        # that took plausible_speaker alone dropped 872 \N[2] rows of one game.
+        reading = blocks.Reading.of({"FIRSTLINESPEAKERS": True})
+        for row in (
+            "お風呂で体の汚れを落としますか？",
+            "肝心の異形生命体はというと、長年目を付けていた好みのメスが",
+            "街から出ますか？",
+        ):
+            self.assertEqual(
+                [
+                    found.rows
+                    for found in blocks.texts([row, "（全部流れます）"], reading)
+                ],
+                [(0, 1)],
+                row,
+            )
+        for row in ("\\N[2]", "？？？", "スライム？", "\\{\\{ニーナ", "\\F1[un]"):
+            self.assertEqual(
+                [found.rows for found in blocks.texts([row, "「ねえ」"], reading)],
+                [(0,), (1,)],
+                row,
+            )
+
     def test_assistant_led_fits_a_nameplate_apart_from_its_speech(self):
         # Assistant-led's writer keeps one source over a message's rows, and
         # fitting it as one text wrapped the name row into the speech.

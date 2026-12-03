@@ -1806,6 +1806,80 @@ try:
             with patch.object(parser, "CODE_NAMEPLATES", False):
                 parse(codes)
             assert calls == [(["[Hana]: ね。"], "")], calls
+            # With First-line names on, a v6 run read any short row before
+            # speech as its speaker, a question before its note or narration
+            # before a quote included. The speaker step never collects such a
+            # row and a Batch keeps it as it is, so it stayed in Japanese and
+            # Translate found nothing to send. Under v7 a short row is read as
+            # a speaker only when it reads as a name, as the export lists it.
+            v6 = {**letters, "leftRows": "event-left-rows-v6"}
+            question = "お風呂で体の汚れを落としますか？"
+            note = "（体の精液がすべて洗い流されます）"
+            narration = "肝心の異形生命体はというと、長年目を付けていた好みのメスが"
+            quoted = "「ついに自分のモノになった」と思ったらしく、"
+            with patch.object(parser, "FIRSTLINESPEAKERS", True):
+                for rows in ((question, note), (narration, quoted)):
+                    message = [name(""), *(command(401, [row]) for row in rows)]
+                    (block,) = blocks.blocks(message)
+                    assert [
+                        (text.rows, text.name)
+                        for text in blocks.sent_texts(
+                            message,
+                            block,
+                            blocks.Reading.of({"FIRSTLINESPEAKERS": True}),
+                        )
+                    ] == [((1, 2), "")]
+                    speech = rows[1].replace("「", '"').replace("」", '"')
+                    for generation, sent, named in (
+                        (v6, [f"[Hana]: {speech}"], [rows[0]] * 2),
+                        (newer, [f"{rows[0]}\n{speech}"], []),
+                    ):
+                        configure_states({"engine": "MVMZ"}, temporary, generation)
+                        result = parse(message)
+                        assert calls == [(sent, "")] and names == named, (calls, names)
+                # The rows a v6 Batch left: its note translated, the question
+                # written back as its own source. A v7 run sends it alone.
+                left = [
+                    name(""),
+                    command(401, [question], _original=question, _rows=1),
+                    command(
+                        401, ["(It washes away the semen.)"], _original=note, _rows=1
+                    ),
+                ]
+                configure_states({"engine": "MVMZ"}, temporary, v6)
+                parse(left)
+                assert calls == [] and names == [question] * 2, (calls, names)
+                configure_states({"engine": "MVMZ"}, temporary, newer)
+                result = parse(left)
+                assert calls == [([question], "")] and names == [], (calls, names)
+                assert [
+                    (c["parameters"][0], c.get("_original"), c.get("_rows"))
+                    for c in result[1:-1]
+                ] == [("Hello.", question, 1), (*left[2]["parameters"], note, 1)], (
+                    result
+                )
+            # A notice between colour codes was read as a coloured nameplate
+            # whatever First-line names says, and stayed in Japanese the same
+            # way. Under v7 it is read as one only when it reads as a name.
+            notice = "\\c[20]研究所内に異形生命体が放牧されました。\\c[0]"
+            battle = "※戦闘にはなりません。"
+            coloured = [
+                name(""),
+                command(401, [notice], _original=notice, _rows=1),
+                command(
+                    401, ["*This will not lead to battle."], _original=battle, _rows=1
+                ),
+            ]
+            configure_states({"engine": "MVMZ"}, temporary, v6)
+            parse(coloured)
+            assert calls == [] and names == [notice[6:-5]] * 2, (calls, names)
+            configure_states({"engine": "MVMZ"}, temporary, newer)
+            result = parse(coloured)
+            assert calls == [([notice], "")] and names == [], (calls, names)
+            assert [(c["parameters"][0], c.get("_original")) for c in result[1:-1]] == [
+                ("Hello.", notice),
+                (*coloured[2]["parameters"], battle),
+            ], result
             # Assistant-led's writer keeps each text its own source, so the
             # translation file export lists and a v6 run sends the same texts,
             # each with its own Japanese, under any First-line names setting.
