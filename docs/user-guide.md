@@ -158,7 +158,7 @@ Your assistant starts the game during Text QA; a problem it couldn't fix shows a
 **Player walkthrough** copies an optional task for your assistant to write a walkthrough for players.
 To let players update from your repository, see [Publishing with GameUpdate](#publishing-with-gameupdate).
 
-Your name under **Translator** in **Settings > Publishing** titles each translated game's window like `Game Title v1.0.9 | TL: Your Name`, followed by ` | Cheats: F10` in a game with Forge installed; WOLF games keep their own title, which saves need.
+Your **Translator** name in **Settings > Publishing** titles each game's window like `Game Title v1.0.9 | TL: Your Name`, plus `| Cheats: F10` with Forge; WOLF games keep their own, which saves need.
 
 For VX Ace games, name the clean game ZIP in English letters: the name becomes the game's folder, and the game won't start on English Windows from a Japanese-named folder.
 
