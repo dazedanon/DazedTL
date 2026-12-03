@@ -312,6 +312,10 @@ class MessageSpeakers(NamedTuple):
     same_line: re.Match | None
     # The row holds only the names; the speech starts on the next row.
     own_line: bool
+    # Only the row's shape names them: a short row before speech, a row
+    # between colour codes or ending in ：, a [Name] row or a name in front of
+    # the speech, where 【Name】 and Name\m[N]\z[N] are the game's own marks.
+    guessed: bool
 
 
 def message_speakers(
@@ -349,6 +353,7 @@ def message_speakers(
             names = [bracketed.group(1).strip()]
         elif re.match(r"^\s*【", line) and _BRACKETS_END.search(line):
             names = [name.strip() for name in re.findall(r"【(.*?)】", line)]
+    explicit = bool(names)
     for shape in (COLOURED_NAME_RE, _COLON_NAME):
         if not names:
             names = [
@@ -383,6 +388,7 @@ def message_speakers(
         following is not None
         and not (found_inline and alone)
         and not (same_line and alone),
+        not explicit,
     )
 
 

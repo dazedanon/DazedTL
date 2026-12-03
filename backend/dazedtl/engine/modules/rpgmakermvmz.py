@@ -3641,6 +3641,13 @@ SPEAKER_CONTEXT = False
 # per run: older runs keep their request identities.
 SAME_LINE_SPEAKERS = False
 
+# The speaker scan (`getSpeaker` in SPEAKER_PARSE_MODE) collects a name the
+# game marks, such as 【スライム？】 or a name box reading ボブ！, whenever it
+# holds source text, and checks only a name a row's shape suggests
+# (util/speakers MessageSpeakers.guessed). Frozen per run: older runs check
+# every name, as their speaker step did when approved.
+MARKED_NAMES = False
+
 # A Name\m[N]\z[N] line is a nameplate only when a name comes before the
 # codes, so a message opening with them sends its first line. Frozen per run:
 # older runs keep reading that line as a nameplate and never send it.
@@ -4399,9 +4406,10 @@ def _searchCodes(page, pbar, jobList, filename):
                     speakerList = resolved_speakers
                     # Check if speaker+dialogue are on same line
                     sameLineMatch = speakerMatch.same_line
+                    guessed = speakerMatch.guessed
                     if inlineSpeakerMatch and len(speakerList) == 1:
                         # Strip speaker prefix, keep everything after as dialogue
-                        response = getSpeaker(speakerList[0])
+                        response = getSpeaker(speakerList[0], guessed=guessed)
                         speaker = response[0]
                         totalTokens[0] += response[1][0]
                         totalTokens[1] += response[1][1]
@@ -4411,7 +4419,7 @@ def _searchCodes(page, pbar, jobList, filename):
                             nametag = f"[{speaker}]\n" + nametag
                     elif sameLineMatch and len(speakerList) == 1:
                         # Translate speaker
-                        response = getSpeaker(speakerList[0])
+                        response = getSpeaker(speakerList[0], guessed=guessed)
                         speaker = response[0]
                         totalTokens[0] += response[1][0]
                         totalTokens[1] += response[1][1]
@@ -4426,7 +4434,7 @@ def _searchCodes(page, pbar, jobList, filename):
                         # Original behavior: speaker on its own line, dialogue on next line
                         # Single
                         if len(speakerList) == 1:
-                            response = getSpeaker(speakerList[0])
+                            response = getSpeaker(speakerList[0], guessed=guessed)
                             speaker = response[0]
                             totalTokens[0] += response[1][0]
                             totalTokens[1] += response[1][1]
@@ -4435,7 +4443,7 @@ def _searchCodes(page, pbar, jobList, filename):
                         elif len(speakerList) > 1:
                             jaStringUpdated = jaString
                             for idx, sp in enumerate(speakerList):
-                                response = getSpeaker(sp)
+                                response = getSpeaker(sp, guessed=guessed)
                                 tled = response[0]
                                 totalTokens[0] += response[1][0]
                                 totalTokens[1] += response[1][1]
@@ -7122,11 +7130,13 @@ def _substitute_vocab_character_names(text: str) -> str:
 
 
 # Save some money and enter the character before translation
-def getSpeaker(speaker: str):
+def getSpeaker(speaker: str, guessed: bool = False):
     """Return (and possibly collect) speaker name.
 
     Parse mode (SPEAKER_PARSE_MODE=True):
-      - Don't translate immediately. Collect unique originals in SPEAKER_COLLECTED.
+      - Don't translate immediately. Collect unique originals in SPEAKER_COLLECTED:
+        a name the game marks that holds source text (MARKED_NAMES), and one
+        only a row's shape suggests (*guessed*) when it reads as a name.
       - Return original so caller logic works; token cost is zero.
 
     Normal mode: translate immediately with caching.
@@ -7146,7 +7156,11 @@ def getSpeaker(speaker: str):
         with _speakerCacheLock:
             if speaker in _speakerCache:
                 return [_speakerCache[speaker], [0, 0]]
-            if speaker not in SPEAKER_COLLECTED and _is_plausible_speaker(speaker):
+            if speaker not in SPEAKER_COLLECTED and (
+                holds_source(speaker)
+                if MARKED_NAMES and not guessed
+                else _is_plausible_speaker(speaker)
+            ):
                 SPEAKER_COLLECTED.append(speaker)
         return [speaker, [0, 0]]
 

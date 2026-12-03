@@ -14,6 +14,9 @@ from dazedtl.translation.speaker_setup import SCAN_VERSION
 def collect(engine, files, progress):
     engine.resetSpeakerState()
     engine.setSpeakerParseMode(True)
+    # Collect the names a new run's speaker step collects, a name the game
+    # marks whatever it holds (settings/preferences MARKED_NAMES).
+    engine.MARKED_NAMES = True
 
     # The native parser returns some file errors in its result tuple. Do not
     # let a partial scan look complete just because handleMVMZ logged them.

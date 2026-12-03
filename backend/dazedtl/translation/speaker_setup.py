@@ -12,8 +12,9 @@ from .header_review import REPORT as HEADER_REPORT
 REPORT = ".dazedtl/guided/speaker-findings.json"
 # Raise when the same game files, findings and settings would scan to
 # different speakers. Scans saved before 2.25 hold none and read as 1; 2
-# reads a name past a code whose name ends in a number, as \F1[name].
-SCAN_VERSION = 2
+# reads a name past a code whose name ends in a number, as \F1[name]; 3
+# collects a name the game marks, such as 【スライム？】, whatever it holds.
+SCAN_VERSION = 3
 KEYS = (
     "NAMES",
     "FIRSTLINESPEAKERS",

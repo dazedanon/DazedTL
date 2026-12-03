@@ -415,6 +415,7 @@ try:
             CHOICE_COLLECTION,
             CODE_NAMEPLATES,
             LEFT_ROWS,
+            MARKED_NAMES,
             PAGE_PACKING,
             SAME_LINE_SPEAKERS,
             SOURCE_TEXT,
@@ -1205,9 +1206,11 @@ try:
                 [0, 0],
             ]
 
-        def speaker(value):
+        def speaker(value, **_kwargs):
             names.append(value)
             return ["Hana", [0, 0]]
+
+        scan_speaker = parser.getSpeaker
 
         def parse(commands):
             calls.clear()
@@ -1882,6 +1885,50 @@ try:
                 ("Hello.", notice),
                 (*coloured[2]["parameters"], battle),
             ], result
+            # The speaker step's scan checked every name it was given with
+            # plausible_speaker, so it never collected a name the game marks
+            # in 【】 or the name box that holds a ？, ！ or …, such as
+            # 【スライム？】, and a Batch kept it in Japanese. A run from
+            # marked-names-v1 and the Guided speaker scan collect a marked
+            # name holding source text and check only a name a row's shape
+            # suggests, such as a question or a coloured notice.
+            scan = [
+                name(""),
+                command(401, ["【スライム？】"]),
+                command(401, ["「ねえ」"]),
+                name("ボブ！"),
+                command(401, ["おい。"]),
+                name(""),
+                command(401, ["【リナ…】「待って」"]),
+                name(""),
+                command(401, [question]),
+                command(401, [note]),
+                name(""),
+                command(401, [notice]),
+                command(401, [battle]),
+            ]
+            marked = {**newer, "markedNames": MARKED_NAMES}
+            for generation, guided, collected in (
+                (newer, False, []),
+                (marked, False, ["スライム？", "ボブ！", "リナ…"]),
+                (None, True, ["スライム？", "ボブ！", "リナ…"]),
+            ):
+                configure_states({"engine": "MVMZ"}, temporary, generation)
+                parser._speakerCache.clear()
+                with patch.multiple(
+                    parser,
+                    FIRSTLINESPEAKERS=True,
+                    getSpeaker=scan_speaker,
+                    SPEAKER_PARSE_MODE=True,
+                    SPEAKER_COLLECTED=[],
+                ):
+                    if guided:
+                        parser.MARKED_NAMES = True
+                    parse(scan)
+                    assert parser.SPEAKER_COLLECTED == collected, (
+                        generation,
+                        parser.SPEAKER_COLLECTED,
+                    )
             # Assistant-led's writer keeps each text its own source, so the
             # translation file export lists and a v6 run sends the same texts,
             # each with its own Japanese, under any First-line names setting.
@@ -2794,7 +2841,7 @@ try:
                     lambda _reply, sent: [line.replace("やあ", "Hi") for line in sent]
                 ),
                 SPEAKER_CONTEXT=context,
-                getSpeaker=lambda _name: ["Al]Ice", [0, 0]],
+                getSpeaker=lambda _name, **_kwargs: ["Al]Ice", [0, 0]],
             )
             assert got[0][1] == ["Hi"], (context, got)
 
