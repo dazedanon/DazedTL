@@ -415,6 +415,7 @@ try:
             CHOICE_COLLECTION,
             CODE_NAMEPLATES,
             LEFT_ROWS,
+            MARKED_NAMES,
             PAGE_PACKING,
             SAME_LINE_SPEAKERS,
             SOURCE_TEXT,
@@ -1205,9 +1206,11 @@ try:
                 [0, 0],
             ]
 
-        def speaker(value):
+        def speaker(value, **_kwargs):
             names.append(value)
             return ["Hana", [0, 0]]
+
+        scan_speaker = parser.getSpeaker
 
         def parse(commands):
             calls.clear()
@@ -1882,6 +1885,50 @@ try:
                 ("Hello.", notice),
                 (*coloured[2]["parameters"], battle),
             ], result
+            # The speaker step's scan checked every name it was given with
+            # plausible_speaker, so it never collected a name the game marks
+            # in 【】 or the name box that holds a ？, ！ or …, such as
+            # 【スライム？】, and a Batch kept it in Japanese. A run from
+            # marked-names-v1 and the Guided speaker scan collect a marked
+            # name holding source text and check only a name a row's shape
+            # suggests, such as a question or a coloured notice.
+            scan = [
+                name(""),
+                command(401, ["【スライム？】"]),
+                command(401, ["「ねえ」"]),
+                name("ボブ！"),
+                command(401, ["おい。"]),
+                name(""),
+                command(401, ["【リナ…】「待って」"]),
+                name(""),
+                command(401, [question]),
+                command(401, [note]),
+                name(""),
+                command(401, [notice]),
+                command(401, [battle]),
+            ]
+            marked = {**newer, "markedNames": MARKED_NAMES}
+            for generation, guided, collected in (
+                (newer, False, []),
+                (marked, False, ["スライム？", "ボブ！", "リナ…"]),
+                (None, True, ["スライム？", "ボブ！", "リナ…"]),
+            ):
+                configure_states({"engine": "MVMZ"}, temporary, generation)
+                parser._speakerCache.clear()
+                with patch.multiple(
+                    parser,
+                    FIRSTLINESPEAKERS=True,
+                    getSpeaker=scan_speaker,
+                    SPEAKER_PARSE_MODE=True,
+                    SPEAKER_COLLECTED=[],
+                ):
+                    if guided:
+                        parser.MARKED_NAMES = True
+                    parse(scan)
+                    assert parser.SPEAKER_COLLECTED == collected, (
+                        generation,
+                        parser.SPEAKER_COLLECTED,
+                    )
             # Assistant-led's writer keeps each text its own source, so the
             # translation file export lists and a v6 run sends the same texts,
             # each with its own Japanese, under any First-line names setting.
@@ -2794,7 +2841,7 @@ try:
                     lambda _reply, sent: [line.replace("やあ", "Hi") for line in sent]
                 ),
                 SPEAKER_CONTEXT=context,
-                getSpeaker=lambda _name: ["Al]Ice", [0, 0]],
+                getSpeaker=lambda _name, **_kwargs: ["Al]Ice", [0, 0]],
             )
             assert got[0][1] == ["Hi"], (context, got)
 
@@ -2994,32 +3041,48 @@ try:
         speaker_glossary = saves / "glossary.txt"
         speaker_glossary.write_text("# Game Characters\n", "utf-8")
 
-        def finalize(*replaced):
+        def finalize(*replaced, names=(("アリス", "Alice"),)):
             parser._speakerCache.clear()
             with (
                 patch.multiple(
                     parser,
                     SPEAKER_PARSE_MODE=True,
-                    SPEAKER_COLLECTED=["アリス"],
+                    SPEAKER_COLLECTED=[source for source, _reply in names],
                     NAMESLIST=[],
                     active_glossary_path=lambda: speaker_glossary,
-                    translateAI=lambda *_args, **_kwargs: [["Alice"], [0, 0]],
+                    translateAI=lambda *_args, **_kwargs: [
+                        [reply for _source, reply in names],
+                        [0, 0],
+                    ],
                 ),
                 patch.object(platform, "replace", *replaced),
                 patch.object(engine_system, "replace", *replaced),
                 redirect_stdout(StringIO()),
             ):
                 saved = parser.finalizeSpeakerParse()
+                pending = parser.pendingSpeakerNames()
             parser._speakerCache.clear()
             left = sorted(path.name for path in saves.iterdir())
             assert left == ["glossary.txt", "translated"], left
-            return saved, "Alice" in speaker_glossary.read_text("utf-8")
+            return saved, pending
 
         def held(*_args):
             raise PermissionError("The glossary is held.")
 
-        assert finalize(held) == (False, False)
-        assert finalize(platform.replace) == (True, True)
+        assert finalize(held) == (False, ["アリス"])
+        assert finalize(platform.replace) == (True, [])
+
+        # A name the game marks reaches this step whatever it holds
+        # (MARKED_NAMES), so a reply holding marks of its own is the nameplate,
+        # not a sentence to cut: ??? (Girl) was cut to nothing and failed the
+        # whole list, and Mina (?) was saved as a row nothing reads back.
+        speaker_glossary.write_text("# Game Characters\n", "utf-8")
+        marked = (
+            ("？？？（少女）", "??? (Girl)"),
+            ("ミナ（？）", "Mina (?)"),
+            ("ボブ", "Bob"),
+        )
+        assert finalize(platform.replace, names=marked) == (True, [])
 
         # New lines get the QA lint fixes that need no reviewer, keeping codes,
         # line breaks and a dakuten apostrophe; a collect pass's untranslated

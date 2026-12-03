@@ -49,6 +49,14 @@ SPEAKER_CONTEXT = "event-speaker-context-v1"
 # Name「text, is sent only as the [Speaker]: prefix, so the model does not
 # write it into the message a second time.
 SAME_LINE_SPEAKERS = "event-same-line-speakers-v1"
+# The speaker step's scan collects every name the game marks, in 【】, the
+# name box or a plugin's name, that holds source text, and checks only a name
+# a row's shape suggests (engine util/speakers MessageSpeakers.guessed) with
+# plausible_speaker, so 【スライム？】 or a name box reading ボブ！ is translated
+# with the other names, where a run frozen without it checked every name and
+# a Batch kept those in Japanese, Needs review with nothing for Translate to
+# send.
+MARKED_NAMES = "marked-names-v1"
 # A line holding a plugin's \m[N]\z[N] codes is a nameplate only when a name
 # comes before them. A message opening with the codes, as in
 # \m[2]\z[1454]あら…, read as an empty nameplate, so its first line was never
@@ -222,6 +230,7 @@ FROZEN_POLICIES = {
     "choiceCollection": CHOICE_COLLECTION,
     "speakerContext": SPEAKER_CONTEXT,
     "sameLineSpeakers": SAME_LINE_SPEAKERS,
+    "markedNames": MARKED_NAMES,
     "codeNameplates": CODE_NAMEPLATES,
     "leftRows": LEFT_ROWS,
     "pagePacking": PAGE_PACKING,

@@ -18,6 +18,7 @@ from dazedtl.settings.preferences import (
     GENERATION_PARAMETERS,
     LEFT_ROWS_LEVELS,
     MAP_NAME_IDENTITIES,
+    MARKED_NAMES,
     PAGE_PACKING,
     RESENDS,
     REUSE_STRETCHES,
@@ -98,6 +99,9 @@ def configure_states(plan, root, policy):
         )
         cast(Any, module).CODE_NAMEPLATES = bool(
             policy and policy.get("codeNameplates") == CODE_NAMEPLATES
+        )
+        cast(Any, module).MARKED_NAMES = bool(
+            policy and policy.get("markedNames") == MARKED_NAMES
         )
         left_rows = (policy or {}).get("leftRows")
         cast(Any, module).LEFT_ROWS = (
@@ -265,6 +269,7 @@ def install(*, coordinator=False):
             or not _variable_ids(policy.get("drawnVariables", []))
             or policy.get("speakerContext") not in (None, SPEAKER_CONTEXT)
             or policy.get("sameLineSpeakers") not in (None, SAME_LINE_SPEAKERS)
+            or policy.get("markedNames") not in (None, MARKED_NAMES)
             or policy.get("codeNameplates") not in (None, CODE_NAMEPLATES)
             or policy.get("leftRows") not in (None, *LEFT_ROWS_LEVELS)
             or policy.get("pagePacking") not in (None, PAGE_PACKING)
