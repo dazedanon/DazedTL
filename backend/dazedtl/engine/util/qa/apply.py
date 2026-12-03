@@ -274,23 +274,40 @@ def carry(
             else tuple(operation["live_pointers"])
         )
         lines.setdefault(place, []).append(operation)
-    # The lines *document* holds, by each rules version's identities, read
-    # before anything is kept.
-    identities = {
-        rules: {
-            record["identity"]
-            for record in document_inventory(
-                copy.deepcopy(document), operations[0]["file"], "release", rules
-            )[0]
-        }
+    # The lines *document* holds, by each rules version's reading, read before
+    # anything is kept.
+    records = {
+        rules: document_inventory(
+            copy.deepcopy(document), operations[0]["file"], "release", rules
+        )[0]
         for rules in {int(operation["rules"]) for operation in operations}
+    }
+    identities = {
+        rules: {record["identity"] for record in listed}
+        for rules, listed in records.items()
     }
 
     def same_source(operation: dict) -> bool:
         # A header without a nameplate record is read by its parameters.
         if not operation.get("identity"):
             return operation.get("kind") == "show-text"
-        return operation["identity"] in identities[int(operation["rules"])]
+        if operation["identity"] in identities[int(operation["rules"])]:
+            return True
+        # A writer reading speakers anew may keep a line QA read as one as
+        # several texts, such as ？？？ and its speech under one source: it is
+        # the same while those texts' records cover its rows and their
+        # sources make its source.
+        rows = operation["live_pointers"]
+        listed = records[int(operation["rules"])]
+        parts = [record for record in listed if set(record["live_pointers"]) <= set(rows)]
+        source = operation["identity"].rpartition("@")[2]
+        return (
+            len(parts) > 1
+            and [pointer for record in parts for pointer in record["live_pointers"]] == rows
+            and f"{operation['file']}#{parts[0]['source_pointer']}@{source}"
+            == operation["identity"]
+            and _sha256("\n".join(record["source"] for record in parts)) == source
+        )
 
     def writes(target: Any, operation: dict, expected: Any):
         """What *operation* writes into *target* holding *expected*, or None
