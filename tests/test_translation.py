@@ -2,6 +2,7 @@
 
 import json
 import os
+import shutil
 import stat
 import tempfile
 import threading
@@ -177,6 +178,48 @@ class TranslationTests(unittest.TestCase):
         )
         self.assertEqual(len(self.store.warnings), 1)
         self.assertIn(corrupt["id"], self.store.warnings[0])
+
+    def test_a_saved_run_s_record_is_read_again_only_once_its_file_changes(self):
+        # Every poll read and checked every saved run's record twice, most of
+        # an Assistant-led poll with a long history.
+        job, _ = self.run_record()
+        path = self.store.folder(job["id"]) / "job.json"
+
+        def settle():
+            past = time.time() - 60
+            os.utime(path, (past, past))
+
+        settle()
+        mine = self.store.record(job["id"])
+        mine["states"].clear()
+        # Each caller changes its own copy, as retire and withdraw do.
+        self.assertTrue(self.store.record(job["id"])["states"])
+        with patch.object(jobs, "read_json", side_effect=AssertionError("read")):
+            self.assertEqual(
+                [run["id"] for run in self.store.list("project")], [job["id"]]
+            )
+        # A saved change is seen at once, before its file has settled.
+        saved = self.store.record(job["id"])
+        saved["message"] = "Saved later."
+        self.store.save(saved)
+        self.assertEqual(self.store.list("project")[0]["message"], "Saved later.")
+        settle()
+        self.assertEqual(self.store.list("project")[0]["message"], "Saved later.")
+        # A new run is listed, a removed one no longer is.
+        other, _ = self.run_record()
+        self.assertEqual(
+            {run["id"] for run in self.store.list("project")}, {job["id"], other["id"]}
+        )
+        shutil.rmtree(self.store.folder(other["id"]))
+        self.assertEqual([run["id"] for run in self.store.list("project")], [job["id"]])
+        # One that can't be read warns on every listing.
+        path.write_text("{", encoding="utf-8")
+        settle()
+        for _ in range(2):
+            self.assertEqual(self.store.list("project"), [])
+            self.assertEqual(len(self.store.warnings), 1)
+        with self.assertRaises(ValueError):
+            self.store.record(job["id"])
 
     def test_result_validation_preserves_ids_masks_and_distinct_speakers(self):
         first = request()
