@@ -4794,6 +4794,152 @@ class ManualJobs:
                 )
                 self.assertTrue((directory / "translated/Items.json").is_file())
 
+    def test_collection_reads_a_run_again_only_once_what_it_read_changes(self):
+        # Polls collected several times each over every saved run, most of a
+        # long Guided history's poll. A run with nothing more to collect is
+        # skipped until its record, receipts, plan or the source versions
+        # change, and one still holding an output it could not collect yet is
+        # read on every pass, as before.
+        import os
+        import time
+
+        from dazedtl.compatibility import checkpoints
+
+        workflow = ModuleType("desktop.backend.workflow")
+
+        class Workflows:
+            def __init__(self, workspace, lock, operations, manual, _locate):
+                self.root, self.operations, self.manual = workspace, operations, manual
+
+            def folder(self, identity):
+                return self.root / identity
+
+            def _collect(self, project):
+                pass
+
+            def save(self, project):
+                pass
+
+        workflow.Workflows = Workflows
+        with (
+            TemporaryDirectory() as temporary,
+            replaced_modules({workflow.__name__: workflow}),
+        ):
+            root = Path(temporary)
+            run = root / "runs/old"
+            manual = SimpleNamespace(jobs={}, folder=lambda identity: run)
+            phases = phased_workflows(
+                root / "phases", None, SimpleNamespace(jobs={}), manual, {}.get
+            )
+            owner = phases.folder("owner")
+            names = ["Items.json", "System.json"]
+            for name in names:
+                write_json(owner / "files" / name, {"source": name})
+                write_json(run / "files" / name, {"source": name})
+                write_json(run / "translated" / name, {"translated": name})
+            plan = {
+                "workflow": {"id": "owner"},
+                "files": [
+                    {
+                        "name": name,
+                        "sha256": digest((run / "files" / name).read_bytes()),
+                    }
+                    for name in names
+                ],
+            }
+            write_json(run / "plan.json", plan)
+            plan_hash = digest((run / "plan.json").read_bytes())
+
+            def settle():
+                # A history's runs have long been still (freshness.settled).
+                past = time.time() - 60
+                for path in [run, *run.rglob("*")]:
+                    os.utime(path, (past, past))
+
+            def receipts(*receipted):
+                write_json(
+                    run / "log/dazedtl-checkpoints.json",
+                    {
+                        "version": 1,
+                        "plan_hash": plan_hash,
+                        "files": {
+                            name: digest((run / "translated" / name).read_bytes())
+                            for name in receipted
+                        },
+                    },
+                )
+                settle()
+
+            manual.jobs["old"] = {
+                "id": "old",
+                "files": names,
+                "mode": "translate",
+                "status": "interrupted",
+                "plan_hash": plan_hash,
+            }
+            project = {"id": "owner", "manual_job": "old"}
+            reads = []
+            outputs = checkpoints.outputs
+
+            def counted(source, plan):
+                reads.append(source)
+                return outputs(source, plan)
+
+            def collected(name):
+                return (owner / "translated" / name).is_file()
+
+            with patch.object(checkpoints, "outputs", counted):
+                # System's working copy changed, so its output waits.
+                write_json(owner / "files/System.json", {"source": "edited"})
+                receipts(*names)
+                phases._collect(project)
+                self.assertEqual([collected(name) for name in names], [True, False])
+                phases._collect(project)
+                self.assertEqual(len(reads), 2)
+                write_json(owner / "files/System.json", {"source": "System.json"})
+                phases._collect(project)
+                self.assertTrue(collected("System.json"))
+                self.assertEqual(len(reads), 3)
+                # Nothing more to collect: the run is not read again.
+                phases._collect(project)
+                phases._collect({"id": "another", "manual_job": ""})
+                phases._collect({"id": "another", "manual_job": ""})
+                self.assertEqual(len(reads), 3)
+                # A lost marker, a new receipt, a changed record and changed
+                # source versions each read it again.
+                (owner / "translated/Items.json").unlink()
+                project["dazedtl_collected_outputs"].pop("old:Items.json")
+                phases._collect(project)
+                self.assertTrue(collected("Items.json"))
+                self.assertEqual(len(reads), 4)
+                write_json(run / "translated/Items.json", {"translated": "again"})
+                receipts(*names)
+                phases._collect(project)
+                self.assertEqual(
+                    json.loads((owner / "translated/Items.json").read_text("utf-8")),
+                    {"translated": "again"},
+                )
+                self.assertEqual(len(reads), 5)
+                manual.jobs["old"]["outputs"] = {
+                    "Items.json": digest((run / "translated/Items.json").read_bytes())
+                }
+                phases._collect(project)
+                phases._collect(project)
+                self.assertEqual(len(reads), 6)
+                write_json(
+                    owner / "source-inputs.json",
+                    {"version": 1, "inputs": {}, "file_versions": {"Items.json": "2"}},
+                )
+                phases._collect(project)
+                phases._collect(project)
+                self.assertEqual(len(reads), 7)
+                # A run's files that changed moments ago are read every time,
+                # as while a Live run's worker writes them.
+                write_json(run / "log/dazedtl-checkpoints.json", {})
+                phases._collect(project)
+                phases._collect(project)
+                self.assertEqual(len(reads), 9)
+
     def test_full_overwrite_ignores_game_edits_but_binds_the_reviewed_working_output(
         self,
     ):

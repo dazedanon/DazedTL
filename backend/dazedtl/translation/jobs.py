@@ -13,6 +13,7 @@ started and ended, and only then answers, so the starter's work never meets
 the game's open files and is never refused for a look. `busy` stops nothing.
 """
 
+import marshal
 import os
 import re
 import shutil
@@ -30,6 +31,7 @@ from typing import Any
 
 from dazedtl import system
 from dazedtl.diagnostics import FOLDER, worker_failure
+from dazedtl.freshness import Digests
 from dazedtl.projects import location
 from dazedtl.settings.providers import TEST_ENDPOINTS
 from dazedtl.storage import WorkspaceError, WorkspaceLock, write_bytes, write_json
@@ -246,6 +248,8 @@ class RunStore:
         self.owner_alive = owner_alive
         self.warnings = []
         self.kept = {}
+        # Each run's checked record, by its file's signature (record).
+        self.records = Digests()
         # Each run's request lines, by its plan (lines).
         self.held = {}
 
@@ -258,15 +262,40 @@ class RunStore:
         return path
 
     def record(self, identity, project_id=None):
+        """The run's saved record, checked; each caller gets its own copy to
+        change."""
         folder = self.folder(identity)
+        try:
+            info = os.lstat(folder / "job.json")
+        except OSError:
+            info = None
+        job = self._record(identity, folder, info)
+        if project_id is not None and job.get("project_id") != project_id:
+            raise ValueError("This run belongs to another project.")
+        return job
+
+    def _record(self, identity, folder, info):
+        """The record in *folder*, whose job.json's lstat is *info* (None
+        when it could not be read). Every poll reads every run's record, so
+        one whose file is unchanged since it was read and checked is not read
+        again (freshness). It is kept as marshal's bytes, which give each
+        caller its own copy faster than a deep copy, in about the file's
+        size."""
+        if info is None:
+            return self._read(identity, folder)
+        return marshal.loads(
+            self.records.remember(
+                str(folder / "job.json"),
+                info,
+                lambda: marshal.dumps(self._read(identity, folder)),
+            )
+        )
+
+    def _read(self, identity, folder):
         job = read_json(folder / "job.json")
         if not isinstance(job, dict) or job.get("version") != 1:
             raise ValueError("Unsupported saved run record.")
-        if (
-            job.get("id") != identity
-            or project_id is not None
-            and job.get("project_id") != project_id
-        ):
+        if job.get("id") != identity:
             raise ValueError("This run belongs to another project.")
         if (
             not isinstance(job.get("states"), dict)
@@ -536,17 +565,40 @@ class RunStore:
                 self.save(job)
 
     def list(self, project_id):
+        """Every saved run's record, newest first, or only *project_id*'s;
+        one that can't be read is left out with a warning. One listing of
+        the runs folder answers which folders hold a record, as a poll lists
+        them all twice: a run folder or record that is a link is skipped."""
         result = []
         self.warnings = []
-        for path in self.root.glob("*/job.json"):
-            if path.is_symlink() or path.parent.is_symlink():
+        try:
+            with os.scandir(self.root) as listing:
+                folders = [
+                    entry
+                    for entry in listing
+                    if not entry.name.startswith(".")
+                    and entry.is_dir(follow_symlinks=False)
+                ]
+        except FileNotFoundError:
+            folders = []
+        for entry in folders:
+            folder = Path(entry.path)
+            try:
+                info = os.lstat(folder / "job.json")
+            except FileNotFoundError:
+                continue
+            except OSError:
+                info = None
+            if info is not None and stat.S_ISLNK(info.st_mode):
                 continue
             try:
-                value = self.record(path.parent.name)
+                if not re.fullmatch(r"[0-9a-f]{32}", entry.name):
+                    raise ValueError("Choose a saved run.")
+                value = self._record(entry.name, folder, info)
             except ValueError, OSError, KeyError, TypeError:
                 self.warnings.append(
                     "Saved run "
-                    + path.parent.name
+                    + entry.name
                     + " could not be read; its files were retained."
                 )
                 continue

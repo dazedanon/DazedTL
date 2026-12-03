@@ -370,6 +370,11 @@ def phased_workflows(workspace, lock, operations, manual, locate):
             # overwriting a newer working copy or merging changed guidance.
             collected = project.setdefault("dazedtl_collected_outputs", {})
             retired = read_json(index).get("retired_runs", []) if index.exists() else []
+            # A run this pass found nothing more to collect from is read again
+            # only once something the pass read changes: polls ran it several
+            # times each over every saved run, most of a long history's poll.
+            settled = self.__dict__.setdefault("_settled_collections", {})
+            versions_key = tuple(sorted(versions.items()))
             changed = False
             for identity, job in self.manual.jobs.items():
                 if (
@@ -383,6 +388,20 @@ def phased_workflows(workspace, lock, operations, manual, locate):
                 if not can_collect_outputs(job):
                     continue
                 source = self.manual.folder(identity)
+                key = (project["id"], identity)
+                signature = _collection_signature(source, job, versions_key)
+                done = settled.pop(key, None)
+                if (
+                    signature is not None
+                    and done is not None
+                    and done[0] == signature
+                    and all(
+                        collected.get(identity + ":" + name) == expected
+                        for name, expected in done[1].items()
+                    )
+                ):
+                    settled[key] = done
+                    continue
                 try:
                     plan_path = source / "plan.json"
                     plan = _read_cached(str(plan_path), file_stamp(plan_path))
@@ -390,6 +409,8 @@ def phased_workflows(workspace, lock, operations, manual, locate):
                         _verified_digest(plan_path) != job["plan_hash"]
                         or (plan.get("workflow") or {}).get("id") != project["id"]
                     ):
+                        if signature is not None:
+                            settled[key] = (signature, {})
                         continue
                     from .checkpoints import outputs as checkpoint_outputs
 
@@ -398,11 +419,15 @@ def phased_workflows(workspace, lock, operations, manual, locate):
                         **checkpoint_outputs(source, plan),
                     }
                     before = {row["name"]: row["sha256"] for row in plan["files"]}
+                    # The outputs this pass may collect, each settled once
+                    # its marker holds it.
+                    collectable = {}
                     for name, expected in outputs.items():
                         if versions.get(name, "") != plan.get(
                             "dazedtl_source_versions", {}
                         ).get(name, ""):
                             continue
+                        collectable[name] = expected
                         marker = identity + ":" + name
                         if collected.get(marker) == expected:
                             continue
@@ -430,12 +455,48 @@ def phased_workflows(workspace, lock, operations, manual, locate):
                         write_bytes(destination, output.read_bytes())
                         collected[marker] = expected
                         changed = True
+                    if signature is not None and all(
+                        collected.get(identity + ":" + name) == expected
+                        for name, expected in collectable.items()
+                    ):
+                        settled[key] = (signature, collectable)
                 except OSError, ValueError, KeyError:
                     continue
             if changed:
                 self.save(project)
 
     return ScopedWorkflows(workspace, lock, operations, manual, locate)
+
+
+def _collection_signature(source, job, versions):
+    """What one run's collection pass reads, so an unchanged run is not read
+    again: its record's plan and outputs, the stat signatures of its plan,
+    its checkpoint receipts and its translated folder, and the project's
+    source versions. An output becomes collectable only with a new receipt
+    or record, which changes them. None, which collects as before, when they
+    can't be read or a file has not settled (freshness), as while a Live
+    run's worker writes."""
+    import os
+
+    from dazedtl.freshness import signature, signature_settled
+
+    from .checkpoints import INDEX
+
+    stamps = []
+    for path in (source / "plan.json", source / INDEX, source / "translated"):
+        try:
+            stamps.append(signature(os.lstat(path)))
+        except FileNotFoundError:
+            stamps.append(None)
+        except OSError:
+            return None
+    if not all(signature_settled(stamp) for stamp in stamps):
+        return None
+    try:
+        outputs = tuple(sorted((job.get("outputs") or {}).items()))
+    except AttributeError, TypeError:
+        return None
+    return (job.get("plan_hash"), outputs, *stamps, versions)
 
 
 def runtime_files(source):
