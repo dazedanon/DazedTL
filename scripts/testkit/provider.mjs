@@ -5,8 +5,9 @@
 // while it runs through <folder>/mode.json:
 //
 //   { "refuse": ["text"], "decline": ["text"], "fail": ["text"],
-//     "failStatus": 400, "failError": null, "failFirst": false, "stall": false, "answer": null,
-//     "delay": 0, "hold": false,
+//     "failStatus": 400, "failError": null, "unsure": ["text"],
+//     "failFirst": false, "stall": false, "answer": null,
+//     "delay": 0, "hold": false, "cancelKeeps": 0,
 //     "batchSeconds": 0, "long": ["text"], "reply": { "text": "reply" },
 //     "target": null, "effort": null, "lists": true,
 //     "listSeconds": 0, "listBytes": 0 }
@@ -16,6 +17,8 @@
 // - fail: requests holding the text get HTTP 400, or failStatus, such as 500,
 //   with an error saying the stand-in fails them, or the error object
 //   failError, such as {} for one without a message.
+// - unsure: requests holding the text get HTTP 502, as from a gateway that
+//   lost a request its model may have finished and billed.
 // - failFirst: each request's first attempt keeps its Japanese, so the app's
 //   validation retries it.
 // - target: "Japanese" answers an English game's lines in Japanese, and
@@ -30,6 +33,9 @@
 //   does, so a Live run's progress shows while it runs.
 // - hold: a Batch stays in progress until hold is turned off; otherwise it
 //   completes batchSeconds after it was created.
+// - cancelKeeps: a Batch canceled while it is in progress keeps the answers
+//   to its first N requests in an output file, as a provider keeps what it
+//   finished before the cancel; otherwise it keeps none.
 // - effort: "refuse" answers a request carrying `reasoning_effort` with
 //   HTTP 400 naming the field, "unsupported" with HTTP 422 saying the model
 //   takes no reasoning, and "accept" reports the reasoning tokens it spent;
@@ -403,24 +409,22 @@ function plamoRequest(params) {
 
 /** The request's text, all messages joined. */
 function requestText(params) {
-  return (params.messages || [])
-    .map((message) =>
-      Array.isArray(message.content)
-        ? message.content.map((part) => part.text || "").join("\n")
-        : String(message.content ?? ""),
-    )
-    .join("\n");
+  return (params.messages || []).map(messageText).join("\n");
 }
 
-/** The LineN object the last message carries, which the reply translates. */
-function sourceLines(params) {
-  const last = params.messages?.at(-1)?.content;
-  const text = Array.isArray(last)
-    ? last.map((part) => part.text || "").join("\n")
-    : String(last ?? "");
-  // A clarification repeats the request, so look through every message.
-  for (const candidate of [text, requestText(params)]) {
-    const found = [...objects(candidate)].find(
+/** A message's text. */
+function messageText(message) {
+  return Array.isArray(message.content)
+    ? message.content.map((part) => part.text || "").join("\n")
+    : String(message.content ?? "");
+}
+
+/** The LineN object the reply translates: the last message's, or, since a
+ * clarification repeats the request before it, that of the last message
+ * carrying one, which a prompt's own examples never are. */
+export function sourceLines(params) {
+  for (const message of [...(params.messages || [])].reverse()) {
+    const found = [...objects(messageText(message))].find(
       (value) =>
         value &&
         typeof value === "object" &&
@@ -621,6 +625,13 @@ export async function startProvider({ folder, port = 0 }) {
           },
         },
       };
+    if ((settings.unsure || []).some((item) => text.includes(item)))
+      return {
+        status: 502,
+        value: {
+          error: { message: "The stand-in's gateway lost this request." },
+        },
+      };
     const clarified = text.includes(clarification);
     const key = crypto
       .createHash("sha256")
@@ -657,51 +668,59 @@ export async function startProvider({ folder, port = 0 }) {
     return completion(params, content, usage);
   }
 
+  /** Answers the Batch's requests, its first `limit` when given, into its
+   * output file. */
+  function answer(batch, limit) {
+    const asked = files
+      .get(batch.input)
+      .toString("utf8")
+      .split("\n")
+      .filter(Boolean);
+    const rows = asked.slice(0, limit ?? asked.length).map((line) => {
+      const row = JSON.parse(line);
+      const answer = complete(row.body);
+      return {
+        id: `response-${row.custom_id}`,
+        custom_id: row.custom_id,
+        response:
+          answer.status === 200
+            ? {
+                status_code: 200,
+                request_id: row.custom_id,
+                body: answer.value,
+              }
+            : null,
+        error:
+          answer.status === 200
+            ? null
+            : {
+                code: "invalid_request",
+                message: answer.value.error.message,
+              },
+      };
+    });
+    const output = `file-output-${batch.id}`;
+    upload(
+      output,
+      Buffer.from(rows.map((row) => JSON.stringify(row) + "\n").join("")),
+    );
+    const failed = rows.filter((row) => row.error).length;
+    Object.assign(batch, {
+      output,
+      total: asked.length,
+      completed: rows.length - failed,
+      failed,
+    });
+  }
+
   /** A Batch as OpenAI shows it, finishing it once its time is up. */
   function batchView(batch) {
     const settings = mode();
     const due =
       Date.now() - batch.created >= (settings.batchSeconds || 0) * 1000;
     if (batch.status === "in_progress" && !settings.hold && due) {
-      const rows = files
-        .get(batch.input)
-        .toString("utf8")
-        .split("\n")
-        .filter(Boolean)
-        .map((line) => {
-          const row = JSON.parse(line);
-          const answer = complete(row.body);
-          return {
-            id: `response-${row.custom_id}`,
-            custom_id: row.custom_id,
-            response:
-              answer.status === 200
-                ? {
-                    status_code: 200,
-                    request_id: row.custom_id,
-                    body: answer.value,
-                  }
-                : null,
-            error:
-              answer.status === 200
-                ? null
-                : {
-                    code: "invalid_request",
-                    message: answer.value.error.message,
-                  },
-          };
-        });
-      const output = `file-output-${batch.id}`;
-      upload(
-        output,
-        Buffer.from(rows.map((row) => JSON.stringify(row) + "\n").join("")),
-      );
-      Object.assign(batch, {
-        status: "completed",
-        output,
-        total: rows.length,
-        failed: rows.filter((row) => row.error).length,
-      });
+      answer(batch);
+      batch.status = "completed";
       keep(batch);
     }
     if (batch.status === "cancelling" && Date.now() - batch.cancelled > 1000) {
@@ -721,7 +740,7 @@ export async function startProvider({ folder, port = 0 }) {
       created_at: Math.floor(batch.created / 1000),
       request_counts: {
         total: batch.total || 0,
-        completed: (batch.total || 0) - (batch.failed || 0),
+        completed: batch.completed ?? (batch.total || 0) - (batch.failed || 0),
         failed: batch.failed || 0,
       },
     };
@@ -934,6 +953,7 @@ export async function startProvider({ folder, port = 0 }) {
                   type: "invalid_request_error",
                 },
               });
+            if (mode().cancelKeeps) answer(batch, mode().cancelKeeps);
             Object.assign(batch, {
               status: "cancelling",
               cancelled: Date.now(),

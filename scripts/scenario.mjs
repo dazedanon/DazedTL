@@ -300,12 +300,15 @@ async function build(name) {
       page = await openApp(state);
       return page;
     };
-    for (const [label, run] of steps) {
-      const at = Date.now();
-      process.stdout.write(`- ${label} … `);
-      await run({ page, state, restart });
-      console.log(`${((Date.now() - at) / 1000).toFixed(1)} s`);
-    }
+    const perform = async (list) => {
+      for (const [label, run] of list) {
+        const at = Date.now();
+        process.stdout.write(`- ${label} … `);
+        await run({ page, state, restart });
+        console.log(`${((Date.now() - at) / 1000).toFixed(1)} s`);
+      }
+    };
+    await perform(steps);
     // A step may have moved the game.
     writeState(state);
     if (scenario.upgrade) {
@@ -319,6 +322,8 @@ async function build(name) {
       page = await openApp(state);
       await page.waitText(path.basename(state.game));
       console.log(`${((Date.now() - at) / 1000).toFixed(1)} s`);
+      // What this version must make of it.
+      await perform(scenario.after?.() ?? []);
     }
     if (!flag("--app")) {
       page?.close();

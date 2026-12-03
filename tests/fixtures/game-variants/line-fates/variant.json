@@ -1,0 +1,140 @@
+{
+  "description": "Lines a run leaves for different reasons, each in a map of its own, by a word the stand-in answers to. In Map001 a storyteller's 崩れて collapses to a lone mark in a reply that is otherwise kept. Two maps, 森の小道 and 夜の森, hold one scene, a guard whose 提供元の失敗 fails its request with HTTP 400, which a Batch sends once for both. In 峠の野営地 a traveler's 届いたか不明 gets a gateway's 502. In 占い師の小屋 a fortune teller's 断られた is always declined, and so is the map's name, which a Batch asks for with every other map's.",
+  "maps": {
+    "2": "森の小道",
+    "3": "夜の森",
+    "4": "峠の野営地",
+    "5": "占い師の小屋"
+  },
+  "provider": {
+    "reply": {
+      "崩れて": "."
+    },
+    "fail": [
+      "提供元の失敗"
+    ],
+    "unsure": [
+      "届いたか不明"
+    ],
+    "decline": [
+      "断られた",
+      "占い師の小屋"
+    ]
+  },
+  "events": [
+    {
+      "name": "語り部",
+      "note": "",
+      "x": 6,
+      "y": 6,
+      "pages": [
+        {
+          "conditions": {
+            "actorId": 1,
+            "actorValid": false,
+            "itemId": 1,
+            "itemValid": false,
+            "selfSwitchCh": "A",
+            "selfSwitchValid": false,
+            "switch1Id": 1,
+            "switch1Valid": false,
+            "switch2Id": 1,
+            "switch2Valid": false,
+            "variableId": 1,
+            "variableValid": false,
+            "variableValue": 0
+          },
+          "directionFix": false,
+          "image": {
+            "characterIndex": 0,
+            "characterName": "",
+            "direction": 2,
+            "pattern": 0,
+            "tileId": 0
+          },
+          "moveFrequency": 3,
+          "moveRoute": {
+            "list": [
+              {
+                "code": 0,
+                "indent": 0,
+                "parameters": []
+              }
+            ],
+            "repeat": true,
+            "skippable": false,
+            "wait": false
+          },
+          "moveSpeed": 3,
+          "moveType": 0,
+          "priorityType": 1,
+          "stepAnime": false,
+          "through": false,
+          "trigger": 0,
+          "walkAnime": true,
+          "list": [
+            {
+              "code": 101,
+              "indent": 0,
+              "parameters": [
+                "",
+                0,
+                0,
+                2,
+                "語り部"
+              ]
+            },
+            {
+              "code": 401,
+              "indent": 0,
+              "parameters": [
+                "ここは静かな村だ。"
+              ]
+            },
+            {
+              "code": 101,
+              "indent": 0,
+              "parameters": [
+                "",
+                0,
+                0,
+                2,
+                "語り部"
+              ]
+            },
+            {
+              "code": 401,
+              "indent": 0,
+              "parameters": [
+                "杖の話は崩れてしまった。"
+              ]
+            },
+            {
+              "code": 101,
+              "indent": 0,
+              "parameters": [
+                "",
+                0,
+                0,
+                2,
+                "語り部"
+              ]
+            },
+            {
+              "code": 401,
+              "indent": 0,
+              "parameters": [
+                "となりの言葉は訳される。"
+              ]
+            },
+            {
+              "code": 0,
+              "indent": 0,
+              "parameters": []
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

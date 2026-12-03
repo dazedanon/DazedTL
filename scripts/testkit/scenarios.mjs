@@ -14,7 +14,12 @@ import {
   makeRelease,
   release,
 } from "./games.mjs";
-import { model, recordedRequests, translated } from "./provider.mjs";
+import {
+  model,
+  recordedRequests,
+  sourceLines,
+  translated,
+} from "./provider.mjs";
 import {
   chooseFile,
   chooseFolder,
@@ -503,20 +508,29 @@ const voiceQa = [
       "data/Map001.json",
     );
     const shows = (line) => fs.readFileSync(map, "utf8").includes(line);
-    const expect = (step, corrected) => {
+    const expect = async (step, corrected) => {
       if (
         shows(drifted.correction) !== corrected ||
         shows(drifted.translation) === corrected
       )
         throw new Error(`After ${step}, the game holds the wrong line.`);
+      // Lines shows the line as the game holds it, though the working copy
+      // it reads never holds the correction.
+      const { rows } = await linesOf(page, "Map001.json");
+      const held = (line) => rows.some((row) => row.translation === line);
+      if (
+        held(drifted.correction) !== corrected ||
+        held(drifted.translation) === corrected
+      )
+        throw new Error(`After ${step}, Lines shows the wrong line.`);
     };
-    expect("apply", true);
+    await expect("apply", true);
     await helper(page, state, "qa", "--undo", finding.id);
     await page.idle();
-    expect("undo", false);
+    await expect("undo", false);
     await helper(page, state, "qa", "--apply-again", finding.id);
     await page.idle();
-    expect("apply again", true);
+    await expect("apply again", true);
     console.log(`  ${finding.id} applied, undone and applied again`);
   },
 ];
@@ -3329,10 +3343,744 @@ const imagesRevised = () => {
 };
 
 /**
+ * `after` steps run in this version once it opened what an `upgrade`
+ * scenario's earlier version left.
  * @type {Record<string, { description: string, game?: string,
  *   from?: "previous", upgrade?: boolean,
- *   steps: () => [string, (context: any) => Promise<unknown>][] }>}
+ *   steps: () => [string, (context: any) => Promise<unknown>][],
+ *   after?: () => [string, (context: any) => Promise<unknown>][] }>}
  */
+/** What Lines reads of the open project's `file`: its rows, and its lines
+ * that are not translated summed by reason. */
+async function linesOf(page, file) {
+  const { id } = (await page.call("workspace_snapshot")).application.project;
+  return page.call("project_lines", {
+    project_id: id,
+    file,
+    query: "",
+    untranslated: false,
+    after: null,
+  });
+}
+
+// Why a line is not translated, as its row says it (the backend's
+// translation/left_reason); one that quotes a detail is given to its colon.
+const leftReasons = {
+  unsent: "Not sent yet. Translate sends it.",
+  working: "The run is still working on it.",
+  stopped:
+    "The run was stopped before this line came back. Resume or Translate sends it.",
+  failed:
+    "The provider failed: The stand-in fails this request. Translate sends it again.",
+  failedFile:
+    "The provider failed on part of this file in its last run: The stand-in fails this request. Translate sends it again.",
+  unkept: "The reply was not kept",
+  refused: "The model refused it. Another model can translate it.",
+  declined: "Your assistant declined it. Another model can translate it.",
+  unsure:
+    "Not sure it was sent: the request may have been billed. Review resume on Translate settles it.",
+};
+
+/**
+ * Checks what Lines says of `file`: under its heading `sum`, and on each row
+ * whose source is a text of `left` a sentence starting with that text's
+ * reason, every other row reading a translation and no reason. Where the
+ * run's timing decides what it left, `sum` lists each heading it may read
+ * and `either` the texts that then read a reason, or a translation. Returns
+ * what Lines read.
+ */
+async function leftLines(page, file, sum, left = {}, either = {}) {
+  const read = await linesOf(page, file);
+  const wrong = [];
+  const sums = Array.isArray(sum) ? sum : [sum];
+  const which = sums.indexOf(read.reasons ?? null);
+  if (which < 0)
+    wrong.push(
+      `its heading sums "${read.reasons}", not "${sums.join('" or "')}"`,
+    );
+  if (which > 0) left = { ...left, ...either };
+  const found = new Set();
+  for (const row of read.rows) {
+    const text = Object.hasOwn(left, row.source) ? row.source : null;
+    if (text) found.add(text);
+    const want = text ? left[text] : null;
+    if (want ? !row.reason?.startsWith(want) : row.reason !== null)
+      wrong.push(`${row.source} reads "${row.reason}", not "${want}"`);
+    if (!want && row.translation === null)
+      wrong.push(`${row.source} holds no translation and no reason`);
+  }
+  for (const text of Object.keys(left))
+    if (!found.has(text)) wrong.push(`no row holds ${text}`);
+  if (wrong.length) throw new Error(`Lines of ${file}: ${wrong.join("; ")}.`);
+  return read;
+}
+
+/** Checks every line of `file` reads the one `reason` and its heading sums
+ * them `label`. */
+async function allLeft(page, file, reason, label) {
+  const read = await linesOf(page, file);
+  const count = read.rows.length;
+  const sum = `${count} ${count === 1 ? "line" : "lines"} left: ${label}`;
+  const other = read.rows.find((row) => row.reason !== reason);
+  if (!count || other || read.reasons !== sum)
+    throw new Error(
+      `Lines of ${file} sums "${read.reasons}", not "${sum}"${other ? `, and ${other.source} reads "${other.reason}"` : ""}.`,
+    );
+}
+
+/** Merges `change` onto the stand-in's mode, as `provider` does. */
+function standIn(state, change) {
+  const file = path.join(state.work, "provider/mode.json");
+  const mode = fs.existsSync(file)
+    ? JSON.parse(fs.readFileSync(file, "utf8"))
+    : {};
+  fs.writeFileSync(file, JSON.stringify({ ...mode, ...change }));
+}
+
+/** The project's newest Guided run. */
+const lastRun = async (page) =>
+  (await page.call("workspace_snapshot")).guided.runs[0];
+
+const fateMaps = [
+  "Map001.json",
+  "Map002.json",
+  "Map003.json",
+  "Map004.json",
+  "Map005.json",
+];
+const guardSpeaker = "森の番人";
+
+/** What Lines must say of the line-fates maps after a Live run of them:
+ * each map's request ended its own way. */
+async function liveFates(page) {
+  // A reply that is otherwise kept: only the collapsed line was left.
+  await leftLines(page, "Map001.json", "1 line left: not kept", {
+    "杖の話は崩れてしまった。": `${leftReasons.unkept}: `,
+  });
+  // The two maps hold one scene, and each sent its own request, which the
+  // provider failed.
+  const scene = {
+    "この先は森の小道だ。": leftReasons.failed,
+    "森でも提供元の失敗が起きた。": leftReasons.failed,
+  };
+  // A map's name comes back before its scene fails, and the run writes the
+  // file only when the page that failed had paid for something first: here
+  // the guard's name, which the first of the two maps to reach it asks for.
+  // The other map's name was then left by what ended its file.
+  for (const [file, name] of [
+    ["Map002.json", "森の小道"],
+    ["Map003.json", "夜の森"],
+  ])
+    await leftLines(
+      page,
+      file,
+      [
+        "2 lines left: provider failed",
+        "3 lines left: 2 provider failed, 1 after a provider failure",
+      ],
+      scene,
+      { [name]: leftReasons.failedFile },
+    );
+  await leftLines(page, "Map004.json", "2 lines left: not sure", {
+    "届いたか不明な言葉だ。": leftReasons.unsure,
+    "同じ依頼の言葉も不確かだ。": leftReasons.unsure,
+  });
+  // A refusal is the answer to its whole request, and the request for the
+  // map's name was refused too.
+  await leftLines(page, "Map005.json", "3 lines left: refused", {
+    "この言葉は断られた。": leftReasons.refused,
+    "同じ依頼の言葉も断られる。": leftReasons.refused,
+    占い師の小屋: leftReasons.refused,
+  });
+}
+
+/** Translates the line-fates maps and events live; the run fails. */
+async function liveMaps({ page }) {
+  await page.click("3Translate");
+  await translateTask(page, "Maps & events", { failed: true });
+}
+
+const linesLeft = [
+  [
+    "Lines says of every line that it was not sent yet",
+    async ({ page }) => {
+      for (const file of ["Map001.json", "Actors.json"])
+        await allLeft(page, file, leftReasons.unsent, "not sent yet");
+    },
+  ],
+  [
+    "Translate maps and events live, each map's request ending its own way, and Lines says of each line it left why",
+    async ({ page }) => {
+      await liveMaps({ page });
+      await liveFates(page);
+      // A file the run never had says nothing new.
+      await allLeft(page, "Actors.json", leftReasons.unsent, "not sent yet");
+    },
+  ],
+  [
+    "Rename the guard in the glossary: no line's reason changes",
+    async ({ page, state }) => {
+      const file = path.join(state.game, ".dazedtl/glossary.txt");
+      const entry = `${guardSpeaker} (Warden of the Wood)`;
+      const lines = fs.existsSync(file)
+        ? fs.readFileSync(file, "utf8").split("\n")
+        : [];
+      const held = lines.findIndex((line) => line.startsWith(guardSpeaker));
+      const base = lines.findIndex((line) => line.startsWith("# ── Base"));
+      if (held >= 0) lines[held] = entry;
+      else lines.splice(base >= 0 ? base : lines.length, 0, entry);
+      fs.writeFileSync(file, lines.join("\n"));
+      await liveFates(page);
+    },
+  ],
+  [
+    "Stop a Live run of the database while the provider holds a request: its lines read in a run while it works, then stopped, the request it never heard of not sure",
+    async ({ page, state }) => {
+      standIn(state, { stall: true });
+      await page.click("Database files");
+      await page.click("Live");
+      await page.click("Translate");
+      await page.click("Start Live translation");
+      await until(
+        "the provider to hold the run's first request",
+        async () => (await lastRun(page)).process?.submitted >= 1,
+      );
+      await allLeft(page, "Items.json", leftReasons.working, "in a run now");
+      await page.click("Stop translation");
+      await until("the run to stop", async () => {
+        const run = await lastRun(page);
+        return run.status === "stopped" && run.workerStatus !== "running";
+      });
+      standIn(state, { stall: false });
+      const said = new Set();
+      const { files } = (await page.call("workspace_snapshot")).guided;
+      for (const { name, group } of files) {
+        if (group !== "database") continue;
+        for (const row of (await linesOf(page, name)).rows) {
+          if (row.reason === null && row.translation !== null) continue;
+          if (![leftReasons.stopped, leftReasons.unsure].includes(row.reason))
+            throw new Error(
+              `Lines of ${name}: ${row.source} reads "${row.reason}".`,
+            );
+          said.add(row.reason);
+        }
+      }
+      if (said.size !== 2)
+        throw new Error(
+          `The stopped run's lines read only "${[...said].join('", "')}".`,
+        );
+    },
+  ],
+];
+
+/** Checks every line of `file` that holds no translation reads a sentence
+ * starting with `reason`, and its heading one of `sums`. */
+async function fileLeft(page, file, sums, reason) {
+  const read = await linesOf(page, file);
+  const other = read.rows.find((row) =>
+    row.translation === null
+      ? !row.reason?.startsWith(reason)
+      : row.reason !== null,
+  );
+  if (other || !sums.includes(read.reasons))
+    throw new Error(
+      `Lines of ${file} sums "${read.reasons}", not "${sums.join('" or "')}"${other ? `, and ${other.source} reads "${other.reason}"` : ""}.`,
+    );
+}
+
+const linesLeftOlder = [
+  [
+    "Lines says of each map what the earlier version's run left of the file, and of no one line",
+    async ({ page }) => {
+      await fileLeft(
+        page,
+        "Map001.json",
+        ["1 line left after a reply not kept"],
+        "A reply for part of this file was not kept in its last run: ",
+      );
+      // Which of the two maps kept its name is the run's timing (liveFates).
+      for (const file of ["Map002.json", "Map003.json"])
+        await fileLeft(
+          page,
+          file,
+          [2, 3].map((count) => `${count} lines left after a provider failure`),
+          leftReasons.failedFile,
+        );
+      await fileLeft(
+        page,
+        "Map004.json",
+        ["2 lines left after a request not sure sent"],
+        "Not sure part of this file was sent in its last run: a request may have been billed. Review resume on Translate settles it.",
+      );
+      await fileLeft(
+        page,
+        "Map005.json",
+        ["3 lines left after a refusal"],
+        "The model refused part of this file in its last run. Another model can translate it.",
+      );
+    },
+  ],
+  [
+    "Reload the maps from the game: the run sent the files as they were, and says nothing of the lines they hold now",
+    async ({ page }) => {
+      await page.click("Translation");
+      await page.click("3Translate");
+      await page.click("Maps & events");
+      await page.click("Reload from game…");
+      await page.click("Reload files");
+      await page.waitText("reloaded from the game");
+      await page.idle();
+      for (const file of fateMaps)
+        await allLeft(page, file, leftReasons.unsent, "not sent yet");
+    },
+  ],
+];
+
+const linesResent = [
+  "The provider recovers: the next Translate of maps and events sends exactly the lines Lines said were left, and their reasons go",
+  async ({ page, state }) => {
+    standIn(state, { fail: [], unsure: [], decline: [], reply: {} });
+    // A map's name left by what ended its file (liveFates) had come back:
+    // the next run writes that reply and sends nothing for it.
+    const left = [];
+    for (const file of fateMaps)
+      for (const row of (await linesOf(page, file)).rows)
+        if (row.reason !== null && row.reason !== leftReasons.failedFile)
+          left.push(row.source);
+    const folder = path.join(state.work, "provider");
+    const before = recordedRequests(folder).length;
+    await translateTask(page, "Maps & events");
+    // A message is sent behind its speaker's name.
+    const sent = recordedRequests(folder)
+      .slice(before)
+      .filter((item) => item.route === "/chat/completions")
+      .flatMap((item) => Object.values(sourceLines(item.body) ?? {}))
+      .map((line) => String(line).replace(/^\[[^\]]*\]: /, ""));
+    const sorted = (lines) => JSON.stringify(lines.toSorted());
+    if (!left.length || sorted(sent) !== sorted(left))
+      throw new Error(
+        `Lines said ${JSON.stringify(left)} were left, and Translate sent ${JSON.stringify(sent)}.`,
+      );
+    console.log(`\n  ${sent.length} lines left and sent again`);
+    for (const file of fateMaps) await leftLines(page, file, null);
+  },
+];
+
+/** Waits for a Batch's cost review, through the names it asks to translate
+ * live first, and returns "ready", or "names failed" when that Live request
+ * failed. */
+async function batchReview(page) {
+  const reached = (...also) =>
+    until(
+      "the Batch's review",
+      async () =>
+        ((await page.locate("Submit Batch")) && "ready") ||
+        ((await page.locate("Try again")) && "names failed") ||
+        (also.length && (await page.locate(also[0])) && "names"),
+      5 * 60_000,
+    );
+  const next = await reached("Translate names (Live)");
+  if (next !== "names") return next;
+  await page.click("Translate names (Live)");
+  return reached();
+}
+
+/** Starts a Batch of `task` up to its cost review (batchReview). */
+async function reviewBatch(page, task) {
+  await page.click(task);
+  await page.click("Batch");
+  await page.click("Translate");
+  return batchReview(page);
+}
+
+/** The reason each line of the file open on the Lines page shows. */
+const shownReasons = (page) =>
+  page.evaluate(
+    `[...document.querySelectorAll(".lines-view .lines-reason")].map((cell) => cell.textContent)`,
+  );
+
+const linesLeftBatch = [
+  [
+    "A Batch of maps and events whose Live names request the provider fails: a line the guard says reads that failure, every other the run that stopped",
+    async ({ page, state }) => {
+      const mode = JSON.parse(
+        fs.readFileSync(path.join(state.work, "provider/mode.json"), "utf8"),
+      );
+      standIn(state, { fail: [...mode.fail, guardSpeaker] });
+      await page.click("3Translate");
+      const reached = await reviewBatch(page, "Maps & events");
+      if (reached !== "names failed")
+        throw new Error(`The names request did not fail: ${reached}.`);
+      await leftLines(
+        page,
+        "Map002.json",
+        "3 lines left: 2 provider failed, 1 stopped",
+        {
+          "この先は森の小道だ。": leftReasons.failed,
+          "森でも提供元の失敗が起きた。": leftReasons.failed,
+          森の小道: leftReasons.stopped,
+        },
+      );
+      standIn(state, { fail: mode.fail });
+    },
+  ],
+  [
+    "Try again, submit the Batch and open a map in Lines while the provider holds it: its lines read in a run, and once the Batch is collected, with nothing clicked, what became of each",
+    async ({ page, state }) => {
+      standIn(state, { hold: true });
+      await page.click("Try again");
+      const reached = await batchReview(page);
+      if (reached !== "ready")
+        throw new Error(`The names request failed again: ${reached}.`);
+      await page.click("Submit Batch");
+      await page.waitText("Files fill in when");
+      await page.click("Lines");
+      await page.click(/^Map002\.json/);
+      await until("the open map's lines to read in a run", async () => {
+        const shown = await shownReasons(page);
+        return (
+          shown.length === 3 &&
+          shown.every((reason) => reason === leftReasons.working)
+        );
+      });
+      standIn(state, { hold: false });
+      // The model refused the one request for every map's name.
+      await until(
+        "the open map's lines to read what became of them",
+        async () =>
+          JSON.stringify(await shownReasons(page)) ===
+          JSON.stringify([
+            leftReasons.failed,
+            leftReasons.failed,
+            leftReasons.refused,
+          ]),
+        5 * 60_000,
+      );
+    },
+  ],
+  [
+    "Lines says of each line the Batch left why: the request two maps shared gives its failure to both, and the refused one for every map's name its refusal to each map",
+    async ({ page }) => {
+      await until(
+        "the Batch to end",
+        async () => {
+          const run = await lastRun(page);
+          return run.status !== "running" && run.process?.resultsCollected;
+        },
+        5 * 60_000,
+      );
+      await leftLines(
+        page,
+        "Map001.json",
+        "2 lines left: 1 refused, 1 not kept",
+        {
+          "杖の話は崩れてしまった。": `${leftReasons.unkept}: `,
+          はじまりの村: leftReasons.refused,
+        },
+      );
+      const failed = "3 lines left: 1 refused, 2 provider failed";
+      for (const [file, name] of [
+        ["Map002.json", "森の小道"],
+        ["Map003.json", "夜の森"],
+      ])
+        await leftLines(page, file, failed, {
+          "この先は森の小道だ。": leftReasons.failed,
+          "森でも提供元の失敗が起きた。": leftReasons.failed,
+          [name]: leftReasons.refused,
+        });
+      // A Batch's result is the provider's whole answer: the gateway's 502
+      // is a failure it is sure of.
+      const lost =
+        "The provider failed: The stand-in's gateway lost this request. Translate sends it again.";
+      await leftLines(page, "Map004.json", failed, {
+        "届いたか不明な言葉だ。": lost,
+        "同じ依頼の言葉も不確かだ。": lost,
+        峠の野営地: leftReasons.refused,
+      });
+      await leftLines(page, "Map005.json", "3 lines left: refused", {
+        "この言葉は断られた。": leftReasons.refused,
+        "同じ依頼の言葉も断られる。": leftReasons.refused,
+        占い師の小屋: leftReasons.refused,
+      });
+    },
+  ],
+  [
+    "Cancel a Batch of the database the provider had answered two requests of: a line of a canceled request reads stopped, one whose file the Batch failed that the file failed",
+    async ({ page, state }) => {
+      standIn(state, { hold: true, cancelKeeps: 2 });
+      await page.click("Translation");
+      await page.click("3Translate");
+      const reached = await reviewBatch(page, "Database files");
+      if (reached !== "ready")
+        throw new Error(`The database Batch has no review: ${reached}.`);
+      await page.click("Submit Batch");
+      await page.waitText("Files fill in when");
+      // The run inspector's Cancel Batch, for each Batch the run submitted.
+      const project_id = (await page.call("workspace_snapshot")).application
+        .project.id;
+      const run = await lastRun(page);
+      for (const batch of run.process.batches) {
+        const { token } = await page.call("guided_batch_cancel_preview", {
+          project_id,
+          run_id: run.id,
+          batch_id: batch.id,
+        });
+        await page.call("guided_batch_cancel", { project_id, token });
+      }
+      await until(
+        "the canceled Batch to end",
+        async () => {
+          const now = await lastRun(page);
+          return now.status !== "running" && !now.process?.monitoring;
+        },
+        5 * 60_000,
+      );
+      standIn(state, { hold: false, cancelKeeps: 0 });
+      const said = {};
+      const { files } = (await page.call("workspace_snapshot")).guided;
+      for (const { name, group } of files) {
+        if (group !== "database") continue;
+        for (const row of (await linesOf(page, name)).rows) {
+          if (row.reason === null && row.translation !== null) continue;
+          const kind = [
+            leftReasons.stopped,
+            "The last run failed on this file: The Batch ended without translating some of this file's lines",
+          ].findIndex((start) => row.reason?.startsWith(start));
+          if (kind < 0)
+            throw new Error(
+              `Lines of ${name}: ${row.source} reads "${row.reason}".`,
+            );
+          said[kind] = (said[kind] ?? 0) + 1;
+        }
+      }
+      console.log(
+        `\n  ${said[0] ?? 0} lines stopped, ${said[1] ?? 0} after their file failed`,
+      );
+      if (!said[0] || !said[1])
+        throw new Error("The canceled Batch's lines read only one reason.");
+    },
+  ],
+];
+
+/** Every line Lines lists of the open project, by its source, with its
+ * file's summed reasons. */
+/** Checks what Lines says of each Assistant-led group in `groups`: every
+ * line of a group given [reason, label] reads that reason, under a heading
+ * that sums them `label`, and every line of a group given null is
+ * translated. */
+async function groupsLeft(page, groups) {
+  for (const [group, left] of Object.entries(groups))
+    if (left) await allLeft(page, group, ...left);
+    else await leftLines(page, group, null);
+}
+
+/** Waits for the organized run to stop sending and returns it. */
+const organizedEnd = (page, state) =>
+  until(
+    "the Live run to end",
+    async () => {
+      const job = await organizedRun(page, state);
+      return ["complete", "failed", "uncertain"].includes(job.status) && job;
+    },
+    5 * 60_000,
+  );
+
+// An Assistant-led run sends a request for each group in this order and
+// stops at the first the provider fails, so each step lets it one group
+// further by changing what the stand-in does.
+const apiFailed =
+  "The provider failed: Provider rejected the request (HTTP 400). Translate sends it again.";
+const apiUnsure =
+  "Not sure it was sent: the request may have been billed. History on the Project page settles it.";
+const apiLater = ["MapInfos", "Skills", "States", "System", "Other"];
+const later = (left) =>
+  Object.fromEntries(apiLater.map((name) => [name, left]));
+
+const linesLeftApi = [
+  reorganized[0],
+  assistantLed[1],
+  [
+    "The assistant organizes all the text: every line reads not sent yet. Approve its Live estimate on Progress: the run keeps one reply but for a collapsed line, the provider fails the next request, and every later line reads stopped",
+    async ({ page, state }) => {
+      await assistant(page, state, "organize", "--complete");
+      const unsent = [leftReasons.unsent, "not sent yet"];
+      await groupsLeft(page, {
+        Actors: unsent,
+        Map001: unsent,
+        Map005: unsent,
+        ...later(unsent),
+      });
+      await openProgress(page);
+      await page.click("Approve and start Live");
+      const run = await organizedEnd(page, state);
+      console.log(`\n  Run ${run.id}: ${run.status}, ${run.message}`);
+      await leftLines(page, "Map001", "1 line left: not kept", {
+        "杖の話は崩れてしまった。": `${leftReasons.unkept}: `,
+      });
+      const stopped = [leftReasons.stopped, "stopped"];
+      await groupsLeft(page, {
+        Actors: null,
+        Items: null,
+        Map002: [apiFailed, "provider failed"],
+        Map003: stopped,
+        Map004: stopped,
+        Map005: stopped,
+        ...later(stopped),
+      });
+    },
+  ],
+  [
+    "Resume once the provider answers: the failed request is not sent again, the next is translated, and the one whose answer was lost reads not sure; reviewed on the helper, it reads stopped and the rest not sent yet",
+    async ({ page, state }) => {
+      standIn(state, { fail: [] });
+      const { id } = await organizedRun(page, state);
+      await helper(page, state, "start", "--run", id);
+      const run = await until("the resumed run to stop", async () => {
+        const job = await organizedRun(page, state);
+        return job.status === "uncertain" && job;
+      });
+      // The run's worker ends a moment after its record says how it went.
+      await until(
+        "the run's worker to end",
+        async () =>
+          (await linesOf(page, "Map005")).rows[0].reason !==
+          leftReasons.working,
+      );
+      const stopped = [leftReasons.stopped, "stopped"];
+      await groupsLeft(page, {
+        Map002: [apiFailed, "provider failed"],
+        Map003: null,
+        Map004: [apiUnsure, "not sure"],
+        Map005: stopped,
+        ...later(stopped),
+      });
+      const unsure = run.issues.find((issue) => issue.state === "uncertain");
+      const { request } = await helper(
+        page,
+        state,
+        "request",
+        "--run",
+        id,
+        "--index",
+        `${unsure.index}`,
+      );
+      await helper(
+        page,
+        state,
+        "resolve-uncertain",
+        "--run",
+        id,
+        "--batch",
+        request.id,
+        "--request-sha256",
+        request.fingerprint,
+        "--retry-reviewed",
+      );
+      const unsent = [leftReasons.unsent, "not sent yet"];
+      await groupsLeft(page, {
+        Map002: [apiFailed, "provider failed"],
+        Map004: stopped,
+        Map005: unsent,
+        ...later(unsent),
+      });
+    },
+  ],
+  [
+    "Organize again and approve the estimate of the rest: the lines the earlier run left are translated and lose their reason, and the model refuses two requests",
+    async ({ page, state }) => {
+      standIn(state, { unsure: [] });
+      await assistant(page, state, "organize", "--complete");
+      await openProgress(page);
+      await page.click("Approve and start Live");
+      const run = await organizedEnd(page, state);
+      console.log(`\n  Run ${run.id}: ${run.status}, ${run.message}`);
+      // The collapsed line was sent alone this time, and its request's
+      // finding names no unit.
+      await leftLines(page, "Map001", "1 line left: not kept", {
+        "杖の話は崩れてしまった。": `${leftReasons.unkept}: Translation unusually short`,
+      });
+      // A refusal does not stop the run: the map names, which hold the
+      // declined one, are refused too, and every other group is translated.
+      const refused = [leftReasons.refused, "refused"];
+      await groupsLeft(page, {
+        Map002: null,
+        Map003: null,
+        Map004: null,
+        Map005: refused,
+        ...later(null),
+        MapInfos: refused,
+      });
+    },
+  ],
+];
+
+const linesLeftAssistant = [
+  ...assistantLed,
+  [
+    "The assistant translated its first request and declines the next: the declined lines say so, the first request's are translated, and the rest wait in the run",
+    async ({ page, state }) => {
+      const { id } = await organizedRun(page, state);
+      const { request } = await helper(
+        page,
+        state,
+        "request",
+        "--run",
+        id,
+        "--index",
+        "1",
+      );
+      await helper(
+        page,
+        state,
+        "decline",
+        "--run",
+        id,
+        "--batch",
+        request.id,
+        "--reason",
+        "The scripted assistant declines this request.",
+      );
+      const unsent = [leftReasons.unsent, "not sent yet"];
+      await groupsLeft(page, {
+        Actors: null,
+        Classes: [leftReasons.declined, "declined"],
+        Items: unsent,
+        Map001: unsent,
+      });
+    },
+  ],
+];
+
+const linesLeftManual = [
+  manualLed[0],
+  manualLed[1],
+  [
+    "Progress estimates the lines and the approved Live run stops at the request the provider fails: the two maps that share it both say so, the reply before it left its collapsed line, and the lines after it read stopped",
+    async ({ page }) => {
+      await page.click("Progress");
+      await page.click("Estimate cost");
+      await page.waitText("Nothing is sent until you approve this estimate.");
+      await allLeft(page, "Map002.json", leftReasons.unsent, "not sent yet");
+      await page.click("Approve and start Live");
+      await until("the Live run to fail", async () => {
+        const job = await latestRun(page);
+        return job?.approved && job.status === "failed";
+      });
+      await leftLines(page, "Map001.json", "1 line left: not kept", {
+        "杖の話は崩れてしまった。": `${leftReasons.unkept}: Translation unusually short`,
+      });
+      await groupsLeft(page, {
+        "CommonEvents.json": null,
+        "Map002.json": [apiFailed, "provider failed"],
+        // It asked what Map002.json asked, and was never sent.
+        "Map003.json": [apiFailed, "provider failed"],
+        "Map004.json": [leftReasons.stopped, "stopped"],
+        "Map005.json": [leftReasons.stopped, "stopped"],
+      });
+    },
+  ],
+];
+
 export const scenarios = {
   fresh: {
     description: "An untouched game and an empty profile.",
@@ -3398,7 +4146,7 @@ export const scenarios = {
   },
   "qa-voice": {
     description:
-      "Translated and applied on the voice-drift game, whose princess turns from lordly to casual between her two events: Text QA's task names her under its voice items, a scripted reviewer reports her casual line from that item alone, and its correction is applied, undone and applied again through the project helper.",
+      "Translated and applied on the voice-drift game, whose princess turns from lordly to casual between her two events: Text QA's task names her under its voice items, a scripted reviewer reports her casual line from that item alone, and its correction is applied, undone and applied again through the project helper, Lines showing the line as the game holds it each time.",
     game: "voice-drift",
     steps: () => [open, ...setup, ...translateAll, voiceQa],
   },
@@ -4818,6 +5566,50 @@ export const scenarios = {
         },
       ],
     ],
+  },
+  "lines-left": {
+    description:
+      "Set up in Guided steps on a game whose every map's request ends its own way, a Live run of maps and events, a speaker renamed after it, and a Live run of the database stopped while the provider holds a request: Lines says of each line a run left why, by left_reason, and of no other.",
+    game: "line-fates",
+    steps: () => [open, ...setup, ...linesLeft],
+  },
+  "lines-resent": {
+    description:
+      "lines-left, then the provider recovers and the next Translate sends exactly the lines Lines said were left, whose reasons go.",
+    game: "line-fates",
+    steps: () => [open, ...setup, ...linesLeft, linesResent],
+  },
+  "lines-left-older": {
+    description:
+      "The line-fates game's maps and events translated live by the previous release, each map's request ending its own way, then opened in this version: Lines says what the run's requests left of each file, of no one line, and of a map reloaded from the game that it was not sent yet.",
+    game: "line-fates",
+    from: "previous",
+    upgrade: true,
+    steps: () => [open, ...setup, linesLeft[1].with(1, liveMaps)],
+    after: () => linesLeftOlder,
+  },
+  "lines-left-batch": {
+    description:
+      "The line-fates game on the OpenAI preset: a Batch of maps and events whose Live names request fails, tried again and collected with a map open in Lines, then a Batch of the database canceled with two requests answered. Lines says of each line a Batch left why, a shared request's reason on every map that asked.",
+    game: "line-fates",
+    steps: () => [open, ...setup, batch[0], ...linesLeftBatch],
+  },
+  "lines-left-api": {
+    description:
+      "An Assistant-led Live API project on the line-fates game: all its text organized and approved, the run failing a request, resumed into one it is not sure it sent, that one reviewed, and the rest organized and approved again into a refusal. Lines says of each line a run left why, and a line a later run translated loses its reason.",
+    game: "line-fates",
+    steps: () => linesLeftApi,
+  },
+  "lines-left-manual": {
+    description:
+      "The line-fates game translated Manually until the provider fails a request two maps share. Lines says of each line the run left why.",
+    game: "line-fates",
+    steps: () => linesLeftManual,
+  },
+  "lines-left-assistant": {
+    description:
+      "An Assistant only project whose assistant translated its first request and declined the second. Lines says the declined lines were declined.",
+    steps: () => linesLeftAssistant,
   },
   "assistant-reorganized": {
     description:
