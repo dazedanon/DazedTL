@@ -2,7 +2,7 @@
 
 ### Added
 
-- **Lines:** a new sidebar page lists every line of the game beside its translation, file by file, with search across files and a Not translated filter.
+- **Lines:** a sidebar page lists every line of the game beside its translation, file by file, with search across files and a Not translated filter.
 
 ### Changed
 
