@@ -915,19 +915,58 @@ def kept_findings(plan, operations):
     # An edit saved where no unit placed it is where its assistant's
     # injection wrote it: on a line QA read from its source, which the
     # record's identity holds hashed (util/rpgmaker_qa_manifest), and that
-    # holds its text.
+    # holds its text; or, for a unit of some of a line's rows, such as one
+    # row of a message, on a line whose source holds its source as a run of
+    # rows (`_record_rows`) and whose text holds its words.
+    read: dict[str, Any] = {}
     for edit in edits.values():
         if edit.get("location"):
             continue
         source = hashlib.sha256(edit["source"].encode("utf-8")).hexdigest()
+        part = edit["source"].split("\n")
         for operation in operations:
-            if (
-                operation.get("kind") != "show-text"
-                and operation["identity"].rpartition("@")[2] == source
-                and _words(operation["expected"]) == _words(edit["text"])
-            ):
+            if operation.get("kind") == "show-text":
+                continue
+            if operation["identity"].rpartition("@")[2] == source:
+                held = _words(operation["expected"]) == _words(edit["text"])
+            else:
+                rows = _record_rows(
+                    root, f"{prefix}/{operation['file']}", operation["identity"], read
+                )
+                held = _words(edit["text"]) in _words(operation["expected"]) and any(
+                    rows[start : start + len(part)] == part
+                    for start in range(len(rows) - len(part) + 1)
+                )
+            if held:
                 found.setdefault(operation["finding_id"], edit["text"])
     return found
+
+
+def _record_rows(root, relative, identity, read):
+    """The rows of the source of Text QA's record *identity* in the game's
+    file *relative* (util/rpgmaker_qa_manifest): the text where the
+    identity points, as QA reads the file (util/qa/schema `read_texts`),
+    while it has the identity's hash; none otherwise. *read* keeps each
+    file and record read, by its path and its identity."""
+    if identity not in read:
+        from util.qa.schema import read_texts
+
+        if relative not in read:
+            try:
+                read[relative] = read_texts(
+                    decode_json(system.read_bytes(project_path(root, relative)))
+                )
+            except OSError, ValueError:
+                read[relative] = None
+        pointer, _, digest = identity.partition("#")[2].rpartition("@")
+        source = record.value_at(read[relative], pointer)
+        read[identity] = (
+            source.split("\n")
+            if isinstance(source, str)
+            and hashlib.sha256(source.encode("utf-8")).hexdigest() == digest
+            else []
+        )
+    return read[identity]
 
 
 def replaced(root, method, translations):

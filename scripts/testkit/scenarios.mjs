@@ -6504,17 +6504,22 @@ const linesEditedAssistant = [
     },
   ],
   [
-    "The older extractor organizes again without saying where each line is, and Text QA, reviewing every line again, corrects lines edited by hand that the injection wrote in: its apply leaves each out, saying why, and writes nothing",
+    "Remove the wand's edit, so the greeting, a unit of one of its two rows, is the chief's message's one edit; the older extractor organizes again without saying where each line is, and Text QA, reviewing every line again, corrects lines edited by hand that the injection wrote in, that message among them: its apply leaves each out, saying why, and writes nothing",
     async ({ page, state }) => {
+      await saveUnit(page, ...unitLines.wand, { remove: true });
       await assistant(page, state, "organize", "--complete", "--unlocated");
       // The skill's name was reviewed unchanged before.
       await helper(page, state, "qa", "--prepare", "--everything");
+      const greeting = "Mika! Welcome, welcome.";
+      const rows = valueAt(state, "Map001.json", chiefEvent)
+        .slice(1, 3)
+        .map((command) => command.parameters[0]);
       const edited = [sakura, "Nemuri (睡眠)", "Understood, I am off!"];
       const corrections = path.join(state.work, "unlocated-corrections.json");
       fs.writeFileSync(
         corrections,
         JSON.stringify(
-          edited.map((translation) => ({
+          [rows.join("\n"), rows.join(" "), ...edited].map((translation) => ({
             translation,
             correction: "The weather is fine today.",
             category: "meaning",
@@ -6533,9 +6538,14 @@ const linesEditedAssistant = [
         gameJson(state, "Skills.json")[1].name,
         sakura,
       );
+      holds(
+        "The game's greeting",
+        valueAt(state, "Map001.json", `${chiefEvent}/1/parameters/0`),
+        greeting,
+      );
       const changed = filesChanged(before, unitFiles(state));
       if (
-        edited.some((text) => !reasons.includes(kept(text))) ||
+        [greeting, ...edited].some((text) => !reasons.includes(kept(text))) ||
         changed.length
       )
         throw new Error(
@@ -8337,7 +8347,7 @@ export const scenarios = {
   },
   "lines-edited-assistant": {
     description:
-      "An Assistant-led Live API project on a game whose chief runs plugin commands and a script and whose sign shows a script's value, its lines edited by hand on Lines: first as an older extractor left them, without locations, so each edit waits for the assistant, which the panel at the top of Lines says, an estimate that holds one is refused at Approve, and no later Live run or Batch, each paused and resumed, is asked for one; then extracted again with locations, so the injection writes the waiting edits and each later edit, a plugin command's and a script's words included, goes straight into the game as one checkpoint, a save that would break the game's code is refused, and every edit holds through the next injection and Text QA's apply; switched to Manual and back, each method keeps its own edits; units that place a line where the game holds another leave that other line to the injection as it was; and organized again without locations, Text QA's apply leaves out its corrections of the edits the injection wrote in.",
+      "An Assistant-led Live API project on a game whose chief runs plugin commands and a script and whose sign shows a script's value, its lines edited by hand on Lines: first as an older extractor left them, without locations, so each edit waits for the assistant, which the panel at the top of Lines says, an estimate that holds one is refused at Approve, and no later Live run or Batch, each paused and resumed, is asked for one; then extracted again with locations, so the injection writes the waiting edits and each later edit, a plugin command's and a script's words included, goes straight into the game as one checkpoint, a save that would break the game's code is refused, and every edit holds through the next injection and Text QA's apply; switched to Manual and back, each method keeps its own edits; units that place a line where the game holds another leave that other line to the injection as it was; and organized again without locations, Text QA's apply leaves out its corrections of the edits the injection wrote in, a message one of whose rows is an edited unit among them.",
     game: "event-text+code-122",
     steps: () => linesEditedAssistant,
   },
