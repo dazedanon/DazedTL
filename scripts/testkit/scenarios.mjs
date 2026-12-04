@@ -6302,7 +6302,7 @@ const linesEditedAssistant = [
     },
   ],
   [
-    "Edits of text the game reads as code that would break it are refused, saying why, and write nothing; those that keep it reading the same are written with only their text changed",
+    "Edits of text the game reads as code that would break it are refused, saying why, and write nothing; those that keep it reading the same are written with only their text changed, again over an earlier edit",
     async ({ page, state }) => {
       const refusals = [
         [unitLines.notice, "It's here!", "ends at a '"],
@@ -6340,6 +6340,12 @@ const linesEditedAssistant = [
       // The game still reads each as it did: the script parses, and the
       // variable's script is one string.
       new vm.Script(after[13].parameters[0]);
+      await saveUnit(page, ...unitLines.popup, { text: "Bond grows" });
+      holds(
+        "The popup edited again",
+        valueAt(state, "Map001.json", chiefEvent)[11].parameters[0],
+        "CommonPopup add text:Bond_grows+3 count:60",
+      );
       await saveUnit(page, ...unitLines.shrine, { text: "The old shrine" });
       const sign = gameJson(state, "Map001.json").events[2].pages[0].list[0]
         .parameters[4];

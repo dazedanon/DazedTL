@@ -245,16 +245,23 @@ def reading(document: Any, pointers: list[str], code: bool) -> str:
 
 
 def placed(
-    document: Any, edit: dict[str, Any], filename: str, layout: Any
+    document: Any,
+    edit: dict[str, Any],
+    filename: str,
+    layout: Any,
+    replaced: str | None = None,
 ) -> list[str] | None:
     """The values an Assistant-led edit (dazedtl.translation unit_edits)
     puts at its location's pointers in *document*, the file *filename*
     fitted to *layout*: its text laid out (`lay`) over the rows, or for
     text the game reads as code (`reading`) the value with only its text's
-    span changed; None where the document lacks a pointer's text or a code
-    value its words. Raises code_text.Refused where code can't take the
-    text. The one rule of what such an edit writes: its save, and every
-    later write of its file (`hold`)."""
+    span changed, where the value holds its text, *replaced* (the text a
+    save of it writes over, such as the line's earlier edit), the line's
+    translation before its first edit or its source; None where the
+    document lacks a pointer's text or a code value its words. Raises
+    code_text.Refused where code can't take the text. The one rule of what
+    such an edit writes: its save, and every later write of its file
+    (`hold`)."""
     from util import code_text
     from util import rpgmaker_blocks as blocks
 
@@ -266,7 +273,7 @@ def placed(
     text = edit["text"]
     if how != code_text.PLAIN:
         found = code_text.span(
-            values[0], [text, edit.get("prior"), edit["source"]], how
+            values[0], [text, replaced, edit.get("prior"), edit["source"]], how
         )
         if found is None:
             return None

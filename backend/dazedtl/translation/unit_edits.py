@@ -407,10 +407,11 @@ def _entry(pair, unit, text, current, edit, where):
     }
 
 
-def _written(where, entry, root, identity, removing=False):
+def _written(where, entry, root, identity, removing=False, replaced=None):
     """The bytes of the game file *where* reads with *entry*'s edit written
-    at its location, or with *removing* the values it held before the edit,
-    its sources kept; raises ValueError with why it can't be."""
+    at its location over *replaced*, the line's translation now, or with
+    *removing* the values it held before the edit, its sources kept; raises
+    ValueError with why it can't be."""
     from util.len_originals import _rendered_like, keep_sources
     from util.rpgmaker_rewrap import Layout
 
@@ -420,7 +421,7 @@ def _written(where, entry, root, identity, removing=False):
         values = (
             entry["before"]
             if removing
-            else record.placed(document, entry, name, Layout.of_game(root))
+            else record.placed(document, entry, name, Layout.of_game(root), replaced)
         )
     except code_text.Refused as refused:
         raise Refused(str(refused), (), identity) from None
@@ -496,6 +497,7 @@ def start(translation, guided, lines, project_id, name, identity, parts, remove=
                 lines.root,
                 identity,
                 removing=remove,
+                replaced=current,
             )
             native = _native(translation, guided, project_id)
             if native is not None:
@@ -685,7 +687,7 @@ def save(plan, log):
         data = _written(where, edit, root, identity, removing=True)
     else:
         entry = _entry(pair, unit, options["text"], current, edit, where)
-        data = _written(where, entry, root, identity)
+        data = _written(where, entry, root, identity, replaced=current)
         entry["receipt"] = _receipt(root, entry, identity)
     previous, undo = _swap(root, LEN, identity, entry)
     try:
