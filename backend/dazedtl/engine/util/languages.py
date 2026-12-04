@@ -408,3 +408,11 @@ def source_pattern(variant="common", language=None) -> str:
     if language == JAPANESE:
         return JAPANESE_PATTERNS[variant]
     return ENGLISH_PATTERNS.get(variant, ENGLISH_PATTERN)
+
+
+def sendable(text, pattern) -> bool:
+    """Whether a run sends *text*, one line, to the provider: it holds a
+    letter of *pattern*, the engine's source pattern (`source_pattern`).
+    translateAI (util/translation) puts a line holding none back as it is,
+    unsent, such as a reply written in after a marker the engine keeps."""
+    return bool(re.search(pattern, str(text).strip()))

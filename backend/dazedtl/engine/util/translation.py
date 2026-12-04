@@ -67,6 +67,7 @@ from util.languages import (
     JAPANESE,
     LATIN_LETTERS,
     active_source,
+    sendable,
     source_pattern,
 )
 from util.prompt_pair import (
@@ -6426,7 +6427,7 @@ def translateAI(text, history, config, filename=None, pbar=None, lock=None,
                 if j in corrupted_map:
                     continue
                 item_str = str(tItem[j]).strip() if tItem[j] else ""
-                if item_str and item_str != "Placeholder Text" and not re.search(config.langRegex, item_str):
+                if item_str and item_str != "Placeholder Text" and not sendable(item_str, config.langRegex):
                     no_japanese_map[j] = unsent_text(
                         tItem[j], config.language, SKIPPED, quotes=config.convertQuotes
                     ).strip()
