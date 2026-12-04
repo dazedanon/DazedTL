@@ -742,11 +742,14 @@ def follow(saved, depth, root):
         record.write(root, edits, method)
 
 
-def kept(workspace, project_id, root):
+def kept(workspace, project_id, root, files):
     """The Assistant-led game's hand edits in force that its writers hold
-    (util/hand_edits `hold`), by the game-relative path of the file each
-    is in: each edit where the units file places its unit now, or where its
-    save wrote it. Nothing without edits."""
+    (util/hand_edits `hold`) in the game-relative *files*, by the path of
+    the file each is in: each edit where the units file places its unit
+    now, or where its save wrote it, while the game holds its unit's text
+    there, as a save checks (`_where`). One whose place holds other text,
+    such as another line's, waits for the assistant. Nothing without
+    edits."""
     from .jobs import RunStore
 
     edits = record.read(root, LEN)
@@ -756,16 +759,26 @@ def kept(workspace, project_id, root):
     if found is None:
         return {}
     units, places = found
-    held, _dropped = _in_force(edits, {unit["id"]: unit for unit in units})
+    by_id = {unit["id"]: unit for unit in units}
+    held, _dropped = _in_force(edits, by_id)
     by_file: dict[str, list] = {}
     for identity, edit in held.items():
         place = places.get(identity) or {}
-        location = place.get("location") or edit.get("location")
-        if not location:
+        if not place.get("location"):
+            # Where its save wrote it.
+            place = {
+                "location": edit.get("location"),
+                "care": CODE if edit.get("code") else "",
+            }
+        if not place["location"] or place["location"]["file"] not in files:
             continue
-        code = place["care"] != "" if place.get("location") else edit.get("code")
-        by_file.setdefault(location["file"], []).append(
-            {**edit, "location": location, "code": bool(code)}
+        unit = by_id[identity]
+        texts = [edit["text"], edit.get("prior"), unit["source"]]
+        where = _where(root, unit, place, texts)
+        if where is None:
+            continue
+        by_file.setdefault(where.relative, []).append(
+            {**edit, "location": place["location"], "code": where.code}
         )
     return by_file
 
@@ -860,7 +873,7 @@ def kept_findings(plan, operations):
     linked = plan.get("translation")
     placed: dict[str, list] = {}
     if linked:
-        placed = kept(linked["workspace"], linked["project_id"], root)
+        placed = kept(linked["workspace"], linked["project_id"], root, set(by_file))
     else:
         for edit in edits.values():
             if edit.get("location"):

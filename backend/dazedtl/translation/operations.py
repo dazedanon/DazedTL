@@ -436,7 +436,12 @@ def _execute(engine, workspace, job, plan, stopped, progress, resources):
         # Nor need it hold the user's hand edits, which the write keeps.
         from .unit_edits import kept
 
-        edits = kept(workspace, job["project_id"], source)
+        edits = kept(
+            workspace,
+            job["project_id"],
+            source,
+            {output.relative_to(Path(source).resolve()).as_posix()},
+        )
         if action == "rebase_rpgmaker":
             result = engine.rebase_rpgmaker(
                 source,

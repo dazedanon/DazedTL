@@ -5843,6 +5843,7 @@ const chiefEvent = "/events/1/pages/0/list";
 const unitLines = {
   greeting: ["Map001", "おお、ミカよ。よく来てくれた。"],
   wand: ["Map001", "森の奥に魔法の杖が眠っているそうじゃ。"],
+  off: ["Map001", "わかりました！行ってきます！"],
   fire: ["Skills", "ファイア"],
   cast: ["Skills", "%1は魔法を唱えた！"],
   sleep: ["States", "睡眠"],
@@ -6467,6 +6468,39 @@ const linesEditedAssistant = [
         throw new Error(
           `Switching methods changed ${changed.join(", ") || "an edit"}.`,
         );
+    },
+  ],
+  [
+    "Units that place a line where the game holds another line: its edit waits for the assistant, and the injection leaves that other line as it was",
+    async ({ page, state }) => {
+      const relative = ".dazedtl/len-method/work/source-units.json";
+      const file = path.join(state.game, relative);
+      const value = JSON.parse(fs.readFileSync(file, "utf8"));
+      const [group, source] = unitLines.off;
+      const unit = value.units.find(
+        (row) => row.group === group && row.source === source,
+      );
+      const other = `${chiefEvent}/8/parameters/0`;
+      unit.location.pointers = [other];
+      fs.writeFileSync(file, JSON.stringify(value));
+      await helper(page, state, "organize", "--input", relative, "--complete");
+      const was = valueAt(state, "Map001.json", other);
+      const text = "Understood, I am off!";
+      await saveUnit(page, group, source, { text });
+      await unitHolds(
+        page,
+        group,
+        source,
+        text,
+        "Edited by you · Saved, not in the game yet",
+      );
+      await assistant(page, state, "write");
+      holds("The other line", valueAt(state, "Map001.json", other), was);
+      holds(
+        "The edited line",
+        valueAt(state, "Map001.json", `${chiefEvent}/4/parameters/0`),
+        text,
+      );
     },
   ],
 ];
@@ -8263,7 +8297,7 @@ export const scenarios = {
   },
   "lines-edited-assistant": {
     description:
-      "An Assistant-led Live API project on a game whose chief runs plugin commands and a script and whose sign shows a script's value, its lines edited by hand on Lines: first as an older extractor left them, without locations, so each edit waits for the assistant, which the panel at the top of Lines says, an estimate that holds one is refused at Approve, and no later Live run or Batch, each paused and resumed, is asked for one; then extracted again with locations, so the injection writes the waiting edits and each later edit, a plugin command's and a script's words included, goes straight into the game as one checkpoint, a save that would break the game's code is refused, and every edit holds through the next injection and Text QA's apply; switched to Manual and back, each method keeps its own edits.",
+      "An Assistant-led Live API project on a game whose chief runs plugin commands and a script and whose sign shows a script's value, its lines edited by hand on Lines: first as an older extractor left them, without locations, so each edit waits for the assistant, which the panel at the top of Lines says, an estimate that holds one is refused at Approve, and no later Live run or Batch, each paused and resumed, is asked for one; then extracted again with locations, so the injection writes the waiting edits and each later edit, a plugin command's and a script's words included, goes straight into the game as one checkpoint, a save that would break the game's code is refused, and every edit holds through the next injection and Text QA's apply; switched to Manual and back, each method keeps its own edits; and units that place a line where the game holds another leave that other line to the injection as it was.",
     game: "event-text+code-122",
     steps: () => linesEditedAssistant,
   },
