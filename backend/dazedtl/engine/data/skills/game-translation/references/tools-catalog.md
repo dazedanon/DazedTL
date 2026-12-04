@@ -78,7 +78,8 @@ first and go to the source for detail.
 
 | Path | What it is | Distilled in |
 |---|---|---|
-| `modules/rpgmakermvmz.py` (6381) | The authority on MV/MZ per-event-code behaviour: `HEADER_MAPPINGS_357` plugin table, `PATTERNS_355655` script regexes, speaker cascades, `FACENAME101_MAP`, the `_original` sidecar | `engine-rpgmaker.md` |
+| `modules/rpgmakermvmz.py` (7634) | The authority on MV/MZ per-event-code behaviour: `PATTERNS_355655` script regexes, speaker cascades, `FACENAME101_MAP`, the `_original` sidecar | `engine-rpgmaker.md` |
+| `util/rpgmaker_code_text.py` (591) | What MV/MZ reads of event commands run as code (122, 357, 657, the game's own 355/655, 108 and 356 patterns): the `HEADER_MAPPINGS_357` plugin table and `PATTERNS_108` comment markers | `engine-rpgmaker.md` |
 | `util/qa/` (22 modules) | Post-translation QA engine, the full check list | `engine-rpgmaker.md` |
 | `util/ace/rv2json.py` (1713) + `util/ace/rgssad.py` (153) | Built-in ports of RV2JSON (`python -m util.ace.rv2json -c -d <game>/Data -j <game>/ace_json` from `DAZEDTL_ROOT`, `-u` back) and RPGMakerDecrypter's archive extraction (`rgssad.extract`, `.rgssad`/`.rgss2a`/`.rgss3a`) | `engine-rpgmaker.md` (VX Ace) |
 | `util/translation.py` (6058) | The LLM driver: prompt build, chunking, retry classification, resume | `llm-pipeline.md` |

@@ -546,7 +546,7 @@ Match on the **trailing plugin name by substring**, not the full string: MZ ship
 
 **Substring matching overlaps, so keep a per-command set of already-translated arg keys.** `TextPicture` matches inside `DTextPicture`, and without the guard the translation queue is popped twice for one command, shifting every later positional pop by one.
 
-DazedTL's accumulated table (`modules/rpgmakermvmz.py:287`, `HEADER_MAPPINGS_357`) is the best starting list in existence - copy it wholesale and add to it:
+DazedTL's accumulated table (`util/rpgmaker_code_text.py`, `HEADER_MAPPINGS_357`) is the best starting list in existence - copy it wholesale and add to it:
 
 ```python
 "LL_InfoPopupWIndow":       ["messageText"]    "DTextPicture":          ["text"]
