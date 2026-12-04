@@ -32,10 +32,10 @@ A checkpoint undoes on its own once every file it changed is still as it
 left it (`blocker`); otherwise the newest later checkpoint that changed one
 of them names what to undo first. A checkpoint that undid another put the
 file back, so undoing in turn never loops. Plugin files, Text QA and an
-interrupted apply's restores are undos of their apply's checkpoint, and a write that
-stopped midway, which made none, puts its files back as the checkpoint it
-started from had them (`put_back`). The features' records of what they
-applied follow an undo or a go back through
+interrupted apply's restores are undos of their apply's checkpoint, and a
+write that stopped midway, which made none, puts its files back as the
+checkpoint it started from had them (`put_back`). The features' records of
+what they applied follow an undo or a go back through
 [checkpoint_records](../translation/checkpoint_records.py), which every
 caller goes through.
 """
