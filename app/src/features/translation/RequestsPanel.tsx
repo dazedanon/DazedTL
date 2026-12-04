@@ -11,7 +11,7 @@ import { Feedback } from "../../ui/Feedback";
 import { FieldRow } from "../../ui/FieldRow";
 import { Notice } from "../../ui/Notice";
 import { startRun } from "../runs/RunStrip";
-import { apiRunControls } from "../runs/runStrip";
+import { apiRunControls } from "../runs/runsView";
 import { Section } from "../../ui/Section";
 import {
   batchSummary,

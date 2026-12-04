@@ -8,7 +8,7 @@ import { Message } from "../../ui/Feedback";
 import { StatusIcon } from "../../ui/StatusIcon";
 import { historyDate, historyTime } from "../guided/historyView";
 import { useRunControls, type RunReview } from "./RunStrip";
-import { runRows, type RunRow } from "./runStrip";
+import { runRows, type RunRow } from "./runsView";
 
 const PAGE = 30;
 

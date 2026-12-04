@@ -26,7 +26,7 @@ import { StatusIcon } from "../../ui/StatusIcon";
 import { plural } from "../../ui/displayText";
 import { TranslationCost } from "../guided/TranslationReview";
 import type { GuidedIntent } from "../guided/workspace/model";
-import type { RunAction, Strip, StripAction } from "./runStrip";
+import type { RunAction, Strip, StripAction } from "./runsView";
 
 // Runs with an action in flight, as `${project}:${run}`, on every screen.
 const held = new Set<string>();

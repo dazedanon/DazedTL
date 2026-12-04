@@ -6,7 +6,7 @@ import { ExpandableText } from "../../../../ui/ExpandableText";
 import { StatusIcon } from "../../../../ui/StatusIcon";
 import { TranslateWorkspace } from "../../TranslateWorkspace";
 import { RunStrip } from "../../../runs/RunStrip";
-import { guidedStrip } from "../../../runs/runStrip";
+import { guidedStrip } from "../../../runs/runsView";
 import { speakerNotice } from "../../contextView";
 import { nothingToTranslate } from "../../eventTextSelection";
 import { historyWhen } from "../../historyView";

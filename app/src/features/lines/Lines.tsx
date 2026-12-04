@@ -19,7 +19,7 @@ import type {
 import { useApplication } from "../../app/ApplicationProvider";
 import type { GuidedIntent } from "../guided/workspace/model";
 import { RunStrip, guidedReview } from "../runs/RunStrip";
-import { projectStrip } from "../runs/runStrip";
+import { projectStrip } from "../runs/runsView";
 import { useLanguages } from "../../app/LanguagesProvider";
 import { flushDrafts } from "../../state/leaveGuards";
 import { useAction } from "../../state/useAction";

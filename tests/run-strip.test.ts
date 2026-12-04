@@ -12,7 +12,7 @@ import {
   guidedStrip,
   projectStrip,
   runRows,
-} from "../app/src/features/runs/runStrip.ts";
+} from "../app/src/features/runs/runsView.ts";
 
 const run = (fields: Partial<Job>) =>
   ({

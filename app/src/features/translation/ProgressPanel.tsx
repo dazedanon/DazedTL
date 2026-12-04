@@ -25,7 +25,7 @@ import { Modal } from "../../ui/Modal";
 import { Notice } from "../../ui/Notice";
 import { StepProgress } from "../../ui/StepProgress";
 import { EstimateCost, RunStrip } from "../runs/RunStrip";
-import { assistantStrip } from "../runs/runStrip";
+import { assistantStrip } from "../runs/runsView";
 import type { ProjectLink } from "../guided/workspace/model";
 import {
   approvalUntold,

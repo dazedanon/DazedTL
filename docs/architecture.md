@@ -120,7 +120,7 @@ A later run reuses it line by line, never as a whole-file skip, while the source
 
 ### Run history and inspection
 
-- A [run strip](../app/src/features/runs/runStrip.ts) beside a screen's title shows a run's status and actions; Checkpoints' [Runs list](../app/src/features/runs/RunsList.tsx) and the [run inspector](../app/src/features/guided/RunInspector.tsx) share its handlers, none polling on its own.
+- A [run strip](../app/src/features/runs/runsView.ts) beside a screen's title shows a run's status and actions; Checkpoints' [Runs list](../app/src/features/runs/RunsList.tsx) and the [run inspector](../app/src/features/guided/RunInspector.tsx) share its handlers, none polling on its own.
 - Approved runs stay in History, failed and cancelled ones included.
 - Saved run status never vetoes a new translation: overlapping submitted or uncertain requests get a duplicate-charge advisory in the cost review, and automatic recovery never resends them.
 - Request rows, payloads and logs stay out of observations and browser preferences; [Save diagnostics](../backend/dazedtl/translation/run_diagnostics.py) writes them outside the game folder without credentials (`redacted` in [provider_responses](../backend/dazedtl/compatibility/provider_responses.py)).
