@@ -39,9 +39,12 @@ export function engineLabel(code: string) {
   return engines[code] || code;
 }
 
+// One formatter, as toLocaleString builds one per call, which a status poll
+// pays for every run in a long history.
+const counts = new Intl.NumberFormat();
 /** A count and its noun, plural unless one: "1 image", "1,204 images". */
 export const plural = (count: number, word: string) =>
-  `${count.toLocaleString()} ${word}${count === 1 ? "" : "s"}`;
+  `${counts.format(count)} ${word}${count === 1 ? "" : "s"}`;
 
 /** "2 indexed · 1 examined": counts joined in order, leaving out zeros. */
 export function countSummary(
