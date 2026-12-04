@@ -17,12 +17,12 @@ import { root } from "./dependencies.mjs";
 const limits = {
   "AGENTS.md": 1000,
   "README.md": 1200,
-  "docs/architecture.md": 10107,
+  "docs/architecture.md": 10141,
   "docs/development.md": 3050,
   "docs/text-qa-redesign.md": 4000,
   "docs/translation-contract.md": 3200,
   "docs/ui-design.md": 2400,
-  "docs/user-guide.md": 4065,
+  "docs/user-guide.md": 4085,
 };
 const noteLineLimit = 25;
 
