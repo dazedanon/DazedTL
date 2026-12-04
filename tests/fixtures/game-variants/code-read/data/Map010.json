@@ -1510,6 +1510,50 @@
        ]
       },
       {
+       "code": 122,
+       "indent": 0,
+       "parameters": [
+        12,
+        12,
+        0,
+        4,
+        "$gameVariables.value(3) + \"個\""
+       ]
+      },
+      {
+       "code": 122,
+       "indent": 0,
+       "parameters": [
+        12,
+        12,
+        0,
+        4,
+        "\"[森の祠]\""
+       ]
+      },
+      {
+       "code": 122,
+       "indent": 0,
+       "parameters": [
+        12,
+        12,
+        0,
+        4,
+        "\"＠森の祠\""
+       ]
+      },
+      {
+       "code": 122,
+       "indent": 0,
+       "parameters": [
+        18,
+        18,
+        0,
+        4,
+        "\"森の奥\""
+       ]
+      },
+      {
        "code": 0,
        "indent": 0,
        "parameters": []
@@ -2659,6 +2703,20 @@
        ]
       },
       {
+       "code": 657,
+       "indent": 0,
+       "parameters": [
+        "ピクチャ名 = 森の絵"
+       ]
+      },
+      {
+       "code": 657,
+       "indent": 0,
+       "parameters": [
+        "メッセージ = 森_の声"
+       ]
+      },
+      {
        "code": 0,
        "indent": 0,
        "parameters": []
@@ -2923,6 +2981,13 @@
        "code": 404,
        "indent": 0,
        "parameters": []
+      },
+      {
+       "code": 108,
+       "indent": 0,
+       "parameters": [
+        "info:宝箱の鍵,2"
+       ]
       },
       {
        "code": 0,
