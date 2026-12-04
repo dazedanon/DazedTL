@@ -57,7 +57,9 @@ export function NameTranslationFeedback({
         </Button>
       )}
       {!saved && value.state !== "running" && (
-        <span>Check this run’s log before retrying paid work.</span>
+        <span>
+          Save this run’s diagnostics to read its log before retrying paid work.
+        </span>
       )}
       {saved && !!value.unsaved?.length && (
         <div className="name-translation-unsaved translation-error">
