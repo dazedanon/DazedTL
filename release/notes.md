@@ -6,6 +6,7 @@
 - **Lines:** a line not yet translated says why, such as a provider error or a refusal, and the open file sums its reasons.
 - **Lines:** in Guided steps, click a translation to edit it; Save writes the game, and later runs, Apply and Text QA keep your edit.
 - **Lines:** in Assistant-led and Manual too, click a translation to edit it; later runs keep your edit and never send its line again.
+- **Lines:** in Guided steps, an MV or MZ map lists the game-code text Other event text translates after its command, counted apart.
 - **Runs:** a run's status and buttons show beside the page title and on Lines; Checkpoints lists paid runs; Save diagnostics writes a bug-report file.
 - **Window title:** a game with Forge installed adds its cheats key after your translator name, such as `| Cheats: F10`.
 
