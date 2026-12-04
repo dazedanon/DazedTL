@@ -1,0 +1,2959 @@
+{
+ "autoplayBgm": false,
+ "autoplayBgs": false,
+ "battleback1Name": "",
+ "battleback2Name": "",
+ "bgm": {
+  "name": "",
+  "pan": 0,
+  "pitch": 100,
+  "volume": 90
+ },
+ "bgs": {
+  "name": "",
+  "pan": 0,
+  "pitch": 100,
+  "volume": 90
+ },
+ "disableDashing": false,
+ "displayName": "",
+ "encounterList": [],
+ "encounterStep": 30,
+ "height": 13,
+ "note": "",
+ "parallaxLoopX": false,
+ "parallaxLoopY": false,
+ "parallaxName": "",
+ "parallaxShow": true,
+ "parallaxSx": 0,
+ "parallaxSy": 0,
+ "scrollType": 0,
+ "specifyBattleback": false,
+ "tilesetId": 1,
+ "width": 17,
+ "data": [
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0
+ ],
+ "events": [
+  null,
+  {
+   "id": 1,
+   "name": "変数",
+   "note": "",
+   "pages": [
+    {
+     "conditions": {
+      "actorId": 1,
+      "actorValid": false,
+      "itemId": 1,
+      "itemValid": false,
+      "selfSwitchCh": "A",
+      "selfSwitchValid": false,
+      "switch1Id": 1,
+      "switch1Valid": false,
+      "switch2Id": 1,
+      "switch2Valid": false,
+      "variableId": 1,
+      "variableValid": false,
+      "variableValue": 0
+     },
+     "directionFix": false,
+     "image": {
+      "characterIndex": 0,
+      "characterName": "",
+      "direction": 2,
+      "pattern": 0,
+      "tileId": 0
+     },
+     "list": [
+      {
+       "code": 101,
+       "indent": 0,
+       "parameters": [
+        "",
+        0,
+        0,
+        2,
+        "ミカ"
+       ]
+      },
+      {
+       "code": 401,
+       "indent": 0,
+       "parameters": [
+        "\\C[2]変数\\C[0]を見てみよう。"
+       ]
+      },
+      {
+       "code": 122,
+       "indent": 0,
+       "parameters": [
+        11,
+        11,
+        0,
+        4,
+        "\"森の奥の祠\""
+       ]
+      },
+      {
+       "code": 122,
+       "indent": 0,
+       "parameters": [
+        12,
+        12,
+        0,
+        4,
+        "\"\\\\C[2]ミカ\\\\C[0]の部屋\""
+       ]
+      },
+      {
+       "code": 122,
+       "indent": 0,
+       "parameters": [
+        13,
+        13,
+        0,
+        4,
+        "\"森の奥の祠\""
+       ]
+      },
+      {
+       "code": 122,
+       "indent": 0,
+       "parameters": [
+        14,
+        14,
+        0,
+        4,
+        "\"The old shrine\""
+       ],
+       "_original": "古びた祠"
+      },
+      {
+       "code": 122,
+       "indent": 0,
+       "parameters": [
+        15,
+        15,
+        0,
+        4,
+        "\"またね(・ω・)ﾉ\""
+       ]
+      },
+      {
+       "code": 122,
+       "indent": 0,
+       "parameters": [
+        16,
+        16,
+        0,
+        4,
+        "`${$gameActors.actor(1).name()}の宝物`"
+       ]
+      },
+      {
+       "code": 122,
+       "indent": 0,
+       "parameters": [
+        17,
+        17,
+        0,
+        0,
+        5
+       ]
+      },
+      {
+       "code": 122,
+       "indent": 0,
+       "parameters": [
+        18,
+        18,
+        0,
+        4,
+        "\"img_森\""
+       ]
+      },
+      {
+       "code": 122,
+       "indent": 0,
+       "parameters": [
+        30,
+        30,
+        0,
+        4,
+        "\"選ばれない変数\""
+       ]
+      },
+      {
+       "code": 0,
+       "indent": 0,
+       "parameters": []
+      }
+     ],
+     "moveFrequency": 3,
+     "moveRoute": {
+      "list": [
+       {
+        "code": 0,
+        "indent": 0,
+        "parameters": []
+       }
+      ],
+      "repeat": true,
+      "skippable": false,
+      "wait": false
+     },
+     "moveSpeed": 3,
+     "moveType": 0,
+     "priorityType": 1,
+     "stepAnime": false,
+     "through": false,
+     "trigger": 0,
+     "walkAnime": true
+    }
+   ],
+   "x": 1,
+   "y": 2
+  },
+  {
+   "id": 2,
+   "name": "プラグイン",
+   "note": "",
+   "pages": [
+    {
+     "conditions": {
+      "actorId": 1,
+      "actorValid": false,
+      "itemId": 1,
+      "itemValid": false,
+      "selfSwitchCh": "A",
+      "selfSwitchValid": false,
+      "switch1Id": 1,
+      "switch1Valid": false,
+      "switch2Id": 1,
+      "switch2Valid": false,
+      "variableId": 1,
+      "variableValid": false,
+      "variableValue": 0
+     },
+     "directionFix": false,
+     "image": {
+      "characterIndex": 0,
+      "characterName": "",
+      "direction": 2,
+      "pattern": 0,
+      "tileId": 0
+     },
+     "list": [
+      {
+       "code": 101,
+       "indent": 0,
+       "parameters": [
+        "",
+        0,
+        0,
+        2,
+        "ミカ"
+       ]
+      },
+      {
+       "code": 401,
+       "indent": 0,
+       "parameters": [
+        "看板の文字を読む。"
+       ]
+      },
+      {
+       "code": 357,
+       "indent": 0,
+       "parameters": [
+        "TextPicture",
+        "set",
+        "テキストピクチャの設定",
+        {
+         "text": "宝箱を開けた！"
+        }
+       ]
+      },
+      {
+       "code": 357,
+       "indent": 0,
+       "parameters": [
+        "DTextPicture",
+        "dText",
+        "文字列ピクチャ準備",
+        {
+         "text": "\\C[2]ミカ\\C[0]の日記",
+         "fontSize": "28"
+        }
+       ]
+      },
+      {
+       "code": 357,
+       "indent": 0,
+       "parameters": [
+        "TextPicture",
+        "set",
+        "テキストピクチャの設定",
+        {
+         "text": "宝箱を開けた！"
+        }
+       ]
+      },
+      {
+       "code": 357,
+       "indent": 0,
+       "parameters": [
+        "TextPicture",
+        "set",
+        "テキストピクチャの設定",
+        {
+         "text": "The chest opened!"
+        }
+       ],
+       "_original": {
+        "parameters": {
+         "3": {
+          "text": "宝箱が開いた！"
+         }
+        }
+       }
+      },
+      {
+       "code": 357,
+       "indent": 0,
+       "parameters": [
+        "TorigoyaMZ_NotifyMessage",
+        "notify",
+        "通知",
+        {
+         "message": "またね(・ω・)ﾉ",
+         "icon": "87"
+        }
+       ]
+      },
+      {
+       "code": 357,
+       "indent": 0,
+       "parameters": [
+        "LogWindow",
+        "add",
+        "ログ追加",
+        {
+         "text": "\\acログに残す"
+        }
+       ]
+      },
+      {
+       "code": 357,
+       "indent": 0,
+       "parameters": [
+        "build/ARPG_Core",
+        "SkillByName",
+        "",
+        {
+         "Text": "火の玉",
+         "SkillByName": "ファイア"
+        }
+       ]
+      },
+      {
+       "code": 357,
+       "indent": 0,
+       "parameters": [
+        "KN_StillManager",
+        "OPEN_GALLERY",
+        "ギャラリーを開く",
+        {
+         "label": "回想"
+        }
+       ]
+      },
+      {
+       "code": 357,
+       "indent": 0,
+       "parameters": [
+        "KN_StillManager",
+        "SHOW_BY_ID",
+        "内部ラベル",
+        {
+         "id": "1"
+        }
+       ]
+      },
+      {
+       "code": 357,
+       "indent": 0,
+       "parameters": [
+        "VisuMZ_4_ProximityMessages",
+        "ProximityMessage",
+        "近くのメッセージ",
+        {
+         "Text:json": "\"\\\\{\\\\{近くで声がする\""
+        }
+       ]
+      },
+      {
+       "code": 357,
+       "indent": 0,
+       "parameters": [
+        "QuestSystem",
+        "Add",
+        "クエスト追加",
+        {
+         "DetailNote": "薬草を十個集める。\n村長に届ける。"
+        }
+       ]
+      },
+      {
+       "code": 357,
+       "indent": 0,
+       "parameters": [
+        "MyCaption",
+        "show",
+        "キャプション",
+        {
+         "caption": "森の入口",
+         "detail": "{\"text\": \"森の説明\"}",
+         "sound": "鳥のさえずり"
+        }
+       ]
+      },
+      {
+       "code": 357,
+       "indent": 0,
+       "parameters": [
+        "MyCaption",
+        "hide",
+        "キャプションを消す",
+        {
+         "caption": "森の入口"
+        }
+       ]
+      },
+      {
+       "code": 0,
+       "indent": 0,
+       "parameters": []
+      }
+     ],
+     "moveFrequency": 3,
+     "moveRoute": {
+      "list": [
+       {
+        "code": 0,
+        "indent": 0,
+        "parameters": []
+       }
+      ],
+      "repeat": true,
+      "skippable": false,
+      "wait": false
+     },
+     "moveSpeed": 3,
+     "moveType": 0,
+     "priorityType": 1,
+     "stepAnime": false,
+     "through": false,
+     "trigger": 0,
+     "walkAnime": true
+    }
+   ],
+   "x": 2,
+   "y": 2
+  },
+  {
+   "id": 3,
+   "name": "アドベンチャー",
+   "note": "",
+   "pages": [
+    {
+     "conditions": {
+      "actorId": 1,
+      "actorValid": false,
+      "itemId": 1,
+      "itemValid": false,
+      "selfSwitchCh": "A",
+      "selfSwitchValid": false,
+      "switch1Id": 1,
+      "switch1Valid": false,
+      "switch2Id": 1,
+      "switch2Valid": false,
+      "variableId": 1,
+      "variableValid": false,
+      "variableValue": 0
+     },
+     "directionFix": false,
+     "image": {
+      "characterIndex": 0,
+      "characterName": "",
+      "direction": 2,
+      "pattern": 0,
+      "tileId": 0
+     },
+     "list": [
+      {
+       "code": 357,
+       "indent": 0,
+       "parameters": [
+        "AdvExtentionllk",
+        "message",
+        "メッセージ",
+        {
+         "name": "ミカ",
+         "text": "こんにちは、\\C[2]旅人\\C[0]さん。\n今日はいい天気ですね。",
+         "comment": ""
+        }
+       ]
+      },
+      {
+       "code": 357,
+       "indent": 0,
+       "parameters": [
+        "AdvExtentionllk",
+        "message",
+        "メッセージ",
+        {
+         "name": "",
+         "altName": "村長",
+         "comment": "おお、よく来た。",
+         "text": "使われない"
+        }
+       ]
+      },
+      {
+       "code": 357,
+       "indent": 0,
+       "parameters": [
+        "AdvExtentionllk",
+        "message",
+        "メッセージ",
+        {
+         "name": "Mika",
+         "text": "Hello there.",
+         "comment": ""
+        }
+       ],
+       "_original": {
+        "parameters": {
+         "3": {
+          "name": "ミカ",
+          "text": "やあ。"
+         }
+        }
+       }
+      },
+      {
+       "code": 357,
+       "indent": 0,
+       "parameters": [
+        "LL_GalgeChoiceWindow",
+        "showChoice",
+        "選択肢を表示",
+        {
+         "messageText": "どこへ行く？",
+         "choices": "[\"{\\\"label\\\":\\\"森\\\",\\\"switchId\\\":\\\"0\\\"}\",\"{\\\"label\\\":\\\"村\\\",\\\"switchId\\\":\\\"0\\\"}\"]",
+         "cancelType": "-1"
+        }
+       ]
+      },
+      {
+       "code": 357,
+       "indent": 0,
+       "parameters": [
+        "LL_GalgeChoiceWindow",
+        "showChoice",
+        "選択肢を表示",
+        {
+         "messageText": "Where?",
+         "choices": "[\"{\\\"label\\\":\\\"Forest\\\",\\\"switchId\\\":\\\"0\\\"}\"]",
+         "cancelType": "-1"
+        }
+       ],
+       "_original": {
+        "parameters": {
+         "3": {
+          "messageText": "どこへ？",
+          "choices": "[\"{\\\"label\\\":\\\"森\\\",\\\"switchId\\\":\\\"0\\\"}\"]"
+         }
+        }
+       }
+      },
+      {
+       "code": 0,
+       "indent": 0,
+       "parameters": []
+      }
+     ],
+     "moveFrequency": 3,
+     "moveRoute": {
+      "list": [
+       {
+        "code": 0,
+        "indent": 0,
+        "parameters": []
+       }
+      ],
+      "repeat": true,
+      "skippable": false,
+      "wait": false
+     },
+     "moveSpeed": 3,
+     "moveType": 0,
+     "priorityType": 1,
+     "stepAnime": false,
+     "through": false,
+     "trigger": 0,
+     "walkAnime": true
+    }
+   ],
+   "x": 3,
+   "y": 2
+  },
+  {
+   "id": 4,
+   "name": "スクリプト",
+   "note": "",
+   "pages": [
+    {
+     "conditions": {
+      "actorId": 1,
+      "actorValid": false,
+      "itemId": 1,
+      "itemValid": false,
+      "selfSwitchCh": "A",
+      "selfSwitchValid": false,
+      "switch1Id": 1,
+      "switch1Valid": false,
+      "switch2Id": 1,
+      "switch2Valid": false,
+      "variableId": 1,
+      "variableValid": false,
+      "variableValue": 0
+     },
+     "directionFix": false,
+     "image": {
+      "characterIndex": 0,
+      "characterName": "",
+      "direction": 2,
+      "pattern": 0,
+      "tileId": 0
+     },
+     "list": [
+      {
+       "code": 101,
+       "indent": 0,
+       "parameters": [
+        "",
+        0,
+        0,
+        2,
+        "ミカ"
+       ]
+      },
+      {
+       "code": 401,
+       "indent": 0,
+       "parameters": [
+        "スクリプトを動かす。"
+       ]
+      },
+      {
+       "code": 355,
+       "indent": 0,
+       "parameters": [
+        "$gameVariables.setValue(5, \"勇者の剣\");"
+       ]
+      },
+      {
+       "code": 355,
+       "indent": 0,
+       "parameters": [
+        "BattleManager._logWindow.push('addText', '会心の一撃！');"
+       ]
+      },
+      {
+       "code": 355,
+       "indent": 0,
+       "parameters": [
+        "BattleManager._logWindow.push('addText', '会心の一撃！');"
+       ]
+      },
+      {
+       "code": 355,
+       "indent": 0,
+       "parameters": [
+        "BattleManager._logWindow.push('addText', 'A critical hit!');"
+       ],
+       "_original": "BattleManager._logWindow.push('addText', '痛恨の一撃！');"
+      },
+      {
+       "code": 355,
+       "indent": 0,
+       "parameters": [
+        "$gameVariables.setValue(6, \"またね(・ω・)ﾉ\");"
+       ]
+      },
+      {
+       "code": 355,
+       "indent": 0,
+       "parameters": [
+        "$gameScreen.OriginalMessage('face', 'こんにちは、旅人さん', 1);"
+       ]
+      },
+      {
+       "code": 355,
+       "indent": 0,
+       "parameters": [
+        "if (BattleManager.canEscape()) {"
+       ]
+      },
+      {
+       "code": 655,
+       "indent": 0,
+       "parameters": [
+        "  $gameMessage.add(\"逃げられそうだ！\");"
+       ]
+      },
+      {
+       "code": 655,
+       "indent": 0,
+       "parameters": [
+        "} else {"
+       ]
+      },
+      {
+       "code": 655,
+       "indent": 0,
+       "parameters": [
+        "  $gameMessage.add(\"\\\\C[2]逃げられない！\\\\C[0]\");"
+       ]
+      },
+      {
+       "code": 655,
+       "indent": 0,
+       "parameters": [
+        "}"
+       ]
+      },
+      {
+       "code": 355,
+       "indent": 0,
+       "parameters": [
+        "Notice.show('宝箱を見つけた');"
+       ]
+      },
+      {
+       "code": 355,
+       "indent": 0,
+       "parameters": [
+        "Notice.show('宝箱を見つけた');"
+       ]
+      },
+      {
+       "code": 355,
+       "indent": 0,
+       "parameters": [
+        "Notice.show('The chest is here');"
+       ],
+       "_original": "Notice.show('宝箱がある');"
+      },
+      {
+       "code": 355,
+       "indent": 0,
+       "parameters": [
+        "Notice.show('またね(・ω・)ﾉ');"
+       ]
+      },
+      {
+       "code": 355,
+       "indent": 0,
+       "parameters": [
+        "Notice.clear();"
+       ]
+      },
+      {
+       "code": 655,
+       "indent": 0,
+       "parameters": [
+        "Notice.show('洞窟に入った');"
+       ]
+      },
+      {
+       "code": 355,
+       "indent": 0,
+       "parameters": [
+        "$gameSystem.disableSave();"
+       ]
+      },
+      {
+       "code": 655,
+       "indent": 0,
+       "parameters": [
+        "Notice.show('ほかの台本');"
+       ]
+      },
+      {
+       "code": 355,
+       "indent": 0,
+       "parameters": [
+        "this.AddCmnt([\"今日も頑張ろう\", \"\\\\C[2]明日\\\\C[0]も\"], \"隊長\");"
+       ]
+      },
+      {
+       "code": 355,
+       "indent": 0,
+       "parameters": [
+        "this.AddMaill(\"M_IcoLetter\",\"mika\",\"ミカ\",\"森からの手紙\",_MTxt,[24],193,true,504,1);"
+       ]
+      },
+      {
+       "code": 355,
+       "indent": 0,
+       "parameters": [
+        "this.OpeSet(\"通信士\",\"任務の内容を説明します。\",\"ope\",180);"
+       ]
+      },
+      {
+       "code": 0,
+       "indent": 0,
+       "parameters": []
+      }
+     ],
+     "moveFrequency": 3,
+     "moveRoute": {
+      "list": [
+       {
+        "code": 0,
+        "indent": 0,
+        "parameters": []
+       }
+      ],
+      "repeat": true,
+      "skippable": false,
+      "wait": false
+     },
+     "moveSpeed": 3,
+     "moveType": 0,
+     "priorityType": 1,
+     "stepAnime": false,
+     "through": false,
+     "trigger": 0,
+     "walkAnime": true
+    }
+   ],
+   "x": 4,
+   "y": 2
+  },
+  {
+   "id": 5,
+   "name": "長いスクリプト",
+   "note": "",
+   "pages": [
+    {
+     "conditions": {
+      "actorId": 1,
+      "actorValid": false,
+      "itemId": 1,
+      "itemValid": false,
+      "selfSwitchCh": "A",
+      "selfSwitchValid": false,
+      "switch1Id": 1,
+      "switch1Valid": false,
+      "switch2Id": 1,
+      "switch2Valid": false,
+      "variableId": 1,
+      "variableValid": false,
+      "variableValue": 0
+     },
+     "directionFix": false,
+     "image": {
+      "characterIndex": 0,
+      "characterName": "",
+      "direction": 2,
+      "pattern": 0,
+      "tileId": 0
+     },
+     "list": [
+      {
+       "code": 355,
+       "indent": 0,
+       "parameters": [
+        "var _MTxt = \"今日は森で薬草を集めて、村の人たちに配ってあげよう。\" + \"\\n\";"
+       ]
+      },
+      {
+       "code": 655,
+       "indent": 0,
+       "parameters": [
+        "_MTxt += \"夕方には戻ってくるつもりだ。\" + \"\\n\";"
+       ]
+      },
+      {
+       "code": 355,
+       "indent": 0,
+       "parameters": [
+        "var _MTxt = \"明日は雨らしい。\" + \"\\n\";"
+       ]
+      },
+      {
+       "code": 655,
+       "indent": 0,
+       "parameters": [
+        "_MTxt += \"傘を持っていこう。\" + \"\\n\";"
+       ]
+      },
+      {
+       "code": 0,
+       "indent": 0,
+       "parameters": []
+      }
+     ],
+     "moveFrequency": 3,
+     "moveRoute": {
+      "list": [
+       {
+        "code": 0,
+        "indent": 0,
+        "parameters": []
+       }
+      ],
+      "repeat": true,
+      "skippable": false,
+      "wait": false
+     },
+     "moveSpeed": 3,
+     "moveType": 0,
+     "priorityType": 1,
+     "stepAnime": false,
+     "through": false,
+     "trigger": 0,
+     "walkAnime": true
+    }
+   ],
+   "x": 5,
+   "y": 2
+  },
+  {
+   "id": 6,
+   "name": "プラグインコマンド",
+   "note": "",
+   "pages": [
+    {
+     "conditions": {
+      "actorId": 1,
+      "actorValid": false,
+      "itemId": 1,
+      "itemValid": false,
+      "selfSwitchCh": "A",
+      "selfSwitchValid": false,
+      "switch1Id": 1,
+      "switch1Valid": false,
+      "switch2Id": 1,
+      "switch2Valid": false,
+      "variableId": 1,
+      "variableValid": false,
+      "variableValue": 0
+     },
+     "directionFix": false,
+     "image": {
+      "characterIndex": 0,
+      "characterName": "",
+      "direction": 2,
+      "pattern": 0,
+      "tileId": 0
+     },
+     "list": [
+      {
+       "code": 101,
+       "indent": 0,
+       "parameters": [
+        "",
+        0,
+        0,
+        2,
+        "ミカ"
+       ]
+      },
+      {
+       "code": 401,
+       "indent": 0,
+       "parameters": [
+        "プラグインコマンドを試す。"
+       ]
+      },
+      {
+       "code": 356,
+       "indent": 0,
+       "parameters": [
+        "D_TEXT 宝箱を開けた 24"
+       ]
+      },
+      {
+       "code": 356,
+       "indent": 0,
+       "parameters": [
+        "D_TEXT 宝箱を開けた 24"
+       ]
+      },
+      {
+       "code": 356,
+       "indent": 0,
+       "parameters": [
+        "ShowInfo \\C[2]鍵\\C[0]を手に入れた"
+       ]
+      },
+      {
+       "code": 356,
+       "indent": 0,
+       "parameters": [
+        "PushGab 何か聞こえる…"
+       ]
+      },
+      {
+       "code": 356,
+       "indent": 0,
+       "parameters": [
+        "addLog 「鍵」を拾った。"
+       ]
+      },
+      {
+       "code": 356,
+       "indent": 0,
+       "parameters": [
+        "DW_SET 1 現在地：森"
+       ]
+      },
+      {
+       "code": 356,
+       "indent": 0,
+       "parameters": [
+        "CommonPopup add text:共鳴度+3 count:60"
+       ]
+      },
+      {
+       "code": 356,
+       "indent": 0,
+       "parameters": [
+        "AddCustomChoice 1 森へ行く 0"
+       ]
+      },
+      {
+       "code": 356,
+       "indent": 0,
+       "parameters": [
+        "PushGab \\ow[1]\\c[2]ミカ"
+       ]
+      },
+      {
+       "code": 356,
+       "indent": 0,
+       "parameters": [
+        "Tachie showName ミカ"
+       ]
+      },
+      {
+       "code": 356,
+       "indent": 0,
+       "parameters": [
+        "namePop 1 村長"
+       ]
+      },
+      {
+       "code": 356,
+       "indent": 0,
+       "parameters": [
+        "LL_InfoPopupWIndowMV showWindow 宝箱を見つけた 3"
+       ]
+      },
+      {
+       "code": 356,
+       "indent": 0,
+       "parameters": [
+        "OriginMenuStatus SetParam param1 勇者"
+       ]
+      },
+      {
+       "code": 356,
+       "indent": 0,
+       "parameters": [
+        "MapCaption show 森の入口"
+       ]
+      },
+      {
+       "code": 356,
+       "indent": 0,
+       "parameters": [
+        "ShowInfo 内部メモ"
+       ]
+      },
+      {
+       "code": 356,
+       "indent": 0,
+       "parameters": [
+        "D_TEXT The chest opened 24"
+       ],
+       "_original": "D_TEXT 宝箱が開いた 24"
+      },
+      {
+       "code": 356,
+       "indent": 0,
+       "parameters": [
+        "D_TEXT またね(・ω・)ﾉ 24"
+       ]
+      },
+      {
+       "code": 0,
+       "indent": 0,
+       "parameters": []
+      }
+     ],
+     "moveFrequency": 3,
+     "moveRoute": {
+      "list": [
+       {
+        "code": 0,
+        "indent": 0,
+        "parameters": []
+       }
+      ],
+      "repeat": true,
+      "skippable": false,
+      "wait": false
+     },
+     "moveSpeed": 3,
+     "moveType": 0,
+     "priorityType": 1,
+     "stepAnime": false,
+     "through": false,
+     "trigger": 0,
+     "walkAnime": true
+    }
+   ],
+   "x": 6,
+   "y": 2
+  },
+  {
+   "id": 7,
+   "name": "選択肢ウィンドウ",
+   "note": "",
+   "pages": [
+    {
+     "conditions": {
+      "actorId": 1,
+      "actorValid": false,
+      "itemId": 1,
+      "itemValid": false,
+      "selfSwitchCh": "A",
+      "selfSwitchValid": false,
+      "switch1Id": 1,
+      "switch1Valid": false,
+      "switch2Id": 1,
+      "switch2Valid": false,
+      "variableId": 1,
+      "variableValid": false,
+      "variableValue": 0
+     },
+     "directionFix": false,
+     "image": {
+      "characterIndex": 0,
+      "characterName": "",
+      "direction": 2,
+      "pattern": 0,
+      "tileId": 0
+     },
+     "list": [
+      {
+       "code": 356,
+       "indent": 0,
+       "parameters": [
+        "LL_GalgeChoiceWindowMV setMessageText どこへ行く？"
+       ]
+      },
+      {
+       "code": 356,
+       "indent": 0,
+       "parameters": [
+        "LL_GalgeChoiceWindowMV setChoices 森,村"
+       ]
+      },
+      {
+       "code": 356,
+       "indent": 0,
+       "parameters": [
+        "LL_GalgeChoiceWindowMV showChoice"
+       ]
+      },
+      {
+       "code": 356,
+       "indent": 0,
+       "parameters": [
+        "LL_GalgeChoiceWindowMV setMessageText Where to?"
+       ],
+       "_original": "LL_GalgeChoiceWindowMV setMessageText どこへ？"
+      },
+      {
+       "code": 0,
+       "indent": 0,
+       "parameters": []
+      }
+     ],
+     "moveFrequency": 3,
+     "moveRoute": {
+      "list": [
+       {
+        "code": 0,
+        "indent": 0,
+        "parameters": []
+       }
+      ],
+      "repeat": true,
+      "skippable": false,
+      "wait": false
+     },
+     "moveSpeed": 3,
+     "moveType": 0,
+     "priorityType": 1,
+     "stepAnime": false,
+     "through": false,
+     "trigger": 0,
+     "walkAnime": true
+    }
+   ],
+   "x": 7,
+   "y": 2
+  },
+  {
+   "id": 8,
+   "name": "ピクチャ",
+   "note": "",
+   "pages": [
+    {
+     "conditions": {
+      "actorId": 1,
+      "actorValid": false,
+      "itemId": 1,
+      "itemValid": false,
+      "selfSwitchCh": "A",
+      "selfSwitchValid": false,
+      "switch1Id": 1,
+      "switch1Valid": false,
+      "switch2Id": 1,
+      "switch2Valid": false,
+      "variableId": 1,
+      "variableValid": false,
+      "variableValue": 0
+     },
+     "directionFix": false,
+     "image": {
+      "characterIndex": 0,
+      "characterName": "",
+      "direction": 2,
+      "pattern": 0,
+      "tileId": 0
+     },
+     "list": [
+      {
+       "code": 101,
+       "indent": 0,
+       "parameters": [
+        "",
+        0,
+        0,
+        2,
+        "ミカ"
+       ]
+      },
+      {
+       "code": 401,
+       "indent": 0,
+       "parameters": [
+        "ピクチャを表示する。"
+       ]
+      },
+      {
+       "code": 357,
+       "indent": 0,
+       "parameters": [
+        "MessagePicture",
+        "show",
+        "メッセージピクチャ",
+        {
+         "message": "宝箱を開けた！"
+        }
+       ]
+      },
+      {
+       "code": 657,
+       "indent": 0,
+       "parameters": [
+        "メッセージ = 宝箱を開けた！"
+       ]
+      },
+      {
+       "code": 657,
+       "indent": 0,
+       "parameters": [
+        "メッセージ = 宝箱を開けた！"
+       ]
+      },
+      {
+       "code": 657,
+       "indent": 0,
+       "parameters": [
+        "メッセージ = \\C[2]ミカ\\C[0]の日記"
+       ]
+      },
+      {
+       "code": 657,
+       "indent": 0,
+       "parameters": [
+        "ファイル名 = 宝箱_01"
+       ]
+      },
+      {
+       "code": 657,
+       "indent": 0,
+       "parameters": [
+        "ページ番号 = 1"
+       ]
+      },
+      {
+       "code": 657,
+       "indent": 0,
+       "parameters": [
+        "メッセージ = Hello"
+       ],
+       "_original": "メッセージ = こんにちは"
+      },
+      {
+       "code": 657,
+       "indent": 0,
+       "parameters": [
+        "メッセージ = またね(・ω・)ﾉ"
+       ]
+      },
+      {
+       "code": 0,
+       "indent": 0,
+       "parameters": []
+      }
+     ],
+     "moveFrequency": 3,
+     "moveRoute": {
+      "list": [
+       {
+        "code": 0,
+        "indent": 0,
+        "parameters": []
+       }
+      ],
+      "repeat": true,
+      "skippable": false,
+      "wait": false
+     },
+     "moveSpeed": 3,
+     "moveType": 0,
+     "priorityType": 1,
+     "stepAnime": false,
+     "through": false,
+     "trigger": 0,
+     "walkAnime": true
+    }
+   ],
+   "x": 8,
+   "y": 2
+  },
+  {
+   "id": 9,
+   "name": "コメント",
+   "note": "",
+   "pages": [
+    {
+     "conditions": {
+      "actorId": 1,
+      "actorValid": false,
+      "itemId": 1,
+      "itemValid": false,
+      "selfSwitchCh": "A",
+      "selfSwitchValid": false,
+      "switch1Id": 1,
+      "switch1Valid": false,
+      "switch2Id": 1,
+      "switch2Valid": false,
+      "variableId": 1,
+      "variableValid": false,
+      "variableValue": 0
+     },
+     "directionFix": false,
+     "image": {
+      "characterIndex": 0,
+      "characterName": "",
+      "direction": 2,
+      "pattern": 0,
+      "tileId": 0
+     },
+     "list": [
+      {
+       "code": 101,
+       "indent": 0,
+       "parameters": [
+        "",
+        0,
+        0,
+        2,
+        "ミカ"
+       ]
+      },
+      {
+       "code": 401,
+       "indent": 0,
+       "parameters": [
+        "コメントを読む。"
+       ]
+      },
+      {
+       "code": 108,
+       "indent": 0,
+       "parameters": [
+        "info:宝箱の中身"
+       ]
+      },
+      {
+       "code": 108,
+       "indent": 0,
+       "parameters": [
+        "info:宝箱の中身"
+       ]
+      },
+      {
+       "code": 108,
+       "indent": 0,
+       "parameters": [
+        "<ActiveMessage:近づくと\\C[2]話す\\C[0]>"
+       ]
+      },
+      {
+       "code": 108,
+       "indent": 0,
+       "parameters": [
+        "event_text : 古い看板"
+       ]
+      },
+      {
+       "code": 108,
+       "indent": 0,
+       "parameters": [
+        "<Menu Name: 旅の記録>"
+       ]
+      },
+      {
+       "code": 108,
+       "indent": 0,
+       "parameters": [
+        "text_indicator : 世界地図の端"
+       ]
+      },
+      {
+       "code": 108,
+       "indent": 0,
+       "parameters": [
+        "NW名前指定 村長"
+       ]
+      },
+      {
+       "code": 108,
+       "indent": 0,
+       "parameters": [
+        "<namePop: 村長>"
+       ]
+      },
+      {
+       "code": 108,
+       "indent": 0,
+       "parameters": [
+        "<Label:古い井戸>"
+       ]
+      },
+      {
+       "code": 108,
+       "indent": 0,
+       "parameters": [
+        "info:内部メモ"
+       ]
+      },
+      {
+       "code": 108,
+       "indent": 0,
+       "parameters": [
+        "info:Chest contents"
+       ],
+       "_original": "info:宝箱の中身"
+      },
+      {
+       "code": 108,
+       "indent": 0,
+       "parameters": [
+        "info:またね(・ω・)ﾉ"
+       ]
+      },
+      {
+       "code": 102,
+       "indent": 0,
+       "parameters": [
+        [
+         "森",
+         "村",
+         "帰る"
+        ],
+        -1,
+        0,
+        2,
+        0
+       ]
+      },
+      {
+       "code": 402,
+       "indent": 0,
+       "parameters": [
+        0,
+        "森"
+       ]
+      },
+      {
+       "code": 108,
+       "indent": 1,
+       "parameters": [
+        "選択肢ヘルプ"
+       ]
+      },
+      {
+       "code": 408,
+       "indent": 1,
+       "parameters": [
+        "魔法の杖を探しに森へ向かいます。"
+       ]
+      },
+      {
+       "code": 0,
+       "indent": 1,
+       "parameters": []
+      },
+      {
+       "code": 402,
+       "indent": 0,
+       "parameters": [
+        1,
+        "村"
+       ]
+      },
+      {
+       "code": 108,
+       "indent": 1,
+       "parameters": [
+        "選択肢ヘルプ"
+       ]
+      },
+      {
+       "code": 408,
+       "indent": 1,
+       "parameters": [
+        "村に残って準備をします。"
+       ]
+      },
+      {
+       "code": 0,
+       "indent": 1,
+       "parameters": []
+      },
+      {
+       "code": 402,
+       "indent": 0,
+       "parameters": [
+        2,
+        "帰る"
+       ]
+      },
+      {
+       "code": 108,
+       "indent": 1,
+       "parameters": [
+        "選択肢ヘルプ"
+       ]
+      },
+      {
+       "code": 408,
+       "indent": 1,
+       "parameters": [
+        "Head back home."
+       ],
+       "_original": "家に帰ります。"
+      },
+      {
+       "code": 0,
+       "indent": 1,
+       "parameters": []
+      },
+      {
+       "code": 404,
+       "indent": 0,
+       "parameters": []
+      },
+      {
+       "code": 0,
+       "indent": 0,
+       "parameters": []
+      }
+     ],
+     "moveFrequency": 3,
+     "moveRoute": {
+      "list": [
+       {
+        "code": 0,
+        "indent": 0,
+        "parameters": []
+       }
+      ],
+      "repeat": true,
+      "skippable": false,
+      "wait": false
+     },
+     "moveSpeed": 3,
+     "moveType": 0,
+     "priorityType": 1,
+     "stepAnime": false,
+     "through": false,
+     "trigger": 0,
+     "walkAnime": true
+    }
+   ],
+   "x": 9,
+   "y": 2
+  }
+ ]
+}

@@ -1,0 +1,4942 @@
+{
+ "advanced": {
+  "Map010.json": {
+   "requests": [
+    {
+     "text": [
+      "森の奥の祠",
+      "\\\\C[2]ミカ\\\\C[0]の部屋",
+      "森の奥の祠",
+      "またね(・ω・)ﾉ",
+      "${$gameActors.actor(1).name()}の宝物"
+     ],
+     "args": [
+      {
+       "ctx": "events.code122_brief"
+      }
+     ],
+     "places": [
+      "/events/1/pages/0/list/2",
+      "/events/1/pages/0/list/3",
+      "/events/1/pages/0/list/4",
+      "/events/1/pages/0/list/6",
+      "/events/1/pages/0/list/7"
+     ]
+    },
+    {
+     "text": [
+      "宝箱を開けた！",
+      "\\C[2]ミカ\\C[0]の日記",
+      "宝箱を開けた！",
+      "またね(・ω・)ﾉ",
+      "ログに残す",
+      "火の玉",
+      "ファイア",
+      "回想",
+      "ギャラリーを開く",
+      "近くで声がする",
+      "薬草を十個集める。 村長に届ける。",
+      "森の入口"
+     ],
+     "args": [
+      []
+     ],
+     "places": [
+      "/events/2/pages/0/list/2",
+      "/events/2/pages/0/list/3",
+      "/events/2/pages/0/list/4",
+      "/events/2/pages/0/list/6",
+      "/events/2/pages/0/list/7",
+      "/events/2/pages/0/list/8",
+      "/events/2/pages/0/list/8",
+      "/events/2/pages/0/list/9",
+      "/events/2/pages/0/list/9",
+      "/events/2/pages/0/list/11",
+      "/events/2/pages/0/list/12",
+      "/events/2/pages/0/list/13"
+     ]
+    },
+    {
+     "text": "ミカ",
+     "args": [
+      {
+       "ctx": "names.speaker"
+      },
+      false
+     ],
+     "places": [
+      null
+     ]
+    },
+    {
+     "text": "村長",
+     "args": [
+      {
+       "ctx": "names.speaker"
+      },
+      false
+     ],
+     "places": [
+      null
+     ]
+    },
+    {
+     "text": "Mika",
+     "args": [
+      {
+       "ctx": "names.speaker"
+      },
+      false
+     ],
+     "places": [
+      null
+     ]
+    },
+    {
+     "text": "どこへ行く？",
+     "args": [
+      ""
+     ],
+     "places": [
+      "/events/3/pages/0/list/3"
+     ]
+    },
+    {
+     "text": [
+      "森",
+      "村"
+     ],
+     "args": [
+      {
+       "instructions": [
+        {
+         "ctx": "events.choice"
+        }
+       ],
+       "source_items": [
+        "どこへ行く？"
+       ]
+      },
+      true
+     ],
+     "places": [
+      "/events/3/pages/0/list/3",
+      "/events/3/pages/0/list/3"
+     ]
+    },
+    {
+     "text": "Where?",
+     "args": [
+      ""
+     ],
+     "places": [
+      "/events/3/pages/0/list/4"
+     ]
+    },
+    {
+     "text": [
+      "Forest"
+     ],
+     "args": [
+      {
+       "instructions": [
+        {
+         "ctx": "events.choice"
+        }
+       ],
+       "source_items": [
+        "Where?"
+       ]
+      },
+      true
+     ],
+     "places": [
+      "/events/3/pages/0/list/4"
+     ]
+    },
+    {
+     "text": [
+      "こんにちは、\\C[2]旅人\\C[0]さん。 今日はいい天気ですね。",
+      "おお、よく来た。",
+      "Hello there."
+     ],
+     "args": [
+      []
+     ],
+     "places": [
+      "/events/3/pages/0/list/0",
+      "/events/3/pages/0/list/1",
+      "/events/3/pages/0/list/2"
+     ]
+    },
+    {
+     "text": "Tested 2",
+     "args": [
+      {
+       "ctx": "names.speaker"
+      },
+      false
+     ],
+     "places": [
+      null
+     ]
+    },
+    {
+     "text": "Tested 4 Mika",
+     "args": [
+      {
+       "ctx": "names.speaker"
+      },
+      false
+     ],
+     "places": [
+      null
+     ]
+    },
+    {
+     "text": "隊長",
+     "args": [
+      {
+       "ctx": "names.speaker"
+      },
+      false
+     ],
+     "places": [
+      null
+     ]
+    },
+    {
+     "text": "通信士",
+     "args": [
+      {
+       "ctx": "names.speaker"
+      },
+      false
+     ],
+     "places": [
+      null
+     ]
+    },
+    {
+     "text": [
+      "勇者の剣",
+      "会心の一撃！",
+      "会心の一撃！",
+      "またね(・ω・)ﾉ",
+      "こんにちは、旅人さん",
+      "逃げられそうだ！",
+      "\\\\C[2]逃げられない！\\\\C[0]",
+      "宝箱を見つけた",
+      "宝箱を見つけた",
+      "またね(・ω・)ﾉ",
+      "洞窟に入った",
+      "[Tested 2]: 今日も頑張ろう",
+      "[Tested 2]: \\\\C[2]明日\\\\C[0]も",
+      "ミカ",
+      "森からの手紙",
+      "[Tested 3]: 任務の内容を説明します。"
+     ],
+     "args": [
+      {
+       "instructions": [
+        "These comments are always about Romasha or her squad."
+       ],
+       "source_items": []
+      }
+     ],
+     "places": [
+      "/events/4/pages/0/list/2",
+      "/events/4/pages/0/list/3",
+      "/events/4/pages/0/list/4",
+      "/events/4/pages/0/list/6",
+      "/events/4/pages/0/list/7",
+      "/events/4/pages/0/list/8",
+      "/events/4/pages/0/list/8",
+      "/events/4/pages/0/list/13",
+      "/events/4/pages/0/list/14",
+      "/events/4/pages/0/list/16",
+      "/events/4/pages/0/list/18",
+      "/events/4/pages/0/list/21",
+      "/events/4/pages/0/list/21",
+      "/events/4/pages/0/list/22",
+      "/events/4/pages/0/list/22",
+      "/events/4/pages/0/list/23"
+     ]
+    },
+    {
+     "text": [
+      "今日は森で薬草を集めて、村の人たちに配ってあげよう。",
+      "夕方には戻ってくるつもりだ。",
+      "明日は雨らしい。",
+      "傘を持っていこう。"
+     ],
+     "args": [
+      []
+     ],
+     "places": [
+      "/events/5/pages/0/list/0",
+      "/events/5/pages/0/list/0",
+      "/events/5/pages/0/list/2",
+      "/events/5/pages/0/list/2"
+     ]
+    },
+    {
+     "text": "ミカ",
+     "args": [
+      {
+       "ctx": "names.npc"
+      }
+     ],
+     "places": [
+      "/events/6/pages/0/list/11"
+     ]
+    },
+    {
+     "text": "村長",
+     "args": [
+      {
+       "ctx": "events.generic"
+      }
+     ],
+     "places": [
+      "/events/6/pages/0/list/12"
+     ]
+    },
+    {
+     "text": "勇者",
+     "args": [
+      {
+       "ctx": "events.generic"
+      }
+     ],
+     "places": [
+      "/events/6/pages/0/list/14"
+     ]
+    },
+    {
+     "text": [
+      "宝箱を開けた",
+      "宝箱を開けた",
+      "\\C[2]鍵\\C[0]を手に入れた",
+      "何か聞こえる…",
+      "「鍵」を拾った。",
+      "現在地：森",
+      "共鳴度+3",
+      "森へ行く",
+      "宝箱を見つけた",
+      "森の入口",
+      "またね(・ω・)ﾉ"
+     ],
+     "args": [
+      []
+     ],
+     "places": [
+      "/events/6/pages/0/list/2",
+      "/events/6/pages/0/list/3",
+      "/events/6/pages/0/list/4",
+      "/events/6/pages/0/list/5",
+      "/events/6/pages/0/list/6",
+      "/events/6/pages/0/list/7",
+      "/events/6/pages/0/list/8",
+      "/events/6/pages/0/list/9",
+      "/events/6/pages/0/list/13",
+      "/events/6/pages/0/list/15",
+      "/events/6/pages/0/list/18"
+     ]
+    },
+    {
+     "text": "どこへ行く？",
+     "args": [
+      ""
+     ],
+     "places": [
+      "/events/7/pages/0/list/0"
+     ]
+    },
+    {
+     "text": [
+      "森",
+      "村"
+     ],
+     "args": [
+      {
+       "instructions": [
+        {
+         "ctx": "events.choice"
+        }
+       ],
+       "source_items": [
+        "どこへ行く？"
+       ]
+      },
+      true
+     ],
+     "places": [
+      "/events/7/pages/0/list/1",
+      "/events/7/pages/0/list/1"
+     ]
+    },
+    {
+     "text": [
+      "宝箱を開けた！",
+      "宝箱を開けた！",
+      "\\C[2]ミカ\\C[0]の日記",
+      "またね(・ω・)ﾉ"
+     ],
+     "args": [
+      []
+     ],
+     "places": [
+      "/events/8/pages/0/list/3",
+      "/events/8/pages/0/list/4",
+      "/events/8/pages/0/list/5",
+      "/events/8/pages/0/list/9"
+     ]
+    },
+    {
+     "text": [
+      "宝箱の中身",
+      "宝箱の中身",
+      "近づくと\\C[2]話す\\C[0]>",
+      "古い看板",
+      "旅の記録",
+      "世界地図の端",
+      "村長",
+      "村長",
+      "古い井戸",
+      "またね(・ω・)ﾉ"
+     ],
+     "args": [
+      {
+       "ctx": "events.label_108"
+      }
+     ],
+     "places": [
+      "/events/9/pages/0/list/2",
+      "/events/9/pages/0/list/3",
+      "/events/9/pages/0/list/4",
+      "/events/9/pages/0/list/5",
+      "/events/9/pages/0/list/6",
+      "/events/9/pages/0/list/7",
+      "/events/9/pages/0/list/8",
+      "/events/9/pages/0/list/9",
+      "/events/9/pages/0/list/10",
+      "/events/9/pages/0/list/13"
+     ]
+    }
+   ],
+   "written": [
+    [
+     "/events/1/pages/0/list/2/parameters/4",
+     "`Tested 5`"
+    ],
+    [
+     "/events/1/pages/0/list/2/_original",
+     "森の奥の祠"
+    ],
+    [
+     "/events/1/pages/0/list/3/parameters/4",
+     "`Tested 17 \\\\C[2] \\\\C[0]`"
+    ],
+    [
+     "/events/1/pages/0/list/3/_original",
+     "\\\\C[2]ミカ\\\\C[0]の部屋"
+    ],
+    [
+     "/events/1/pages/0/list/4/parameters/4",
+     "`Tested 5`"
+    ],
+    [
+     "/events/1/pages/0/list/4/_original",
+     "森の奥の祠"
+    ],
+    [
+     "/events/1/pages/0/list/6/parameters/4",
+     "`See you (・ω・)ﾉ`"
+    ],
+    [
+     "/events/1/pages/0/list/6/_original",
+     "またね(・ω・)ﾉ"
+    ],
+    [
+     "/events/1/pages/0/list/7/parameters/4",
+     "`Tested 33 ${$gameActors.actor(1).name()}`"
+    ],
+    [
+     "/events/1/pages/0/list/7/_original",
+     "${$gameActors.actor(1).name()}の宝物"
+    ],
+    [
+     "/events/2/pages/0/list/2/parameters/3/text",
+     "Tested 7 ！"
+    ],
+    [
+     "/events/2/pages/0/list/2/_original",
+     {
+      "parameters": {
+       "3": {
+        "text": "宝箱を開けた！"
+       }
+      }
+     }
+    ],
+    [
+     "/events/2/pages/0/list/3/parameters/3/text",
+     "Tested 15 \\C[2] \\C[0]"
+    ],
+    [
+     "/events/2/pages/0/list/3/_original",
+     {
+      "parameters": {
+       "3": {
+        "text": "\\C[2]ミカ\\C[0]の日記"
+       }
+      }
+     }
+    ],
+    [
+     "/events/2/pages/0/list/4/parameters/3/text",
+     "Tested 7 ！"
+    ],
+    [
+     "/events/2/pages/0/list/4/_original",
+     {
+      "parameters": {
+       "3": {
+        "text": "宝箱を開けた！"
+       }
+      }
+     }
+    ],
+    [
+     "/events/2/pages/0/list/6/parameters/3/message",
+     "See you (・ω・)ﾉ"
+    ],
+    [
+     "/events/2/pages/0/list/6/_original",
+     {
+      "parameters": {
+       "3": {
+        "message": "またね(・ω・)ﾉ"
+       }
+      }
+     }
+    ],
+    [
+     "/events/2/pages/0/list/7/parameters/3/text",
+     "\\ac Tested 5"
+    ],
+    [
+     "/events/2/pages/0/list/7/_original",
+     {
+      "parameters": {
+       "3": {
+        "text": "\\acログに残す"
+       }
+      }
+     }
+    ],
+    [
+     "/events/2/pages/0/list/8/parameters/3/Text",
+     "Tested 3"
+    ],
+    [
+     "/events/2/pages/0/list/8/parameters/3/SkillByName",
+     "Tested 4"
+    ],
+    [
+     "/events/2/pages/0/list/8/_original",
+     {
+      "parameters": {
+       "3": {
+        "Text": "火の玉",
+        "SkillByName": "ファイア"
+       }
+      }
+     }
+    ],
+    [
+     "/events/2/pages/0/list/9/parameters/2",
+     "Tested 8 ー"
+    ],
+    [
+     "/events/2/pages/0/list/9/parameters/3/label",
+     "Tested 2"
+    ],
+    [
+     "/events/2/pages/0/list/9/_original",
+     {
+      "parameters": {
+       "2": "ギャラリーを開く",
+       "3": {
+        "label": "回想"
+       }
+      }
+     }
+    ],
+    [
+     "/events/2/pages/0/list/11/parameters/3/Text:json",
+     "\"\\\\{\\\\{Tested 7\""
+    ],
+    [
+     "/events/2/pages/0/list/11/_original",
+     {
+      "parameters": {
+       "3": {
+        "Text:json": "\"\\\\{\\\\{近くで声がする\""
+       }
+      }
+     }
+    ],
+    [
+     "/events/2/pages/0/list/12/parameters/3/DetailNote",
+     "Tested 17 。 。"
+    ],
+    [
+     "/events/2/pages/0/list/12/_original",
+     {
+      "parameters": {
+       "3": {
+        "DetailNote": "薬草を十個集める。\n村長に届ける。"
+       }
+      }
+     }
+    ],
+    [
+     "/events/2/pages/0/list/13/parameters/3/caption",
+     "Tested 4"
+    ],
+    [
+     "/events/2/pages/0/list/13/_original",
+     {
+      "parameters": {
+       "3": {
+        "caption": "森の入口"
+       }
+      }
+     }
+    ],
+    [
+     "/events/3/pages/0/list/0/parameters/3/name",
+     "Tested 8 Tested 2"
+    ],
+    [
+     "/events/3/pages/0/list/0/parameters/3/text",
+     "Tested 33 、\\C[2] \\C[0] 。 。"
+    ],
+    [
+     "/events/3/pages/0/list/0/_original",
+     {
+      "parameters": {
+       "3": {
+        "name": "ミカ",
+        "text": "こんにちは、\\C[2]旅人\\C[0]さん。\n今日はいい天気ですね。"
+       }
+      }
+     }
+    ],
+    [
+     "/events/3/pages/0/list/1/parameters/3/altName",
+     "Tested 8 Tested 2"
+    ],
+    [
+     "/events/3/pages/0/list/1/parameters/3/comment",
+     "Tested 8 、 。"
+    ],
+    [
+     "/events/3/pages/0/list/1/_original",
+     {
+      "parameters": {
+       "3": {
+        "altName": "村長",
+        "comment": "おお、よく来た。"
+       }
+      }
+     }
+    ],
+    [
+     "/events/3/pages/0/list/2/parameters/3/name",
+     "Tested 13 Tested"
+    ],
+    [
+     "/events/3/pages/0/list/2/parameters/3/text",
+     "Tested 12 Hello there."
+    ],
+    [
+     "/events/3/pages/0/list/3/parameters/3/messageText",
+     "Tested 6 ？"
+    ],
+    [
+     "/events/3/pages/0/list/3/parameters/3/choices",
+     "[\"{\\\"label\\\":\\\"Tested 1\\\",\\\"switchId\\\":\\\"0\\\"}\",\"{\\\"label\\\":\\\"Tested 1\\\",\\\"switchId\\\":\\\"0\\\"}\"]"
+    ],
+    [
+     "/events/3/pages/0/list/3/_original",
+     {
+      "parameters": {
+       "3": {
+        "messageText": "どこへ行く？",
+        "choices": "[\"{\\\"label\\\":\\\"森\\\",\\\"switchId\\\":\\\"0\\\"}\",\"{\\\"label\\\":\\\"村\\\",\\\"switchId\\\":\\\"0\\\"}\"]"
+       }
+      }
+     }
+    ],
+    [
+     "/events/3/pages/0/list/4/parameters/3/messageText",
+     "Tested 6 Where?"
+    ],
+    [
+     "/events/3/pages/0/list/4/parameters/3/choices",
+     "[\"{\\\"label\\\":\\\"Tested 6 Forest\\\",\\\"switchId\\\":\\\"0\\\"}\"]"
+    ],
+    [
+     "/events/4/pages/0/list/2/parameters/0",
+     "$gameVariables.setValue(5, \"Tested 4\");"
+    ],
+    [
+     "/events/4/pages/0/list/2/_original",
+     "$gameVariables.setValue(5, \"勇者の剣\");"
+    ],
+    [
+     "/events/4/pages/0/list/3/parameters/0",
+     "BattleManager._logWindow.push('addText', 'Tested 6 ！');"
+    ],
+    [
+     "/events/4/pages/0/list/3/_original",
+     "BattleManager._logWindow.push('addText', '会心の一撃！');"
+    ],
+    [
+     "/events/4/pages/0/list/4/parameters/0",
+     "BattleManager._logWindow.push('addText', 'Tested 6 ！');"
+    ],
+    [
+     "/events/4/pages/0/list/4/_original",
+     "BattleManager._logWindow.push('addText', '会心の一撃！');"
+    ],
+    [
+     "/events/4/pages/0/list/6/parameters/0",
+     "$gameVariables.setValue(6, \"See you (・ω・)ﾉ\");"
+    ],
+    [
+     "/events/4/pages/0/list/6/_original",
+     "$gameVariables.setValue(6, \"またね(・ω・)ﾉ\");"
+    ],
+    [
+     "/events/4/pages/0/list/7/parameters/0",
+     "$gameScreen.OriginalMessage('face', 'Tested 10 、', 1);"
+    ],
+    [
+     "/events/4/pages/0/list/7/_original",
+     "$gameScreen.OriginalMessage('face', 'こんにちは、旅人さん', 1);"
+    ],
+    [
+     "/events/4/pages/0/list/9/parameters/0",
+     "  $gameMessage.add(\"Tested 8 ！\");"
+    ],
+    [
+     "/events/4/pages/0/list/9/_original",
+     "  $gameMessage.add(\"逃げられそうだ！\");"
+    ],
+    [
+     "/events/4/pages/0/list/11/parameters/0",
+     "  $gameMessage.add(\"Tested 19 \\\\C[2] ！\\\\C[0]\");"
+    ],
+    [
+     "/events/4/pages/0/list/11/_original",
+     "  $gameMessage.add(\"\\\\C[2]逃げられない！\\\\C[0]\");"
+    ],
+    [
+     "/events/4/pages/0/list/13/parameters/0",
+     "Notice.show('Tested 7');"
+    ],
+    [
+     "/events/4/pages/0/list/13/_original",
+     "Notice.show('宝箱を見つけた');"
+    ],
+    [
+     "/events/4/pages/0/list/14/parameters/0",
+     "Notice.show('Tested 7');"
+    ],
+    [
+     "/events/4/pages/0/list/14/_original",
+     "Notice.show('宝箱を見つけた');"
+    ],
+    [
+     "/events/4/pages/0/list/16/parameters/0",
+     "Notice.show('See you (・ω・)ﾉ');"
+    ],
+    [
+     "/events/4/pages/0/list/16/_original",
+     "Notice.show('またね(・ω・)ﾉ');"
+    ],
+    [
+     "/events/4/pages/0/list/18/parameters/0",
+     "Notice.show('Tested 6');"
+    ],
+    [
+     "/events/4/pages/0/list/18/_original",
+     "Notice.show('洞窟に入った');"
+    ],
+    [
+     "/events/4/pages/0/list/21/parameters/0",
+     "this.AddCmnt([\"Tested 19\", \"Tested 27 \\\\C[2] \\\\C[0]\"], \"Tested 2\");"
+    ],
+    [
+     "/events/4/pages/0/list/21/_original",
+     "this.AddCmnt([\"今日も頑張ろう\", \"\\\\C[2]明日\\\\C[0]も\"], \"隊長\");"
+    ],
+    [
+     "/events/4/pages/0/list/22/parameters/0",
+     "this.AddMaill(\"M_IcoLetter\",\"mika\",\"Tested 2\",\"Tested 6\",_MTxt,[24],193,true,504,1);"
+    ],
+    [
+     "/events/4/pages/0/list/22/_original",
+     "this.AddMaill(\"M_IcoLetter\",\"mika\",\"ミカ\",\"森からの手紙\",_MTxt,[24],193,true,504,1);"
+    ],
+    [
+     "/events/4/pages/0/list/23/parameters/0",
+     "this.OpeSet(\"Tested 3\",\"Tested 24 。\",\"ope\",180);"
+    ],
+    [
+     "/events/4/pages/0/list/23/_original",
+     "this.OpeSet(\"通信士\",\"任務の内容を説明します。\",\"ope\",180);"
+    ],
+    [
+     "/events/5/pages/0/list",
+     [
+      {
+       "code": 355,
+       "indent": 0,
+       "parameters": [
+        "var _MTxt = \"Today I will gather medicinal herbs in the forest and hand\" + \"\\n\";"
+       ],
+       "_original": "var _MTxt = \"今日は森で薬草を集めて、村の人たちに配ってあげよう。\" + \"\\n\";"
+      },
+      {
+       "code": 655,
+       "indent": 0,
+       "parameters": [
+        "_MTxt += \"them out to everyone in the village, one by one, so that\" + \"\\n\";"
+       ],
+       "_original": "_MTxt += \"夕方には戻ってくるつもりだ。\" + \"\\n\";"
+      },
+      {
+       "code": 655,
+       "indent": 0,
+       "parameters": [
+        "   _MTxt += \"nobody has to go without medicine this winter. Tested 14 。\" + \"\\n\";"
+       ]
+      },
+      {
+       "code": 355,
+       "indent": 0,
+       "parameters": [
+        "var _MTxt = \"Tested 8 。 Tested 9 。\" + \"\\n\";"
+       ],
+       "_original": "var _MTxt = \"明日は雨らしい。\" + \"\\n\";"
+      },
+      {
+       "code": 655,
+       "indent": 0,
+       "parameters": [
+        "_MTxt += \"\" + \"\\n\";"
+       ],
+       "_original": "_MTxt += \"傘を持っていこう。\" + \"\\n\";"
+      },
+      {
+       "code": 0,
+       "indent": 0,
+       "parameters": []
+      }
+     ]
+    ],
+    [
+     "/events/6/pages/0/list/2/parameters/0",
+     "D_TEXT Tested_6 24"
+    ],
+    [
+     "/events/6/pages/0/list/2/_original",
+     "D_TEXT 宝箱を開けた 24"
+    ],
+    [
+     "/events/6/pages/0/list/3/parameters/0",
+     "D_TEXT Tested_6 24"
+    ],
+    [
+     "/events/6/pages/0/list/3/_original",
+     "D_TEXT 宝箱を開けた 24"
+    ],
+    [
+     "/events/6/pages/0/list/4/parameters/0",
+     "ShowInfo Tested 17 \\C[2] \\C[0]"
+    ],
+    [
+     "/events/6/pages/0/list/4/_original",
+     "ShowInfo \\C[2]鍵\\C[0]を手に入れた"
+    ],
+    [
+     "/events/6/pages/0/list/5/parameters/0",
+     "PushGab Tested_7_…"
+    ],
+    [
+     "/events/6/pages/0/list/5/_original",
+     "PushGab 何か聞こえる…"
+    ],
+    [
+     "/events/6/pages/0/list/6/parameters/0",
+     "addLog Tested_8_「_」_。"
+    ],
+    [
+     "/events/6/pages/0/list/6/_original",
+     "addLog 「鍵」を拾った。"
+    ],
+    [
+     "/events/6/pages/0/list/7/parameters/0",
+     "DW_SET 1 Tested_5_："
+    ],
+    [
+     "/events/6/pages/0/list/7/_original",
+     "DW_SET 1 現在地：森"
+    ],
+    [
+     "/events/6/pages/0/list/8/parameters/0",
+     "CommonPopup add text:Tested_5_+3 count:60"
+    ],
+    [
+     "/events/6/pages/0/list/8/_original",
+     "CommonPopup add text:共鳴度+3 count:60"
+    ],
+    [
+     "/events/6/pages/0/list/9/parameters/0",
+     "AddCustomChoice 1 Tested_4 0"
+    ],
+    [
+     "/events/6/pages/0/list/9/_original",
+     "AddCustomChoice 1 森へ行く 0"
+    ],
+    [
+     "/events/6/pages/0/list/10/parameters/0",
+     "PushGab \\ow[1]\\c[2]Tested 2"
+    ],
+    [
+     "/events/6/pages/0/list/10/_original",
+     "PushGab \\ow[1]\\c[2]ミカ"
+    ],
+    [
+     "/events/6/pages/0/list/11/parameters/0",
+     "Tachie showName Tested 2"
+    ],
+    [
+     "/events/6/pages/0/list/11/_original",
+     "Tachie showName ミカ"
+    ],
+    [
+     "/events/6/pages/0/list/12/parameters/0",
+     "namePop 1 Tested_2"
+    ],
+    [
+     "/events/6/pages/0/list/12/_original",
+     "namePop 1 村長"
+    ],
+    [
+     "/events/6/pages/0/list/13/parameters/0",
+     "LL_InfoPopupWIndowMV showWindow Tested_7 3"
+    ],
+    [
+     "/events/6/pages/0/list/13/_original",
+     "LL_InfoPopupWIndowMV showWindow 宝箱を見つけた 3"
+    ],
+    [
+     "/events/6/pages/0/list/14/parameters/0",
+     "OriginMenuStatus SetParam param1 Tested_2"
+    ],
+    [
+     "/events/6/pages/0/list/14/_original",
+     "OriginMenuStatus SetParam param1 勇者"
+    ],
+    [
+     "/events/6/pages/0/list/15/parameters/0",
+     "MapCaption show Tested_4"
+    ],
+    [
+     "/events/6/pages/0/list/15/_original",
+     "MapCaption show 森の入口"
+    ],
+    [
+     "/events/6/pages/0/list/18/parameters/0",
+     "D_TEXT See_you_(・ω・)ﾉ 24"
+    ],
+    [
+     "/events/6/pages/0/list/18/_original",
+     "D_TEXT またね(・ω・)ﾉ 24"
+    ],
+    [
+     "/events/7/pages/0/list/0/parameters/0",
+     "LL_GalgeChoiceWindowMV setMessageText Tested_6_？"
+    ],
+    [
+     "/events/7/pages/0/list/0/_original",
+     "LL_GalgeChoiceWindowMV setMessageText どこへ行く？"
+    ],
+    [
+     "/events/7/pages/0/list/1/parameters/0",
+     "LL_GalgeChoiceWindowMV setChoices Tested_1,Tested_1"
+    ],
+    [
+     "/events/7/pages/0/list/1/_original",
+     "LL_GalgeChoiceWindowMV setChoices 森,村"
+    ],
+    [
+     "/events/8/pages/0/list/3/parameters/0",
+     "'メッセージ = Tested 7 ！'"
+    ],
+    [
+     "/events/8/pages/0/list/3/_original",
+     "メッセージ = 宝箱を開けた！"
+    ],
+    [
+     "/events/8/pages/0/list/4/parameters/0",
+     "'メッセージ = Tested 7 ！'"
+    ],
+    [
+     "/events/8/pages/0/list/4/_original",
+     "メッセージ = 宝箱を開けた！"
+    ],
+    [
+     "/events/8/pages/0/list/5/parameters/0",
+     "'メッセージ = Tested 15 \\C[2] \\C[0]'"
+    ],
+    [
+     "/events/8/pages/0/list/5/_original",
+     "メッセージ = \\C[2]ミカ\\C[0]の日記"
+    ],
+    [
+     "/events/8/pages/0/list/9/parameters/0",
+     "'メッセージ = See you (・ω・)ﾉ'"
+    ],
+    [
+     "/events/8/pages/0/list/9/_original",
+     "メッセージ = またね(・ω・)ﾉ"
+    ],
+    [
+     "/events/9/pages/0/list/2/parameters/0",
+     "info:Tested 5"
+    ],
+    [
+     "/events/9/pages/0/list/2/_original",
+     "info:宝箱の中身"
+    ],
+    [
+     "/events/9/pages/0/list/3/parameters/0",
+     "info:Tested 5"
+    ],
+    [
+     "/events/9/pages/0/list/3/_original",
+     "info:宝箱の中身"
+    ],
+    [
+     "/events/9/pages/0/list/4/parameters/0",
+     "<ActiveMessage:Tested_17_\\C[2]_\\C[0]>"
+    ],
+    [
+     "/events/9/pages/0/list/4/_original",
+     "<ActiveMessage:近づくと\\C[2]話す\\C[0]>"
+    ],
+    [
+     "/events/9/pages/0/list/5/parameters/0",
+     "event_text : Tested_4"
+    ],
+    [
+     "/events/9/pages/0/list/5/_original",
+     "event_text : 古い看板"
+    ],
+    [
+     "/events/9/pages/0/list/6/parameters/0",
+     "<Menu Name: Tested_4>"
+    ],
+    [
+     "/events/9/pages/0/list/6/_original",
+     "<Menu Name: 旅の記録>"
+    ],
+    [
+     "/events/9/pages/0/list/7/parameters/0",
+     "text_indicator : Tested_6"
+    ],
+    [
+     "/events/9/pages/0/list/7/_original",
+     "text_indicator : 世界地図の端"
+    ],
+    [
+     "/events/9/pages/0/list/8/parameters/0",
+     "NW名前指定 Tested_2"
+    ],
+    [
+     "/events/9/pages/0/list/8/_original",
+     "NW名前指定 村長"
+    ],
+    [
+     "/events/9/pages/0/list/9/parameters/0",
+     "<namePop: Tested_2>"
+    ],
+    [
+     "/events/9/pages/0/list/9/_original",
+     "<namePop: 村長>"
+    ],
+    [
+     "/events/9/pages/0/list/10/parameters/0",
+     "<Label:Tested 4>"
+    ],
+    [
+     "/events/9/pages/0/list/10/_original",
+     "<Label:古い井戸>"
+    ],
+    [
+     "/events/9/pages/0/list/13/parameters/0",
+     "info:See you (・ω・)ﾉ"
+    ],
+    [
+     "/events/9/pages/0/list/13/_original",
+     "info:またね(・ω・)ﾉ"
+    ]
+   ],
+   "again": [
+    {
+     "text": "Tested 8 Tested 2",
+     "args": [
+      {
+       "ctx": "names.speaker"
+      },
+      false
+     ],
+     "places": [
+      null
+     ]
+    },
+    {
+     "text": "Tested 13 Tested",
+     "args": [
+      {
+       "ctx": "names.speaker"
+      },
+      false
+     ],
+     "places": [
+      null
+     ]
+    },
+    {
+     "text": "Tested 6 ？",
+     "args": [
+      ""
+     ],
+     "places": [
+      "/events/3/pages/0/list/3"
+     ]
+    },
+    {
+     "text": [
+      "Tested 1",
+      "Tested 1"
+     ],
+     "args": [
+      {
+       "instructions": [
+        {
+         "ctx": "events.choice"
+        }
+       ],
+       "source_items": [
+        "Tested 6 ？"
+       ]
+      },
+      true
+     ],
+     "places": [
+      "/events/3/pages/0/list/3",
+      "/events/3/pages/0/list/3"
+     ]
+    },
+    {
+     "text": "Tested 6 Where?",
+     "args": [
+      ""
+     ],
+     "places": [
+      "/events/3/pages/0/list/4"
+     ]
+    },
+    {
+     "text": [
+      "Tested 6 Forest"
+     ],
+     "args": [
+      {
+       "instructions": [
+        {
+         "ctx": "events.choice"
+        }
+       ],
+       "source_items": [
+        "Tested 6 Where?"
+       ]
+      },
+      true
+     ],
+     "places": [
+      "/events/3/pages/0/list/4"
+     ]
+    },
+    {
+     "text": [
+      "Tested 33 、\\C[2] \\C[0] 。 。",
+      "Tested 8 、 。",
+      "Tested 12 Hello there."
+     ],
+     "args": [
+      []
+     ],
+     "places": [
+      "/events/3/pages/0/list/0",
+      "/events/3/pages/0/list/1",
+      "/events/3/pages/0/list/2"
+     ]
+    },
+    {
+     "text": "Tested 17 Tested",
+     "args": [
+      {
+       "ctx": "names.speaker"
+      },
+      false
+     ],
+     "places": [
+      null
+     ]
+    },
+    {
+     "text": "Tested 16 Tested",
+     "args": [
+      {
+       "ctx": "names.speaker"
+      },
+      false
+     ],
+     "places": [
+      null
+     ]
+    },
+    {
+     "text": "Tested 16 Tested",
+     "args": [
+      {
+       "ctx": "names.speaker"
+      },
+      false
+     ],
+     "places": [
+      null
+     ]
+    },
+    {
+     "text": [
+      "See you (・ω・)ﾉ"
+     ],
+     "args": [
+      []
+     ],
+     "places": [
+      "/events/4/pages/0/list/16"
+     ]
+    },
+    {
+     "text": [
+      "Tested_2"
+     ],
+     "args": [
+      {
+       "ctx": "events.label_108"
+      }
+     ],
+     "places": [
+      "/events/9/pages/0/list/8"
+     ]
+    }
+   ]
+  }
+ },
+ "combined": {
+  "Map010.json": {
+   "requests": [
+    {
+     "text": "ミカ",
+     "args": [
+      {
+       "ctx": "names.speaker"
+      },
+      false
+     ],
+     "places": [
+      null
+     ]
+    },
+    {
+     "text": [
+      "森の奥の祠",
+      "\\\\C[2]ミカ\\\\C[0]の部屋",
+      "森の奥の祠",
+      "またね(・ω・)ﾉ",
+      "${$gameActors.actor(1).name()}の宝物"
+     ],
+     "args": [
+      {
+       "ctx": "events.code122_brief"
+      }
+     ],
+     "places": [
+      "/events/1/pages/0/list/2",
+      "/events/1/pages/0/list/3",
+      "/events/1/pages/0/list/4",
+      "/events/1/pages/0/list/6",
+      "/events/1/pages/0/list/7"
+     ]
+    },
+    {
+     "text": [
+      "宝箱を開けた！",
+      "\\C[2]ミカ\\C[0]の日記",
+      "宝箱を開けた！",
+      "またね(・ω・)ﾉ",
+      "ログに残す",
+      "火の玉",
+      "ファイア",
+      "回想",
+      "ギャラリーを開く",
+      "近くで声がする",
+      "薬草を十個集める。 村長に届ける。",
+      "森の入口"
+     ],
+     "args": [
+      [
+       "\"[Tested 2]: 看板の文字を読む。\""
+      ]
+     ],
+     "places": [
+      "/events/2/pages/0/list/2",
+      "/events/2/pages/0/list/3",
+      "/events/2/pages/0/list/4",
+      "/events/2/pages/0/list/6",
+      "/events/2/pages/0/list/7",
+      "/events/2/pages/0/list/8",
+      "/events/2/pages/0/list/8",
+      "/events/2/pages/0/list/9",
+      "/events/2/pages/0/list/9",
+      "/events/2/pages/0/list/11",
+      "/events/2/pages/0/list/12",
+      "/events/2/pages/0/list/13"
+     ]
+    },
+    {
+     "text": "村長",
+     "args": [
+      {
+       "ctx": "names.speaker"
+      },
+      false
+     ],
+     "places": [
+      null
+     ]
+    },
+    {
+     "text": "Mika",
+     "args": [
+      {
+       "ctx": "names.speaker"
+      },
+      false
+     ],
+     "places": [
+      null
+     ]
+    },
+    {
+     "text": "どこへ行く？",
+     "args": [
+      ""
+     ],
+     "places": [
+      "/events/3/pages/0/list/3"
+     ]
+    },
+    {
+     "text": [
+      "森",
+      "村"
+     ],
+     "args": [
+      {
+       "instructions": [
+        {
+         "ctx": "events.choice"
+        }
+       ],
+       "source_items": [
+        "どこへ行く？"
+       ]
+      },
+      true
+     ],
+     "places": [
+      "/events/3/pages/0/list/3",
+      "/events/3/pages/0/list/3"
+     ]
+    },
+    {
+     "text": "Where?",
+     "args": [
+      ""
+     ],
+     "places": [
+      "/events/3/pages/0/list/4"
+     ]
+    },
+    {
+     "text": [
+      "Forest"
+     ],
+     "args": [
+      {
+       "instructions": [
+        {
+         "ctx": "events.choice"
+        }
+       ],
+       "source_items": [
+        "Where?"
+       ]
+      },
+      true
+     ],
+     "places": [
+      "/events/3/pages/0/list/4"
+     ]
+    },
+    {
+     "text": [
+      "こんにちは、\\C[2]旅人\\C[0]さん。 今日はいい天気ですね。",
+      "おお、よく来た。",
+      "Hello there."
+     ],
+     "args": [
+      []
+     ],
+     "places": [
+      "/events/3/pages/0/list/0",
+      "/events/3/pages/0/list/1",
+      "/events/3/pages/0/list/2"
+     ]
+    },
+    {
+     "text": "Tested 2",
+     "args": [
+      {
+       "ctx": "names.speaker"
+      },
+      false
+     ],
+     "places": [
+      null
+     ]
+    },
+    {
+     "text": "Tested 4 Mika",
+     "args": [
+      {
+       "ctx": "names.speaker"
+      },
+      false
+     ],
+     "places": [
+      null
+     ]
+    },
+    {
+     "text": "隊長",
+     "args": [
+      {
+       "ctx": "names.speaker"
+      },
+      false
+     ],
+     "places": [
+      null
+     ]
+    },
+    {
+     "text": "通信士",
+     "args": [
+      {
+       "ctx": "names.speaker"
+      },
+      false
+     ],
+     "places": [
+      null
+     ]
+    },
+    {
+     "text": [
+      "勇者の剣",
+      "会心の一撃！",
+      "会心の一撃！",
+      "またね(・ω・)ﾉ",
+      "こんにちは、旅人さん",
+      "逃げられそうだ！",
+      "\\\\C[2]逃げられない！\\\\C[0]",
+      "宝箱を見つけた",
+      "宝箱を見つけた",
+      "またね(・ω・)ﾉ",
+      "洞窟に入った",
+      "[Tested 2]: 今日も頑張ろう",
+      "[Tested 2]: \\\\C[2]明日\\\\C[0]も",
+      "ミカ",
+      "森からの手紙",
+      "[Tested 3]: 任務の内容を説明します。"
+     ],
+     "args": [
+      {
+       "instructions": [
+        "These comments are always about Romasha or her squad."
+       ],
+       "source_items": [
+        "\"[Tested 2]: スクリプトを動かす。\""
+       ]
+      }
+     ],
+     "places": [
+      "/events/4/pages/0/list/2",
+      "/events/4/pages/0/list/3",
+      "/events/4/pages/0/list/4",
+      "/events/4/pages/0/list/6",
+      "/events/4/pages/0/list/7",
+      "/events/4/pages/0/list/8",
+      "/events/4/pages/0/list/8",
+      "/events/4/pages/0/list/13",
+      "/events/4/pages/0/list/14",
+      "/events/4/pages/0/list/16",
+      "/events/4/pages/0/list/18",
+      "/events/4/pages/0/list/21",
+      "/events/4/pages/0/list/21",
+      "/events/4/pages/0/list/22",
+      "/events/4/pages/0/list/22",
+      "/events/4/pages/0/list/23"
+     ]
+    },
+    {
+     "text": [
+      "今日は森で薬草を集めて、村の人たちに配ってあげよう。",
+      "夕方には戻ってくるつもりだ。",
+      "明日は雨らしい。",
+      "傘を持っていこう。"
+     ],
+     "args": [
+      []
+     ],
+     "places": [
+      "/events/5/pages/0/list/0",
+      "/events/5/pages/0/list/0",
+      "/events/5/pages/0/list/2",
+      "/events/5/pages/0/list/2"
+     ]
+    },
+    {
+     "text": "ミカ",
+     "args": [
+      {
+       "ctx": "names.npc"
+      }
+     ],
+     "places": [
+      "/events/6/pages/0/list/11"
+     ]
+    },
+    {
+     "text": "村長",
+     "args": [
+      {
+       "ctx": "events.generic"
+      }
+     ],
+     "places": [
+      "/events/6/pages/0/list/12"
+     ]
+    },
+    {
+     "text": "勇者",
+     "args": [
+      {
+       "ctx": "events.generic"
+      }
+     ],
+     "places": [
+      "/events/6/pages/0/list/14"
+     ]
+    },
+    {
+     "text": [
+      "宝箱を開けた",
+      "宝箱を開けた",
+      "\\C[2]鍵\\C[0]を手に入れた",
+      "何か聞こえる…",
+      "「鍵」を拾った。",
+      "現在地：森",
+      "共鳴度+3",
+      "森へ行く",
+      "宝箱を見つけた",
+      "森の入口",
+      "またね(・ω・)ﾉ"
+     ],
+     "args": [
+      [
+       "\"[Tested 2]: プラグインコマンドを試す。\""
+      ]
+     ],
+     "places": [
+      "/events/6/pages/0/list/2",
+      "/events/6/pages/0/list/3",
+      "/events/6/pages/0/list/4",
+      "/events/6/pages/0/list/5",
+      "/events/6/pages/0/list/6",
+      "/events/6/pages/0/list/7",
+      "/events/6/pages/0/list/8",
+      "/events/6/pages/0/list/9",
+      "/events/6/pages/0/list/13",
+      "/events/6/pages/0/list/15",
+      "/events/6/pages/0/list/18"
+     ]
+    },
+    {
+     "text": "どこへ行く？",
+     "args": [
+      ""
+     ],
+     "places": [
+      "/events/7/pages/0/list/0"
+     ]
+    },
+    {
+     "text": [
+      "森",
+      "村"
+     ],
+     "args": [
+      {
+       "instructions": [
+        {
+         "ctx": "events.choice"
+        }
+       ],
+       "source_items": [
+        "どこへ行く？"
+       ]
+      },
+      true
+     ],
+     "places": [
+      "/events/7/pages/0/list/1",
+      "/events/7/pages/0/list/1"
+     ]
+    },
+    {
+     "text": [
+      "宝箱を開けた！",
+      "宝箱を開けた！",
+      "\\C[2]ミカ\\C[0]の日記",
+      "またね(・ω・)ﾉ"
+     ],
+     "args": [
+      [
+       "\"[Tested 2]: ピクチャを表示する。\""
+      ]
+     ],
+     "places": [
+      "/events/8/pages/0/list/3",
+      "/events/8/pages/0/list/4",
+      "/events/8/pages/0/list/5",
+      "/events/8/pages/0/list/9"
+     ]
+    },
+    {
+     "text": [
+      "宝箱の中身",
+      "宝箱の中身",
+      "近づくと\\C[2]話す\\C[0]>",
+      "古い看板",
+      "旅の記録",
+      "世界地図の端",
+      "村長",
+      "村長",
+      "古い井戸",
+      "またね(・ω・)ﾉ"
+     ],
+     "args": [
+      {
+       "ctx": "events.label_108"
+      }
+     ],
+     "places": [
+      "/events/9/pages/0/list/2",
+      "/events/9/pages/0/list/3",
+      "/events/9/pages/0/list/4",
+      "/events/9/pages/0/list/5",
+      "/events/9/pages/0/list/6",
+      "/events/9/pages/0/list/7",
+      "/events/9/pages/0/list/8",
+      "/events/9/pages/0/list/9",
+      "/events/9/pages/0/list/10",
+      "/events/9/pages/0/list/13"
+     ]
+    },
+    {
+     "text": [
+      "魔法の杖を探しに森へ向かいます。",
+      "村に残って準備をします。"
+     ],
+     "args": [
+      ""
+     ],
+     "places": [
+      "/events/9/pages/0/list/17/parameters/0",
+      "/events/9/pages/0/list/21/parameters/0"
+     ]
+    },
+    {
+     "text": [
+      "[Tested 2]: \\C[2]変数\\C[0]を見てみよう。",
+      "[Tested 2]: 看板の文字を読む。",
+      "[Tested 2]: スクリプトを動かす。",
+      "[Tested 2]: プラグインコマンドを試す。",
+      "[Tested 2]: ピクチャを表示する。",
+      "[Tested 2]: コメントを読む。",
+      "森",
+      "村",
+      "帰る"
+     ],
+     "args": [
+      {
+       "instructions": [
+        "These lines come from separate event pages; read each page as its own scene. Keep every line in the same format as its source line, including any name at its start. The pages:\n- event 1, page 1: line 1\n- event 2, page 1: line 2\n- event 4, page 1: line 3\n- event 6, page 1: line 4\n- event 8, page 1: line 5\n- event 9, page 1: lines 6-9, choice menu at lines 7-9"
+       ],
+       "source_items": []
+      }
+     ],
+     "places": [
+      "/events/1/pages/0/list/1/parameters/0",
+      "/events/2/pages/0/list/1/parameters/0",
+      "/events/4/pages/0/list/1/parameters/0",
+      "/events/6/pages/0/list/1/parameters/0",
+      "/events/8/pages/0/list/1/parameters/0",
+      "/events/9/pages/0/list/1/parameters/0",
+      "/events/9/pages/0/list/14/parameters/0/0",
+      "/events/9/pages/0/list/14/parameters/0/1",
+      "/events/9/pages/0/list/14/parameters/0/2"
+     ]
+    }
+   ],
+   "written": [
+    [
+     "/events/1/pages/0/list/0/parameters/4",
+     "Tested 2"
+    ],
+    [
+     "/events/1/pages/0/list/0/_original",
+     "ミカ"
+    ],
+    [
+     "/events/1/pages/0/list/1/parameters/0",
+     "Tested 31 \\C[2] \\C[0] 。"
+    ],
+    [
+     "/events/1/pages/0/list/1/_original",
+     "\\C[2]変数\\C[0]を見てみよう。"
+    ],
+    [
+     "/events/1/pages/0/list/1/_rows",
+     1
+    ],
+    [
+     "/events/1/pages/0/list/2/parameters/4",
+     "`Tested 5`"
+    ],
+    [
+     "/events/1/pages/0/list/2/_original",
+     "森の奥の祠"
+    ],
+    [
+     "/events/1/pages/0/list/3/parameters/4",
+     "`Tested 17 \\\\C[2] \\\\C[0]`"
+    ],
+    [
+     "/events/1/pages/0/list/3/_original",
+     "\\\\C[2]ミカ\\\\C[0]の部屋"
+    ],
+    [
+     "/events/1/pages/0/list/4/parameters/4",
+     "`Tested 5`"
+    ],
+    [
+     "/events/1/pages/0/list/4/_original",
+     "森の奥の祠"
+    ],
+    [
+     "/events/1/pages/0/list/6/parameters/4",
+     "`See you (・ω・)ﾉ`"
+    ],
+    [
+     "/events/1/pages/0/list/6/_original",
+     "またね(・ω・)ﾉ"
+    ],
+    [
+     "/events/1/pages/0/list/7/parameters/4",
+     "`Tested 33 ${$gameActors.actor(1).name()}`"
+    ],
+    [
+     "/events/1/pages/0/list/7/_original",
+     "${$gameActors.actor(1).name()}の宝物"
+    ],
+    [
+     "/events/2/pages/0/list/0/parameters/4",
+     "Tested 2"
+    ],
+    [
+     "/events/2/pages/0/list/0/_original",
+     "ミカ"
+    ],
+    [
+     "/events/2/pages/0/list/1/parameters/0",
+     "Tested 21 。"
+    ],
+    [
+     "/events/2/pages/0/list/1/_original",
+     "看板の文字を読む。"
+    ],
+    [
+     "/events/2/pages/0/list/1/_rows",
+     1
+    ],
+    [
+     "/events/2/pages/0/list/2/parameters/3/text",
+     "Tested 7 ！"
+    ],
+    [
+     "/events/2/pages/0/list/2/_original",
+     {
+      "parameters": {
+       "3": {
+        "text": "宝箱を開けた！"
+       }
+      }
+     }
+    ],
+    [
+     "/events/2/pages/0/list/3/parameters/3/text",
+     "Tested 15 \\C[2] \\C[0]"
+    ],
+    [
+     "/events/2/pages/0/list/3/_original",
+     {
+      "parameters": {
+       "3": {
+        "text": "\\C[2]ミカ\\C[0]の日記"
+       }
+      }
+     }
+    ],
+    [
+     "/events/2/pages/0/list/4/parameters/3/text",
+     "Tested 7 ！"
+    ],
+    [
+     "/events/2/pages/0/list/4/_original",
+     {
+      "parameters": {
+       "3": {
+        "text": "宝箱を開けた！"
+       }
+      }
+     }
+    ],
+    [
+     "/events/2/pages/0/list/6/parameters/3/message",
+     "See you (・ω・)ﾉ"
+    ],
+    [
+     "/events/2/pages/0/list/6/_original",
+     {
+      "parameters": {
+       "3": {
+        "message": "またね(・ω・)ﾉ"
+       }
+      }
+     }
+    ],
+    [
+     "/events/2/pages/0/list/7/parameters/3/text",
+     "\\ac Tested 5"
+    ],
+    [
+     "/events/2/pages/0/list/7/_original",
+     {
+      "parameters": {
+       "3": {
+        "text": "\\acログに残す"
+       }
+      }
+     }
+    ],
+    [
+     "/events/2/pages/0/list/8/parameters/3/Text",
+     "Tested 3"
+    ],
+    [
+     "/events/2/pages/0/list/8/parameters/3/SkillByName",
+     "Tested 4"
+    ],
+    [
+     "/events/2/pages/0/list/8/_original",
+     {
+      "parameters": {
+       "3": {
+        "Text": "火の玉",
+        "SkillByName": "ファイア"
+       }
+      }
+     }
+    ],
+    [
+     "/events/2/pages/0/list/9/parameters/2",
+     "Tested 8 ー"
+    ],
+    [
+     "/events/2/pages/0/list/9/parameters/3/label",
+     "Tested 2"
+    ],
+    [
+     "/events/2/pages/0/list/9/_original",
+     {
+      "parameters": {
+       "2": "ギャラリーを開く",
+       "3": {
+        "label": "回想"
+       }
+      }
+     }
+    ],
+    [
+     "/events/2/pages/0/list/11/parameters/3/Text:json",
+     "\"\\\\{\\\\{Tested 7\""
+    ],
+    [
+     "/events/2/pages/0/list/11/_original",
+     {
+      "parameters": {
+       "3": {
+        "Text:json": "\"\\\\{\\\\{近くで声がする\""
+       }
+      }
+     }
+    ],
+    [
+     "/events/2/pages/0/list/12/parameters/3/DetailNote",
+     "Tested 17 。 。"
+    ],
+    [
+     "/events/2/pages/0/list/12/_original",
+     {
+      "parameters": {
+       "3": {
+        "DetailNote": "薬草を十個集める。\n村長に届ける。"
+       }
+      }
+     }
+    ],
+    [
+     "/events/2/pages/0/list/13/parameters/3/caption",
+     "Tested 4"
+    ],
+    [
+     "/events/2/pages/0/list/13/_original",
+     {
+      "parameters": {
+       "3": {
+        "caption": "森の入口"
+       }
+      }
+     }
+    ],
+    [
+     "/events/3/pages/0/list/0/parameters/3/name",
+     "Tested 8 Tested 2"
+    ],
+    [
+     "/events/3/pages/0/list/0/parameters/3/text",
+     "Tested 33 、\\C[2] \\C[0] 。 。"
+    ],
+    [
+     "/events/3/pages/0/list/0/_original",
+     {
+      "parameters": {
+       "3": {
+        "name": "ミカ",
+        "text": "こんにちは、\\C[2]旅人\\C[0]さん。\n今日はいい天気ですね。"
+       }
+      }
+     }
+    ],
+    [
+     "/events/3/pages/0/list/1/parameters/3/altName",
+     "Tested 8 Tested 2"
+    ],
+    [
+     "/events/3/pages/0/list/1/parameters/3/comment",
+     "Tested 8 、 。"
+    ],
+    [
+     "/events/3/pages/0/list/1/_original",
+     {
+      "parameters": {
+       "3": {
+        "altName": "村長",
+        "comment": "おお、よく来た。"
+       }
+      }
+     }
+    ],
+    [
+     "/events/3/pages/0/list/2/parameters/3/name",
+     "Tested 13 Tested"
+    ],
+    [
+     "/events/3/pages/0/list/2/parameters/3/text",
+     "Tested 12 Hello there."
+    ],
+    [
+     "/events/3/pages/0/list/3/parameters/3/messageText",
+     "Tested 6 ？"
+    ],
+    [
+     "/events/3/pages/0/list/3/parameters/3/choices",
+     "[\"{\\\"label\\\":\\\"Tested 1\\\",\\\"switchId\\\":\\\"0\\\"}\",\"{\\\"label\\\":\\\"Tested 1\\\",\\\"switchId\\\":\\\"0\\\"}\"]"
+    ],
+    [
+     "/events/3/pages/0/list/3/_original",
+     {
+      "parameters": {
+       "3": {
+        "messageText": "どこへ行く？",
+        "choices": "[\"{\\\"label\\\":\\\"森\\\",\\\"switchId\\\":\\\"0\\\"}\",\"{\\\"label\\\":\\\"村\\\",\\\"switchId\\\":\\\"0\\\"}\"]"
+       }
+      }
+     }
+    ],
+    [
+     "/events/3/pages/0/list/4/parameters/3/messageText",
+     "Tested 6 Where?"
+    ],
+    [
+     "/events/3/pages/0/list/4/parameters/3/choices",
+     "[\"{\\\"label\\\":\\\"Tested 6 Forest\\\",\\\"switchId\\\":\\\"0\\\"}\"]"
+    ],
+    [
+     "/events/4/pages/0/list/0/parameters/4",
+     "Tested 2"
+    ],
+    [
+     "/events/4/pages/0/list/0/_original",
+     "ミカ"
+    ],
+    [
+     "/events/4/pages/0/list/1/parameters/0",
+     "Tested 22 。"
+    ],
+    [
+     "/events/4/pages/0/list/1/_original",
+     "スクリプトを動かす。"
+    ],
+    [
+     "/events/4/pages/0/list/1/_rows",
+     1
+    ],
+    [
+     "/events/4/pages/0/list/2/parameters/0",
+     "$gameVariables.setValue(5, \"Tested 4\");"
+    ],
+    [
+     "/events/4/pages/0/list/2/_original",
+     "$gameVariables.setValue(5, \"勇者の剣\");"
+    ],
+    [
+     "/events/4/pages/0/list/3/parameters/0",
+     "BattleManager._logWindow.push('addText', 'Tested 6 ！');"
+    ],
+    [
+     "/events/4/pages/0/list/3/_original",
+     "BattleManager._logWindow.push('addText', '会心の一撃！');"
+    ],
+    [
+     "/events/4/pages/0/list/4/parameters/0",
+     "BattleManager._logWindow.push('addText', 'Tested 6 ！');"
+    ],
+    [
+     "/events/4/pages/0/list/4/_original",
+     "BattleManager._logWindow.push('addText', '会心の一撃！');"
+    ],
+    [
+     "/events/4/pages/0/list/6/parameters/0",
+     "$gameVariables.setValue(6, \"See you (・ω・)ﾉ\");"
+    ],
+    [
+     "/events/4/pages/0/list/6/_original",
+     "$gameVariables.setValue(6, \"またね(・ω・)ﾉ\");"
+    ],
+    [
+     "/events/4/pages/0/list/7/parameters/0",
+     "$gameScreen.OriginalMessage('face', 'Tested 10 、', 1);"
+    ],
+    [
+     "/events/4/pages/0/list/7/_original",
+     "$gameScreen.OriginalMessage('face', 'こんにちは、旅人さん', 1);"
+    ],
+    [
+     "/events/4/pages/0/list/9/parameters/0",
+     "  $gameMessage.add(\"Tested 8 ！\");"
+    ],
+    [
+     "/events/4/pages/0/list/9/_original",
+     "  $gameMessage.add(\"逃げられそうだ！\");"
+    ],
+    [
+     "/events/4/pages/0/list/11/parameters/0",
+     "  $gameMessage.add(\"Tested 19 \\\\C[2] ！\\\\C[0]\");"
+    ],
+    [
+     "/events/4/pages/0/list/11/_original",
+     "  $gameMessage.add(\"\\\\C[2]逃げられない！\\\\C[0]\");"
+    ],
+    [
+     "/events/4/pages/0/list/13/parameters/0",
+     "Notice.show('Tested 7');"
+    ],
+    [
+     "/events/4/pages/0/list/13/_original",
+     "Notice.show('宝箱を見つけた');"
+    ],
+    [
+     "/events/4/pages/0/list/14/parameters/0",
+     "Notice.show('Tested 7');"
+    ],
+    [
+     "/events/4/pages/0/list/14/_original",
+     "Notice.show('宝箱を見つけた');"
+    ],
+    [
+     "/events/4/pages/0/list/16/parameters/0",
+     "Notice.show('See you (・ω・)ﾉ');"
+    ],
+    [
+     "/events/4/pages/0/list/16/_original",
+     "Notice.show('またね(・ω・)ﾉ');"
+    ],
+    [
+     "/events/4/pages/0/list/18/parameters/0",
+     "Notice.show('Tested 6');"
+    ],
+    [
+     "/events/4/pages/0/list/18/_original",
+     "Notice.show('洞窟に入った');"
+    ],
+    [
+     "/events/4/pages/0/list/21/parameters/0",
+     "this.AddCmnt([\"Tested 19\", \"Tested 27 \\\\C[2] \\\\C[0]\"], \"Tested 2\");"
+    ],
+    [
+     "/events/4/pages/0/list/21/_original",
+     "this.AddCmnt([\"今日も頑張ろう\", \"\\\\C[2]明日\\\\C[0]も\"], \"隊長\");"
+    ],
+    [
+     "/events/4/pages/0/list/22/parameters/0",
+     "this.AddMaill(\"M_IcoLetter\",\"mika\",\"Tested 2\",\"Tested 6\",_MTxt,[24],193,true,504,1);"
+    ],
+    [
+     "/events/4/pages/0/list/22/_original",
+     "this.AddMaill(\"M_IcoLetter\",\"mika\",\"ミカ\",\"森からの手紙\",_MTxt,[24],193,true,504,1);"
+    ],
+    [
+     "/events/4/pages/0/list/23/parameters/0",
+     "this.OpeSet(\"Tested 3\",\"Tested 24 。\",\"ope\",180);"
+    ],
+    [
+     "/events/4/pages/0/list/23/_original",
+     "this.OpeSet(\"通信士\",\"任務の内容を説明します。\",\"ope\",180);"
+    ],
+    [
+     "/events/5/pages/0/list",
+     [
+      {
+       "code": 355,
+       "indent": 0,
+       "parameters": [
+        "var _MTxt = \"Today I will gather medicinal herbs in the forest and hand\" + \"\\n\";"
+       ],
+       "_original": "var _MTxt = \"今日は森で薬草を集めて、村の人たちに配ってあげよう。\" + \"\\n\";"
+      },
+      {
+       "code": 655,
+       "indent": 0,
+       "parameters": [
+        "_MTxt += \"them out to everyone in the village, one by one, so that\" + \"\\n\";"
+       ],
+       "_original": "_MTxt += \"夕方には戻ってくるつもりだ。\" + \"\\n\";"
+      },
+      {
+       "code": 655,
+       "indent": 0,
+       "parameters": [
+        "   _MTxt += \"nobody has to go without medicine this winter. Tested 14 。\" + \"\\n\";"
+       ]
+      },
+      {
+       "code": 355,
+       "indent": 0,
+       "parameters": [
+        "var _MTxt = \"Tested 8 。 Tested 9 。\" + \"\\n\";"
+       ],
+       "_original": "var _MTxt = \"明日は雨らしい。\" + \"\\n\";"
+      },
+      {
+       "code": 655,
+       "indent": 0,
+       "parameters": [
+        "_MTxt += \"\" + \"\\n\";"
+       ],
+       "_original": "_MTxt += \"傘を持っていこう。\" + \"\\n\";"
+      },
+      {
+       "code": 0,
+       "indent": 0,
+       "parameters": []
+      }
+     ]
+    ],
+    [
+     "/events/6/pages/0/list/0/parameters/4",
+     "Tested 2"
+    ],
+    [
+     "/events/6/pages/0/list/0/_original",
+     "ミカ"
+    ],
+    [
+     "/events/6/pages/0/list/1/parameters/0",
+     "Tested 25 。"
+    ],
+    [
+     "/events/6/pages/0/list/1/_original",
+     "プラグインコマンドを試す。"
+    ],
+    [
+     "/events/6/pages/0/list/1/_rows",
+     1
+    ],
+    [
+     "/events/6/pages/0/list/2/parameters/0",
+     "D_TEXT Tested_6 24"
+    ],
+    [
+     "/events/6/pages/0/list/2/_original",
+     "D_TEXT 宝箱を開けた 24"
+    ],
+    [
+     "/events/6/pages/0/list/3/parameters/0",
+     "D_TEXT Tested_6 24"
+    ],
+    [
+     "/events/6/pages/0/list/3/_original",
+     "D_TEXT 宝箱を開けた 24"
+    ],
+    [
+     "/events/6/pages/0/list/4/parameters/0",
+     "ShowInfo Tested 17 \\C[2] \\C[0]"
+    ],
+    [
+     "/events/6/pages/0/list/4/_original",
+     "ShowInfo \\C[2]鍵\\C[0]を手に入れた"
+    ],
+    [
+     "/events/6/pages/0/list/5/parameters/0",
+     "PushGab Tested_7_…"
+    ],
+    [
+     "/events/6/pages/0/list/5/_original",
+     "PushGab 何か聞こえる…"
+    ],
+    [
+     "/events/6/pages/0/list/6/parameters/0",
+     "addLog Tested_8_「_」_。"
+    ],
+    [
+     "/events/6/pages/0/list/6/_original",
+     "addLog 「鍵」を拾った。"
+    ],
+    [
+     "/events/6/pages/0/list/7/parameters/0",
+     "DW_SET 1 Tested_5_："
+    ],
+    [
+     "/events/6/pages/0/list/7/_original",
+     "DW_SET 1 現在地：森"
+    ],
+    [
+     "/events/6/pages/0/list/8/parameters/0",
+     "CommonPopup add text:Tested_5_+3 count:60"
+    ],
+    [
+     "/events/6/pages/0/list/8/_original",
+     "CommonPopup add text:共鳴度+3 count:60"
+    ],
+    [
+     "/events/6/pages/0/list/9/parameters/0",
+     "AddCustomChoice 1 Tested_4 0"
+    ],
+    [
+     "/events/6/pages/0/list/9/_original",
+     "AddCustomChoice 1 森へ行く 0"
+    ],
+    [
+     "/events/6/pages/0/list/10/parameters/0",
+     "PushGab \\ow[1]\\c[2]Tested 2"
+    ],
+    [
+     "/events/6/pages/0/list/10/_original",
+     "PushGab \\ow[1]\\c[2]ミカ"
+    ],
+    [
+     "/events/6/pages/0/list/11/parameters/0",
+     "Tachie showName Tested 2"
+    ],
+    [
+     "/events/6/pages/0/list/11/_original",
+     "Tachie showName ミカ"
+    ],
+    [
+     "/events/6/pages/0/list/12/parameters/0",
+     "namePop 1 Tested_2"
+    ],
+    [
+     "/events/6/pages/0/list/12/_original",
+     "namePop 1 村長"
+    ],
+    [
+     "/events/6/pages/0/list/13/parameters/0",
+     "LL_InfoPopupWIndowMV showWindow Tested_7 3"
+    ],
+    [
+     "/events/6/pages/0/list/13/_original",
+     "LL_InfoPopupWIndowMV showWindow 宝箱を見つけた 3"
+    ],
+    [
+     "/events/6/pages/0/list/14/parameters/0",
+     "OriginMenuStatus SetParam param1 Tested_2"
+    ],
+    [
+     "/events/6/pages/0/list/14/_original",
+     "OriginMenuStatus SetParam param1 勇者"
+    ],
+    [
+     "/events/6/pages/0/list/15/parameters/0",
+     "MapCaption show Tested_4"
+    ],
+    [
+     "/events/6/pages/0/list/15/_original",
+     "MapCaption show 森の入口"
+    ],
+    [
+     "/events/6/pages/0/list/18/parameters/0",
+     "D_TEXT See_you_(・ω・)ﾉ 24"
+    ],
+    [
+     "/events/6/pages/0/list/18/_original",
+     "D_TEXT またね(・ω・)ﾉ 24"
+    ],
+    [
+     "/events/7/pages/0/list/0/parameters/0",
+     "LL_GalgeChoiceWindowMV setMessageText Tested_6_？"
+    ],
+    [
+     "/events/7/pages/0/list/0/_original",
+     "LL_GalgeChoiceWindowMV setMessageText どこへ行く？"
+    ],
+    [
+     "/events/7/pages/0/list/1/parameters/0",
+     "LL_GalgeChoiceWindowMV setChoices Tested_1,Tested_1"
+    ],
+    [
+     "/events/7/pages/0/list/1/_original",
+     "LL_GalgeChoiceWindowMV setChoices 森,村"
+    ],
+    [
+     "/events/8/pages/0/list/0/parameters/4",
+     "Tested 2"
+    ],
+    [
+     "/events/8/pages/0/list/0/_original",
+     "ミカ"
+    ],
+    [
+     "/events/8/pages/0/list/1/parameters/0",
+     "Tested 22 。"
+    ],
+    [
+     "/events/8/pages/0/list/1/_original",
+     "ピクチャを表示する。"
+    ],
+    [
+     "/events/8/pages/0/list/1/_rows",
+     1
+    ],
+    [
+     "/events/8/pages/0/list/3/parameters/0",
+     "'メッセージ = Tested 7 ！'"
+    ],
+    [
+     "/events/8/pages/0/list/3/_original",
+     "メッセージ = 宝箱を開けた！"
+    ],
+    [
+     "/events/8/pages/0/list/4/parameters/0",
+     "'メッセージ = Tested 7 ！'"
+    ],
+    [
+     "/events/8/pages/0/list/4/_original",
+     "メッセージ = 宝箱を開けた！"
+    ],
+    [
+     "/events/8/pages/0/list/5/parameters/0",
+     "'メッセージ = Tested 15 \\C[2] \\C[0]'"
+    ],
+    [
+     "/events/8/pages/0/list/5/_original",
+     "メッセージ = \\C[2]ミカ\\C[0]の日記"
+    ],
+    [
+     "/events/8/pages/0/list/9/parameters/0",
+     "'メッセージ = See you (・ω・)ﾉ'"
+    ],
+    [
+     "/events/8/pages/0/list/9/_original",
+     "メッセージ = またね(・ω・)ﾉ"
+    ],
+    [
+     "/events/9/pages/0/list/0/parameters/4",
+     "Tested 2"
+    ],
+    [
+     "/events/9/pages/0/list/0/_original",
+     "ミカ"
+    ],
+    [
+     "/events/9/pages/0/list/1/parameters/0",
+     "Tested 20 。"
+    ],
+    [
+     "/events/9/pages/0/list/1/_original",
+     "コメントを読む。"
+    ],
+    [
+     "/events/9/pages/0/list/1/_rows",
+     1
+    ],
+    [
+     "/events/9/pages/0/list/2/parameters/0",
+     "info:Tested 5"
+    ],
+    [
+     "/events/9/pages/0/list/2/_original",
+     "info:宝箱の中身"
+    ],
+    [
+     "/events/9/pages/0/list/3/parameters/0",
+     "info:Tested 5"
+    ],
+    [
+     "/events/9/pages/0/list/3/_original",
+     "info:宝箱の中身"
+    ],
+    [
+     "/events/9/pages/0/list/4/parameters/0",
+     "<ActiveMessage:Tested_17_\\C[2]_\\C[0]>"
+    ],
+    [
+     "/events/9/pages/0/list/4/_original",
+     "<ActiveMessage:近づくと\\C[2]話す\\C[0]>"
+    ],
+    [
+     "/events/9/pages/0/list/5/parameters/0",
+     "event_text : Tested_4"
+    ],
+    [
+     "/events/9/pages/0/list/5/_original",
+     "event_text : 古い看板"
+    ],
+    [
+     "/events/9/pages/0/list/6/parameters/0",
+     "<Menu Name: Tested_4>"
+    ],
+    [
+     "/events/9/pages/0/list/6/_original",
+     "<Menu Name: 旅の記録>"
+    ],
+    [
+     "/events/9/pages/0/list/7/parameters/0",
+     "text_indicator : Tested_6"
+    ],
+    [
+     "/events/9/pages/0/list/7/_original",
+     "text_indicator : 世界地図の端"
+    ],
+    [
+     "/events/9/pages/0/list/8/parameters/0",
+     "NW名前指定 Tested_2"
+    ],
+    [
+     "/events/9/pages/0/list/8/_original",
+     "NW名前指定 村長"
+    ],
+    [
+     "/events/9/pages/0/list/9/parameters/0",
+     "<namePop: Tested_2>"
+    ],
+    [
+     "/events/9/pages/0/list/9/_original",
+     "<namePop: 村長>"
+    ],
+    [
+     "/events/9/pages/0/list/10/parameters/0",
+     "<Label:Tested 4>"
+    ],
+    [
+     "/events/9/pages/0/list/10/_original",
+     "<Label:古い井戸>"
+    ],
+    [
+     "/events/9/pages/0/list/13/parameters/0",
+     "info:See you (・ω・)ﾉ"
+    ],
+    [
+     "/events/9/pages/0/list/13/_original",
+     "info:またね(・ω・)ﾉ"
+    ],
+    [
+     "/events/9/pages/0/list/14/parameters/0/0",
+     "Tested 1"
+    ],
+    [
+     "/events/9/pages/0/list/14/parameters/0/1",
+     "Tested 1"
+    ],
+    [
+     "/events/9/pages/0/list/14/parameters/0/2",
+     "Tested 2"
+    ],
+    [
+     "/events/9/pages/0/list/14/_original",
+     [
+      "森",
+      "村",
+      "帰る"
+     ]
+    ],
+    [
+     "/events/9/pages/0/list/17/parameters/0",
+     "Tested 16 。"
+    ],
+    [
+     "/events/9/pages/0/list/17/_original",
+     "魔法の杖を探しに森へ向かいます。"
+    ],
+    [
+     "/events/9/pages/0/list/17/_rows",
+     1
+    ],
+    [
+     "/events/9/pages/0/list/21/parameters/0",
+     "Tested 12 。"
+    ],
+    [
+     "/events/9/pages/0/list/21/_original",
+     "村に残って準備をします。"
+    ],
+    [
+     "/events/9/pages/0/list/21/_rows",
+     1
+    ]
+   ],
+   "again": [
+    {
+     "text": "Tested 8 Tested 2",
+     "args": [
+      {
+       "ctx": "names.speaker"
+      },
+      false
+     ],
+     "places": [
+      null
+     ]
+    },
+    {
+     "text": "Tested 13 Tested",
+     "args": [
+      {
+       "ctx": "names.speaker"
+      },
+      false
+     ],
+     "places": [
+      null
+     ]
+    },
+    {
+     "text": "Tested 6 ？",
+     "args": [
+      ""
+     ],
+     "places": [
+      "/events/3/pages/0/list/3"
+     ]
+    },
+    {
+     "text": [
+      "Tested 1",
+      "Tested 1"
+     ],
+     "args": [
+      {
+       "instructions": [
+        {
+         "ctx": "events.choice"
+        }
+       ],
+       "source_items": [
+        "Tested 6 ？"
+       ]
+      },
+      true
+     ],
+     "places": [
+      "/events/3/pages/0/list/3",
+      "/events/3/pages/0/list/3"
+     ]
+    },
+    {
+     "text": "Tested 6 Where?",
+     "args": [
+      ""
+     ],
+     "places": [
+      "/events/3/pages/0/list/4"
+     ]
+    },
+    {
+     "text": [
+      "Tested 6 Forest"
+     ],
+     "args": [
+      {
+       "instructions": [
+        {
+         "ctx": "events.choice"
+        }
+       ],
+       "source_items": [
+        "Tested 6 Where?"
+       ]
+      },
+      true
+     ],
+     "places": [
+      "/events/3/pages/0/list/4"
+     ]
+    },
+    {
+     "text": [
+      "Tested 33 、\\C[2] \\C[0] 。 。",
+      "Tested 8 、 。",
+      "Tested 12 Hello there."
+     ],
+     "args": [
+      []
+     ],
+     "places": [
+      "/events/3/pages/0/list/0",
+      "/events/3/pages/0/list/1",
+      "/events/3/pages/0/list/2"
+     ]
+    },
+    {
+     "text": "Tested 17 Tested",
+     "args": [
+      {
+       "ctx": "names.speaker"
+      },
+      false
+     ],
+     "places": [
+      null
+     ]
+    },
+    {
+     "text": "Tested 16 Tested",
+     "args": [
+      {
+       "ctx": "names.speaker"
+      },
+      false
+     ],
+     "places": [
+      null
+     ]
+    },
+    {
+     "text": "Tested 16 Tested",
+     "args": [
+      {
+       "ctx": "names.speaker"
+      },
+      false
+     ],
+     "places": [
+      null
+     ]
+    },
+    {
+     "text": [
+      "See you (・ω・)ﾉ"
+     ],
+     "args": [
+      []
+     ],
+     "places": [
+      "/events/4/pages/0/list/16"
+     ]
+    },
+    {
+     "text": [
+      "Tested_2"
+     ],
+     "args": [
+      {
+       "ctx": "events.label_108"
+      }
+     ],
+     "places": [
+      "/events/9/pages/0/list/8"
+     ]
+    }
+   ]
+  }
+ },
+ "vx ace": {
+  "Map010.json": {
+   "requests": [
+    {
+     "text": [
+      "森の奥の祠",
+      "\\\\C[2]ミカ\\\\C[0]の部屋",
+      "森の奥の祠",
+      "またね(・ω・)ﾉ",
+      "${$gameActors.actor(1).name()}の宝物"
+     ],
+     "args": [
+      {
+       "ctx": "events.code122_brief"
+      }
+     ],
+     "places": [
+      "/events/1/pages/0/list/2",
+      "/events/1/pages/0/list/3",
+      "/events/1/pages/0/list/4",
+      "/events/1/pages/0/list/6",
+      "/events/1/pages/0/list/7"
+     ]
+    },
+    {
+     "text": [
+      "宝箱を開けた！",
+      "\\C[2]ミカ\\C[0]の日記",
+      "宝箱を開けた！",
+      "またね(・ω・)ﾉ",
+      "ログに残す",
+      "火の玉",
+      "ファイア",
+      "回想",
+      "ギャラリーを開く",
+      "近くで声がする",
+      "薬草を十個集める。 村長に届ける。",
+      "森の入口"
+     ],
+     "args": [
+      []
+     ],
+     "places": [
+      "/events/2/pages/0/list/2",
+      "/events/2/pages/0/list/3",
+      "/events/2/pages/0/list/4",
+      "/events/2/pages/0/list/6",
+      "/events/2/pages/0/list/7",
+      "/events/2/pages/0/list/8",
+      "/events/2/pages/0/list/8",
+      "/events/2/pages/0/list/9",
+      "/events/2/pages/0/list/9",
+      "/events/2/pages/0/list/11",
+      "/events/2/pages/0/list/12",
+      "/events/2/pages/0/list/13"
+     ]
+    },
+    {
+     "text": "ミカ",
+     "args": [
+      {
+       "ctx": "names.speaker"
+      },
+      false
+     ],
+     "places": [
+      null
+     ]
+    },
+    {
+     "text": "村長",
+     "args": [
+      {
+       "ctx": "names.speaker"
+      },
+      false
+     ],
+     "places": [
+      null
+     ]
+    },
+    {
+     "text": "Mika",
+     "args": [
+      {
+       "ctx": "names.speaker"
+      },
+      false
+     ],
+     "places": [
+      null
+     ]
+    },
+    {
+     "text": "どこへ行く？",
+     "args": [
+      ""
+     ],
+     "places": [
+      "/events/3/pages/0/list/3"
+     ]
+    },
+    {
+     "text": [
+      "森",
+      "村"
+     ],
+     "args": [
+      {
+       "instructions": [
+        {
+         "ctx": "events.choice"
+        }
+       ],
+       "source_items": [
+        "どこへ行く？"
+       ]
+      },
+      true
+     ],
+     "places": [
+      "/events/3/pages/0/list/3",
+      "/events/3/pages/0/list/3"
+     ]
+    },
+    {
+     "text": "Where?",
+     "args": [
+      ""
+     ],
+     "places": [
+      "/events/3/pages/0/list/4"
+     ]
+    },
+    {
+     "text": [
+      "Forest"
+     ],
+     "args": [
+      {
+       "instructions": [
+        {
+         "ctx": "events.choice"
+        }
+       ],
+       "source_items": [
+        "Where?"
+       ]
+      },
+      true
+     ],
+     "places": [
+      "/events/3/pages/0/list/4"
+     ]
+    },
+    {
+     "text": [
+      "こんにちは、\\C[2]旅人\\C[0]さん。 今日はいい天気ですね。",
+      "おお、よく来た。",
+      "Hello there."
+     ],
+     "args": [
+      []
+     ],
+     "places": [
+      "/events/3/pages/0/list/0",
+      "/events/3/pages/0/list/1",
+      "/events/3/pages/0/list/2"
+     ]
+    },
+    {
+     "text": "Tested 2",
+     "args": [
+      {
+       "ctx": "names.speaker"
+      },
+      false
+     ],
+     "places": [
+      null
+     ]
+    },
+    {
+     "text": "Tested 4 Mika",
+     "args": [
+      {
+       "ctx": "names.speaker"
+      },
+      false
+     ],
+     "places": [
+      null
+     ]
+    },
+    {
+     "text": "隊長",
+     "args": [
+      {
+       "ctx": "names.speaker"
+      },
+      false
+     ],
+     "places": [
+      null
+     ]
+    },
+    {
+     "text": "通信士",
+     "args": [
+      {
+       "ctx": "names.speaker"
+      },
+      false
+     ],
+     "places": [
+      null
+     ]
+    },
+    {
+     "text": [
+      "勇者の剣",
+      "会心の一撃！",
+      "会心の一撃！",
+      "またね(・ω・)ﾉ",
+      "こんにちは、旅人さん",
+      "逃げられそうだ！",
+      "\\\\C[2]逃げられない！\\\\C[0]",
+      "宝箱を見つけた",
+      "宝箱を見つけた",
+      "またね(・ω・)ﾉ",
+      "洞窟に入った",
+      "[Tested 2]: 今日も頑張ろう",
+      "[Tested 2]: \\\\C[2]明日\\\\C[0]も",
+      "ミカ",
+      "森からの手紙",
+      "[Tested 3]: 任務の内容を説明します。"
+     ],
+     "args": [
+      {
+       "instructions": [
+        "These comments are always about Romasha or her squad."
+       ],
+       "source_items": []
+      }
+     ],
+     "places": [
+      "/events/4/pages/0/list/2",
+      "/events/4/pages/0/list/3",
+      "/events/4/pages/0/list/4",
+      "/events/4/pages/0/list/6",
+      "/events/4/pages/0/list/7",
+      "/events/4/pages/0/list/8",
+      "/events/4/pages/0/list/8",
+      "/events/4/pages/0/list/13",
+      "/events/4/pages/0/list/14",
+      "/events/4/pages/0/list/16",
+      "/events/4/pages/0/list/18",
+      "/events/4/pages/0/list/21",
+      "/events/4/pages/0/list/21",
+      "/events/4/pages/0/list/22",
+      "/events/4/pages/0/list/22",
+      "/events/4/pages/0/list/23"
+     ]
+    },
+    {
+     "text": [
+      "今日は森で薬草を集めて、村の人たちに配ってあげよう。",
+      "夕方には戻ってくるつもりだ。",
+      "明日は雨らしい。",
+      "傘を持っていこう。"
+     ],
+     "args": [
+      []
+     ],
+     "places": [
+      "/events/5/pages/0/list/0",
+      "/events/5/pages/0/list/0",
+      "/events/5/pages/0/list/2",
+      "/events/5/pages/0/list/2"
+     ]
+    },
+    {
+     "text": "ミカ",
+     "args": [
+      {
+       "ctx": "names.npc"
+      }
+     ],
+     "places": [
+      "/events/6/pages/0/list/11"
+     ]
+    },
+    {
+     "text": "村長",
+     "args": [
+      {
+       "ctx": "events.generic"
+      }
+     ],
+     "places": [
+      "/events/6/pages/0/list/12"
+     ]
+    },
+    {
+     "text": "勇者",
+     "args": [
+      {
+       "ctx": "events.generic"
+      }
+     ],
+     "places": [
+      "/events/6/pages/0/list/14"
+     ]
+    },
+    {
+     "text": [
+      "宝箱を開けた",
+      "宝箱を開けた",
+      "\\C[2]鍵\\C[0]を手に入れた",
+      "何か聞こえる…",
+      "「鍵」を拾った。",
+      "現在地：森",
+      "共鳴度+3",
+      "森へ行く",
+      "宝箱を見つけた",
+      "森の入口",
+      "またね(・ω・)ﾉ"
+     ],
+     "args": [
+      []
+     ],
+     "places": [
+      "/events/6/pages/0/list/2",
+      "/events/6/pages/0/list/3",
+      "/events/6/pages/0/list/4",
+      "/events/6/pages/0/list/5",
+      "/events/6/pages/0/list/6",
+      "/events/6/pages/0/list/7",
+      "/events/6/pages/0/list/8",
+      "/events/6/pages/0/list/9",
+      "/events/6/pages/0/list/13",
+      "/events/6/pages/0/list/15",
+      "/events/6/pages/0/list/18"
+     ]
+    },
+    {
+     "text": "どこへ行く？",
+     "args": [
+      ""
+     ],
+     "places": [
+      "/events/7/pages/0/list/0"
+     ]
+    },
+    {
+     "text": [
+      "森",
+      "村"
+     ],
+     "args": [
+      {
+       "instructions": [
+        {
+         "ctx": "events.choice"
+        }
+       ],
+       "source_items": [
+        "どこへ行く？"
+       ]
+      },
+      true
+     ],
+     "places": [
+      "/events/7/pages/0/list/1",
+      "/events/7/pages/0/list/1"
+     ]
+    },
+    {
+     "text": [
+      "宝箱を開けた！",
+      "宝箱を開けた！",
+      "\\C[2]ミカ\\C[0]の日記",
+      "またね(・ω・)ﾉ"
+     ],
+     "args": [
+      []
+     ],
+     "places": [
+      "/events/8/pages/0/list/3",
+      "/events/8/pages/0/list/4",
+      "/events/8/pages/0/list/5",
+      "/events/8/pages/0/list/9"
+     ]
+    },
+    {
+     "text": [
+      "宝箱の中身",
+      "宝箱の中身",
+      "近づくと\\C[2]話す\\C[0]>",
+      "古い看板",
+      "旅の記録",
+      "世界地図の端",
+      "村長",
+      "村長",
+      "古い井戸",
+      "またね(・ω・)ﾉ"
+     ],
+     "args": [
+      {
+       "ctx": "events.label_108"
+      }
+     ],
+     "places": [
+      "/events/9/pages/0/list/2",
+      "/events/9/pages/0/list/3",
+      "/events/9/pages/0/list/4",
+      "/events/9/pages/0/list/5",
+      "/events/9/pages/0/list/6",
+      "/events/9/pages/0/list/7",
+      "/events/9/pages/0/list/8",
+      "/events/9/pages/0/list/9",
+      "/events/9/pages/0/list/10",
+      "/events/9/pages/0/list/13"
+     ]
+    }
+   ],
+   "written": [
+    [
+     "/events/1/pages/0/list/2/parameters/4",
+     "\"Tested 5\""
+    ],
+    [
+     "/events/1/pages/0/list/2/_original",
+     "森の奥の祠"
+    ],
+    [
+     "/events/1/pages/0/list/3/parameters/4",
+     "\"Tested 17 \\\\C[2] \\\\C[0]\""
+    ],
+    [
+     "/events/1/pages/0/list/3/_original",
+     "\\\\C[2]ミカ\\\\C[0]の部屋"
+    ],
+    [
+     "/events/1/pages/0/list/4/parameters/4",
+     "\"Tested 5\""
+    ],
+    [
+     "/events/1/pages/0/list/4/_original",
+     "森の奥の祠"
+    ],
+    [
+     "/events/1/pages/0/list/6/parameters/4",
+     "\"See you (・ω・)ﾉ\""
+    ],
+    [
+     "/events/1/pages/0/list/6/_original",
+     "またね(・ω・)ﾉ"
+    ],
+    [
+     "/events/1/pages/0/list/7/parameters/4",
+     "\"Tested 33 ${$gameActors.actor(1).name()}\""
+    ],
+    [
+     "/events/1/pages/0/list/7/_original",
+     "${$gameActors.actor(1).name()}の宝物"
+    ],
+    [
+     "/events/2/pages/0/list/2/parameters/3/text",
+     "Tested 7 ！"
+    ],
+    [
+     "/events/2/pages/0/list/2/_original",
+     {
+      "parameters": {
+       "3": {
+        "text": "宝箱を開けた！"
+       }
+      }
+     }
+    ],
+    [
+     "/events/2/pages/0/list/3/parameters/3/text",
+     "Tested 15 \\C[2] \\C[0]"
+    ],
+    [
+     "/events/2/pages/0/list/3/_original",
+     {
+      "parameters": {
+       "3": {
+        "text": "\\C[2]ミカ\\C[0]の日記"
+       }
+      }
+     }
+    ],
+    [
+     "/events/2/pages/0/list/4/parameters/3/text",
+     "Tested 7 ！"
+    ],
+    [
+     "/events/2/pages/0/list/4/_original",
+     {
+      "parameters": {
+       "3": {
+        "text": "宝箱を開けた！"
+       }
+      }
+     }
+    ],
+    [
+     "/events/2/pages/0/list/6/parameters/3/message",
+     "See you (・ω・)ﾉ"
+    ],
+    [
+     "/events/2/pages/0/list/6/_original",
+     {
+      "parameters": {
+       "3": {
+        "message": "またね(・ω・)ﾉ"
+       }
+      }
+     }
+    ],
+    [
+     "/events/2/pages/0/list/7/parameters/3/text",
+     "\\ac Tested 5"
+    ],
+    [
+     "/events/2/pages/0/list/7/_original",
+     {
+      "parameters": {
+       "3": {
+        "text": "\\acログに残す"
+       }
+      }
+     }
+    ],
+    [
+     "/events/2/pages/0/list/8/parameters/3/Text",
+     "Tested 3"
+    ],
+    [
+     "/events/2/pages/0/list/8/parameters/3/SkillByName",
+     "Tested 4"
+    ],
+    [
+     "/events/2/pages/0/list/8/_original",
+     {
+      "parameters": {
+       "3": {
+        "Text": "火の玉",
+        "SkillByName": "ファイア"
+       }
+      }
+     }
+    ],
+    [
+     "/events/2/pages/0/list/9/parameters/2",
+     "Tested 8 ー"
+    ],
+    [
+     "/events/2/pages/0/list/9/parameters/3/label",
+     "Tested 2"
+    ],
+    [
+     "/events/2/pages/0/list/9/_original",
+     {
+      "parameters": {
+       "2": "ギャラリーを開く",
+       "3": {
+        "label": "回想"
+       }
+      }
+     }
+    ],
+    [
+     "/events/2/pages/0/list/11/parameters/3/Text:json",
+     "\"\\\\{\\\\{Tested 7\""
+    ],
+    [
+     "/events/2/pages/0/list/11/_original",
+     {
+      "parameters": {
+       "3": {
+        "Text:json": "\"\\\\{\\\\{近くで声がする\""
+       }
+      }
+     }
+    ],
+    [
+     "/events/2/pages/0/list/12/parameters/3/DetailNote",
+     "Tested 17 。 。"
+    ],
+    [
+     "/events/2/pages/0/list/12/_original",
+     {
+      "parameters": {
+       "3": {
+        "DetailNote": "薬草を十個集める。\n村長に届ける。"
+       }
+      }
+     }
+    ],
+    [
+     "/events/2/pages/0/list/13/parameters/3/caption",
+     "Tested 4"
+    ],
+    [
+     "/events/2/pages/0/list/13/_original",
+     {
+      "parameters": {
+       "3": {
+        "caption": "森の入口"
+       }
+      }
+     }
+    ],
+    [
+     "/events/3/pages/0/list/0/parameters/3/name",
+     "Tested 8 Tested 2"
+    ],
+    [
+     "/events/3/pages/0/list/0/parameters/3/text",
+     "Tested 33 、\\C[2] \\C[0] 。 。"
+    ],
+    [
+     "/events/3/pages/0/list/0/_original",
+     {
+      "parameters": {
+       "3": {
+        "name": "ミカ",
+        "text": "こんにちは、\\C[2]旅人\\C[0]さん。\n今日はいい天気ですね。"
+       }
+      }
+     }
+    ],
+    [
+     "/events/3/pages/0/list/1/parameters/3/altName",
+     "Tested 8 Tested 2"
+    ],
+    [
+     "/events/3/pages/0/list/1/parameters/3/comment",
+     "Tested 8 、 。"
+    ],
+    [
+     "/events/3/pages/0/list/1/_original",
+     {
+      "parameters": {
+       "3": {
+        "altName": "村長",
+        "comment": "おお、よく来た。"
+       }
+      }
+     }
+    ],
+    [
+     "/events/3/pages/0/list/2/parameters/3/name",
+     "Tested 13 Tested"
+    ],
+    [
+     "/events/3/pages/0/list/2/parameters/3/text",
+     "Tested 12 Hello there."
+    ],
+    [
+     "/events/3/pages/0/list/3/parameters/3/messageText",
+     "Tested 6 ？"
+    ],
+    [
+     "/events/3/pages/0/list/3/parameters/3/choices",
+     "[\"{\\\"label\\\":\\\"Tested 1\\\",\\\"switchId\\\":\\\"0\\\"}\",\"{\\\"label\\\":\\\"Tested 1\\\",\\\"switchId\\\":\\\"0\\\"}\"]"
+    ],
+    [
+     "/events/3/pages/0/list/3/_original",
+     {
+      "parameters": {
+       "3": {
+        "messageText": "どこへ行く？",
+        "choices": "[\"{\\\"label\\\":\\\"森\\\",\\\"switchId\\\":\\\"0\\\"}\",\"{\\\"label\\\":\\\"村\\\",\\\"switchId\\\":\\\"0\\\"}\"]"
+       }
+      }
+     }
+    ],
+    [
+     "/events/3/pages/0/list/4/parameters/3/messageText",
+     "Tested 6 Where?"
+    ],
+    [
+     "/events/3/pages/0/list/4/parameters/3/choices",
+     "[\"{\\\"label\\\":\\\"Tested 6 Forest\\\",\\\"switchId\\\":\\\"0\\\"}\"]"
+    ],
+    [
+     "/events/4/pages/0/list/2/parameters/0",
+     "$gameVariables.setValue(5, \"Tested 4\");"
+    ],
+    [
+     "/events/4/pages/0/list/2/_original",
+     "$gameVariables.setValue(5, \"勇者の剣\");"
+    ],
+    [
+     "/events/4/pages/0/list/3/parameters/0",
+     "BattleManager._logWindow.push('addText', 'Tested 6 ！');"
+    ],
+    [
+     "/events/4/pages/0/list/3/_original",
+     "BattleManager._logWindow.push('addText', '会心の一撃！');"
+    ],
+    [
+     "/events/4/pages/0/list/4/parameters/0",
+     "BattleManager._logWindow.push('addText', 'Tested 6 ！');"
+    ],
+    [
+     "/events/4/pages/0/list/4/_original",
+     "BattleManager._logWindow.push('addText', '会心の一撃！');"
+    ],
+    [
+     "/events/4/pages/0/list/6/parameters/0",
+     "$gameVariables.setValue(6, \"See you (・ω・)ﾉ\");"
+    ],
+    [
+     "/events/4/pages/0/list/6/_original",
+     "$gameVariables.setValue(6, \"またね(・ω・)ﾉ\");"
+    ],
+    [
+     "/events/4/pages/0/list/7/parameters/0",
+     "$gameScreen.OriginalMessage('face', 'Tested 10 、', 1);"
+    ],
+    [
+     "/events/4/pages/0/list/7/_original",
+     "$gameScreen.OriginalMessage('face', 'こんにちは、旅人さん', 1);"
+    ],
+    [
+     "/events/4/pages/0/list/9/parameters/0",
+     "  $gameMessage.add(\"Tested 8 ！\");"
+    ],
+    [
+     "/events/4/pages/0/list/9/_original",
+     "  $gameMessage.add(\"逃げられそうだ！\");"
+    ],
+    [
+     "/events/4/pages/0/list/11/parameters/0",
+     "  $gameMessage.add(\"Tested 19 \\\\C[2] ！\\\\C[0]\");"
+    ],
+    [
+     "/events/4/pages/0/list/11/_original",
+     "  $gameMessage.add(\"\\\\C[2]逃げられない！\\\\C[0]\");"
+    ],
+    [
+     "/events/4/pages/0/list/13/parameters/0",
+     "Notice.show('Tested 7');"
+    ],
+    [
+     "/events/4/pages/0/list/13/_original",
+     "Notice.show('宝箱を見つけた');"
+    ],
+    [
+     "/events/4/pages/0/list/14/parameters/0",
+     "Notice.show('Tested 7');"
+    ],
+    [
+     "/events/4/pages/0/list/14/_original",
+     "Notice.show('宝箱を見つけた');"
+    ],
+    [
+     "/events/4/pages/0/list/16/parameters/0",
+     "Notice.show('See you (・ω・)ﾉ');"
+    ],
+    [
+     "/events/4/pages/0/list/16/_original",
+     "Notice.show('またね(・ω・)ﾉ');"
+    ],
+    [
+     "/events/4/pages/0/list/18/parameters/0",
+     "Notice.show('Tested 6');"
+    ],
+    [
+     "/events/4/pages/0/list/18/_original",
+     "Notice.show('洞窟に入った');"
+    ],
+    [
+     "/events/4/pages/0/list/21/parameters/0",
+     "this.AddCmnt([\"Tested 19\", \"Tested 27 \\\\C[2] \\\\C[0]\"], \"Tested 2\");"
+    ],
+    [
+     "/events/4/pages/0/list/21/_original",
+     "this.AddCmnt([\"今日も頑張ろう\", \"\\\\C[2]明日\\\\C[0]も\"], \"隊長\");"
+    ],
+    [
+     "/events/4/pages/0/list/22/parameters/0",
+     "this.AddMaill(\"M_IcoLetter\",\"mika\",\"Tested 2\",\"Tested 6\",_MTxt,[24],193,true,504,1);"
+    ],
+    [
+     "/events/4/pages/0/list/22/_original",
+     "this.AddMaill(\"M_IcoLetter\",\"mika\",\"ミカ\",\"森からの手紙\",_MTxt,[24],193,true,504,1);"
+    ],
+    [
+     "/events/4/pages/0/list/23/parameters/0",
+     "this.OpeSet(\"Tested 3\",\"Tested 24 。\",\"ope\",180);"
+    ],
+    [
+     "/events/4/pages/0/list/23/_original",
+     "this.OpeSet(\"通信士\",\"任務の内容を説明します。\",\"ope\",180);"
+    ],
+    [
+     "/events/5/pages/0/list",
+     [
+      {
+       "code": 355,
+       "indent": 0,
+       "parameters": [
+        "var _MTxt = \"Today I will gather medicinal herbs in the forest and hand\" + \"\\n\";"
+       ],
+       "_original": "var _MTxt = \"今日は森で薬草を集めて、村の人たちに配ってあげよう。\" + \"\\n\";"
+      },
+      {
+       "code": 655,
+       "indent": 0,
+       "parameters": [
+        "_MTxt += \"them out to everyone in the village, one by one, so that\" + \"\\n\";"
+       ],
+       "_original": "_MTxt += \"夕方には戻ってくるつもりだ。\" + \"\\n\";"
+      },
+      {
+       "code": 655,
+       "indent": 0,
+       "parameters": [
+        "   _MTxt += \"nobody has to go without medicine this winter. Tested 14 。\" + \"\\n\";"
+       ]
+      },
+      {
+       "code": 355,
+       "indent": 0,
+       "parameters": [
+        "var _MTxt = \"Tested 8 。 Tested 9 。\" + \"\\n\";"
+       ],
+       "_original": "var _MTxt = \"明日は雨らしい。\" + \"\\n\";"
+      },
+      {
+       "code": 655,
+       "indent": 0,
+       "parameters": [
+        "_MTxt += \"\" + \"\\n\";"
+       ],
+       "_original": "_MTxt += \"傘を持っていこう。\" + \"\\n\";"
+      },
+      {
+       "code": 0,
+       "indent": 0,
+       "parameters": []
+      }
+     ]
+    ],
+    [
+     "/events/6/pages/0/list/2/parameters/0",
+     "D_TEXT Tested_6 24"
+    ],
+    [
+     "/events/6/pages/0/list/2/_original",
+     "D_TEXT 宝箱を開けた 24"
+    ],
+    [
+     "/events/6/pages/0/list/3/parameters/0",
+     "D_TEXT Tested_6 24"
+    ],
+    [
+     "/events/6/pages/0/list/3/_original",
+     "D_TEXT 宝箱を開けた 24"
+    ],
+    [
+     "/events/6/pages/0/list/4/parameters/0",
+     "ShowInfo Tested 17 \\C[2] \\C[0]"
+    ],
+    [
+     "/events/6/pages/0/list/4/_original",
+     "ShowInfo \\C[2]鍵\\C[0]を手に入れた"
+    ],
+    [
+     "/events/6/pages/0/list/5/parameters/0",
+     "PushGab Tested_7_…"
+    ],
+    [
+     "/events/6/pages/0/list/5/_original",
+     "PushGab 何か聞こえる…"
+    ],
+    [
+     "/events/6/pages/0/list/6/parameters/0",
+     "addLog Tested_8_「_」_。"
+    ],
+    [
+     "/events/6/pages/0/list/6/_original",
+     "addLog 「鍵」を拾った。"
+    ],
+    [
+     "/events/6/pages/0/list/7/parameters/0",
+     "DW_SET 1 Tested_5_："
+    ],
+    [
+     "/events/6/pages/0/list/7/_original",
+     "DW_SET 1 現在地：森"
+    ],
+    [
+     "/events/6/pages/0/list/8/parameters/0",
+     "CommonPopup add text:Tested_5_+3 count:60"
+    ],
+    [
+     "/events/6/pages/0/list/8/_original",
+     "CommonPopup add text:共鳴度+3 count:60"
+    ],
+    [
+     "/events/6/pages/0/list/9/parameters/0",
+     "AddCustomChoice 1 Tested_4 0"
+    ],
+    [
+     "/events/6/pages/0/list/9/_original",
+     "AddCustomChoice 1 森へ行く 0"
+    ],
+    [
+     "/events/6/pages/0/list/10/parameters/0",
+     "PushGab \\ow[1]\\c[2]Tested 2"
+    ],
+    [
+     "/events/6/pages/0/list/10/_original",
+     "PushGab \\ow[1]\\c[2]ミカ"
+    ],
+    [
+     "/events/6/pages/0/list/11/parameters/0",
+     "Tachie showName Tested 2"
+    ],
+    [
+     "/events/6/pages/0/list/11/_original",
+     "Tachie showName ミカ"
+    ],
+    [
+     "/events/6/pages/0/list/12/parameters/0",
+     "namePop 1 Tested_2"
+    ],
+    [
+     "/events/6/pages/0/list/12/_original",
+     "namePop 1 村長"
+    ],
+    [
+     "/events/6/pages/0/list/13/parameters/0",
+     "LL_InfoPopupWIndowMV showWindow Tested_7 3"
+    ],
+    [
+     "/events/6/pages/0/list/13/_original",
+     "LL_InfoPopupWIndowMV showWindow 宝箱を見つけた 3"
+    ],
+    [
+     "/events/6/pages/0/list/14/parameters/0",
+     "OriginMenuStatus SetParam param1 Tested_2"
+    ],
+    [
+     "/events/6/pages/0/list/14/_original",
+     "OriginMenuStatus SetParam param1 勇者"
+    ],
+    [
+     "/events/6/pages/0/list/15/parameters/0",
+     "MapCaption show Tested_4"
+    ],
+    [
+     "/events/6/pages/0/list/15/_original",
+     "MapCaption show 森の入口"
+    ],
+    [
+     "/events/6/pages/0/list/18/parameters/0",
+     "D_TEXT See_you_(・ω・)ﾉ 24"
+    ],
+    [
+     "/events/6/pages/0/list/18/_original",
+     "D_TEXT またね(・ω・)ﾉ 24"
+    ],
+    [
+     "/events/7/pages/0/list/0/parameters/0",
+     "LL_GalgeChoiceWindowMV setMessageText Tested_6_？"
+    ],
+    [
+     "/events/7/pages/0/list/0/_original",
+     "LL_GalgeChoiceWindowMV setMessageText どこへ行く？"
+    ],
+    [
+     "/events/7/pages/0/list/1/parameters/0",
+     "LL_GalgeChoiceWindowMV setChoices Tested_1,Tested_1"
+    ],
+    [
+     "/events/7/pages/0/list/1/_original",
+     "LL_GalgeChoiceWindowMV setChoices 森,村"
+    ],
+    [
+     "/events/8/pages/0/list/3/parameters/0",
+     "'メッセージ = Tested 7 ！'"
+    ],
+    [
+     "/events/8/pages/0/list/3/_original",
+     "メッセージ = 宝箱を開けた！"
+    ],
+    [
+     "/events/8/pages/0/list/4/parameters/0",
+     "'メッセージ = Tested 7 ！'"
+    ],
+    [
+     "/events/8/pages/0/list/4/_original",
+     "メッセージ = 宝箱を開けた！"
+    ],
+    [
+     "/events/8/pages/0/list/5/parameters/0",
+     "'メッセージ = Tested 15 \\C[2] \\C[0]'"
+    ],
+    [
+     "/events/8/pages/0/list/5/_original",
+     "メッセージ = \\C[2]ミカ\\C[0]の日記"
+    ],
+    [
+     "/events/8/pages/0/list/9/parameters/0",
+     "'メッセージ = See you (・ω・)ﾉ'"
+    ],
+    [
+     "/events/8/pages/0/list/9/_original",
+     "メッセージ = またね(・ω・)ﾉ"
+    ],
+    [
+     "/events/9/pages/0/list/2/parameters/0",
+     "info:Tested 5"
+    ],
+    [
+     "/events/9/pages/0/list/2/_original",
+     "info:宝箱の中身"
+    ],
+    [
+     "/events/9/pages/0/list/3/parameters/0",
+     "info:Tested 5"
+    ],
+    [
+     "/events/9/pages/0/list/3/_original",
+     "info:宝箱の中身"
+    ],
+    [
+     "/events/9/pages/0/list/4/parameters/0",
+     "<ActiveMessage:Tested_17_\\C[2]_\\C[0]>"
+    ],
+    [
+     "/events/9/pages/0/list/4/_original",
+     "<ActiveMessage:近づくと\\C[2]話す\\C[0]>"
+    ],
+    [
+     "/events/9/pages/0/list/5/parameters/0",
+     "event_text : Tested_4"
+    ],
+    [
+     "/events/9/pages/0/list/5/_original",
+     "event_text : 古い看板"
+    ],
+    [
+     "/events/9/pages/0/list/6/parameters/0",
+     "<Menu Name: Tested_4>"
+    ],
+    [
+     "/events/9/pages/0/list/6/_original",
+     "<Menu Name: 旅の記録>"
+    ],
+    [
+     "/events/9/pages/0/list/7/parameters/0",
+     "text_indicator : Tested_6"
+    ],
+    [
+     "/events/9/pages/0/list/7/_original",
+     "text_indicator : 世界地図の端"
+    ],
+    [
+     "/events/9/pages/0/list/8/parameters/0",
+     "NW名前指定 Tested_2"
+    ],
+    [
+     "/events/9/pages/0/list/8/_original",
+     "NW名前指定 村長"
+    ],
+    [
+     "/events/9/pages/0/list/9/parameters/0",
+     "<namePop: Tested_2>"
+    ],
+    [
+     "/events/9/pages/0/list/9/_original",
+     "<namePop: 村長>"
+    ],
+    [
+     "/events/9/pages/0/list/10/parameters/0",
+     "<Label:Tested 4>"
+    ],
+    [
+     "/events/9/pages/0/list/10/_original",
+     "<Label:古い井戸>"
+    ],
+    [
+     "/events/9/pages/0/list/13/parameters/0",
+     "info:See you (・ω・)ﾉ"
+    ],
+    [
+     "/events/9/pages/0/list/13/_original",
+     "info:またね(・ω・)ﾉ"
+    ]
+   ],
+   "again": [
+    {
+     "text": "Tested 8 Tested 2",
+     "args": [
+      {
+       "ctx": "names.speaker"
+      },
+      false
+     ],
+     "places": [
+      null
+     ]
+    },
+    {
+     "text": "Tested 13 Tested",
+     "args": [
+      {
+       "ctx": "names.speaker"
+      },
+      false
+     ],
+     "places": [
+      null
+     ]
+    },
+    {
+     "text": "Tested 6 ？",
+     "args": [
+      ""
+     ],
+     "places": [
+      "/events/3/pages/0/list/3"
+     ]
+    },
+    {
+     "text": [
+      "Tested 1",
+      "Tested 1"
+     ],
+     "args": [
+      {
+       "instructions": [
+        {
+         "ctx": "events.choice"
+        }
+       ],
+       "source_items": [
+        "Tested 6 ？"
+       ]
+      },
+      true
+     ],
+     "places": [
+      "/events/3/pages/0/list/3",
+      "/events/3/pages/0/list/3"
+     ]
+    },
+    {
+     "text": "Tested 6 Where?",
+     "args": [
+      ""
+     ],
+     "places": [
+      "/events/3/pages/0/list/4"
+     ]
+    },
+    {
+     "text": [
+      "Tested 6 Forest"
+     ],
+     "args": [
+      {
+       "instructions": [
+        {
+         "ctx": "events.choice"
+        }
+       ],
+       "source_items": [
+        "Tested 6 Where?"
+       ]
+      },
+      true
+     ],
+     "places": [
+      "/events/3/pages/0/list/4"
+     ]
+    },
+    {
+     "text": [
+      "Tested 33 、\\C[2] \\C[0] 。 。",
+      "Tested 8 、 。",
+      "Tested 12 Hello there."
+     ],
+     "args": [
+      []
+     ],
+     "places": [
+      "/events/3/pages/0/list/0",
+      "/events/3/pages/0/list/1",
+      "/events/3/pages/0/list/2"
+     ]
+    },
+    {
+     "text": "Tested 17 Tested",
+     "args": [
+      {
+       "ctx": "names.speaker"
+      },
+      false
+     ],
+     "places": [
+      null
+     ]
+    },
+    {
+     "text": "Tested 16 Tested",
+     "args": [
+      {
+       "ctx": "names.speaker"
+      },
+      false
+     ],
+     "places": [
+      null
+     ]
+    },
+    {
+     "text": "Tested 16 Tested",
+     "args": [
+      {
+       "ctx": "names.speaker"
+      },
+      false
+     ],
+     "places": [
+      null
+     ]
+    },
+    {
+     "text": [
+      "See you (・ω・)ﾉ"
+     ],
+     "args": [
+      []
+     ],
+     "places": [
+      "/events/4/pages/0/list/16"
+     ]
+    },
+    {
+     "text": [
+      "Tested_2"
+     ],
+     "args": [
+      {
+       "ctx": "events.label_108"
+      }
+     ],
+     "places": [
+      "/events/9/pages/0/list/8"
+     ]
+    }
+   ]
+  }
+ },
+ "records off": {
+  "Map010.json": {
+   "requests": [
+    {
+     "text": [
+      "森の奥の祠",
+      "\\\\C[2]ミカ\\\\C[0]の部屋",
+      "森の奥の祠",
+      "またね(・ω・)ﾉ",
+      "${$gameActors.actor(1).name()}の宝物"
+     ],
+     "args": [
+      {
+       "ctx": "events.code122_brief"
+      }
+     ],
+     "places": [
+      "/events/1/pages/0/list/2",
+      "/events/1/pages/0/list/3",
+      "/events/1/pages/0/list/4",
+      "/events/1/pages/0/list/6",
+      "/events/1/pages/0/list/7"
+     ]
+    },
+    {
+     "text": [
+      "宝箱を開けた！",
+      "\\C[2]ミカ\\C[0]の日記",
+      "宝箱を開けた！",
+      "またね(・ω・)ﾉ",
+      "ログに残す",
+      "火の玉",
+      "ファイア",
+      "回想",
+      "ギャラリーを開く",
+      "近くで声がする",
+      "薬草を十個集める。 村長に届ける。",
+      "森の入口"
+     ],
+     "args": [
+      []
+     ],
+     "places": [
+      "/events/2/pages/0/list/2",
+      "/events/2/pages/0/list/3",
+      "/events/2/pages/0/list/4",
+      "/events/2/pages/0/list/6",
+      "/events/2/pages/0/list/7",
+      "/events/2/pages/0/list/8",
+      "/events/2/pages/0/list/8",
+      "/events/2/pages/0/list/9",
+      "/events/2/pages/0/list/9",
+      "/events/2/pages/0/list/11",
+      "/events/2/pages/0/list/12",
+      "/events/2/pages/0/list/13"
+     ]
+    },
+    {
+     "text": "ミカ",
+     "args": [
+      {
+       "ctx": "names.speaker"
+      },
+      false
+     ],
+     "places": [
+      null
+     ]
+    },
+    {
+     "text": "村長",
+     "args": [
+      {
+       "ctx": "names.speaker"
+      },
+      false
+     ],
+     "places": [
+      null
+     ]
+    },
+    {
+     "text": "Mika",
+     "args": [
+      {
+       "ctx": "names.speaker"
+      },
+      false
+     ],
+     "places": [
+      null
+     ]
+    },
+    {
+     "text": "どこへ行く？",
+     "args": [
+      ""
+     ],
+     "places": [
+      "/events/3/pages/0/list/3"
+     ]
+    },
+    {
+     "text": [
+      "森",
+      "村"
+     ],
+     "args": [
+      {
+       "instructions": [
+        {
+         "ctx": "events.choice"
+        }
+       ],
+       "source_items": [
+        "どこへ行く？"
+       ]
+      },
+      true
+     ],
+     "places": [
+      "/events/3/pages/0/list/3",
+      "/events/3/pages/0/list/3"
+     ]
+    },
+    {
+     "text": "Where?",
+     "args": [
+      ""
+     ],
+     "places": [
+      "/events/3/pages/0/list/4"
+     ]
+    },
+    {
+     "text": [
+      "Forest"
+     ],
+     "args": [
+      {
+       "instructions": [
+        {
+         "ctx": "events.choice"
+        }
+       ],
+       "source_items": [
+        "Where?"
+       ]
+      },
+      true
+     ],
+     "places": [
+      "/events/3/pages/0/list/4"
+     ]
+    },
+    {
+     "text": [
+      "こんにちは、\\C[2]旅人\\C[0]さん。 今日はいい天気ですね。",
+      "おお、よく来た。",
+      "Hello there."
+     ],
+     "args": [
+      []
+     ],
+     "places": [
+      "/events/3/pages/0/list/0",
+      "/events/3/pages/0/list/1",
+      "/events/3/pages/0/list/2"
+     ]
+    },
+    {
+     "text": "Tested 2",
+     "args": [
+      {
+       "ctx": "names.speaker"
+      },
+      false
+     ],
+     "places": [
+      null
+     ]
+    },
+    {
+     "text": "Tested 4 Mika",
+     "args": [
+      {
+       "ctx": "names.speaker"
+      },
+      false
+     ],
+     "places": [
+      null
+     ]
+    },
+    {
+     "text": "隊長",
+     "args": [
+      {
+       "ctx": "names.speaker"
+      },
+      false
+     ],
+     "places": [
+      null
+     ]
+    },
+    {
+     "text": "通信士",
+     "args": [
+      {
+       "ctx": "names.speaker"
+      },
+      false
+     ],
+     "places": [
+      null
+     ]
+    },
+    {
+     "text": [
+      "勇者の剣",
+      "会心の一撃！",
+      "会心の一撃！",
+      "またね(・ω・)ﾉ",
+      "こんにちは、旅人さん",
+      "逃げられそうだ！",
+      "\\\\C[2]逃げられない！\\\\C[0]",
+      "宝箱を見つけた",
+      "宝箱を見つけた",
+      "またね(・ω・)ﾉ",
+      "洞窟に入った",
+      "[Tested 2]: 今日も頑張ろう",
+      "[Tested 2]: \\\\C[2]明日\\\\C[0]も",
+      "ミカ",
+      "森からの手紙",
+      "[Tested 3]: 任務の内容を説明します。"
+     ],
+     "args": [
+      {
+       "instructions": [
+        "These comments are always about Romasha or her squad."
+       ],
+       "source_items": []
+      }
+     ],
+     "places": [
+      "/events/4/pages/0/list/2",
+      "/events/4/pages/0/list/3",
+      "/events/4/pages/0/list/4",
+      "/events/4/pages/0/list/6",
+      "/events/4/pages/0/list/7",
+      "/events/4/pages/0/list/8",
+      "/events/4/pages/0/list/8",
+      "/events/4/pages/0/list/13",
+      "/events/4/pages/0/list/14",
+      "/events/4/pages/0/list/16",
+      "/events/4/pages/0/list/18",
+      "/events/4/pages/0/list/21",
+      "/events/4/pages/0/list/21",
+      "/events/4/pages/0/list/22",
+      "/events/4/pages/0/list/22",
+      "/events/4/pages/0/list/23"
+     ]
+    },
+    {
+     "text": [
+      "今日は森で薬草を集めて、村の人たちに配ってあげよう。",
+      "夕方には戻ってくるつもりだ。",
+      "明日は雨らしい。",
+      "傘を持っていこう。"
+     ],
+     "args": [
+      []
+     ],
+     "places": [
+      "/events/5/pages/0/list/0",
+      "/events/5/pages/0/list/0",
+      "/events/5/pages/0/list/2",
+      "/events/5/pages/0/list/2"
+     ]
+    },
+    {
+     "text": "ミカ",
+     "args": [
+      {
+       "ctx": "names.npc"
+      }
+     ],
+     "places": [
+      "/events/6/pages/0/list/11"
+     ]
+    },
+    {
+     "text": "村長",
+     "args": [
+      {
+       "ctx": "events.generic"
+      }
+     ],
+     "places": [
+      "/events/6/pages/0/list/12"
+     ]
+    },
+    {
+     "text": "勇者",
+     "args": [
+      {
+       "ctx": "events.generic"
+      }
+     ],
+     "places": [
+      "/events/6/pages/0/list/14"
+     ]
+    },
+    {
+     "text": [
+      "宝箱を開けた",
+      "宝箱を開けた",
+      "\\C[2]鍵\\C[0]を手に入れた",
+      "何か聞こえる…",
+      "「鍵」を拾った。",
+      "現在地：森",
+      "共鳴度+3",
+      "森へ行く",
+      "宝箱を見つけた",
+      "森の入口",
+      "またね(・ω・)ﾉ"
+     ],
+     "args": [
+      []
+     ],
+     "places": [
+      "/events/6/pages/0/list/2",
+      "/events/6/pages/0/list/3",
+      "/events/6/pages/0/list/4",
+      "/events/6/pages/0/list/5",
+      "/events/6/pages/0/list/6",
+      "/events/6/pages/0/list/7",
+      "/events/6/pages/0/list/8",
+      "/events/6/pages/0/list/9",
+      "/events/6/pages/0/list/13",
+      "/events/6/pages/0/list/15",
+      "/events/6/pages/0/list/18"
+     ]
+    },
+    {
+     "text": "どこへ行く？",
+     "args": [
+      ""
+     ],
+     "places": [
+      "/events/7/pages/0/list/0"
+     ]
+    },
+    {
+     "text": [
+      "森",
+      "村"
+     ],
+     "args": [
+      {
+       "instructions": [
+        {
+         "ctx": "events.choice"
+        }
+       ],
+       "source_items": [
+        "どこへ行く？"
+       ]
+      },
+      true
+     ],
+     "places": [
+      "/events/7/pages/0/list/1",
+      "/events/7/pages/0/list/1"
+     ]
+    },
+    {
+     "text": [
+      "宝箱を開けた！",
+      "宝箱を開けた！",
+      "\\C[2]ミカ\\C[0]の日記",
+      "またね(・ω・)ﾉ"
+     ],
+     "args": [
+      []
+     ],
+     "places": [
+      "/events/8/pages/0/list/3",
+      "/events/8/pages/0/list/4",
+      "/events/8/pages/0/list/5",
+      "/events/8/pages/0/list/9"
+     ]
+    },
+    {
+     "text": [
+      "宝箱の中身",
+      "宝箱の中身",
+      "近づくと\\C[2]話す\\C[0]>",
+      "古い看板",
+      "旅の記録",
+      "世界地図の端",
+      "村長",
+      "村長",
+      "古い井戸",
+      "またね(・ω・)ﾉ"
+     ],
+     "args": [
+      {
+       "ctx": "events.label_108"
+      }
+     ],
+     "places": [
+      "/events/9/pages/0/list/2",
+      "/events/9/pages/0/list/3",
+      "/events/9/pages/0/list/4",
+      "/events/9/pages/0/list/5",
+      "/events/9/pages/0/list/6",
+      "/events/9/pages/0/list/7",
+      "/events/9/pages/0/list/8",
+      "/events/9/pages/0/list/9",
+      "/events/9/pages/0/list/10",
+      "/events/9/pages/0/list/13"
+     ]
+    }
+   ],
+   "written": [
+    [
+     "/events/1/pages/0/list/2/parameters/4",
+     "`Tested 5`"
+    ],
+    [
+     "/events/1/pages/0/list/3/parameters/4",
+     "`Tested 17 \\\\C[2] \\\\C[0]`"
+    ],
+    [
+     "/events/1/pages/0/list/4/parameters/4",
+     "`Tested 5`"
+    ],
+    [
+     "/events/1/pages/0/list/6/parameters/4",
+     "`See you (・ω・)ﾉ`"
+    ],
+    [
+     "/events/1/pages/0/list/7/parameters/4",
+     "`Tested 33 ${$gameActors.actor(1).name()}`"
+    ],
+    [
+     "/events/2/pages/0/list/2/parameters/3/text",
+     "Tested 7 ！"
+    ],
+    [
+     "/events/2/pages/0/list/3/parameters/3/text",
+     "Tested 15 \\C[2] \\C[0]"
+    ],
+    [
+     "/events/2/pages/0/list/4/parameters/3/text",
+     "Tested 7 ！"
+    ],
+    [
+     "/events/2/pages/0/list/6/parameters/3/message",
+     "See you (・ω・)ﾉ"
+    ],
+    [
+     "/events/2/pages/0/list/7/parameters/3/text",
+     "\\ac Tested 5"
+    ],
+    [
+     "/events/2/pages/0/list/8/parameters/3/Text",
+     "Tested 3"
+    ],
+    [
+     "/events/2/pages/0/list/8/parameters/3/SkillByName",
+     "Tested 4"
+    ],
+    [
+     "/events/2/pages/0/list/9/parameters/2",
+     "Tested 8 ー"
+    ],
+    [
+     "/events/2/pages/0/list/9/parameters/3/label",
+     "Tested 2"
+    ],
+    [
+     "/events/2/pages/0/list/11/parameters/3/Text:json",
+     "\"\\\\{\\\\{Tested 7\""
+    ],
+    [
+     "/events/2/pages/0/list/12/parameters/3/DetailNote",
+     "Tested 17 。 。"
+    ],
+    [
+     "/events/2/pages/0/list/13/parameters/3/caption",
+     "Tested 4"
+    ],
+    [
+     "/events/3/pages/0/list/0/parameters/3/name",
+     "Tested 8 Tested 2"
+    ],
+    [
+     "/events/3/pages/0/list/0/parameters/3/text",
+     "Tested 33 、\\C[2] \\C[0] 。 。"
+    ],
+    [
+     "/events/3/pages/0/list/1/parameters/3/altName",
+     "Tested 8 Tested 2"
+    ],
+    [
+     "/events/3/pages/0/list/1/parameters/3/comment",
+     "Tested 8 、 。"
+    ],
+    [
+     "/events/3/pages/0/list/2/parameters/3/name",
+     "Tested 13 Tested"
+    ],
+    [
+     "/events/3/pages/0/list/2/parameters/3/text",
+     "Tested 12 Hello there."
+    ],
+    [
+     "/events/3/pages/0/list/3/parameters/3/messageText",
+     "Tested 6 ？"
+    ],
+    [
+     "/events/3/pages/0/list/3/parameters/3/choices",
+     "[\"{\\\"label\\\":\\\"Tested 1\\\",\\\"switchId\\\":\\\"0\\\"}\",\"{\\\"label\\\":\\\"Tested 1\\\",\\\"switchId\\\":\\\"0\\\"}\"]"
+    ],
+    [
+     "/events/3/pages/0/list/4/parameters/3/messageText",
+     "Tested 6 Where?"
+    ],
+    [
+     "/events/3/pages/0/list/4/parameters/3/choices",
+     "[\"{\\\"label\\\":\\\"Tested 6 Forest\\\",\\\"switchId\\\":\\\"0\\\"}\"]"
+    ],
+    [
+     "/events/4/pages/0/list/2/parameters/0",
+     "$gameVariables.setValue(5, \"Tested 4\");"
+    ],
+    [
+     "/events/4/pages/0/list/3/parameters/0",
+     "BattleManager._logWindow.push('addText', 'Tested 6 ！');"
+    ],
+    [
+     "/events/4/pages/0/list/4/parameters/0",
+     "BattleManager._logWindow.push('addText', 'Tested 6 ！');"
+    ],
+    [
+     "/events/4/pages/0/list/6/parameters/0",
+     "$gameVariables.setValue(6, \"See you (・ω・)ﾉ\");"
+    ],
+    [
+     "/events/4/pages/0/list/7/parameters/0",
+     "$gameScreen.OriginalMessage('face', 'Tested 10 、', 1);"
+    ],
+    [
+     "/events/4/pages/0/list/9/parameters/0",
+     "  $gameMessage.add(\"Tested 8 ！\");"
+    ],
+    [
+     "/events/4/pages/0/list/11/parameters/0",
+     "  $gameMessage.add(\"Tested 19 \\\\C[2] ！\\\\C[0]\");"
+    ],
+    [
+     "/events/4/pages/0/list/13/parameters/0",
+     "Notice.show('Tested 7');"
+    ],
+    [
+     "/events/4/pages/0/list/14/parameters/0",
+     "Notice.show('Tested 7');"
+    ],
+    [
+     "/events/4/pages/0/list/16/parameters/0",
+     "Notice.show('See you (・ω・)ﾉ');"
+    ],
+    [
+     "/events/4/pages/0/list/18/parameters/0",
+     "Notice.show('Tested 6');"
+    ],
+    [
+     "/events/4/pages/0/list/21/parameters/0",
+     "this.AddCmnt([\"Tested 19\", \"Tested 27 \\\\C[2] \\\\C[0]\"], \"Tested 2\");"
+    ],
+    [
+     "/events/4/pages/0/list/22/parameters/0",
+     "this.AddMaill(\"M_IcoLetter\",\"mika\",\"Tested 2\",\"Tested 6\",_MTxt,[24],193,true,504,1);"
+    ],
+    [
+     "/events/4/pages/0/list/23/parameters/0",
+     "this.OpeSet(\"Tested 3\",\"Tested 24 。\",\"ope\",180);"
+    ],
+    [
+     "/events/5/pages/0/list",
+     [
+      {
+       "code": 355,
+       "indent": 0,
+       "parameters": [
+        "var _MTxt = \"Today I will gather medicinal herbs in the forest and hand\" + \"\\n\";"
+       ]
+      },
+      {
+       "code": 655,
+       "indent": 0,
+       "parameters": [
+        "_MTxt += \"them out to everyone in the village, one by one, so that\" + \"\\n\";"
+       ]
+      },
+      {
+       "code": 655,
+       "indent": 0,
+       "parameters": [
+        "   _MTxt += \"nobody has to go without medicine this winter. Tested 14 。\" + \"\\n\";"
+       ]
+      },
+      {
+       "code": 355,
+       "indent": 0,
+       "parameters": [
+        "var _MTxt = \"Tested 8 。 Tested 9 。\" + \"\\n\";"
+       ]
+      },
+      {
+       "code": 655,
+       "indent": 0,
+       "parameters": [
+        "_MTxt += \"\" + \"\\n\";"
+       ]
+      },
+      {
+       "code": 0,
+       "indent": 0,
+       "parameters": []
+      }
+     ]
+    ],
+    [
+     "/events/6/pages/0/list/2/parameters/0",
+     "D_TEXT Tested_6 24"
+    ],
+    [
+     "/events/6/pages/0/list/3/parameters/0",
+     "D_TEXT Tested_6 24"
+    ],
+    [
+     "/events/6/pages/0/list/4/parameters/0",
+     "ShowInfo Tested 17 \\C[2] \\C[0]"
+    ],
+    [
+     "/events/6/pages/0/list/5/parameters/0",
+     "PushGab Tested_7_…"
+    ],
+    [
+     "/events/6/pages/0/list/6/parameters/0",
+     "addLog Tested_8_「_」_。"
+    ],
+    [
+     "/events/6/pages/0/list/7/parameters/0",
+     "DW_SET 1 Tested_5_："
+    ],
+    [
+     "/events/6/pages/0/list/8/parameters/0",
+     "CommonPopup add text:Tested_5_+3 count:60"
+    ],
+    [
+     "/events/6/pages/0/list/9/parameters/0",
+     "AddCustomChoice 1 Tested_4 0"
+    ],
+    [
+     "/events/6/pages/0/list/10/parameters/0",
+     "PushGab \\ow[1]\\c[2]Tested 2"
+    ],
+    [
+     "/events/6/pages/0/list/11/parameters/0",
+     "Tachie showName Tested 2"
+    ],
+    [
+     "/events/6/pages/0/list/12/parameters/0",
+     "namePop 1 Tested_2"
+    ],
+    [
+     "/events/6/pages/0/list/13/parameters/0",
+     "LL_InfoPopupWIndowMV showWindow Tested_7 3"
+    ],
+    [
+     "/events/6/pages/0/list/14/parameters/0",
+     "OriginMenuStatus SetParam param1 Tested_2"
+    ],
+    [
+     "/events/6/pages/0/list/15/parameters/0",
+     "MapCaption show Tested_4"
+    ],
+    [
+     "/events/6/pages/0/list/18/parameters/0",
+     "D_TEXT See_you_(・ω・)ﾉ 24"
+    ],
+    [
+     "/events/7/pages/0/list/0/parameters/0",
+     "LL_GalgeChoiceWindowMV setMessageText Tested_6_？"
+    ],
+    [
+     "/events/7/pages/0/list/1/parameters/0",
+     "LL_GalgeChoiceWindowMV setChoices Tested_1,Tested_1"
+    ],
+    [
+     "/events/8/pages/0/list/3/parameters/0",
+     "'メッセージ = Tested 7 ！'"
+    ],
+    [
+     "/events/8/pages/0/list/4/parameters/0",
+     "'メッセージ = Tested 7 ！'"
+    ],
+    [
+     "/events/8/pages/0/list/5/parameters/0",
+     "'メッセージ = Tested 15 \\C[2] \\C[0]'"
+    ],
+    [
+     "/events/8/pages/0/list/9/parameters/0",
+     "'メッセージ = See you (・ω・)ﾉ'"
+    ],
+    [
+     "/events/9/pages/0/list/2/parameters/0",
+     "info:Tested 5"
+    ],
+    [
+     "/events/9/pages/0/list/3/parameters/0",
+     "info:Tested 5"
+    ],
+    [
+     "/events/9/pages/0/list/4/parameters/0",
+     "<ActiveMessage:Tested_17_\\C[2]_\\C[0]>"
+    ],
+    [
+     "/events/9/pages/0/list/5/parameters/0",
+     "event_text : Tested_4"
+    ],
+    [
+     "/events/9/pages/0/list/6/parameters/0",
+     "<Menu Name: Tested_4>"
+    ],
+    [
+     "/events/9/pages/0/list/7/parameters/0",
+     "text_indicator : Tested_6"
+    ],
+    [
+     "/events/9/pages/0/list/8/parameters/0",
+     "NW名前指定 Tested_2"
+    ],
+    [
+     "/events/9/pages/0/list/9/parameters/0",
+     "<namePop: Tested_2>"
+    ],
+    [
+     "/events/9/pages/0/list/10/parameters/0",
+     "<Label:Tested 4>"
+    ],
+    [
+     "/events/9/pages/0/list/13/parameters/0",
+     "info:See you (・ω・)ﾉ"
+    ]
+   ],
+   "again": [
+    {
+     "text": "Tested 8 Tested 2",
+     "args": [
+      {
+       "ctx": "names.speaker"
+      },
+      false
+     ],
+     "places": [
+      null
+     ]
+    },
+    {
+     "text": "Tested 13 Tested",
+     "args": [
+      {
+       "ctx": "names.speaker"
+      },
+      false
+     ],
+     "places": [
+      null
+     ]
+    },
+    {
+     "text": "Tested 6 ？",
+     "args": [
+      ""
+     ],
+     "places": [
+      "/events/3/pages/0/list/3"
+     ]
+    },
+    {
+     "text": [
+      "Tested 1",
+      "Tested 1"
+     ],
+     "args": [
+      {
+       "instructions": [
+        {
+         "ctx": "events.choice"
+        }
+       ],
+       "source_items": [
+        "Tested 6 ？"
+       ]
+      },
+      true
+     ],
+     "places": [
+      "/events/3/pages/0/list/3",
+      "/events/3/pages/0/list/3"
+     ]
+    },
+    {
+     "text": "Tested 6 Where?",
+     "args": [
+      ""
+     ],
+     "places": [
+      "/events/3/pages/0/list/4"
+     ]
+    },
+    {
+     "text": [
+      "Tested 6 Forest"
+     ],
+     "args": [
+      {
+       "instructions": [
+        {
+         "ctx": "events.choice"
+        }
+       ],
+       "source_items": [
+        "Tested 6 Where?"
+       ]
+      },
+      true
+     ],
+     "places": [
+      "/events/3/pages/0/list/4"
+     ]
+    },
+    {
+     "text": [
+      "Tested 33 、\\C[2] \\C[0] 。 。",
+      "Tested 8 、 。",
+      "Tested 12 Hello there."
+     ],
+     "args": [
+      []
+     ],
+     "places": [
+      "/events/3/pages/0/list/0",
+      "/events/3/pages/0/list/1",
+      "/events/3/pages/0/list/2"
+     ]
+    },
+    {
+     "text": "Tested 17 Tested",
+     "args": [
+      {
+       "ctx": "names.speaker"
+      },
+      false
+     ],
+     "places": [
+      null
+     ]
+    },
+    {
+     "text": "Tested 16 Tested",
+     "args": [
+      {
+       "ctx": "names.speaker"
+      },
+      false
+     ],
+     "places": [
+      null
+     ]
+    },
+    {
+     "text": "Tested 16 Tested",
+     "args": [
+      {
+       "ctx": "names.speaker"
+      },
+      false
+     ],
+     "places": [
+      null
+     ]
+    },
+    {
+     "text": [
+      "See you (・ω・)ﾉ"
+     ],
+     "args": [
+      []
+     ],
+     "places": [
+      "/events/4/pages/0/list/16"
+     ]
+    },
+    {
+     "text": [
+      "Tested_2",
+      "See you (・ω・)ﾉ"
+     ],
+     "args": [
+      {
+       "ctx": "events.label_108"
+      }
+     ],
+     "places": [
+      "/events/9/pages/0/list/8",
+      "/events/9/pages/0/list/13"
+     ]
+    }
+   ]
+  }
+ }
+}

@@ -1,0 +1,303 @@
+{
+ "advanced": {
+  "CommonEvents.json": {
+   "requests": [],
+   "written": [],
+   "again": []
+  },
+  "Map001.json": {
+   "requests": [
+    {
+     "text": "はじまりの村",
+     "args": [
+      {
+       "ctx": "names.location"
+      },
+      false
+     ],
+     "places": [
+      "/displayName"
+     ]
+    }
+   ],
+   "written": [
+    [
+     "/displayName",
+     "Tested 6"
+    ]
+   ],
+   "again": []
+  },
+  "Troops.json": {
+   "requests": [],
+   "written": [],
+   "again": []
+  }
+ },
+ "combined": {
+  "CommonEvents.json": {
+   "requests": [
+    {
+     "text": "宿屋の主人",
+     "args": [
+      {
+       "ctx": "names.speaker"
+      },
+      false
+     ],
+     "places": [
+      null
+     ]
+    },
+    {
+     "text": [
+      "[Tested 5]: いらっしゃい！ 一晩10Gだよ。"
+     ],
+     "args": [
+      {
+       "instructions": [
+        "These lines come from separate event pages; read each page as its own scene. Keep every line in the same format as its source line, including any name at its start. The pages:\n- common event 1: line 1"
+       ],
+       "source_items": []
+      }
+     ],
+     "places": [
+      "/1/list/1/parameters/0"
+     ]
+    }
+   ],
+   "written": [
+    [
+     "/1/list",
+     [
+      {
+       "code": 101,
+       "indent": 0,
+       "parameters": [
+        "",
+        0,
+        0,
+        2,
+        "Tested 5"
+       ],
+       "_original": "宿屋の主人"
+      },
+      {
+       "code": 401,
+       "indent": 0,
+       "parameters": [
+        "Tested 28 ！\n10G 。"
+       ],
+       "_original": "いらっしゃい！\n一晩10Gだよ。",
+       "_rows": 1
+      },
+      {
+       "code": 0,
+       "indent": 0,
+       "parameters": []
+      }
+     ]
+    ]
+   ],
+   "again": []
+  },
+  "Map001.json": {
+   "requests": [
+    {
+     "text": "はじまりの村",
+     "args": [
+      {
+       "ctx": "names.location"
+      },
+      false
+     ],
+     "places": [
+      "/displayName"
+     ]
+    },
+    {
+     "text": "村長",
+     "args": [
+      {
+       "ctx": "names.speaker"
+      },
+      false
+     ],
+     "places": [
+      null
+     ]
+    },
+    {
+     "text": "ミカ",
+     "args": [
+      {
+       "ctx": "names.speaker"
+      },
+      false
+     ],
+     "places": [
+      null
+     ]
+    },
+    {
+     "text": [
+      "[Tested 2]: おお、ミカよ。よく来てくれた。 森の奥に魔法の杖が眠っているそうじゃ。",
+      "[Tested 2]: わかりました！行ってきます！",
+      "はい",
+      "いいえ",
+      "[Tested 2]: 頼んだぞ。"
+     ],
+     "args": [
+      {
+       "instructions": [
+        "These lines come from separate event pages; read each page as its own scene. Keep every line in the same format as its source line, including any name at its start. The pages:\n- event 1, page 1: lines 1-5, choice menu at lines 3-4"
+       ],
+       "source_items": []
+      }
+     ],
+     "places": [
+      "/events/1/pages/0/list/1/parameters/0",
+      "/events/1/pages/0/list/4/parameters/0",
+      "/events/1/pages/0/list/5/parameters/0/0",
+      "/events/1/pages/0/list/5/parameters/0/1",
+      "/events/1/pages/0/list/8/parameters/0"
+     ]
+    }
+   ],
+   "written": [
+    [
+     "/displayName",
+     "Tested 6"
+    ],
+    [
+     "/events/1/pages/0/list",
+     [
+      {
+       "code": 101,
+       "indent": 0,
+       "parameters": [
+        "",
+        0,
+        0,
+        2,
+        "Tested 2"
+       ],
+       "_original": "村長"
+      },
+      {
+       "code": 401,
+       "indent": 0,
+       "parameters": [
+        "Tested 47 、 。 。 。"
+       ],
+       "_original": "おお、ミカよ。よく来てくれた。\n森の奥に魔法の杖が眠っているそうじゃ。",
+       "_rows": 1
+      },
+      {
+       "code": 101,
+       "indent": 0,
+       "parameters": [
+        "",
+        0,
+        0,
+        2,
+        "Tested 2"
+       ],
+       "_original": "ミカ"
+      },
+      {
+       "code": 401,
+       "indent": 0,
+       "parameters": [
+        "Tested 26 ！ ！"
+       ],
+       "_original": "わかりました！行ってきます！",
+       "_rows": 1
+      },
+      {
+       "code": 102,
+       "indent": 0,
+       "parameters": [
+        [
+         "Tested 2",
+         "Tested 3"
+        ],
+        1,
+        0,
+        2,
+        0
+       ],
+       "_original": [
+        "はい",
+        "いいえ"
+       ]
+      },
+      {
+       "code": 402,
+       "indent": 0,
+       "parameters": [
+        0,
+        "はい"
+       ]
+      },
+      {
+       "code": 101,
+       "indent": 1,
+       "parameters": [
+        "",
+        0,
+        0,
+        2,
+        "Tested 2"
+       ],
+       "_original": "村長"
+      },
+      {
+       "code": 401,
+       "indent": 1,
+       "parameters": [
+        "Tested 17 。"
+       ],
+       "_original": "頼んだぞ。",
+       "_rows": 1
+      },
+      {
+       "code": 0,
+       "indent": 1,
+       "parameters": []
+      },
+      {
+       "code": 402,
+       "indent": 0,
+       "parameters": [
+        1,
+        "いいえ"
+       ]
+      },
+      {
+       "code": 0,
+       "indent": 1,
+       "parameters": []
+      },
+      {
+       "code": 404,
+       "indent": 0,
+       "parameters": []
+      },
+      {
+       "code": 0,
+       "indent": 0,
+       "parameters": []
+      }
+     ]
+    ]
+   ],
+   "again": []
+  },
+  "Troops.json": {
+   "requests": [],
+   "written": [],
+   "again": []
+  }
+ }
+}

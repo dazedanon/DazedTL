@@ -100,10 +100,12 @@ Use one for screens and flows, and unit tests for logic.
 To add a scenario, add its steps to [scenarios.mjs](../scripts/testkit/scenarios.mjs), reusing those there and in [journey.mjs](../scripts/testkit/journey.mjs).
 To add game content, add a folder with a `variant.json` to [tests/fixtures/game-variants](../tests/fixtures/game-variants); [games.mjs](../scripts/testkit/games.mjs) says what a variant can change.
 
-## Ace fixture
+## Recorded fixtures
 
-[regenerate.py](../tests/fixtures/ace/regenerate.py) rebuilds the VX Ace fixture with Ruby 3.4 and RV2JSON, which setup doesn't install; its header says how.
-Run it after changing the fixture or the Ace port, and check that `git diff -- tests/fixtures/ace` shows only what you meant to change.
+- [regenerate.py](../tests/fixtures/ace/regenerate.py) rebuilds the VX Ace fixture after changing it or the Ace port, with Ruby 3.4 and RV2JSON, which setup doesn't install; its header says how.
+- [engine-requests](../tests/fixtures/engine-requests) holds what the [engine probe](../tests/test_engine_runtime.py) sends and writes with every event-text switch on; only a change meant to alter that rewrites it, running [that module](#checks) with `DAZEDTL_RECORD_REQUESTS=1`.
+
+Then check that `git diff -- tests/fixtures` shows only what you meant.
 
 ## README media
 
@@ -181,7 +183,6 @@ One landing runs at a time, under a lock that a release also holds.
   A branch that repeats a notes line `dev` already released stops on `release/notes.md`: keep only what's new.
 - Any other conflict stops it with exit code 2 and the merge in progress: resolve the listed files, commit and land again.
 - `Notice:` lines and notifications say when another landing or a DazedTL not run from [its copy](../scripts/run-copy.mjs) holds it up.
-- No landing waits for [CI](#ci): the next landing names a red run and goes on, and the next release runs all of CI first.
 
 A Discord intake worker, which may never write the main checkout, lands in two steps.
 It runs `node scripts/land.mjs --hand-off <dir> --e2e <run>` with the directory its prompt gives and each scenario it ran, or `--why-no-e2e <why>`: the same format, merge and checks against `origin`'s `dev`, leaving the branch as `handoff.bundle` and `handoff.json` there, with no evaluation, lock, app wait or push.

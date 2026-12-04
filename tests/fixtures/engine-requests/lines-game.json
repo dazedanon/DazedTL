@@ -1,0 +1,545 @@
+{
+ "advanced": {
+  "CommonEvents.json": {
+   "requests": [],
+   "written": [],
+   "again": []
+  },
+  "Map002.json": {
+   "requests": [
+    {
+     "text": "森の入口",
+     "args": [
+      {
+       "ctx": "names.location"
+      },
+      false
+     ],
+     "places": [
+      "/displayName"
+     ]
+    }
+   ],
+   "written": [
+    [
+     "/displayName",
+     "Tested 4"
+    ]
+   ],
+   "again": []
+  },
+  "Map003.json": {
+   "requests": [
+    {
+     "text": [
+      "回想部屋へ"
+     ],
+     "args": [
+      {
+       "ctx": "names.generic"
+      },
+      true
+     ],
+     "places": [
+      "/events/1/name"
+     ]
+    },
+    {
+     "text": "→中継地点",
+     "args": [
+      {
+       "ctx": "names.location_short"
+      }
+     ],
+     "places": [
+      "/events/2/note"
+     ]
+    },
+    {
+     "text": "村人",
+     "args": [
+      {
+       "ctx": "names.location_short"
+      }
+     ],
+     "places": [
+      "/events/3/note"
+     ]
+    },
+    {
+     "text": "古びた井戸",
+     "args": [
+      {
+       "ctx": "names.location_short"
+      }
+     ],
+     "places": [
+      "/events/4/note"
+     ]
+    }
+   ],
+   "written": [
+    [
+     "/events/1/name",
+     "Tested_5"
+    ],
+    [
+     "/events/2/note",
+     "<LB:Tested_5_→>"
+    ],
+    [
+     "/events/3/note",
+     "<namePop:Tested_2>"
+    ],
+    [
+     "/events/4/note",
+     "<dn:Tested_5><Shadow:false><Sound:古びた井戸>"
+    ]
+   ],
+   "again": []
+  }
+ },
+ "combined": {
+  "CommonEvents.json": {
+   "requests": [
+    {
+     "text": [
+      "矢印キーで操作できます。"
+     ],
+     "args": [
+      {
+       "instructions": [
+        "These lines come from separate event pages; read each page as its own scene. Keep every line in the same format as its source line, including any name at its start. The pages:\n- common event 1: line 1"
+       ],
+       "source_items": []
+      }
+     ],
+     "places": [
+      "/1/list/2/parameters/0"
+     ]
+    }
+   ],
+   "written": [
+    [
+     "/1/list/2/parameters/0",
+     "Tested 12 ー 。"
+    ],
+    [
+     "/1/list/2/_original",
+     "矢印キーで操作できます。"
+    ],
+    [
+     "/1/list/2/_rows",
+     1
+    ]
+   ],
+   "again": []
+  },
+  "Map002.json": {
+   "requests": [
+    {
+     "text": "森の入口",
+     "args": [
+      {
+       "ctx": "names.location"
+      },
+      false
+     ],
+     "places": [
+      "/displayName"
+     ]
+    },
+    {
+     "text": "開放条件",
+     "args": [
+      {
+       "ctx": "names.speaker"
+      },
+      false
+     ],
+     "places": [
+      null
+     ]
+    },
+    {
+     "text": "チュートリアル",
+     "args": [
+      {
+       "ctx": "names.speaker"
+      },
+      false
+     ],
+     "places": [
+      null
+     ]
+    },
+    {
+     "text": "ミカ",
+     "args": [
+      {
+       "ctx": "names.speaker"
+      },
+      false
+     ],
+     "places": [
+      null
+     ]
+    },
+    {
+     "text": [
+      "森へ向かいます。",
+      "村に残ります。"
+     ],
+     "args": [
+      ""
+     ],
+     "places": [
+      "/events/1/pages/0/list/13/parameters/0",
+      "/events/1/pages/0/list/16/parameters/0"
+     ]
+    },
+    {
+     "text": [
+      "[Tested 7 ー]: 基本的な操作を説明します。",
+      "[Tested 2]: 前半の文です。 \\C[2]後半の文です。",
+      "遠い昔の物語。 村は静かだった。",
+      "森",
+      "村"
+     ],
+     "args": [
+      {
+       "instructions": [
+        "These lines come from separate event pages; read each page as its own scene. Keep every line in the same format as its source line, including any name at its start. The pages:\n- event 1, page 1: lines 1-5, choice menu at lines 4-5"
+       ],
+       "source_items": []
+      }
+     ],
+     "places": [
+      "/events/1/pages/0/list/3/parameters/0",
+      "/events/1/pages/0/list/5/parameters/0",
+      "/events/1/pages/0/list/8/parameters/0",
+      "/events/1/pages/0/list/10/parameters/0/0",
+      "/events/1/pages/0/list/10/parameters/0/1"
+     ]
+    }
+   ],
+   "written": [
+    [
+     "/displayName",
+     "Tested 4"
+    ],
+    [
+     "/events/1/pages/0/list",
+     [
+      {
+       "code": 320,
+       "indent": 0,
+       "parameters": [
+        2,
+        "立ち絵_笑顔"
+       ]
+      },
+      {
+       "code": 101,
+       "indent": 0,
+       "parameters": [
+        "",
+        0,
+        0,
+        2,
+        "【Tested 4】\n・レベル：1"
+       ],
+       "_original": "【開放条件】\n・レベル：1"
+      },
+      {
+       "code": 401,
+       "indent": 0,
+       "parameters": [
+        "\\C[16]【Tested 7 ー】\\C[0]"
+       ],
+       "_original": "\\C[16]【チュートリアル】\\C[0]",
+       "_rows": 1
+      },
+      {
+       "code": 401,
+       "indent": 0,
+       "parameters": [
+        "Tested 27 。"
+       ],
+       "_original": "基本的な操作を説明します。",
+       "_rows": 1
+      },
+      {
+       "code": 101,
+       "indent": 0,
+       "parameters": [
+        "",
+        0,
+        0,
+        2,
+        "Tested 2"
+       ],
+       "_original": "ミカ"
+      },
+      {
+       "code": 401,
+       "indent": 0,
+       "parameters": [
+        "Tested 32 。 \\C[2] 。"
+       ],
+       "_original": "前半の文です。\n\\C[2]後半の文です。",
+       "_rows": 1
+      },
+      {
+       "code": 105,
+       "indent": 0,
+       "parameters": [
+        2,
+        false
+       ]
+      },
+      {
+       "code": 405,
+       "indent": 0,
+       "parameters": [
+        "Tested 16 。 。"
+       ],
+       "_original": "遠い昔の物語。\n村は静かだった。",
+       "_rows": 2
+      },
+      {
+       "code": 405,
+       "indent": 0,
+       "parameters": [
+        ""
+       ]
+      },
+      {
+       "code": 102,
+       "indent": 0,
+       "parameters": [
+        [
+         "Tested 1",
+         "Tested 1"
+        ],
+        1,
+        0,
+        2,
+        0
+       ],
+       "_original": [
+        "森",
+        "村"
+       ]
+      },
+      {
+       "code": 402,
+       "indent": 0,
+       "parameters": [
+        0,
+        "森"
+       ]
+      },
+      {
+       "code": 108,
+       "indent": 0,
+       "parameters": [
+        "選択肢ヘルプ"
+       ]
+      },
+      {
+       "code": 408,
+       "indent": 0,
+       "parameters": [
+        "Tested 8 。"
+       ],
+       "_original": "森へ向かいます。",
+       "_rows": 1
+      },
+      {
+       "code": 402,
+       "indent": 0,
+       "parameters": [
+        1,
+        "村"
+       ]
+      },
+      {
+       "code": 108,
+       "indent": 0,
+       "parameters": [
+        "選択肢ヘルプ"
+       ]
+      },
+      {
+       "code": 408,
+       "indent": 0,
+       "parameters": [
+        "Tested 7 。"
+       ],
+       "_original": "村に残ります。",
+       "_rows": 1
+      },
+      {
+       "code": 404,
+       "indent": 0,
+       "parameters": []
+      },
+      {
+       "code": 0,
+       "indent": 0,
+       "parameters": []
+      }
+     ]
+    ]
+   ],
+   "again": []
+  },
+  "Map003.json": {
+   "requests": [
+    {
+     "text": [
+      "回想部屋へ"
+     ],
+     "args": [
+      {
+       "ctx": "names.generic"
+      },
+      true
+     ],
+     "places": [
+      "/events/1/name"
+     ]
+    },
+    {
+     "text": "→中継地点",
+     "args": [
+      {
+       "ctx": "names.location_short"
+      }
+     ],
+     "places": [
+      "/events/2/note"
+     ]
+    },
+    {
+     "text": "村人",
+     "args": [
+      {
+       "ctx": "names.location_short"
+      }
+     ],
+     "places": [
+      "/events/3/note"
+     ]
+    },
+    {
+     "text": "古びた井戸",
+     "args": [
+      {
+       "ctx": "names.location_short"
+      }
+     ],
+     "places": [
+      "/events/4/note"
+     ]
+    },
+    {
+     "text": "旅人",
+     "args": [
+      {
+       "ctx": "names.speaker"
+      },
+      false
+     ],
+     "places": [
+      null
+     ]
+    },
+    {
+     "text": [
+      "えっ、本当に？"
+     ],
+     "args": [
+      {
+       "instructions": [
+        "These lines come from separate event pages; read each page as its own scene. Keep every line in the same format as its source line, including any name at its start. The pages:\n- event 3, page 1: line 1"
+       ],
+       "source_items": []
+      }
+     ],
+     "places": [
+      "/events/3/pages/0/list/1/parameters/0"
+     ]
+    }
+   ],
+   "written": [
+    [
+     "/events/1/name",
+     "Tested_5"
+    ],
+    [
+     "/events/2/note",
+     "<LB:Tested_5_→>"
+    ],
+    [
+     "/events/3/note",
+     "<namePop:Tested_2>"
+    ],
+    [
+     "/events/3/pages/0/list/1/parameters/0",
+     "\\SA[びっくり]Tested 7 、 ？"
+    ],
+    [
+     "/events/3/pages/0/list/1/_original",
+     "\\SA[びっくり]えっ、本当に？"
+    ],
+    [
+     "/events/3/pages/0/list/1/_rows",
+     1
+    ],
+    [
+     "/events/4/note",
+     "<dn:Tested_5><Shadow:false><Sound:古びた井戸>"
+    ],
+    [
+     "/events/5/pages/0/list/1/parameters/0",
+     "....."
+    ],
+    [
+     "/events/5/pages/0/list/3/parameters/0",
+     "......."
+    ],
+    [
+     "/events/5/pages/0/list/4/parameters/0",
+     "\\C[2]?\\C[0]"
+    ],
+    [
+     "/events/5/pages/0/list/6/parameters/0",
+     "\"……\""
+    ],
+    [
+     "/events/5/pages/0/list/8/parameters/0",
+     "【Tested 2】"
+    ],
+    [
+     "/events/5/pages/0/list/8/_original",
+     "【旅人】"
+    ],
+    [
+     "/events/5/pages/0/list/8/_rows",
+     1
+    ],
+    [
+     "/events/5/pages/0/list/9/parameters/0",
+     "...?"
+    ],
+    [
+     "/events/5/pages/0/list/10/parameters/0/0",
+     "?????"
+    ]
+   ],
+   "again": []
+  }
+ }
+}

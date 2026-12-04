@@ -1,0 +1,443 @@
+{
+ "advanced": {
+  "CommonEvents.json": {
+   "requests": [],
+   "written": [],
+   "again": []
+  },
+  "Map001.json": {
+   "requests": [
+    {
+     "text": "村",
+     "args": [
+      {
+       "ctx": "names.location"
+      },
+      false
+     ],
+     "places": [
+      "/displayName"
+     ]
+    }
+   ],
+   "written": [
+    [
+     "/displayName",
+     "Tested 1"
+    ]
+   ],
+   "again": []
+  },
+  "Troops.json": {
+   "requests": [],
+   "written": [],
+   "again": []
+  }
+ },
+ "combined": {
+  "CommonEvents.json": {
+   "requests": [
+    {
+     "text": "新しい名前",
+     "args": [
+      {
+       "ctx": "names.speaker"
+      },
+      false
+     ],
+     "places": [
+      null
+     ]
+    },
+    {
+     "text": [
+      "新しい二つ名"
+     ],
+     "args": [
+      {
+       "ctx": "events.generic_text"
+      }
+     ],
+     "places": [
+      "/1/list/24/parameters/1"
+     ]
+    },
+    {
+     "text": [
+      "新しいプロフィール"
+     ],
+     "args": [
+      {
+       "ctx": "names.npc"
+      }
+     ],
+     "places": [
+      "/1/list/25/parameters/1"
+     ]
+    },
+    {
+     "text": [
+      "\\C[2]アリス\\C[0]：\"ようこそ、\"旅人\"さん。\" タブ\tと制御\u0001文字、\\\\と/と 、🐱",
+      "はい",
+      "いいえ",
+      "はいを選んだ。",
+      "スクロールする文章"
+     ],
+     "args": [
+      {
+       "instructions": [
+        "These lines come from separate event pages; read each page as its own scene. Keep every line in the same format as its source line, including any name at its start. The pages:\n- common event 1: lines 1-5, choice menu at lines 2-3"
+       ],
+       "source_items": []
+      }
+     ],
+     "places": [
+      "/1/list/1/parameters/0",
+      "/1/list/3/parameters/0/0",
+      "/1/list/3/parameters/0/1",
+      "/1/list/5/parameters/0",
+      "/1/list/12/parameters/0"
+     ]
+    }
+   ],
+   "written": [
+    [
+     "/1/list",
+     [
+      {
+       "code": 101,
+       "indent": 0,
+       "parameters": [
+        "Actor1",
+        0,
+        0,
+        2
+       ]
+      },
+      {
+       "code": 401,
+       "indent": 0,
+       "parameters": [
+        "Tested 47 \\C[2] \\C[0]：\" 、\" \" 。\" \u0001 、\\\\ / 、🐱"
+       ],
+       "_original": "\\C[2]アリス\\C[0]：「ようこそ、\"旅人\"さん。」\nタブ\tと制御\u0001文字、\\\\と/と 、🐱",
+       "_rows": 1
+      },
+      {
+       "code": 102,
+       "indent": 0,
+       "parameters": [
+        [
+         "Tested 2",
+         "Tested 3"
+        ],
+        2
+       ],
+       "_original": [
+        "はい",
+        "いいえ"
+       ]
+      },
+      {
+       "code": 402,
+       "indent": 0,
+       "parameters": [
+        0,
+        "はい"
+       ]
+      },
+      {
+       "code": 401,
+       "indent": 1,
+       "parameters": [
+        "Tested 7 。"
+       ],
+       "_original": "はいを選んだ。",
+       "_rows": 1
+      },
+      {
+       "code": 0,
+       "indent": 1,
+       "parameters": []
+      },
+      {
+       "code": 402,
+       "indent": 0,
+       "parameters": [
+        1,
+        "いいえ"
+       ]
+      },
+      {
+       "code": 0,
+       "indent": 1,
+       "parameters": []
+      },
+      {
+       "code": 404,
+       "indent": 0,
+       "parameters": []
+      },
+      {
+       "code": 103,
+       "indent": 0,
+       "parameters": [
+        1,
+        2
+       ]
+      },
+      {
+       "code": 105,
+       "indent": 0,
+       "parameters": [
+        2,
+        false
+       ]
+      },
+      {
+       "code": 405,
+       "indent": 0,
+       "parameters": [
+        "Tested 9 ー"
+       ],
+       "_original": "スクロールする文章",
+       "_rows": 1
+      },
+      {
+       "code": 108,
+       "indent": 0,
+       "parameters": [
+        "コメント"
+       ]
+      },
+      {
+       "code": 408,
+       "indent": 0,
+       "parameters": [
+        "コメントの続き"
+       ]
+      },
+      {
+       "code": 111,
+       "indent": 0,
+       "parameters": [
+        12,
+        "$game_party.gold > 100"
+       ]
+      },
+      {
+       "code": 122,
+       "indent": 1,
+       "parameters": [
+        1,
+        1,
+        0,
+        0,
+        2147483648
+       ]
+      },
+      {
+       "code": 122,
+       "indent": 1,
+       "parameters": [
+        2,
+        2,
+        0,
+        0,
+        -1073741825
+       ]
+      },
+      {
+       "code": 122,
+       "indent": 1,
+       "parameters": [
+        3,
+        3,
+        0,
+        0,
+        1073741823
+       ]
+      },
+      {
+       "code": 0,
+       "indent": 1,
+       "parameters": []
+      },
+      {
+       "code": 412,
+       "indent": 0,
+       "parameters": []
+      },
+      {
+       "code": 355,
+       "indent": 0,
+       "parameters": [
+        "p 'スクリプト'"
+       ]
+      },
+      {
+       "code": 655,
+       "indent": 0,
+       "parameters": [
+        "p 2"
+       ]
+      },
+      {
+       "code": 320,
+       "indent": 0,
+       "parameters": [
+        1,
+        "Tested 5"
+       ],
+       "_original": "新しい名前"
+      },
+      {
+       "code": 324,
+       "indent": 0,
+       "parameters": [
+        1,
+        "Tested 6"
+       ],
+       "_original": "新しい二つ名"
+      },
+      {
+       "code": 325,
+       "indent": 0,
+       "parameters": [
+        1,
+        "\\}\\}Tested 9 ー"
+       ],
+       "_original": "新しいプロフィール"
+      },
+      {
+       "code": 117,
+       "indent": 0,
+       "parameters": [
+        2
+       ]
+      },
+      {
+       "code": 250,
+       "indent": 0,
+       "parameters": [
+        {
+         "name": "Chime2",
+         "pan": null,
+         "pitch": 100,
+         "volume": 90
+        }
+       ]
+      },
+      {
+       "code": 999,
+       "indent": 0,
+       "parameters": [
+        5e-324,
+        5e-324,
+        -0.0,
+        1e+16,
+        1000000000000000.0,
+        100.0,
+        1e-05,
+        123456789012345.67,
+        0.1
+       ]
+      },
+      {
+       "code": 0,
+       "indent": 0,
+       "parameters": []
+      }
+     ]
+    ]
+   ],
+   "again": []
+  },
+  "Map001.json": {
+   "requests": [
+    {
+     "text": "村",
+     "args": [
+      {
+       "ctx": "names.location"
+      },
+      false
+     ],
+     "places": [
+      "/displayName"
+     ]
+    },
+    {
+     "text": [
+      "いい天気ですね。"
+     ],
+     "args": [
+      {
+       "instructions": [
+        "These lines come from separate event pages; read each page as its own scene. Keep every line in the same format as its source line, including any name at its start. The pages:\n- event 1, page 1: line 1"
+       ],
+       "source_items": []
+      }
+     ],
+     "places": [
+      "/events/0/pages/0/list/1/parameters/0"
+     ]
+    }
+   ],
+   "written": [
+    [
+     "/displayName",
+     "Tested 1"
+    ],
+    [
+     "/events/0/pages/0/list/1/parameters/0",
+     "Tested 8 。"
+    ],
+    [
+     "/events/0/pages/0/list/1/_original",
+     "いい天気ですね。"
+    ],
+    [
+     "/events/0/pages/0/list/1/_rows",
+     1
+    ]
+   ],
+   "again": []
+  },
+  "Troops.json": {
+   "requests": [
+    {
+     "text": [
+      "スライムが現れた！"
+     ],
+     "args": [
+      {
+       "instructions": [
+        "These lines come from separate event pages; read each page as its own scene. Keep every line in the same format as its source line, including any name at its start. The pages:\n- troop 1, page 1: line 1"
+       ],
+       "source_items": []
+      }
+     ],
+     "places": [
+      "/1/pages/0/list/1/parameters/0"
+     ]
+    }
+   ],
+   "written": [
+    [
+     "/1/pages/0/list/1/parameters/0",
+     "Tested 9 ！"
+    ],
+    [
+     "/1/pages/0/list/1/_original",
+     "スライムが現れた！"
+    ],
+    [
+     "/1/pages/0/list/1/_rows",
+     1
+    ]
+   ],
+   "again": []
+  }
+ }
+}

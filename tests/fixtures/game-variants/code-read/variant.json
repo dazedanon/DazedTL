@@ -1,0 +1,58 @@
+{
+  "description": "Map010 holds text the game's code reads, an event for each kind: variable scripts (122), MZ plugin commands (357, 657), scripts (355/655), MV plugin commands (356) and comments (108, 408), with text already translated, text twice and a kaomoji kept; eventText holds the game's own event-text settings, which the engine probe applies and test scenarios do not yet.",
+  "maps": {
+    "10": "コード読みの部屋"
+  },
+  "provider": {
+    "reply": {
+      "(・ω・)ﾉ": "See you (・ω・)ﾉ",
+      "薬草を集めて": "Today I will gather medicinal herbs in the forest and hand them out to everyone in the village, one by one, so that nobody has to go without medicine this winter."
+    }
+  },
+  "eventText": {
+    "CODE122_VAR_RANGES": "11-18",
+    "CUSTOM_355655": [
+      {
+        "name": "Notice",
+        "regex": "Notice\\.show\\('(.+?)'\\)",
+        "script": "Notice"
+      }
+    ],
+    "CUSTOM_356": [
+      {
+        "name": "MapCaption",
+        "regex": "^MapCaption show (\\S+)",
+        "spacing": "underscore"
+      }
+    ],
+    "CUSTOM_108": [
+      {
+        "name": "Label",
+        "regex": "^<Label:(.+)>$",
+        "spacing": "space"
+      }
+    ],
+    "CUSTOM_357": [
+      {
+        "plugin": "MyCaption",
+        "command": "show",
+        "args": [
+          "caption",
+          "detail"
+        ]
+      }
+    ],
+    "KEEP_356": [
+      "ShowInfo 内部メモ"
+    ],
+    "KEEP_108": [
+      "info:内部メモ"
+    ],
+    "NBSP_356": [
+      "ShowInfo"
+    ],
+    "SPACES_108": [
+      "info:"
+    ]
+  }
+}

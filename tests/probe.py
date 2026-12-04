@@ -115,6 +115,8 @@ class Probe(Background):
                 "LD_LIBRARY_PATH",
                 "DYLD_LIBRARY_PATH",
                 "DAZEDTL_TEST_BUDGET",
+                # Rewrites tests/fixtures/engine-requests (docs/development.md).
+                "DAZEDTL_RECORD_REQUESTS",
             }
         }
         environment.update(
