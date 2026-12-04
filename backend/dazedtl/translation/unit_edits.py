@@ -856,8 +856,8 @@ def kept_findings(plan, operations):
     its hand edit, each by its ID with that edit's text (hand_edits
     `kept_from`): each edit where the assistant's units place it now
     (`kept`), or for a plan made without the project's link, where its save
-    wrote it, and one saved where no unit placed it on a line of its source
-    that holds its text."""
+    wrote it, and one saved where no unit placed it on a line that holds
+    its source and its text (`_covers`)."""
     project = plan["project"]
     root = project["source"]
     edits = record.read(root, LEN)
@@ -913,60 +913,69 @@ def kept_findings(plan, operations):
                 ):
                     found.setdefault(operation["finding_id"], edit["text"])
     # An edit saved where no unit placed it is where its assistant's
-    # injection wrote it: on a line QA read from its source, which the
-    # record's identity holds hashed (util/rpgmaker_qa_manifest), and that
-    # holds its text; or, for a unit of some of a line's rows, such as one
-    # row of a message, on a line whose source holds its source as a run of
-    # rows (`_record_rows`) and whose text holds its words.
+    # injection wrote it, on a line QA read that holds it (`_covers`).
+    unlocated = [edit for edit in edits.values() if not edit.get("location")]
     read: dict[str, Any] = {}
-    for edit in edits.values():
-        if edit.get("location"):
-            continue
-        source = hashlib.sha256(edit["source"].encode("utf-8")).hexdigest()
-        part = edit["source"].split("\n")
-        for operation in operations:
-            if operation.get("kind") == "show-text":
-                continue
-            if operation["identity"].rpartition("@")[2] == source:
-                held = _words(operation["expected"]) == _words(edit["text"])
-            else:
-                rows = _record_rows(
-                    root, f"{prefix}/{operation['file']}", operation["identity"], read
-                )
-                held = _words(edit["text"]) in _words(operation["expected"]) and any(
-                    rows[start : start + len(part)] == part
-                    for start in range(len(rows) - len(part) + 1)
-                )
-            if held:
+    records = [
+        (operation, _record(root, f"{prefix}/{operation['file']}", operation, read))
+        for operation in (operations if unlocated else ())
+        if operation.get("kind") != "show-text"
+    ]
+    for edit in unlocated:
+        for operation, line in records:
+            if _covers(line, operation["expected"], edit):
                 found.setdefault(operation["finding_id"], edit["text"])
     return found
 
 
-def _record_rows(root, relative, identity, read):
-    """The rows of the source of Text QA's record *identity* in the game's
-    file *relative* (util/rpgmaker_qa_manifest): the text where the
-    identity points, as QA reads the file (util/qa/schema `read_texts`),
-    while it has the identity's hash; none otherwise. *read* keeps each
-    file and record read, by its path and its identity."""
-    if identity not in read:
-        from util.qa.schema import read_texts
+def _record(root, relative, operation, read):
+    """The source of the Text QA record a correction *operation* writes
+    over in the game's file *relative* (util/rpgmaker_qa_manifest), the text
+    its identity points at as QA reads the file (util/qa/schema
+    `read_texts`) while it has the identity's hash, with how the game reads
+    the record's text (util/code_text `kind`); None otherwise. *read* keeps
+    each file read, by its path."""
+    from util.qa.schema import read_texts
 
-        if relative not in read:
-            try:
-                read[relative] = read_texts(
-                    decode_json(system.read_bytes(project_path(root, relative)))
-                )
-            except OSError, ValueError:
-                read[relative] = None
-        pointer, _, digest = identity.partition("#")[2].rpartition("@")
-        source = record.value_at(read[relative], pointer)
-        read[identity] = (
-            source.split("\n")
-            if isinstance(source, str)
-            and hashlib.sha256(source.encode("utf-8")).hexdigest() == digest
-            else []
-        )
-    return read[identity]
+    if relative not in read:
+        try:
+            read[relative] = read_texts(
+                decode_json(system.read_bytes(project_path(root, relative)))
+            )
+        except OSError, ValueError:
+            read[relative] = None
+    document = read[relative]
+    pointer, _, digest = operation["identity"].partition("#")[2].rpartition("@")
+    source = record.value_at(document, pointer)
+    if (
+        not isinstance(source, str)
+        or hashlib.sha256(source.encode("utf-8")).hexdigest() != digest
+    ):
+        return None
+    pointers = operation["live_pointers"]
+    how = code_text.kind(document, pointers[0]) if pointers else code_text.PLAIN
+    return source, how
+
+
+def _covers(line, live, edit):
+    """Whether a Text QA record, its source and how the game reads its text
+    (*line*, `_record`) and its text *live*, holds a hand *edit* saved where
+    no unit placed it: the edit's source is a piece its assistant's
+    extractor cuts from the record's source, and its text is there in the
+    same place. A piece of text the game shows as it is is a run of its
+    rows, such as a whole message or one of its rows; one of text it reads
+    as code is the words inside it (util/code_text `span`), such as a
+    plugin command's or a script's."""
+    if line is None:
+        return False
+    source, how = line
+    if how == code_text.PLAIN:
+        rows = f"\n{edit['source']}\n" in f"\n{source}\n"
+        return rows and _words(edit["text"]) in _words(live)
+    return (
+        code_text.span(source, [edit["source"]], how) is not None
+        and code_text.span(live, [edit["text"]], how) is not None
+    )
 
 
 def replaced(root, method, translations):

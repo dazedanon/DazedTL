@@ -616,6 +616,102 @@ class CodeTextTests(unittest.TestCase):
         )
 
 
+class UnlocatedEditTests(unittest.TestCase):
+    """An Assistant-led edit saved where no unit placed it, which its
+    assistant's injection wrote into the game (unit_edits `kept_findings`)."""
+
+    def test_text_qa_leaves_out_a_correction_of_a_line_that_holds_it(self):
+        from util import hand_edits as record
+        from util.rpgmaker_qa_manifest import build_manifest
+
+        def command(code, parameters, original):
+            return {
+                "code": code,
+                "indent": 0,
+                "parameters": parameters,
+                "_original": original,
+            }
+
+        # Each command as the injection writes it, its source beside it
+        # (util/len_originals); the edits' sources are their units', a row
+        # of a message, or a code line's words alone.
+        commands = [
+            {"code": 101, "indent": 0, "parameters": ["", 0, 0, 2, ""]},
+            command(401, ["Mika! Welcome."], "おお、ミカよ。\n杖が眠っている。"),
+            {"code": 401, "indent": 0, "parameters": ["A wand sleeps."]},
+            command(
+                356,
+                ["CommonPopup add text:Resonance+3 count:60"],
+                "CommonPopup add text:共鳴度+3 count:60",
+            ),
+            command(
+                108, ["text_indicator : Map_edge"], "text_indicator : 世界地図の端"
+            ),
+            command(355, ["Notice.show('A chest');"], "Notice.show('宝箱を見つけた');"),
+            command(
+                357,
+                [
+                    "TorigoyaMZ_NotifyMessage",
+                    "notify",
+                    "Notify",
+                    {"message": "Gold +5: Opened a chest"},
+                ],
+                {"parameters": {"3": {"message": "Gold +5: 宝箱を開けた"}}},
+            ),
+            command(122, [4, 4, 0, 4, '"The old shrine"'], "森の奥の祠"),
+            command(356, ["D_TEXT Now 24"], "D_TEXT 現在の時刻 24"),
+            {"code": 0, "indent": 0, "parameters": []},
+        ]
+        edits = {
+            "おお、ミカよ。": "Mika! Welcome.",
+            "共鳴度": "Resonance",
+            "世界地図の端": "Map edge",
+            "宝箱を見つけた": "A chest",
+            "宝箱を開けた": "Opened a chest",
+            "森の奥の祠": "The old shrine",
+        }
+        with TemporaryDirectory() as folder:
+            game = Path(folder)
+            write_json(
+                game / "data" / NAME,
+                {"events": [None, {"id": 1, "pages": [{"list": commands}]}]},
+            )
+            record.write(
+                game,
+                {
+                    f"Map001#{number}": {
+                        "file": "Map001",
+                        "source": source,
+                        "text": text,
+                    }
+                    for number, (source, text) in enumerate(edits.items())
+                },
+                "len",
+            )
+            operations = [
+                {
+                    "finding_id": line["live"],
+                    "identity": line["identity"],
+                    "file": line["file"],
+                    "live_pointers": line["live_pointers"],
+                    "expected": line["live"],
+                }
+                for line in build_manifest(game / "data", "release")["records"]
+            ]
+            plan = {"project": {"source": str(game), "data": str(game / "data")}}
+            self.assertEqual(
+                hand_edits.kept_from(plan, operations),
+                {
+                    "Mika! Welcome.\nA wand sleeps.": "Mika! Welcome.",
+                    "CommonPopup add text:Resonance+3 count:60": "Resonance",
+                    "text_indicator : Map_edge": "Map edge",
+                    "Notice.show('A chest');": "A chest",
+                    "Gold +5: Opened a chest": "Opened a chest",
+                    "The old shrine": "The old shrine",
+                },
+            )
+
+
 def read_json_bytes(data):
     import json
 
