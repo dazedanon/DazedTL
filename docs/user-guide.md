@@ -357,7 +357,7 @@ Text from a plugin command or script in an event comes from **Event text sources
 A menu or label a plugin draws itself belongs to **Plugin files**: copy its task again and tell your assistant where you saw the text.
 
 **Japanese left after Apply.**
-Run [Text QA](#4-check): its **Never translated** list shows text still in Japanese, and for MV and MZ games the playtest names the task that translates what players see.
+[Lines](#lines) lists text still in Japanese under **Not translated**, each saying why, and for MV and MZ games the playtest names the task that translates what players see.
 Lines that failed keep their original text until you translate them again; text inside pictures is the **Images** task.
 
 **The assistant can't see the game folder or reach DazedTL.**
