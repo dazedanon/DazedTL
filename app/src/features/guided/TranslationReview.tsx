@@ -288,7 +288,7 @@ export function TranslationReviewContent({
           )}
           <li>
             Results may replace working translations; earlier approved runs stay
-            in History.
+            in the Runs list.
           </li>
           <li>Game files change only after Apply.</li>
         </ul>

@@ -563,46 +563,9 @@ class ExistingBackend:
                     "files": [item["path"] for item in row["files"]],
                     "recovery_errors": row.get("recovery_errors", []),
                     "undo": undoes(row),
-                    **(
-                        {"blocker": later}
-                        if (later := self._restore_blocker(native, rows, row))
-                        else {}
-                    ),
                 }
                 for row in shown
             ],
-            "restored": [row["id"] for row in rows if row["state"] == "restored"],
-        }
-
-    @staticmethod
-    def _restore_blocker(native, rows, row):
-        """What a batch's restore waits for: the later checkpoint to undo
-        first, by the Git rule, for one undone through its checkpoint, else
-        the later batch its saved copies would take out too."""
-        from dazedtl.translation.publication import blocker
-
-        if not row.get("commit") or row["state"] != "complete":
-            return blocker(rows, row["id"])
-        from .checkpoint_history import blockers, refusal
-
-        try:
-            found = blockers(native["source"], [row["commit"]])[row["commit"]]
-        except (OSError, ValueError, RuntimeError) as exc:
-            return {"id": "", "kind": "checkpoint", "files": [], "reason": str(exc)}
-        if found is None:
-            return None
-        if found is False:
-            return {
-                "id": "",
-                "kind": "checkpoint",
-                "files": [],
-                "reason": refusal(found),
-            }
-        return {
-            "id": found["commit"],
-            "kind": "checkpoint",
-            "files": found["files"],
-            "reason": refusal(found),
         }
 
     def guided_phase(self, native_id, phase, files):
@@ -615,8 +578,7 @@ class ExistingBackend:
         from dazedtl.translation.publication import applied_before
 
         options = {"files": list(files)}
-        # The tasks whose files go in name the Apply, in History and the
-        # checkpoint.
+        # The tasks whose files go in name the Apply and its checkpoint.
         native = self.workflows.state(native_id)["project"]
         tasks = [
             title
@@ -631,7 +593,7 @@ class ExistingBackend:
         if run_output:
             plan["run_output"] = run_output
             options["run_id"] = run_output["run_id"]
-            # Run history's Reapply names its run; only output an earlier
+            # The Runs list's Reapply names its run; only output an earlier
             # Apply already published is applied again.
             if applied_before(
                 self.workflows.folder(native_id),

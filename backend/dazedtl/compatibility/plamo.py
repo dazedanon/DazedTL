@@ -141,7 +141,7 @@ def document(
     run's *source* and *target* languages, the approved terms of the matched
     glossary, the preceding *context* with the *delivered* translation of
     it, and the run's output allowance. It is plain JSON, which a run's
-    ledger records and Inspect shows."""
+    ledger records and Save diagnostics writes out."""
     lines = {str(key): value for key, value in dict(lines).items()}
     for key, text in lines.items():
         if not _text(text):

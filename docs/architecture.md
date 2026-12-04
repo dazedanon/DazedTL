@@ -23,8 +23,8 @@ Behavior one module owns is described in its docstring and pinned by its tests; 
 - The Translation service owns project operations, request plans, accepted results and run recovery, for the UI and the project helper alike.
 - Len's skills own engine investigation and methodology for Assistant-led, with the compatibility layer's context, Git, preparation, injection and provider helpers; the preserved runner owns parsing, speaker preparation, phase profiles, glossary collection and Batch receipts; app workers own the record of original game files, Git baselines, checkpoints and patch packaging for both methods.
 - The Guided [workspace hook](../app/src/features/guided/workspace/useGuidedWorkspace.tsx) owns shared state, navigation and action review, and each [task view](../app/src/features/guided/workspace/tasks/index.ts) its body and footer.
-  Its backend, [Guided](../backend/dazedtl/translation/guided.py), composes [action review and execution](../backend/dazedtl/translation/guided_actions.py), [run inspection](../backend/dazedtl/translation/guided_inspection.py), the [release form](../backend/dazedtl/translation/guided_release.py) and [context setup](../backend/dazedtl/translation/guided_context.py).
-- Each workflow action is one row of the [action registry](../backend/dazedtl/actions.py), which says how it is reviewed and run and what History calls it; Guided, the worker and, through the generated contracts, the renderer read it.
+  Its backend, [Guided](../backend/dazedtl/translation/guided.py), composes [action review and execution](../backend/dazedtl/translation/guided_actions.py), [run views](../backend/dazedtl/translation/guided_inspection.py), the [release form](../backend/dazedtl/translation/guided_release.py) and [context setup](../backend/dazedtl/translation/guided_context.py).
+- Each workflow action is one row of the [action registry](../backend/dazedtl/actions.py), which says how it is reviewed and run and what its records call it; Guided, the worker and, through the generated contracts, the renderer read it.
 - Every change to a game's files goes through the [game-write gateway](../backend/dazedtl/compatibility/game_write.py), whose docstring holds the rules, and each change is a [checkpoint](#checkpoints).
 - Files and processes go through the [platform layer](../backend/dazedtl/system.py); see [Windows](#windows).
 - Starting a game on the user's desktop, reading its window and closing it again is [game_launch](../backend/dazedtl/game_launch/__init__.py)'s alone, whose docstrings say what it promises and how each desktop keeps it.
@@ -118,10 +118,9 @@ Among them:
 Workers save each validated value under a source identity independent of model, prompt and chunk size.
 A later run reuses it line by line, never as a whole-file skip, while the source and file versions match and the value still passes the response check; the newest compatible run wins.
 
-### Run history and inspection
+### Run strip and Runs list
 
-- A [run strip](../app/src/features/runs/runsView.ts) beside a screen's title shows a run's status and actions; Checkpoints' [Runs list](../app/src/features/runs/RunsList.tsx) and the [run inspector](../app/src/features/guided/RunInspector.tsx) share its handlers, none polling on its own.
-- Approved runs stay in History, failed and cancelled ones included.
+- A [run strip](../app/src/features/runs/runsView.ts) beside a screen's title shows a run's status and actions, from cancelling a Batch to reapplying output, and Checkpoints' [Runs list](../app/src/features/runs/RunsList.tsx) offers them for every approved run, failed and cancelled ones included, through the same handlers, none polling on its own.
 - Saved run status never vetoes a new translation: overlapping submitted or uncertain requests get a duplicate-charge advisory in the cost review, and automatic recovery never resends them.
 - Request rows, payloads and logs stay out of observations and browser preferences; [Save diagnostics](../backend/dazedtl/translation/run_diagnostics.py) writes them outside the game folder without credentials (`redacted` in [provider_responses](../backend/dazedtl/compatibility/provider_responses.py)).
 - A status poll's time doesn't grow with the history ([RunReads](../backend/dazedtl/compatibility/observations.py)): an ended run's folder reads are cached while its record is unchanged, rechecked each poll while the Batch monitor watches it, then a few per poll.
@@ -223,7 +222,7 @@ Resync archives a file's working copy, staged outputs and cache, and advances it
 
 #### Manual and translation files
 
-- [Manual](../app/src/features/translation/ManualTranslation.tsx) runs on Assistant-led's machinery: its loaded file becomes the units organize packs, the API run panel's button is the only approval, and History lists its runs; the [translation contract](translation-contract.md#translation-files) says what its runs leave out.
+- [Manual](../app/src/features/translation/ManualTranslation.tsx) runs on Assistant-led's machinery: its loaded file becomes the units organize packs, and the API run panel's button is the only approval; the [translation contract](translation-contract.md#translation-files) says what its runs leave out.
 - Each method's pages show only its current runs (`own` in `job_views`): not another method's, one an import superseded, or a finished Manual run of an earlier file.
 - A [translation file](../backend/dazedtl/translation/exchange.py) exports and imports a project's lines in every method through one line set per method; an import never writes the game, only accepted results or Guided's working copies, which Apply publishes.
 
@@ -238,7 +237,7 @@ Resync archives a file's working copy, staged outputs and cache, and advances it
 #### Publication
 
 A [text publication](../backend/dazedtl/translation/publication.py) freezes reviewed destinations, then fits, checks and writes the whole batch in one game write; its receipt names the checkpoint it made and keeps no copy of what it replaced, since Git does.
-History's Undo of a batch undoes its checkpoint, by the Checkpoints tab's rule.
+Checkpoints undoes a batch by undoing its checkpoint.
 A batch that stopped midway, or failed after writing all its files, made no checkpoint; since part of it may be in the game, every Guided task raises a notice, and its Restore puts its files back as its starting checkpoint had them.
 
 #### Text QA
@@ -253,7 +252,7 @@ A batch that stopped midway, or failed after writing all its files, made no chec
 - Both methods show one usage note before a review starts, sized by [qa_size](../backend/dazedtl/translation/qa_size.py) from Text QA's inventory or Assistant-led's census.
 - Corrections pass the engine's correction and regression checks on disposable copies and are fitted by the one fitter, so findings store what the game gets; one that reads as a refusal, or that the check translated text passes refuses (accept's, constraints included, for a unit's line), fails them when a reviewer submits or an editor accepts it.
 - Each [lint](../backend/dazedtl/engine/util/rpgmaker_qa_lint.py) family names the targets it checks, and only families whose fix was always right in released games apply automatically (evidence beside `AUTOMATIC`).
-- Release QA applies its finished findings without asking, as one `qa_apply` batch History can undo, kept by later writes of the text QA corrected (`carry` in [apply](../backend/dazedtl/engine/util/qa/apply.py)); apply waits only for questions, and no QA command writes game files or pushes.
+- Release QA applies its finished findings without asking, as one `qa_apply` batch Checkpoints can undo, kept by later writes of the text QA corrected (`carry` in [apply](../backend/dazedtl/engine/util/qa/apply.py)); apply waits only for questions, and no QA command writes game files or pushes.
 - Preparing QA captures the interface screens in the [game window](../backend/dazedtl/engine/util/rpgmaker_window/launcher.cjs), offscreen, read-only and offline, so nothing reaches the game's saves; squeezed plugin text goes to Plugin files in Guided and to the assistant through the helper's `qa` status.
 - The playtest's [checks](../backend/dazedtl/engine/util/playtest/checks.py) and [tour](../backend/dazedtl/engine/util/playtest/harness/main.cjs) report problems as observations of a `playtest` worker, so findings never make another task ([its design](text-qa-redesign.md#release-playtest)).
 - The assistant's [fixes plugin](../backend/dazedtl/engine/util/playtest/fixes.py) is written only after a play with it passes, and joins every patch's manifest.
@@ -318,7 +317,7 @@ Drafts and actions:
   A preferences draft counts as unsaved only while it differs from the saved values ([store](../backend/dazedtl/settings/store.py)), since a draft Settings can't save or revert must not block switching models.
 - The public preference schema is [preferences.py](../backend/dazedtl/settings/preferences.py); legacy engine values are kept privately and materialized only before engine actions.
 - Provider presets declare their transport protocol apart from their identity, and whether their server takes a key and bills, as LM Studio's needs neither; existing connections and frozen runs keep their identity and route, and runs find credentials by the connection's name, so removing a connection strands its unfinished runs.
-- A request to OpenCode's gateway names a session, one per stream of requests sent one after another so each keeps its prompt prefix cached, and DazedTL as its User-Agent, by one rule (`gateway_headers` in [providers](../backend/dazedtl/settings/providers.py)); every sender puts them on its client, never in a request's params, which Batch files, saved plans and Inspect keep.
+- A request to OpenCode's gateway names a session, one per stream of requests sent one after another so each keeps its prompt prefix cached, and DazedTL as its User-Agent, by one rule (`gateway_headers` in [providers](../backend/dazedtl/settings/providers.py)); every sender puts them on its client, never in a request's params, which Batch files, saved plans and Save diagnostics keep.
 - Settings' own requests to a provider, such as the connection check, OpenRouter's hosts and prices and the effort check, share one bound (`bounded_request` in [providers](../backend/dazedtl/settings/providers.py)): connecting tries a host's addresses staggered as browsers do and has its own time, and the reply has its own, so a slow address or route doesn't fail a working server and a stalled one still ends.
 - Settings that change requests, such as an OpenRouter host, token budgets, thinking effort ([effort](../backend/dazedtl/settings/effort.py)) and rates, freeze into each new plan through the [request adapter](../backend/dazedtl/compatibility/request_parameters.py) and [worker adapter](../backend/dazedtl/compatibility/worker_policy.py), so a settings change can't redirect or reprice a resumed run.
   One reader in [execution](../backend/dazedtl/settings/execution.py) builds them, as the `configuration` estimates and Assistant-led runs freeze and as the `request_policy` a Guided or image run's engine freezes.
@@ -423,7 +422,7 @@ The game folder's Git repository is the one record of a translation: every chang
 - Commits to one repository take turns through a lock in its Git folder, and each write registers its files, so two writes at once commit their own.
 - Assistant-led writes the game with its own tools too, so the app commits what waits in the patch at each progress report and when a run ends ([progress_report](../backend/dazedtl/translation/progress_report.py)).
 - The Checkpoints tab reads the branch's log ([checkpoint_history](../backend/dazedtl/compatibility/checkpoint_history.py)) when it opens and after a write, never on a poll.
-- Going back and undoing write through the gateway, so each is a checkpoint, within the current game version; [blocker](../backend/dazedtl/compatibility/checkpoint_history.py) is the one rule for which later checkpoint an undo waits on, which History and Plugin files read too.
+- Going back and undoing write through the gateway, so each is a checkpoint, within the current game version; [blocker](../backend/dazedtl/compatibility/checkpoint_history.py) is the one rule for which later checkpoint an undo waits on, which Plugin files reads too.
 - Each feature's apply names its checkpoint, so undoing it or going back past it takes out what the features applied there ([checkpoint_records](../backend/dazedtl/translation/checkpoint_records.py)).
 - A version's label lives in commits, so correcting it rewrites them: the helper's `relabel_version` operation rewords the current version's commits and rebuilds the ones after them with the same trees, people and dates ([relabel](../backend/dazedtl/engine/util/version_update/relabel.py), whose docstring holds the rules and the journal that makes it all or nothing).
   Every record that names a commit or the label follows by one rule in [checkpoint_records](../backend/dazedtl/translation/checkpoint_records.py), so a feature that saves a checkpoint's ID as a whole JSON string in one of the places that module lists needs no rule of its own.

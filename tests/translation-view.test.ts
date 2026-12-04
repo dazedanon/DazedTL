@@ -4,21 +4,13 @@ import { historyOutcome } from "../app/src/features/guided/historyView.ts";
 import { textLocation } from "../app/src/features/guided/textLocation.ts";
 import { projectAmounts } from "../app/src/features/guided/progress.ts";
 import type { GuidedState, Job, RunPayload } from "../app/src/api/contracts.ts";
-import {
-  requestRows,
-  requestBatches,
-  requestBatchOutcome,
-  payloadForBatch,
-  requestOutcome,
-  responseText,
-} from "../app/src/features/guided/requestView.ts";
+import { responseText } from "../app/src/features/guided/requestView.ts";
 import {
   completeForSelection,
   estimateFollowup,
   eventTaskFiles,
   preparationFollowup,
   estimateRequestCount,
-  filePreviewRun,
   fileRun,
   fileWork,
   fileLines,
@@ -36,10 +28,7 @@ import {
   canResumeRun,
   appliedFiles,
   requestContext,
-  translatedLines,
   translationStopLabel,
-  observedRun,
-  requestAttempt,
 } from "../app/src/features/guided/translationView.ts";
 
 /** The last run that changed a file, whose cost and time its row shows. */
@@ -65,60 +54,6 @@ function requested(
   };
 }
 
-test("request attempts keep each response and usage, and receipts alone never read as validated", () => {
-  const first = {
-    index: 0,
-    state: "rejected",
-    response: "Original refusal",
-    usage: { input_tokens: 3 },
-  } as RunPayload;
-  const last = {
-    index: 2,
-    state: "validated",
-    response: "Translation",
-    usage: { input_tokens: 5 },
-  } as RunPayload;
-  const payload: RunPayload = {
-    ...first,
-    responseAttempts: [
-      { kind: "original", response: first.response, payload: first },
-      { kind: "clarification", response: last.response, payload: last },
-    ],
-  };
-  assert.equal(requestAttempt(payload, 0), first);
-  assert.equal(requestAttempt(payload, 1), last);
-  assert.equal(requestAttempt(first, 0), first);
-  // Attempt selection must show the failed original independently of a passed retry.
-  assert.equal(requestOutcome(requestAttempt(payload, 0)).group, "failed");
-  assert.equal(requestOutcome(requestAttempt(payload, 1)).group, "finished");
-  const rows = requestRows(
-    (
-      [
-        [0, "submitted", true],
-        [1, "received"],
-        [2, "submitted"],
-        [3, "queued"],
-        [4, "uncertain"],
-        [5, "failed"],
-        [6, "rejected"],
-      ] as const
-    ).map(([index, state, providerFinished]) => ({
-      index,
-      indices: [index],
-      state,
-      file: "Map001.json",
-      sourceItems: 1,
-      ...(providerFinished && { providerFinished }),
-    })),
-  );
-  const outcome = (group: string) =>
-    rows.filter((row) => row.outcome.group === group).map((row) => row.index);
-  // Receiving a body alone must not display a successful validation outcome.
-  assert.deepEqual(outcome("finished"), [0]);
-  assert.deepEqual(outcome("failed"), [5, 6]);
-  assert.deepEqual(outcome("pending"), [1, 2, 3, 4]);
-});
-
 test("a reply shows the refusal a model sent in place of its text, and its JSON laid out", () => {
   // Every request viewer, Compare's Show request too, reads replies this way.
   assert.equal(
@@ -126,136 +61,6 @@ test("a reply shows the refusal a model sent in place of its text, and its JSON 
     "I can't help with that.",
   );
   assert.equal(responseText({ text: '{"1":"Hi"}' }), '{\n  "1": "Hi"\n}');
-});
-
-test("request groups read current provider receipts and keep each clarification's replies separate", () => {
-  const process = {
-    errors: [],
-    groups: [
-      {
-        id: "original",
-        label: "Batch 1",
-        batches: ["original", "retry"],
-        total: 2,
-        files: 1,
-        first: 0,
-      },
-      {
-        id: "unsent",
-        label: "Not submitted",
-        batches: [],
-        total: 1,
-        files: 1,
-        first: 3,
-      },
-    ],
-    batches: [
-      {
-        id: "original",
-        status: "completed",
-        total: 2,
-        counts: { succeeded: 2 },
-      },
-      {
-        id: "retry",
-        status: "in_progress",
-        total: 1,
-        counts: {},
-        clarification: true,
-        originalBatchId: "original",
-      },
-    ],
-  };
-  const groups = requestBatches(process);
-  assert.deepEqual(
-    groups.map((group) => [
-      group.id,
-      group.provider?.id,
-      group.clarifications.map((batch) => batch.id),
-    ]),
-    [
-      ["original", "original", ["retry"]],
-      ["unsent", undefined, []],
-    ],
-  );
-  assert.equal(groups[0].provider?.total, 2); // A retry does not add another source request.
-  const job = {
-    id: "run",
-    mode: "batch",
-    status: "stopped",
-    message: "",
-    log: [],
-  } as Job;
-  assert.equal(requestBatchOutcome(groups[0], job)?.active, true);
-  assert.equal(requestBatchOutcome(groups[0], job)?.successful, false);
-  const complete = {
-    ...groups[0],
-    clarifications: [
-      {
-        ...groups[0].clarifications[0],
-        status: "completed",
-        counts: { succeeded: 1 },
-      },
-    ],
-  };
-  assert.equal(requestBatchOutcome(complete, job)?.successful, true);
-  const failed = {
-    ...complete,
-    clarifications: [
-      {
-        ...complete.clarifications[0],
-        status: "failed",
-        counts: { succeeded: 0, errored: 1 },
-      },
-    ],
-  };
-  assert.equal(requestBatchOutcome(failed, job)?.failed, true);
-  const original = {
-    index: 2,
-    state: "rejected",
-    response: "Original refusal",
-  } as RunPayload;
-  const retry = {
-    index: 2,
-    state: "received",
-    response: "Translated reply",
-  } as RunPayload;
-  const payload = {
-    ...retry,
-    responseAttempts: [
-      {
-        kind: "original" as const,
-        batchId: "original",
-        response: original.response,
-        payload: original,
-      },
-      {
-        kind: "clarification" as const,
-        batchId: "retry",
-        response: retry.response,
-        payload: retry,
-      },
-      {
-        kind: "clarification" as const,
-        batchId: "other",
-        response: "Unrelated response",
-      },
-    ],
-  };
-  assert.equal(
-    requestAttempt(payloadForBatch(payload, "original"), 0),
-    original,
-  );
-  assert.equal(requestAttempt(payloadForBatch(payload, "retry"), 0), retry);
-  const family = payloadForBatch(payload, [
-    groups[0].id,
-    ...groups[0].clarifications.map((batch) => batch.id),
-  ]);
-  assert.equal(family.responseAttempts?.length, 2);
-  assert.equal(requestAttempt(family, 0), original);
-  assert.equal(requestAttempt(family, 1), retry);
-  assert.equal(payloadForBatch(payload, "unknown").response, null);
-  assert.equal(payloadForBatch(payload), payload);
 });
 
 test("a later event-code task cannot inherit completion from map outputs or an old Apply receipt", () => {
@@ -415,65 +220,6 @@ test("a later event-code task cannot inherit completion from map outputs or an o
     false,
   );
   assert.equal(completeForSelection(complete, []), false);
-});
-
-test("opening a file outside the current selection uses that file's retained requests", () => {
-  const previous = {
-    id: "actors",
-    files: ["Actors.json"],
-    status: "complete",
-    scopeComplete: true,
-  } as Job;
-  const current = {
-    id: "items",
-    files: ["Items.json"],
-    status: "complete",
-    scopeComplete: true,
-  } as Job;
-  const estimate = { ...current, id: "estimate", mode: "estimate" };
-  assert.equal(
-    filePreviewRun("Actors.json", current, estimate, previous),
-    previous,
-  );
-  // A current estimate must take precedence over an older completed output.
-  assert.equal(
-    filePreviewRun("Items.json", current, estimate, previous),
-    estimate,
-  );
-  assert.equal(
-    filePreviewRun(
-      "Items.json",
-      { ...current, status: "running" },
-      estimate,
-      previous,
-    )?.mode,
-    current.mode,
-  );
-  assert.equal(
-    filePreviewRun("Items.json", current, estimate, previous, false),
-    current,
-  );
-  assert.equal(
-    filePreviewRun(
-      "Items.json",
-      { ...current, scopeComplete: false, status: "failed" },
-      estimate,
-      previous,
-    ),
-    estimate,
-  );
-  assert.equal(
-    filePreviewRun("Unknown.json", current, estimate, previous),
-    undefined,
-  );
-  assert.equal(
-    filePreviewRun("Items.json", previous, estimate, current, false),
-    current,
-  );
-  assert.equal(
-    filePreviewRun("Items.json", previous, estimate, undefined, false),
-    estimate,
-  );
 });
 
 // Clearing selection or finishing in separate runs must not erase task progress;
@@ -897,87 +643,6 @@ test("Database files and Maps & events rows read the file's lines and state", ()
   assert.equal(projectAmounts(project).total, null);
 });
 
-test("request comparisons reject misaligned or unvalidated Live responses and mismatched Batch keys", () => {
-  const payload = {
-    source: { Line1: "薬", Line2: "毒" },
-    state: "validated",
-    response: ["Medicine", "Poison"],
-  } as RunPayload;
-  assert.deepEqual(translatedLines(payload), {
-    Line1: "Medicine",
-    Line2: "Poison",
-  });
-  assert.equal(
-    translatedLines({ ...payload, response: ["Wrong request"] }),
-    null,
-  );
-  assert.equal(translatedLines({ ...payload, state: "received" }), null);
-  assert.deepEqual(
-    translatedLines({
-      ...payload,
-      state: "received",
-      response: { text: '{"Line2":"Poison","Line1":"Medicine"}' },
-    }),
-    { Line2: "Poison", Line1: "Medicine" },
-  );
-  assert.equal(
-    translatedLines({
-      ...payload,
-      response: { text: '{"Line1":"Medicine","Line3":"Poison"}' },
-    }),
-    null,
-  );
-  assert.equal(
-    translatedLines({ ...payload, response: { text: "Unstructured reply" } }),
-    null,
-  );
-  assert.equal(
-    translatedLines({
-      ...payload,
-      state: "rejected",
-      response: { text: '{"Line1":"Medicine","Line2":"Poison"}' },
-    }),
-    null,
-  );
-  assert.equal(
-    translatedLines({
-      ...payload,
-      state: "unused",
-      response: { text: '{"Line1":"Medicine","Line2":"Poison"}' },
-    }),
-    null,
-  );
-  // A Batch request keeps the provider's reply text, a translations list.
-  assert.deepEqual(
-    translatedLines({
-      ...payload,
-      response: { text: '{"translations":["Medicine","Poison"]}' },
-    }),
-    { Line1: "Medicine", Line2: "Poison" },
-  );
-  const raw = {
-    text: '{"translations":["__PROTECTED_0__Medicine","Poison"]}',
-    refusal: null,
-  };
-  assert.deepEqual(
-    translatedLines({
-      ...payload,
-      response: raw,
-      translations: ["\\C[1]Medicine", "Poison"],
-    }),
-    { Line1: "\\C[1]Medicine", Line2: "Poison" },
-  );
-  assert.equal(
-    translatedLines({
-      ...payload,
-      state: "received",
-      response: raw,
-      translations: null,
-    }),
-    null,
-  );
-});
-
 // Prevent dumping the static prompt into the context preview or substituting
 // current glossary entries for the specific request's retained matches.
 test("context preview separates matched guidance from static prompts and translatable source", () => {
@@ -1160,7 +825,7 @@ test("new attempts supersede historical warnings without releasing submission pr
     assert.equal(unsettledBatches([guarded as Job], ["Items.json"]).length, 1);
 });
 
-// History must not turn local estimates, absent receipts or a stopped/failed
+// A run's outcome must not turn local estimates, absent receipts or a stopped/failed
 // worker with partial output into a successful translated-file claim.
 test("history outcomes distinguish verified output from completed attempts and unresolved submissions", () => {
   const done = {
@@ -2275,7 +1940,7 @@ test("file status follows active and automatically monitored Batch work before r
 
 // Live inspection must follow new receipts while a stale full-detail read and
 // old log are retained; another project/run must never replace the selection.
-test("Live inspection and file progress follow current receipts without Batch controls", () => {
+test("Live file progress follows current receipts without Batch controls", () => {
   const live = {
     id: "live",
     mode: "translate",
@@ -2397,16 +2062,6 @@ test("Live inspection and file progress follow current receipts without Batch co
     process: { errors: [], files: { "Items.json": requested(["submitted"]) } },
   };
   assert.equal(fileStatus("Items.json", clarified).state, "working");
-  const completed = {
-    ...live,
-    updated: "2026-10-04T10:00:01Z",
-    status: "complete",
-    log: [],
-  };
-  assert.equal(observedRun(live, completed)?.status, "complete");
-  assert.deepEqual(observedRun(live, completed)?.log, ["retained"]);
-  assert.equal(observedRun(completed, live), completed);
-  assert.equal(observedRun(live, { ...completed, id: "foreign" }), live);
 });
 
 test("Other event text line amounts follow the latest run's saved and prepared lines", () => {

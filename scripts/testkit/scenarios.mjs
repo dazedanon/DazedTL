@@ -715,7 +715,7 @@ function unchanged(state, before, after, what) {
   for (const [name, value] of Object.entries({ before, after }))
     fs.writeFileSync(path.join(state.work, `logs/${name}.json`), value);
   throw new Error(
-    `${what} changed its project, History, tasks or saved progress; logs/before.json and logs/after.json differ.`,
+    `${what} changed its project, runs, tasks or saved progress; logs/before.json and logs/after.json differ.`,
   );
 }
 
@@ -853,8 +853,8 @@ const relabeled = [
   [
     "Move the game into a Game folder inside its own, relabeled, and open it there",
     async ({ page, state, restart }) => {
-      // A restart forgets the History job selected, so the project reads as
-      // it does after one.
+      // A restart forgets what the session selected, so the project reads
+      // as it does after one.
       page = await restart(() => {});
       await page.click("Project");
       const before = await projectView(page, state.game);
@@ -1842,7 +1842,7 @@ const nameCodeLines = {
   "\\V[7]は笑った。": "Mikaは笑った。",
 };
 
-/** The messages naming actor 1 by a code: the request Inspect shows holds
+/** The messages naming actor 1 by a code: the request the helper shows holds
  * her name in their place, and the export and the game hold the codes the
  * scripted assistant answered with the name. */
 const nameCodesWritten = [
@@ -2469,7 +2469,7 @@ const reorganized = [
     },
   ],
   [
-    "Inspect shows each later part of the long scene sent with the English the part before it got for the lines it quotes",
+    "A request shows each later part of the long scene sent with the English the part before it got for the lines it quotes",
     async ({ page, state }) => {
       const { id } = await organizedRun(page, state);
       let previous = null;
@@ -3833,7 +3833,7 @@ const linesLeftBatch = [
         throw new Error(`The database Batch has no review: ${reached}.`);
       await page.click("Submit Batch");
       await page.waitText("Files fill in when");
-      // The run inspector's Cancel Batch, for each Batch the run submitted.
+      // The run strip's Cancel Batch, for each Batch the run submitted.
       const project_id = (await page.call("workspace_snapshot")).application
         .project.id;
       const run = await lastRun(page);
@@ -3909,7 +3909,7 @@ const organizedEnd = (page, state) =>
 const apiFailed =
   "The provider failed: Provider rejected the request (HTTP 400). Translate sends it again.";
 const apiUnsure =
-  "Not sure it was sent: the request may have been billed. History on the Project page settles it.";
+  "Not sure it was sent: the request may have been billed. The run strip settles it.";
 const apiLater = ["MapInfos", "Skills", "States", "System", "Other"];
 const later = (left) =>
   Object.fromEntries(apiLater.map((name) => [name, left]));
@@ -5877,8 +5877,8 @@ const progressRunEnd = (
     5 * 60_000,
   );
 
-/** Resumes the stopped Assistant-led run `run` as Resume saved run under
- * History does, again until it starts: a Resume while its paused worker is
+/** Resumes the stopped Assistant-led run `run` as the run strip's Resume
+ * saved run does, again until it starts: a Resume while its paused worker is
  * still exiting changes nothing. */
 async function resumeRun(page, state, run) {
   const project_id = await openProject(page);

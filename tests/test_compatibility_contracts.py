@@ -4381,7 +4381,7 @@ def parse(codeList, i, headerString, jaString):
                 run_ace(plan, lambda _line: None)
                 self.assertEqual(calls, [{"commonevents"}, None])
                 self.assertTrue(packing_state(native, folder)["current"])
-                # Undoing a write, as History and Checkpoints do, packs
+                # Undoing a write, as Checkpoints does, packs
                 # through the receipt too, so Release takes the game as it is.
                 setup_git(LenProject(game), version="1.0", current_is_untranslated=True)
                 with write_game(game, folder) as written:

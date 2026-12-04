@@ -8,7 +8,6 @@ import threading
 from collections import OrderedDict
 from contextlib import closing
 from functools import lru_cache
-from itertools import chain
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -829,9 +828,6 @@ def no_request_files(root, job, items):
     )
 
 
-REQUEST_PAGE = 100
-
-
 def file_lines(item):
     """Each file's lines in a saved request, in line order. A request
     gathering several files' lines, such as map display names, records the
@@ -937,7 +933,7 @@ def providers(root, requests, batches):
 
 
 def request_groups(rows, receipts, mode):
-    """The inspector's request groups: the Live names pass, each provider
+    """A run's request groups: the Live names pass, each provider
     Batch with its clarifications, then requests never submitted and requests
     without a Batch receipt. Live runs have one group."""
     if mode != "batch":
@@ -1080,8 +1076,8 @@ def queued_names(root, requests):
 
 
 def request_view(root, job):
-    """A run's saved requests for display, read once for its observed
-    summary and the inspector's request pages."""
+    """A run's saved requests, read once for its observed summary and for
+    why its lines are not translated."""
     # Read the queue and ledger once: during collection the queue is many
     # fragments, and the summary reuses both.
     requests = queue(root)
@@ -1143,84 +1139,7 @@ def request_view(root, job):
         "groups": groups,
         "files": file_requests(latest, receipts),
         "attention": attention(latest),
-        "revision": digest(groups)[:16],
         "lines": notes.record() if notes is not None else None,
-    }
-
-
-def issue(row, unconfirmed=False):
-    """Whether a request is one Inspect run's Review issues opens: a failed,
-    rejected or uncertain one, and with *unconfirmed*, which the inspector
-    decides for its run as it labels its requests, one still marked at the
-    provider."""
-    return row.get("state") in {"failed", "rejected", "uncertain"} or (
-        unconfirmed
-        and row.get("state") == "submitted"
-        and not row.get("providerFinished")
-    )
-
-
-def request_page(view, group=None, index=None, unconfirmed=False):
-    """One page of a request group: the group's page holding `index`, else
-    the first page of `group` (a Batch or clarification ID), else of the
-    first group. For Review issues, which steps through the issues (issue)
-    in the order the groups list them: ``issues``, the page's own,
-    ``nextIssue``, the first after the page, and ``firstIssue``, the first
-    of all."""
-    groups = view["groups"]
-
-    def issues(rows):
-        return (row["index"] for row in rows if issue(row, unconfirmed))
-
-    every = chain.from_iterable(item["rows"] for item in groups)
-
-    def named(row):
-        return group in {row["id"], *row["batches"]}
-
-    def holds(row):
-        return any(index in request["indices"] for request in row["rows"])
-
-    holding = [row for row in groups if holds(row)] if index is not None else []
-    chosen = next(
-        (row for row in holding if named(row)),
-        holding[0]
-        if holding
-        else next((row for row in groups if named(row)), groups[0] if groups else None),
-    )
-    if chosen is None:
-        return {
-            "group": None,
-            "rows": [],
-            "offset": 0,
-            "total": 0,
-            "previous": None,
-            "next": None,
-            "issues": [],
-            "nextIssue": None,
-            "firstIssue": None,
-        }
-    rows = chosen["rows"]
-    position = next(
-        (number for number, row in enumerate(rows) if index in row["indices"]), 0
-    )
-    offset = position - position % REQUEST_PAGE
-    page = rows[offset : offset + REQUEST_PAGE]
-    later = chain(
-        rows[offset + REQUEST_PAGE :],
-        *(item["rows"] for item in groups[groups.index(chosen) + 1 :]),
-    )
-    return {
-        "group": chosen["id"],
-        "rows": page,
-        "offset": offset,
-        "total": len(rows),
-        "previous": rows[offset - REQUEST_PAGE]["index"] if offset else None,
-        "next": rows[offset + REQUEST_PAGE]["index"]
-        if offset + REQUEST_PAGE < len(rows)
-        else None,
-        "issues": list(issues(page)),
-        "nextIssue": next(issues(later), None),
-        "firstIssue": next(issues(every), None),
     }
 
 
@@ -1311,9 +1230,6 @@ def summary(root, job, view=None):
     submitted = {
         key for batch in batches for key in batch.get("custom_ids", {}).values()
     }
-    duplicate_submissions = sum(
-        len(batch.get("custom_ids", {})) for batch in batches
-    ) - len(submitted)
     results = batch_results(root)
     failed = sum(
         (batch.get("request_counts") or {}).get("errored") or 0 for batch in batches
@@ -1323,15 +1239,6 @@ def summary(root, job, view=None):
         for batch in batches
         for error in (batch.get("provider_errors") or [])
         if error.get("message")
-    ]
-    # Keep errors bound to a request out of run-wide diagnostics. The original
-    # aggregate still drives existing outcome/guard calculations.
-    run_errors = [
-        clean_message(error.get("message"))
-        for batch in batches
-        for error in (batch.get("provider_errors") or [])
-        if error.get("message")
-        and (batch.get("custom_ids") or {}).get(error.get("custom_id")) not in requests
     ]
     received = len(results)
     prepared = len(requests)
@@ -1532,10 +1439,9 @@ def summary(root, job, view=None):
         "batches": receipts,
         "noRequestFiles": no_request_files(root, job, items),
         "errors": error_messages(root, errors),
-        "runErrors": error_messages(root, run_errors),
         "usage": usage,
         "fileMetrics": file_metrics(root, job),
-        # Request rows stay out of observation; the inspector pages them.
+        # Request rows stay out of observation.
         "files": view["files"],
         "groups": [
             {
@@ -1554,7 +1460,6 @@ def summary(root, job, view=None):
             for group in view["groups"]
         ],
         "attention": view["attention"],
-        "requestRevision": view["revision"],
         "retryBlocked": bool(
             uncertain
             or any(row["state"] in {"submitted", "received"} for row in items)
@@ -1563,8 +1468,7 @@ def summary(root, job, view=None):
             and job.get("status") in {"running", "waiting", "interrupted", "stopped"}
         ),
         "uncertain": uncertain,
-        "duplicateSubmissions": duplicate_submissions,
-        "nextAction": "Use Translate for remaining work with current settings. All saved requests and verified results remain in History.",
+        "nextAction": "Use Translate for remaining work with current settings. Verified results stay saved.",
     }
 
 

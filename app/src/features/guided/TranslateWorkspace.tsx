@@ -11,12 +11,9 @@ import { FileSelection } from "./FileSelection";
 import {
   activeRun,
   countedPhase,
-  fileCounts,
-  filePreviewRun,
   fileWork,
   translationFileRow,
 } from "./translationView";
-import type { RequestInspectionTarget } from "./ProcessPanel";
 import { retainOtherScope } from "./selection";
 import { StatusMark } from "../../ui/StatusMark";
 import { SegmentedControl } from "../../ui/SegmentedControl";
@@ -29,16 +26,12 @@ export function TranslateWorkspace({
   values,
   mode,
   run,
-  estimate,
-  currentEstimate,
   disabled,
   locked,
   change,
   settings,
   options,
-  history,
-  inspect,
-  inspectedFile,
+  runs,
   fileActions,
   children,
 }: {
@@ -49,8 +42,6 @@ export function TranslateWorkspace({
    * connection cannot run it. */
   mode: GuidedOptions["mode"];
   run?: Job;
-  estimate?: Job | null;
-  currentEstimate: boolean;
   disabled: boolean;
   locked: boolean;
   change: <K extends keyof GuidedOptions>(
@@ -59,9 +50,8 @@ export function TranslateWorkspace({
   ) => void;
   settings: (section?: SettingsSection) => void;
   options: () => void;
-  history: () => void;
-  inspect: (job: Job | null, target: RequestInspectionTarget) => void;
-  inspectedFile?: string;
+  /** Opens the Runs list on the Project page. */
+  runs: () => void;
   fileActions?: ReactNode;
   children?: ReactNode;
 }) {
@@ -92,24 +82,6 @@ export function TranslateWorkspace({
     [rows, state.runs, phase, state.sourceStatus.retired],
   );
   const counted = countedPhase(phase);
-  const openFile = (name: string) => {
-    const job = filePreviewRun(
-      name,
-      run,
-      estimate,
-      works.get(name)?.owner,
-      currentEstimate,
-    );
-    const lines = counted ? fileCounts(state, name) : undefined;
-    inspect(job || null, {
-      file: name,
-      index: job?.process?.files?.[name]?.first,
-      left:
-        lines && lines !== "counting"
-          ? lines.lines - lines.translated
-          : undefined,
-    });
-  };
   return (
     <div className="translation-workspace">
       <div className="translation-toolbar" aria-label="Translation setup">
@@ -148,8 +120,8 @@ export function TranslateWorkspace({
           />
         </span>
         <div className="translation-tools">
-          <Button variant="quiet" onClick={history}>
-            Run history
+          <Button variant="quiet" onClick={runs}>
+            Runs
           </Button>
           <Button variant="quiet" onClick={options}>
             Options
@@ -180,8 +152,6 @@ export function TranslateWorkspace({
               change("selected", retainOtherScope(values.selected, rows, names))
             }
             inline={{
-              preview: openFile,
-              previewed: inspectedFile,
               columns: (
                 <>
                   <span
@@ -202,7 +172,6 @@ export function TranslateWorkspace({
                   >
                     Time
                   </span>
-                  <span />
                 </>
               ),
               details: (row) => {

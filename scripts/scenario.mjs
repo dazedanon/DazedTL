@@ -361,7 +361,7 @@ async function drive(state) {
     if (action === "text") console.log(await page.text());
     else if (action === "click") await page.click(rest[0], 10_000);
     else if (action === "click-prefix")
-      // For names that end in something that varies, such as a History row's date.
+      // For names that end in something that varies, such as a row's date.
       await page.click(
         new RegExp(`^${rest[0].replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`),
         10_000,

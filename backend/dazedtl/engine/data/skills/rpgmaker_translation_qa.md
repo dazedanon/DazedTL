@@ -45,7 +45,7 @@ do not call a model-provider API.
   code. A following control such as `\ac\C[...]` already delimits it.
 - Never write game files, `findings.json` or another worker's results. DazedTL validates every
   result, simulates the apply, and applies findings through its own reviewed text batch, which
-  History can restore.
+  Checkpoints can undo.
 
 ## Coordinator
 
@@ -363,7 +363,7 @@ Run DazedTL text QA for {{GAME}} from start to finish. You are the coordinator: 
 README, {{README}}, and follow it; it holds the whole policy and every role's brief.
 
 Apply finished findings with `{{HELPER}} --apply --wait 60`, which applies them through DazedTL
-as one reviewed text batch that History can restore and then saves a checkpoint commit;
+as one reviewed text batch that Checkpoints can undo and then saves a checkpoint commit;
 `{{HELPER}}` alone says where QA stands. The user answers open playtest or context questions in
 DazedTL, and apply waits for those answers. Never edit game files yourself.
 

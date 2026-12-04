@@ -6,7 +6,7 @@ import {
   translatedOutputs,
 } from "./translationView.ts";
 
-export type HistoryOutcome = {
+type HistoryOutcome = {
   kind:
     | "active"
     | "approval"
@@ -19,15 +19,12 @@ export type HistoryOutcome = {
     | "partial"
     | "missing"
     | "empty"
-    | "finished"
-    | "undone";
+    | "finished";
   label: string;
   detail: string;
 };
-/** History's lists: translation runs, estimates and other activity. */
-export type HistoryTab = "runs" | "estimates" | "operations";
-/** How History names each phase, so links can search for one stage's runs. */
-export const historyPhaseLabels: Record<string, string> = {
+/** How a run names its phase. */
+const phaseLabels: Record<string, string> = {
   database: "Database",
   dialogue: "Maps & events",
   advanced: "Other event text",
@@ -35,7 +32,7 @@ export const historyPhaseLabels: Record<string, string> = {
   speakers: "Speakers",
 };
 export const historyPhase = (job: Job) =>
-  (job.logicalPhase && historyPhaseLabels[job.logicalPhase]) || "Translation";
+  (job.logicalPhase && phaseLabels[job.logicalPhase]) || "Translation";
 export const historyMode = (job: Job) =>
   job.mode === "estimate"
     ? "Estimate"
@@ -188,7 +185,7 @@ export function historyOutcome(job: Job): HistoryOutcome {
   };
 }
 
-export function historyDay(created?: string): string {
+function dayKey(created?: string): string {
   const value = new Date(created || "");
   return Number.isNaN(value.getTime())
     ? "undated"
@@ -199,10 +196,10 @@ function recentDay(date: Date) {
   const now = new Date(),
     yesterday = new Date(now);
   yesterday.setDate(yesterday.getDate() - 1);
-  const day = historyDay(date.toISOString());
-  return day === historyDay(now.toISOString())
+  const day = dayKey(date.toISOString());
+  return day === dayKey(now.toISOString())
     ? "Today"
-    : day === historyDay(yesterday.toISOString())
+    : day === dayKey(yesterday.toISOString())
       ? "Yesterday"
       : undefined;
 }
@@ -219,43 +216,16 @@ export function historyDate(created?: string): string {
   if (Number.isNaN(date.getTime())) return "Date not recorded";
   return `${recentDay(date) || date.toLocaleDateString([], { weekday: "short" })} · ${shortDate(date)}`;
 }
-/** A run's start time as its Run history row shows it. */
+/** A run's start time as its row in the Runs list shows it. */
 export const historyTime = (created: string) =>
   new Date(created).toLocaleTimeString([], {
     hour: "2-digit",
     minute: "2-digit",
   });
-/** When a run started, in words that find its Run history row. */
+/** When a run started, in words that find its row in the Runs list. */
 export function historyWhen(created?: string): string {
   const date = new Date(created || "");
   if (!created || Number.isNaN(date.getTime())) return "";
   const day = recentDay(date);
   return `${day ? day.toLowerCase() : "on " + shortDate(date)} at ${historyTime(created)}`;
-}
-
-/** A finished operation's result in a sentence, such as "3 files saved.". */
-export function operationSummary(job: Job): string {
-  const result = job.result;
-  if (!result) return "";
-  // An operation's own sentence, such as a fit's rewrapped lines, says more
-  // than its count of files.
-  if (typeof result.message === "string" && result.message)
-    return result.message;
-  // Start over reports the files it put back; a reload, the files it read.
-  if (typeof result.restored === "number")
-    return `${result.restored ? `${result.restored} ${result.restored === 1 ? "file" : "files"} put back to the original game.` : "The game already matched the original."}${result.archive ? " The assistant's work is set aside." : ""}`;
-  if (typeof result.archive === "string")
-    return `${Number(result.files || 0)} ${result.files === 1 ? "file" : "files"} reloaded from the game. Previous copies and outputs archived.`;
-  if (typeof result.files === "number")
-    return `${result.files} ${result.files === 1 ? "file" : "files"} saved.`;
-  if (typeof result.changes_found === "number")
-    return `${result.changes_found} text-fitting changes found · ${Number(result.overflow_skipped || 0)} protected overflows skipped.`;
-  if (typeof result.reviewed_files === "number")
-    return `${result.reviewed_files} current runtime files reviewed.`;
-  if (typeof result.path === "string") return result.path;
-  if (Array.isArray(result.messages))
-    return result.messages
-      .filter((value) => typeof value === "string")
-      .join(" ");
-  return "";
 }

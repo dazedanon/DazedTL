@@ -108,7 +108,7 @@ Below, PLAYTEST stands for `{playtest}`, PLUGINS for `{plugins}`, QA for `{qa}` 
    - `text-qa`: text QA corrects it, since the playtest hands it to this task's review; nothing more to do while QA reviews.
    - `plugin-files`: Japanese in a plugin, which Plugin files decides. Run `PLUGINS --task`: it hands out only what is left, such as text Plugin files kept in Japanese that the playtest saw drawn, which it decides again with that evidence, or says nothing is. Follow the task it prints until it reports complete, then run `PLUGINS --apply` to put the checked files into the game. Text Plugin files kept on purpose that the playtest did not see stays as it decided.
    - `translate`: game data that was never translated; translating it is a Translate run the user starts, so report it.
-   - `game`: {game_fixes("PLAYTEST", "History can restore the fixes.")} Text too long for its window may instead be shortened: record a translated line as an observation for QA's review, as the README's coordinator steps describe, and send plugin text to Plugin files.
+   - `game`: {game_fixes("PLAYTEST", "Checkpoints can undo the fixes.")} Text too long for its window may instead be shortened: record a translated line as an observation for QA's review, as the README's coordinator steps describe, and send plugin text to Plugin files.
 3. The report's gaps and stops not reached name what the tour could not reach. For places only the game's events lead to, such as story scenes, other maps or a recollection room, find the map, event or common event in the game's data and add stops: write a JSON list such as `[{{"title": "Recollection room", "do": "map", "map": 12, "x": 8, "y": 6}}]` and run `PLAYTEST --run --stops FILE --wait 20`. A stop does `map` (map, x, y), `event` (event, with map, x and y to go there first), `common-event` (id), `battle` (troop), `scene` (scene) or `script` (script), and may set `switches` and `variables` ({{"id": value}}) first. DazedTL saves the stops, and every later run visits them; give `[]` to clear them.
 4. A fix or a Plugin files apply changes the game's plugins, so text QA reads outdated until it captures the game's screens again: run `QA --prepare`, which resumes the same task with its review, before `QA --apply`.
 5. After `QA --apply` puts QA's corrections into the game, run `PLAYTEST --run --wait 20` again and repeat steps 2 to 4 for what it finds. QA is complete by then, so `PLAYTEST` counts its text problems as `waiting`: run `QA --prepare`, which starts QA's next round with them and reviews only text not reviewed before or changed since, review that round as before, run `QA --apply`, and play the game again.
@@ -448,8 +448,8 @@ class Playtest:
                     "remove the fixes plugin and its loading line in js/main.js "
                     "from the game and save a checkpoint."
                     if assistant
-                    else "the user restores their batch, Apply playtest fixes, in "
-                    "the project's History; say so in your report."
+                    else "the user undoes their batch, Apply playtest fixes, in "
+                    "the project's Checkpoints; say so in your report."
                 )
             )
         elif not state.get("report"):

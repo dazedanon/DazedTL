@@ -1144,7 +1144,7 @@ class TranslationTests(unittest.TestCase):
 
         short, note = unusable(". ⟦P0⟧"), unusable("[Not translated] ⟦P0⟧")
         checked = {"state": "failed", jobs.FAILED_VALIDATION: True}
-        settles = Reason(UNSURE, "History on the Project page")
+        settles = Reason(UNSURE, "The run strip")
         # Each request's saved state, and what Lines says of its lines.
         states = {
             "failed": ({"state": "failed", "message": "HTTP 400"}, FAILED),

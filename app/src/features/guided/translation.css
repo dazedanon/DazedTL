@@ -245,7 +245,7 @@
 }
 .file-browser-inline .file-browser-heading,
 .file-browser-inline .file-browser-row {
-  grid-template-columns: 1.2em minmax(0, 1fr) 7em 10em 5.5em 4.5em 2em;
+  grid-template-columns: 1.2em minmax(0, 1fr) 7em 10em 5.5em 4.5em;
   gap: var(--space-2);
   padding: var(--space-1) var(--space-2);
   align-items: center;
@@ -263,7 +263,7 @@
 /* Cost and time columns appear once any listed file has run metrics. */
 .translation-files[data-metrics="false"]
   :is(.file-browser-heading, .file-browser-row) {
-  grid-template-columns: 1.2em minmax(0, 1fr) 7em 10em 2em;
+  grid-template-columns: 1.2em minmax(0, 1fr) 7em 10em;
 }
 .translation-files[data-metrics="false"]
   :is(.translation-file-cost, .translation-file-time) {
@@ -273,11 +273,6 @@
   border-bottom: 1px solid
     color-mix(in srgb, var(--color-border) 45%, transparent);
   min-height: var(--control-height);
-}
-/* Checkboxes show the scope; the highlight marks the file open in Inspect. */
-.file-browser-inline .file-browser-row[data-previewed="true"] {
-  background: var(--color-accent-subtle);
-  box-shadow: inset 2px 0 var(--color-accent);
 }
 .file-browser-inline .file-browser-name {
   overflow: hidden;
@@ -294,15 +289,6 @@
 }
 .file-browser-inline .file-browser-row input {
   margin: 0;
-}
-.file-browser-inline .file-preview-control {
-  color: var(--color-muted);
-  min-height: 0;
-  padding: var(--space-1);
-}
-.file-browser-inline .file-preview-control[aria-pressed="true"] {
-  background: var(--color-accent-subtle);
-  color: var(--color-accent);
 }
 .translation-file-status {
   display: flex;
@@ -658,36 +644,6 @@
   }
 }
 
-.file-preview-panel {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-height: 0;
-}
-.file-preview-panel[hidden] {
-  display: none;
-}
-.working-file-text {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-height: 0;
-}
-.working-file-text > :not(.file-text-content) {
-  flex-shrink: 0;
-}
-.file-text-tools {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-2) 0;
-}
-.file-text-tools input {
-  flex: 1;
-  min-width: 8em;
-  width: 0;
-}
 .file-text-caption {
   display: flex;
   flex-wrap: wrap;
@@ -697,35 +653,6 @@
   color: var(--color-muted);
   margin: 0 0 var(--space-2);
 }
-.file-text-content {
-  overflow: auto;
-  flex: 1;
-  min-height: 100px;
-  scrollbar-gutter: stable;
-}
-.file-text-table td small {
-  overflow-wrap: anywhere;
-}
-.file-text-pages {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2) var(--space-4);
-  padding-top: var(--space-2);
-  border-top: 1px solid var(--color-border);
-  color: var(--color-muted);
-  font-size: var(--font-small);
-}
-.file-text-pages > div {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-.file-text-pages small {
-  font-size: var(--font-small);
-  color: var(--color-muted);
-}
 @container translation-files (max-width:700px) {
   .file-browser-inline .file-browser-heading {
     display: none;
@@ -734,7 +661,7 @@
     border-bottom: 1px solid var(--color-border);
   }
   .file-browser-inline .file-browser-row {
-    grid-template-columns: 1.2em minmax(0, 1fr) fit-content(40%) auto;
+    grid-template-columns: 1.2em minmax(0, 1fr) fit-content(40%);
   }
   .file-browser-inline .translation-file-cost,
   .file-browser-inline .translation-file-time,
@@ -743,10 +670,6 @@
   }
   .file-browser-inline .translation-file-status {
     justify-self: end;
-  }
-  .file-browser-inline .file-browser-row > :last-child {
-    grid-column: 4;
-    grid-row: 1;
   }
 }
 .translation-model {

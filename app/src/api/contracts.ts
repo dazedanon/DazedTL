@@ -269,18 +269,6 @@ export type RequestGroup = {
   first: number | null;
 };
 
-export type RequestPage = {
-  group: string | null;
-  rows: ProcessRequest[];
-  offset: number;
-  total: number;
-  previous: number | null;
-  next: number | null;
-  issues: number[];
-  nextIssue: number | null;
-  firstIssue: number | null;
-};
-
 export type ProviderBatch = {
   id: string;
   status: string;
@@ -316,15 +304,12 @@ export type RunProcess = {
   unused?: number;
   validationIssues?: ValidationIssue[];
   uncertain?: number;
-  duplicateSubmissions?: number;
   files?: Record<string, FileRequests>;
   groups?: RequestGroup[];
   attention?: ProcessRequest[];
-  requestRevision?: string;
   sourceItems?: number | null;
   submittedItems?: number | null;
   batches?: ProviderBatch[];
-  runErrors?: string[];
   errors: string[];
   usage?: Record<string, number> | null;
 };
@@ -393,25 +378,6 @@ export type BatchCancelRequested = {
   id: string;
   status: string;
   requested: boolean;
-};
-
-export type FileTextRow = {
-  location: string;
-  text: string;
-  source: string | null;
-  truncated: boolean;
-  /** Why a line left is: still in Japanese, choice help still in Japanese, or a refusal note. */
-  reason?: "untranslated" | "help" | "note";
-};
-
-export type FileTextPreview = {
-  file: string;
-  origin: "translated" | "working" | "game";
-  revision: string;
-  rows: FileTextRow[];
-  offset: number;
-  total: number;
-  nextOffset: number | null;
 };
 
 export type GuidedStep =
@@ -683,20 +649,6 @@ export type SourceStatus = {
   counting?: string[];
 };
 
-/** What a batch's restore waits for: for one undone through its
-checkpoint, the later checkpoint to undo first (kind "checkpoint"), else
-the newest later batch still in the game that changed some of its
-files. */
-export type RestoreBlocker = {
-  /** The later batch, or the later checkpoint's commit. */
-  id: string;
-  kind: string;
-  /** The files both changed. */
-  files: string[];
-  /** Why its checkpoint can't be undone yet, as the Checkpoints tab says it. */
-  reason?: string;
-};
-
 export type PublicationStatus = {
   id: string;
   kind: string;
@@ -705,7 +657,6 @@ export type PublicationStatus = {
   recovery_errors: string[];
   /** Restores in one click by undoing its checkpoint, or, interrupted, by putting its files back from the checkpoint before it; else by a reviewed restore of the copies it saved. */
   undo: boolean;
-  blocker?: RestoreBlocker;
 };
 
 /** One line of a scene correction. */
@@ -779,77 +730,6 @@ export type QaUnreadable = {
   path: string;
   /** The error as raised. */
   error: string;
-};
-
-export type QaReportLine = {
-  identity: string;
-  file: string;
-  source: string;
-  current: string;
-};
-
-/** A defect a reviewer found but no correction could fix within apply's
-checks; QA reports it without asking the user. */
-export type QaNotCorrected = {
-  id: string;
-  file: string;
-  source: string;
-  current: string;
-  /** As a finding's reason. */
-  reason: string;
-  /** The reviewer's full reasoning, when it says more. */
-  evidence?: string;
-  places: number;
-};
-
-/** A finding's or question's full review, for the History inspector. */
-export type QaReviewNote = {
-  id: string;
-  /** The line as reviewers read it, to find it by. */
-  current: string;
-  /** The reviewer's full reasoning. */
-  evidence: string;
-  /** The editorial reviewer's note. */
-  editorial?: string;
-};
-
-export type QaUntranslatedText = {
-  pointer: string;
-  kind: string;
-  text: string;
-};
-
-/** One file's or plugin's Japanese that was never translated. */
-export type QaUntranslatedSource = {
-  /** Game data without a saved original, a custom data file, or plugin settings. */
-  kind: "data" | "custom" | "plugin";
-  file: string;
-  plugin?: string;
-  count: number;
-  reach?: "called" | "runs" | "unknown" | "uncalled" | "unread";
-  /** What the reach rests on. */
-  evidence?: string;
-  /** Its first texts. */
-  texts: QaUntranslatedText[];
-};
-
-/** Text the game squeezes or cuts off that QA holds no line of, such as a
-plugin's menu command. */
-export type QaInterfaceText = {
-  text: string;
-  /** The captured screen that shows it. */
-  title: string;
-};
-
-/** What QA could not cover, for the History inspector. */
-export type QaReport = {
-  not_reviewed: QaReportLine[];
-  not_corrected: QaNotCorrected[];
-  /** Each correction's and question's full review. */
-  notes: QaReviewNote[];
-  not_translated: QaUntranslatedSource[];
-  interface_outside: QaInterfaceText[];
-  interface_error?: string;
 };
 
 /** About how much one focus of Text QA's review reads in the game. */
@@ -1215,7 +1095,7 @@ export type PlaytestFixCheck = {
   new: number;
   /** Why the fixes stayed out of the game. */
   reason?: string;
-  /** The batch that wrote them, which History restores. */
+  /** The batch that wrote them, which Checkpoints undoes. */
   publication?: string;
 };
 
@@ -1281,8 +1161,6 @@ export type TextFitState = {
 
 export type Readiness = {
   publications: PublicationStatus[];
-  /** Every text batch restored since it was applied, by id, so History marks its row undone. */
-  restored: string[];
   qa: QaState;
   playtest: PlaytestState;
   outputs: string[];
@@ -1563,7 +1441,6 @@ export type ActionFamily =
 export type ActionView = {
   label: string;
   family: ActionFamily;
-  restorable: boolean;
   reports_outcome: boolean;
   step?: string;
   counterpart?: GuidedAction;
@@ -1671,12 +1548,6 @@ export type TranslationIssue = {
   index: number;
   state: string;
   message: string;
-};
-
-/** A run's request in plan order, for choosing one by its ID or state. */
-export type RunRequestState = {
-  id: string;
-  state: string;
 };
 
 export type QaRequest = {
@@ -4471,14 +4342,6 @@ export type RunControlRequest = {
   run_id?: string;
 };
 
-export type GuidedRequestsRequest = {
-  project_id: string;
-  run_id: string;
-  group?: string | null;
-  index?: number | null;
-  unconfirmed?: boolean;
-};
-
 export type GuidedPayloadRequest = RunIndexRequest & {
   prepared?: boolean;
 };
@@ -4538,15 +4401,6 @@ export type GuidedNameResultsRequest = {
   project_id: string;
   run_id: string;
   offset?: number;
-};
-
-export type GuidedFilePreviewRequest = {
-  project_id: string;
-  name: string;
-  offset?: number;
-  query?: string;
-  /** Only the Database files or Maps & events lines still left in the file. */
-  left?: boolean;
 };
 
 export type GuidedBatchCancelPreviewRequest = {
@@ -4665,16 +4519,10 @@ export type RpcContract = {
     request: TranslationSpeakersRequest;
     response: SpeakerScan;
   };
-  guided_inspect: { request: RunRequest; response: Job };
   guided_payload: { request: GuidedPayloadRequest; response: RunPayload };
-  guided_requests: { request: GuidedRequestsRequest; response: RequestPage };
   guided_name_results: {
     request: GuidedNameResultsRequest;
     response: NameTranslationPage;
-  };
-  guided_file_preview: {
-    request: GuidedFilePreviewRequest;
-    response: FileTextPreview;
   };
   guided_discard_preparation: {
     request: RunRequest;
@@ -4783,7 +4631,6 @@ export type RpcContract = {
     response: PhaseReply;
   };
   translation_phase_release: { request: PhaseRequest; response: PhaseReply };
-  translation_requests: { request: RunRequest; response: RunRequestState[] };
   translation_results: { request: RunRequest; response: TranslationResults };
   translation_backups: { request: ProjectRequest; response: BackupCatalog };
   translation_word_spacing: { request: ProjectRequest; response: WordSpacing };
@@ -4922,7 +4769,6 @@ export type RpcContract = {
     request: TranslationQaCheckRequest;
     response: TextQaCheck;
   };
-  guided_qa_report: { request: ProjectRequest; response: QaReport };
   guided_qa_size: { request: ProjectRequest; response: QaSize };
   guided_qa_start_over: { request: QaStartOverRequest; response: TextQaStatus };
   translation_playtest: {
@@ -4993,293 +4839,242 @@ export type RpcContract = {
 
 /** The workflow actions, from backend/dazedtl/actions.py. */
 export const ACTIONS = {
-  start: {
-    label: "Translate",
-    family: "run",
-    restorable: false,
-    reports_outcome: false,
-  },
+  start: { label: "Translate", family: "run", reports_outcome: false },
   git_setup: {
     label: "Record game version",
     family: "lifecycle",
-    restorable: false,
     reports_outcome: false,
   },
   checkpoint: {
     label: "Save a checkpoint",
     family: "helper",
-    restorable: false,
     reports_outcome: false,
   },
   release_patch: {
     label: "Build local patch ZIP",
     family: "lifecycle",
-    restorable: false,
     reports_outcome: true,
   },
   refresh_sources: {
     label: "Reload selected files from game",
     family: "lifecycle",
-    restorable: false,
     reports_outcome: false,
   },
   export_selected: {
     label: "Apply selected saved outputs",
     family: "apply",
-    restorable: false,
     reports_outcome: true,
   },
   runtime_restore: {
     label: "Restore reviewed text batch",
     family: "text",
-    restorable: false,
     reports_outcome: false,
   },
   runtime_undo: {
     label: "Undo text batch",
     family: "text",
-    restorable: false,
     reports_outcome: false,
   },
   qa_apply: {
     label: "Apply QA corrections",
     family: "text",
-    restorable: true,
     reports_outcome: true,
   },
   qa_undo: {
     label: "Undo QA corrections",
     family: "text",
-    restorable: true,
     reports_outcome: false,
   },
   prepare_game: {
     label: "Prepare game files",
     family: "preparation",
-    restorable: false,
     reports_outcome: false,
   },
   format_data: {
     label: "Format game data",
     family: "native",
-    restorable: false,
     reports_outcome: true,
     step: "Format game data",
   },
   format_plugins: {
     label: "Format plugins.js",
     family: "native",
-    restorable: false,
     reports_outcome: true,
     step: "Format plugins.js",
   },
   gameupdate: {
     label: "Install GameUpdate",
     family: "native",
-    restorable: false,
     reports_outcome: true,
     step: "Create GameUpdate files",
   },
   import: {
     label: "Import selected files",
     family: "native",
-    restorable: false,
     reports_outcome: false,
   },
   ace_decrypt: {
     label: "Decrypt Ace archive",
     family: "native",
-    restorable: false,
     reports_outcome: false,
   },
   ace_extract: {
     label: "Convert Ace data to JSON",
     family: "native",
-    restorable: false,
     reports_outcome: false,
   },
   ace_pack: {
     label: "Pack translated Ace data",
     family: "native",
-    restorable: false,
     reports_outcome: true,
   },
   qa_prepare: {
     label: "Prepare or resume translation QA",
     family: "native",
-    restorable: false,
     reports_outcome: true,
   },
   qa_status: {
     label: "Refresh translation QA",
     family: "native",
-    restorable: false,
     reports_outcome: false,
   },
   release_playtest: {
     label: "Play the game for the release playtest",
     family: "native",
-    restorable: false,
     reports_outcome: false,
   },
   playtest_fix: {
     label: "Apply playtest fixes",
     family: "native",
-    restorable: true,
     reports_outcome: false,
   },
   layout_capture: {
     label: "Show test text in the game's windows",
     family: "native",
-    restorable: false,
     reports_outcome: false,
   },
   label_capture: {
     label: "Show shortened plugin labels in the game",
     family: "native",
-    restorable: false,
     reports_outcome: false,
   },
   playtest_install: {
     label: "Install both playtest plugins",
     family: "native",
-    restorable: false,
     reports_outcome: false,
   },
   playtest_status: {
     label: "Refresh playtest plugins",
     family: "native",
-    restorable: false,
     reports_outcome: false,
   },
   playtest_apply: {
     label: "Apply playtest settings",
     family: "native",
-    restorable: false,
     reports_outcome: false,
   },
   inspector_install: {
     label: "Install TL Inspector",
     family: "native",
-    restorable: false,
     reports_outcome: true,
     counterpart: "inspector_remove",
   },
   inspector_remove: {
     label: "Remove TL Inspector",
     family: "native",
-    restorable: false,
     reports_outcome: true,
     counterpart: "inspector_install",
   },
   forge_install: {
     label: "Install Forge",
     family: "native",
-    restorable: false,
     reports_outcome: true,
     counterpart: "forge_remove",
   },
   forge_remove: {
     label: "Remove Forge",
     family: "native",
-    restorable: false,
     reports_outcome: true,
     counterpart: "forge_install",
   },
   editors: {
     label: "Find code editors",
     family: "native",
-    restorable: false,
     reports_outcome: true,
   },
   release: {
     label: "Build clean game ZIP",
     family: "native",
-    restorable: false,
     reports_outcome: true,
   },
   reference_add: {
     label: "Add DazedTL reference translation",
     family: "native",
-    restorable: false,
     reports_outcome: false,
   },
   reference_pair: {
     label: "Add original / translation reference pair",
     family: "native",
-    restorable: false,
     reports_outcome: false,
   },
   reference_remove: {
     label: "Remove reference registration",
     family: "native",
-    restorable: false,
     reports_outcome: false,
   },
   reference_build: {
     label: "Build exact reference matches",
     family: "native",
-    restorable: false,
     reports_outcome: false,
   },
   images_status: {
     label: "Refresh image readiness",
     family: "native",
-    restorable: false,
     reports_outcome: false,
   },
   fit_text: {
     label: "Fit text to the new Line widths",
     family: "background",
-    restorable: true,
     reports_outcome: false,
   },
   line_edit: {
     label: "Edit a line",
     family: "background",
-    restorable: true,
     reports_outcome: false,
   },
   full_estimate: {
     label: "Estimate the translation cost",
     family: "background",
-    restorable: false,
     reports_outcome: false,
   },
   compare_estimate: {
     label: "Estimate a model comparison",
     family: "background",
-    restorable: false,
     reports_outcome: false,
   },
   compare_translate: {
     label: "Compare models",
     family: "background",
-    restorable: false,
     reports_outcome: false,
   },
   speaker_scan: {
     label: "Scan speaker names",
     family: "background",
-    restorable: false,
     reports_outcome: false,
   },
   backup_source: {
     label: "Back up original game",
     family: "retired",
-    restorable: false,
     reports_outcome: false,
   },
   use_source_backup: {
     label: "Use the game's saved original",
     family: "retired",
-    restorable: false,
     reports_outcome: false,
   },
   glossary_apply: {
     label: "Apply glossary fixes",
     family: "retired",
-    restorable: true,
     reports_outcome: false,
   },
 } as const satisfies Record<string, ActionView>;

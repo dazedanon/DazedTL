@@ -13,30 +13,6 @@ from dazedtl.api.contracts.common import (
 )
 from dazedtl.api.contracts.runs import Job, RunEstimate
 
-
-class FileTextRow(TypedDict):
-    location: str
-    text: str
-    source: str | None
-    truncated: bool
-    reason: NotRequired[
-        Annotated[
-            Literal["untranslated", "help", "note"],
-            "Why a line left is: still in Japanese, choice help still in Japanese, or a refusal note.",
-        ]
-    ]
-
-
-class FileTextPreview(TypedDict):
-    file: str
-    origin: Literal["translated", "working", "game"]
-    revision: str
-    rows: list[FileTextRow]
-    offset: int
-    total: int
-    nextOffset: int | None
-
-
 type GuidedStep = Literal["setup", "context", "translate", "check", "release"]
 
 
@@ -341,23 +317,6 @@ class SourceStatus(TypedDict):
     ]
 
 
-class RestoreBlocker(TypedDict):
-    """What a batch's restore waits for: for one undone through its
-    checkpoint, the later checkpoint to undo first (kind "checkpoint"), else
-    the newest later batch still in the game that changed some of its
-    files."""
-
-    id: Annotated[str, "The later batch, or the later checkpoint's commit."]
-    kind: str
-    files: Annotated[list[str], "The files both changed."]
-    reason: NotRequired[
-        Annotated[
-            str,
-            "Why its checkpoint can't be undone yet, as the Checkpoints tab says it.",
-        ]
-    ]
-
-
 class PublicationStatus(TypedDict):
     id: str
     kind: str
@@ -368,7 +327,6 @@ class PublicationStatus(TypedDict):
         bool,
         "Restores in one click by undoing its checkpoint, or, interrupted, by putting its files back from the checkpoint before it; else by a reviewed restore of the copies it saved.",
     ]
-    blocker: NotRequired[RestoreBlocker]
 
 
 class QaLineChange(TypedDict):
@@ -453,82 +411,6 @@ class QaUnreadable(TypedDict):
 
     path: Annotated[str, "The task folder, or the file naming it when that fails."]
     error: Annotated[str, "The error as raised."]
-
-
-class QaReportLine(TypedDict):
-    identity: str
-    file: str
-    source: str
-    current: str
-
-
-class QaNotCorrected(TypedDict):
-    """A defect a reviewer found but no correction could fix within apply's
-    checks; QA reports it without asking the user."""
-
-    id: str
-    file: str
-    source: str
-    current: str
-    reason: Annotated[str, "As a finding's reason."]
-    evidence: NotRequired[
-        Annotated[str, "The reviewer's full reasoning, when it says more."]
-    ]
-    places: int
-
-
-class QaReviewNote(TypedDict):
-    """A finding's or question's full review, for the History inspector."""
-
-    id: str
-    current: Annotated[str, "The line as reviewers read it, to find it by."]
-    evidence: Annotated[str, "The reviewer's full reasoning."]
-    editorial: NotRequired[Annotated[str, "The editorial reviewer's note."]]
-
-
-class QaUntranslatedText(TypedDict):
-    pointer: str
-    kind: str
-    text: str
-
-
-class QaUntranslatedSource(TypedDict):
-    """One file's or plugin's Japanese that was never translated."""
-
-    kind: Annotated[
-        Literal["data", "custom", "plugin"],
-        "Game data without a saved original, a custom data file, or plugin settings.",
-    ]
-    file: str
-    plugin: NotRequired[str]
-    count: int
-    # Whether players can reach a custom file's or plugin's text: something
-    # calls the plugin, it changes the game's screens itself, its file could
-    # not be read, nothing calls it, or no turned-on plugin reads the file.
-    reach: NotRequired[Literal["called", "runs", "unknown", "uncalled", "unread"]]
-    evidence: NotRequired[Annotated[str, "What the reach rests on."]]
-    texts: Annotated[list[QaUntranslatedText], "Its first texts."]
-
-
-class QaInterfaceText(TypedDict):
-    """Text the game squeezes or cuts off that QA holds no line of, such as a
-    plugin's menu command."""
-
-    text: str
-    title: Annotated[str, "The captured screen that shows it."]
-
-
-class QaReport(TypedDict):
-    """What QA could not cover, for the History inspector."""
-
-    not_reviewed: list[QaReportLine]
-    not_corrected: list[QaNotCorrected]
-    notes: Annotated[
-        list[QaReviewNote], "Each correction's and question's full review."
-    ]
-    not_translated: list[QaUntranslatedSource]
-    interface_outside: list[QaInterfaceText]
-    interface_error: NotRequired[str]
 
 
 class QaFocusSize(TypedDict):
@@ -920,7 +802,7 @@ class PlaytestFixCheck(TypedDict):
     new: int
     reason: NotRequired[Annotated[str, "Why the fixes stayed out of the game."]]
     publication: NotRequired[
-        Annotated[str, "The batch that wrote them, which History restores."]
+        Annotated[str, "The batch that wrote them, which Checkpoints undoes."]
     ]
 
 
@@ -996,11 +878,6 @@ class TextFitState(TypedDict):
 
 class Readiness(TypedDict):
     publications: list[PublicationStatus]
-    restored: Annotated[
-        list[str],
-        "Every text batch restored since it was applied, by id, so History "
-        "marks its row undone.",
-    ]
     qa: QaState
     playtest: PlaytestState
     outputs: list[str]
@@ -1260,7 +1137,6 @@ class ActionView(TypedDict):
 
     label: str
     family: ActionFamily
-    restorable: bool
     reports_outcome: bool
     step: NotRequired[str]
     counterpart: NotRequired[GuidedAction]

@@ -1,4 +1,4 @@
-/** A saved run opened from History or a finished phase. */
+/** The saved run, shown when no task matches. */
 import type { ReactNode } from "react";
 import { api } from "../../../../api/client";
 import { Button } from "../../../../ui/Button";
@@ -21,7 +21,6 @@ export function runView(w: GuidedWorkspace): TaskView {
   let content: ReactNode;
   content = job ? (
     <RunPanel
-      projectId={project.id}
       hideTitle
       job={job}
       active={running && ["running", "waiting"].includes(job.status)}

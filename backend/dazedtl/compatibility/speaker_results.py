@@ -240,7 +240,7 @@ def page(root, job, offset=0):
     value = read(root, job)
     if not value or value["state"] != "saved":
         raise ValueError(
-            "Saved name translations could not be verified. Inspect this run’s log for its outcome."
+            "Saved name translations could not be verified. Save this run’s diagnostics to read its log."
         )
     return {
         "rows": value["rows"][offset : offset + 50],

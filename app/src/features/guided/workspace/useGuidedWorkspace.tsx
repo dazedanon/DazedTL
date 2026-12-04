@@ -31,8 +31,7 @@ import { ActionList, ActionRow } from "../../../ui/ActionList";
 import { Button } from "../../../ui/Button";
 import { NumberInput } from "../../../ui/NumberInput";
 import { useDocumentsSave } from "../../../ui/useDocumentsSave";
-import { projectActivity } from "../ActivityHistory";
-import type { RequestInspectionTarget } from "../ProcessPanel";
+import { launchLook } from "../../translation/launchLooks";
 import { investigationResults } from "../contextView";
 import { unfinishedCopy } from "../../assistant/assistantTasks";
 import {
@@ -43,11 +42,7 @@ import {
   sourceErrors,
 } from "../eventTextSelection";
 import { historyOutcome } from "../historyView";
-import {
-  activeRun,
-  observedRun,
-  reloadBeforeRunApply,
-} from "../translationView";
+import { activeRun, reloadBeforeRunApply } from "../translationView";
 import { useContextDraft } from "../useContextDraft";
 import { useGuidedWorkflow } from "../useGuidedWorkflow";
 import { useTranslationFlow } from "../useTranslationFlow";
@@ -85,6 +80,35 @@ const endings = {
   canceled: "Run canceled",
   cancelled: "Run canceled",
 };
+
+/** The project's operations, newest first, with the operations the
+ * translation backend runs; a look at the game is the assistant's tool, which
+ * no screen shows. */
+function projectActivity(
+  operations: GuidedState["operations"],
+  jobs: TranslationState["jobs"],
+): Job[] {
+  return [
+    ...operations,
+    ...jobs
+      .filter((job) => job.kind === "operation" && !launchLook(job))
+      .map((job) => ({
+        id: job.id,
+        label: job.label,
+        status: job.status,
+        message: job.message,
+        action: job.action || undefined,
+        result: job.result,
+        created: job.created,
+        updated: job.updated,
+        log: [],
+      })),
+  ].sort(
+    (left, right) =>
+      Date.parse(right.updated || right.created || "") -
+      Date.parse(left.updated || left.created || ""),
+  );
+}
 
 /** Shared state, derived values and actions behind every Guided task view. */
 export function useGuidedWorkspace({
@@ -196,15 +220,6 @@ export function useGuidedWorkspace({
   const [resume, setResume] = useState<Job | null>(null);
   const [comparisonReview, setComparisonReview] = useState(false);
   const [comparisonsAccepted, setComparisonsAccepted] = useState(false);
-  const [inspection, setInspected] = useState<Job | null>(null);
-  const [inspectionTarget, setInspectionTarget] =
-    useState<RequestInspectionTarget>();
-  // One stage's Run history opens over its task, so closing returns there.
-  const [runHistory, setRunHistory] = useState<Phase | null>(null);
-  const inspected = observedRun(
-    inspection,
-    state.runs.find((run) => run.id === inspection?.id),
-  );
   const [started, setStarted] = useState<Record<string, Job>>({});
   // The files each apply from this visit wrote, by job: every translation task
   // has its own Apply, and one confirms only the files it applied.
@@ -224,8 +239,6 @@ export function useGuidedWorkspace({
   const [setupNotice, setSetupNotice] = useState("");
   const bodyRef = useRef<HTMLDivElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
-  const [inspectorReturnFocus, setInspectorReturnFocus] =
-    useState<HTMLElement | null>(null);
   useEffect(() => {
     bodyRef.current?.scrollTo(0, 0);
     headingRef.current?.focus({ preventScroll: true });
@@ -820,26 +833,22 @@ export function useGuidedWorkspace({
       intentHandled?.();
       return;
     }
-    const opened =
-      request.kind === "restore"
-        ? review("runtime_restore", { publication: request.publication })
-        : action.run(
-            async () => {
-              if (request.kind === "reapply") await reapplyRun(request.runId);
-              else {
-                const run = state.runs.find(
-                  (item) => item.id === request.runId,
-                );
-                if (!run) throw new Error("That run is no longer saved.");
-                if (request.kind === "resume") setResume(run);
-                else if (run.approval) setSubmission(run);
-                else throw new Error("That run no longer waits for approval.");
-              }
-            },
-            "",
-            request.kind,
-          );
-    void opened.finally(() => intentHandled?.());
+    void action
+      .run(
+        async () => {
+          if (request.kind === "reapply") await reapplyRun(request.runId);
+          else {
+            const run = state.runs.find((item) => item.id === request.runId);
+            if (!run) throw new Error("That run is no longer saved.");
+            if (request.kind === "resume") setResume(run);
+            else if (run.approval) setSubmission(run);
+            else throw new Error("That run no longer waits for approval.");
+          }
+        },
+        "",
+        request.kind,
+      )
+      .finally(() => intentHandled?.());
   });
   useEffect(() => {
     if (intent) openIntent(intent);
@@ -881,8 +890,6 @@ export function useGuidedWorkspace({
       action.busy ||
       translationFlow.active ||
       panel ||
-      inspection ||
-      inspectionTarget ||
       preview ||
       submission ||
       position.step !== "translate"
@@ -903,8 +910,6 @@ export function useGuidedWorkspace({
     action.busy,
     translationFlow.active,
     panel,
-    inspection,
-    inspectionTarget,
     preview,
     submission,
     position.step,
@@ -1130,12 +1135,6 @@ export function useGuidedWorkspace({
       }
     />
   );
-  const inspect = (item: Job | null, target?: RequestInspectionTarget) => {
-    const current = document.activeElement;
-    setInspectorReturnFocus(current instanceof HTMLElement ? current : null);
-    setInspectionTarget(target);
-    setInspected(item);
-  };
   const chooseFiles = (scope: "database" | "dialogue" | null = null) => {
     setFileScope(scope);
     setFileBaseline([...values.selected]);
@@ -1588,19 +1587,12 @@ export function useGuidedWorkspace({
     setComparisonReview,
     comparisonsAccepted,
     setComparisonsAccepted,
-    setInspected,
-    inspectionTarget,
-    setInspectionTarget,
-    inspected,
-    runHistory,
-    setRunHistory,
     started,
     documentName,
     setDocumentName,
     setupNotice,
     bodyRef,
     headingRef,
-    inspectorReturnFocus,
     reapplyRun,
     running,
     originals,
@@ -1670,7 +1662,6 @@ export function useGuidedWorkspace({
     workingFileActions,
     resyncPending,
     copyTask,
-    inspect,
     chooseFiles,
     closePanel,
     chooseFolder,

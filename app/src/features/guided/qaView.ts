@@ -5,7 +5,6 @@ import type {
   PlaytestState,
   QaFinding,
   QaState,
-  QaUntranslatedSource,
 } from "../../api/contracts";
 import type { StepState } from "../../ui/StepProgress";
 import { plural, sentence } from "../../ui/displayText.ts";
@@ -234,32 +233,6 @@ export function qaSummary(qa: QaState) {
   ]
     .filter(Boolean)
     .join(" · ");
-}
-
-/**
- * Whether players may see a source's text: no evidence rules it out. The
- * evidence is about a whole plugin or file, so of several texts players may
- * see only some.
- */
-export function qaReach(source: QaUntranslatedSource) {
-  if (source.reach === "uncalled" || source.reach === "unread")
-    return "Players don't see this now.";
-  return source.count > 1
-    ? "Players may see some of this."
-    : "Players may see this.";
-}
-
-/** A source's name and what kind of text it holds. */
-export function qaSource(source: QaUntranslatedSource) {
-  return source.kind === "plugin"
-    ? { title: source.plugin || source.file, kind: "Plugin settings" }
-    : {
-        title: source.file,
-        kind:
-          source.kind === "custom"
-            ? "Custom data file"
-            : "Game data without a saved original",
-      };
 }
 
 const categoryOrder = [

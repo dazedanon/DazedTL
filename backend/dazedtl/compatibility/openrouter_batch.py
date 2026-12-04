@@ -426,7 +426,7 @@ class Client:
                     usage(batch, []),
                 )
             raise ResultsUnavailable(
-                "OpenRouter ended this Batch without verifiable results. Inspect its saved receipt; no requests will be resubmitted automatically."
+                "OpenRouter ended this Batch without verifiable results. Its receipt is kept for Save diagnostics; no requests will be resubmitted automatically."
             )
         from util.batch_providers import _openai_result
 
@@ -463,7 +463,7 @@ class Client:
                 errors.append(
                     (
                         custom,
-                        "OpenRouter returned an unsuccessful response. Inspect its retained receipt.",
+                        "OpenRouter returned an unsuccessful response. Its receipt is kept for Save diagnostics.",
                     )
                 )
                 continue

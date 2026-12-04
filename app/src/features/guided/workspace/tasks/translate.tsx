@@ -40,8 +40,6 @@ export function phaseView(w: GuidedWorkspace): TaskView {
     setComparisonReview,
     setComparisonsAccepted,
     openProject,
-    setRunHistory,
-    inspectionTarget,
     baseline,
     changed,
     enabledCodes,
@@ -58,7 +56,6 @@ export function phaseView(w: GuidedWorkspace): TaskView {
     translateSelected,
     task,
     resyncPending,
-    inspect,
   } = w;
   let content: ReactNode, actionContext: ReactNode;
   const selectedNames = phaseFiles.map((file) => file.name);
@@ -164,16 +161,12 @@ export function phaseView(w: GuidedWorkspace): TaskView {
       values={values}
       mode={mode}
       run={current}
-      estimate={localEstimate}
-      currentEstimate={!!quote}
       disabled={disabled || resyncPending}
       locked={translationFlow.active}
       change={edit}
       settings={settings}
       options={() => setPanel("translation-context")}
-      history={() => setRunHistory(phase)}
-      inspect={inspect}
-      inspectedFile={inspectionTarget?.file}
+      runs={() => openProject("runs")}
       fileActions={task(
         "refresh_sources",
         "Reload from game…",
@@ -277,8 +270,8 @@ export function phaseView(w: GuidedWorkspace): TaskView {
                     : reloadFirst
                   : pendingBatches.some((run) => !unconfirmedSubmission(run))
                     ? applyFiles.length
-                      ? "Earlier Batches are available in Run history. You can apply saved output."
-                      : "Earlier Batches are available in Run history. Translate starts a new estimate."
+                      ? "Earlier Batches are listed under Runs. You can apply saved output."
+                      : "Earlier Batches are listed under Runs. Translate starts a new estimate."
                     : noRemainingWork
                       ? "Checked these files: no new API requests are needed."
                       : speakers ||
@@ -340,7 +333,7 @@ export function phaseView(w: GuidedWorkspace): TaskView {
         </Button>
       )}
       {/* Apply publishes each file's newest copy, the copy its row reads,
-          which holds every task's saved text; Run history reapplies one
+          which holds every task's saved text; the Runs list reapplies one
           run's own files. */}
       {(!!applyFiles.length || applyCounting) &&
         task(

@@ -139,7 +139,6 @@ try:
     call("guided_event_text_view", {"project_id": project_id, "view": "audit"})
     call("guided_output_folder", {"project_id": project_id})
     call("translation_speakers", {"project_id": project_id, "scan": False})
-    call("guided_file_preview", {"project_id": project_id, "name": "Items.json"})
     # Lines lists the game's files and reads one file's lines or a search's.
     listed = call("project_lines_files", {"project_id": project_id})
     assert [file["name"] for file in listed["files"]] == [
@@ -215,7 +214,7 @@ try:
 
     saved = {"id": "saved", "status": "complete", "message": "", "log": []}
     saved["estimate"] = {"input_tokens": 1, "cold_cache": False, "speakers": []}
-    check_response("guided_inspect", views.job(saved))
+    check_response("guided_resume", views.job(saved))
     # The run view keeps every field its contract declares: a dropped optional
     # field passes every response check and reaches the app as missing.
     from dazedtl.api.contracts.runs import Job

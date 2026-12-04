@@ -33,7 +33,7 @@ export function QaStartOver({
   playtest?: PlaytestState | null;
   /** The page offers QA's focus before it starts. */
   focus: boolean;
-  /** History on the Project page can restore QA's batches. */
+  /** Checkpoints on the Project page can undo QA's batches. */
   restorable: boolean;
   disabled: boolean;
 }) {
@@ -100,7 +100,9 @@ function QaStartOverDialog({
         {notes.applied > 0 && (
           <p className="muted">
             Corrections QA already applied stay in the game
-            {restorable ? "; History on the Project page can undo them." : "."}
+            {restorable
+              ? "; Checkpoints on the Project page can undo them."
+              : "."}
           </p>
         )}
         {notes.active && (

@@ -279,17 +279,6 @@ class RunObservations:
                 self.processes.popitem(last=False)
         return deepcopy(value)
 
-    def requests(self, root, job, plan):
-        """A run's display requests, shared with its observed summary."""
-        if self.session is None or not plan or plan.get("batch_link"):
-            return process_view.request_view(root, job)
-        root = Path(root)
-        try:
-            stamp = process_stamp(root)
-        except OSError, ValueError:
-            return process_view.request_view(root, job)
-        return self.view(root, job, stamp)
-
     def view(self, root, job, stamp):
         # Only these job fields change a request's displayed state.
         signature = (

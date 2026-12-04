@@ -3,11 +3,11 @@
 A batch freezes what it will write for its review, then publishes it in one
 game write, whose checkpoint its receipt names (`commit`), with the
 checkpoint it started from (`parent`). Undoing a batch is undoing that
-checkpoint, from History or the Checkpoints tab, after which `follow`
-restores it; a batch that stopped midway, or whose write failed after its
+checkpoint, from the Checkpoints tab, after which `follow` restores it; a batch that stopped midway, or whose write failed after its
 files, such as at packing, made none, so its files go back as `parent` had
 them. Either way a restore receipt then puts the batch's own
-applied-output entries back, so History and Text QA read it as restored.
+applied-output entries back, so the workflow and Text QA read it as
+restored.
 
 Batches published before their receipts named a checkpoint kept a copy of
 each file they replaced (`<index>.before`), which their reviewed restore
@@ -65,13 +65,13 @@ def history(folder):
 
 def applied_before(folder, run, outputs):
     """Whether an earlier Apply published this saved run's output, so applying
-    it now, as History's Reapply does, applies it again: one that named the
+    it now, as the Runs list's Reapply does, applies it again: one that named the
     run, or whose newest copies were its output. An Apply saved before
     Applies named their runs counts when it published every one of
     `outputs`, the run's hash per file."""
     published = {}
     for row in records(folder):
-        # A batch History restored later still published its outputs.
+        # A batch restored later still published its outputs.
         if row["kind"] != "export_selected" or row["state"] != "complete":
             continue
         if row.get("run") == run or run in row.get("runs", ()):
@@ -544,7 +544,8 @@ def restore_candidates(folder, root, identity):
         raise ValueError(
             "A later batch also changed "
             + ", ".join(later["files"])
-            + ". Restore that batch first, where History offers it."
+            + ", so this one can't be restored on its own. Checkpoints can go "
+            "back to a version from before both."
         )
     path = Path(folder) / "applied-outputs.json"
     current = read_json(path) if path.exists() else {}

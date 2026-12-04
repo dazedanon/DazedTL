@@ -1,25 +1,20 @@
 import { api } from "../../../api/client";
 import { ActionBar } from "../../../ui/ActionBar";
-import { ActionList, ActionRow } from "../../../ui/ActionList";
 import { Button } from "../../../ui/Button";
 import { Message } from "../../../ui/Feedback";
 import { DialogBody, DialogHeader } from "../../../ui/Dialog";
 import { Modal } from "../../../ui/Modal";
 import { EventTextPicker } from "../EventTextPicker";
-import { RunHistorySheet } from "../RunHistorySheet";
-import { RunInspector } from "../RunInspector";
 import { TranslationFlowDialog } from "../TranslationFlowDialog";
 import { TranslationReview } from "../TranslationReview";
-import { canResumeRun } from "../translationView";
-import { actionKey, fileCount } from "./model";
+import { fileCount } from "./model";
 import type { GuidedWorkspace } from "./useGuidedWorkspace";
 
-/** History, inspection, comparison review, approvals and resume. */
+/** Comparison review, approvals and resume. */
 export function GuidedDialogs({ w }: { w: GuidedWorkspace }) {
   const {
     project,
     state,
-    changed,
     application,
     action,
     submission,
@@ -30,95 +25,15 @@ export function GuidedDialogs({ w }: { w: GuidedWorkspace }) {
     setComparisonReview,
     comparisonsAccepted,
     setComparisonsAccepted,
-    setInspected,
-    inspectionTarget,
-    setInspectionTarget,
-    inspected,
-    started,
-    inspectorReturnFocus,
-    baseline,
     save,
     translationFlow,
     disabled,
     saveSourcePicker,
-    inspect,
-    reapplyRun,
     openProject,
-    runHistory,
-    setRunHistory,
-    translation,
   } = w;
 
   return (
     <>
-      {runHistory && (
-        <RunHistorySheet
-          state={state}
-          translation={translation}
-          phase={runHistory}
-          inspect={(job) => inspect(job)}
-          close={() => setRunHistory(null)}
-        />
-      )}
-      {(inspected || inspectionTarget?.file) && (
-        <RunInspector
-          key={`${project.id}:${inspected?.id || ""}:${inspectionTarget?.file || ""}`}
-          projectId={project.id}
-          job={inspected}
-          target={inspectionTarget}
-          returnFocus={inspectorReturnFocus}
-          close={() => {
-            setInspected(null);
-            setInspectionTarget(undefined);
-          }}
-          history={
-            runHistory || !inspected?.logicalPhase
-              ? undefined
-              : () => {
-                  setInspected(null);
-                  setInspectionTarget(undefined);
-                  setRunHistory(inspected.logicalPhase!);
-                }
-          }
-          disabled={disabled || !baseline}
-          changed={changed}
-          applied={(() => {
-            const startedJob =
-              inspected &&
-              started[actionKey("export_selected", { run_id: inspected.id })];
-            return (
-              state.operations.find((job) => job.id === startedJob?.id) ||
-              startedJob ||
-              undefined
-            );
-          })()}
-          // The review replaces the inspector rather than stacking on it.
-          reapply={async (item) => {
-            await reapplyRun(item.id);
-            setInspected(null);
-            setInspectionTarget(undefined);
-          }}
-          actions={
-            inspected &&
-            canResumeRun(inspected) && (
-              <ActionList compact>
-                <ActionRow
-                  label={
-                    <small>Continue Live with this run’s saved settings.</small>
-                  }
-                >
-                  <Button
-                    disabled={action.busy}
-                    onClick={() => setResume(inspected)}
-                  >
-                    Review resume
-                  </Button>
-                </ActionRow>
-              </ActionList>
-            )
-          }
-        />
-      )}
       {state.eventText.picker && (
         <EventTextPicker
           key={state.eventText.picker.key}
@@ -222,11 +137,10 @@ export function GuidedDialogs({ w }: { w: GuidedWorkspace }) {
               translationFlow.state?.job?.approval?.token,
           )
         }
-        inspect={(id) => {
+        // The run's row in the Runs list holds its actions.
+        runs={() => {
           translationFlow.dismiss();
-          const run = state.runs.find((item) => item.id === id);
-          if (run) inspect(run);
-          else openProject("history");
+          openProject("runs");
         }}
       />
       {submission?.approval && (

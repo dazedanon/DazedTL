@@ -93,52 +93,6 @@
   padding-bottom: 0;
   border-bottom: 0;
 }
-.translation-quote {
-  padding: var(--space-4) var(--space-4);
-  margin: var(--space-4) 0;
-  border-left: 3px solid var(--color-accent);
-  background: var(--color-surface);
-}
-.translation-quote p {
-  margin: var(--space-2) 0;
-}
-.translation-table-wrap {
-  overflow: auto;
-  margin: var(--space-4) 0;
-}
-.translation-table {
-  width: 100%;
-  table-layout: fixed;
-  border-collapse: collapse;
-}
-.translation-table th,
-.translation-table td {
-  text-align: left;
-  vertical-align: top;
-  padding: var(--space-3);
-  border-bottom: 1px solid var(--color-border);
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
-}
-.translation-table small {
-  color: var(--color-muted);
-}
-.translation-table p {
-  margin: var(--space-2) 0 0;
-}
-.translation-line-context {
-  color: var(--color-muted);
-  font-size: var(--font-small);
-  margin-top: var(--space-1);
-}
-.translation-review-note {
-  padding: var(--space-2) var(--space-3);
-  margin-top: var(--space-3);
-  border-left: 2px solid var(--color-accent);
-  background: var(--color-surface);
-  font-size: var(--font-small);
-}
-.translation-json,
 .translation-report {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -165,47 +119,6 @@
   margin-top: var(--space-2);
   font-size: var(--font-control);
 }
-/* The run inspector keeps one size while it pages and switches tabs; its
-   reader scrolls below the toolbar. */
-.lens-run-inspector {
-  height: min(760px, calc(100dvh - var(--space-8)));
-}
-.lens-run-body {
-  overflow: hidden;
-}
-/* Its list also names each request's state and file. */
-.lens-run-body .request-picker {
-  width: 24rem;
-}
-/* Paging belongs to the Requests tab, so the tabs stay first and keep their
-   place when it leaves with another tab. */
-@container request-reader (max-width: 620px) {
-  .lens-run-body .request-toolbar .ui-tabs {
-    order: 0;
-  }
-  .lens-run-body .request-navigation {
-    padding-bottom: var(--space-2);
-  }
-}
-.lens-run-body > :not(.request-reader) {
-  flex-shrink: 0;
-}
-/* The request's ID, and its failure under it. */
-.lens-request-head {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--space-1);
-  font-size: var(--font-small);
-  overflow-wrap: anywhere;
-}
-.lens-request-id {
-  color: var(--color-muted);
-}
-.lens-request-head + .translation-table-wrap {
-  margin-top: var(--space-2);
-}
-
 .version-panel {
   container-type: inline-size;
   min-width: 0;

@@ -66,7 +66,7 @@ function useRunAction(hold: string) {
 
 /** Approves an Assistant-led or Manual run's estimate and starts it, or
  * starts its approved work again: what Approve and Resume send everywhere. */
-export async function startRun(
+async function startRun(
   projectId: string,
   run: Pick<TranslationJob, "id" | "approved" | "approval_token">,
 ) {
@@ -113,7 +113,7 @@ export function EstimateCost({ run }: { run: TranslationJob }) {
 }
 
 /** Asks before canceling a provider Batch, with what the cancellation covers. */
-export function CancelBatchDialog({
+function CancelBatchDialog({
   preview,
   busy,
   error,
@@ -173,7 +173,7 @@ export function CancelBatchDialog({
 }
 
 /** Asks for the provider's job ID of a submission it never confirmed. */
-export function AttachJobDialog({
+function AttachJobDialog({
   busy,
   error,
   disabled,

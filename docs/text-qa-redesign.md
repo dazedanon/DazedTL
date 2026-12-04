@@ -12,7 +12,7 @@ The [release playtest](#release-playtest) extends the same goals to what text QA
 
 ## Decisions
 
-- Release QA applies independently verified findings automatically through the app's publication flow, so History can restore them.
+- Release QA applies independently verified findings automatically through the app's publication flow, so Checkpoints can undo them.
   The findings list becomes an audit log with per-finding undo instead of a checklist before apply.
 - Content handling starts only when a reviewer declines an item; QA never classifies or excludes content in advance, because which models decline what is not known beforehand.
   A declined item is offered only to a reviewer on another AI helper, because a helper's workers share its boundaries and offering it to another of them would ask the same helper again.
@@ -41,7 +41,7 @@ The first complete release QA, of Arina and the Succubus Curse with 102 screen b
 - Per-bundle screening flags samples of a systematic problem rather than every instance: after 313 findings, a sweep of the accepted families found 250 more lines.
 - When reviewers declined some scenes, nothing could skip or set aside a scene, so whole bundles of ordinary text were held with them, and accepting those bundles later recorded reviews that never happened.
 - One accepted correction, "First Stratum" for 第1層, would have rolled back the entire apply, because the post-apply regression treats its new visible-number flag as blocking and no earlier stage checked it.
-- Corrections, supplementary fixes and source fixes were applied from the command line, outside the publication flow, so History cannot restore them and the app still showed QA as pending.
+- Corrections, supplementary fixes and source fixes were applied from the command line, outside the publication flow, so the app could not restore them and still showed QA as pending.
 - Decisions, declined content and the editorial pass were visible only in the assistant's chat, and the user stepped in about fifteen times.
 - The run used about six million assistant tokens; deep items embedded whole scenes, so one set of deep drafts held 9.5 MB until scenes were grouped and printed once (2.3 MB).
 
@@ -135,7 +135,7 @@ Its behavior is in the [playtest modules](../backend/dazedtl/engine/util/playtes
   Plugin text goes to Plugin files, text never translated to Translate, and crashes and window sizes to a fixes plugin of DazedTL's own, which the assistant writes.
   The playtest's checks find where a problem is, not the wording or code that fixes it.
 - Fixes for the game's own code go in only after the playtest plays the game with them in place, as fit checks confirm on screen: the play must still play, stop nowhere new, reach as many places and no longer show something the last playtest found.
-  They live in one plugin that `js/main.js` loads after the game's plugins, so the game's plugin files and plugin list stay as Plugin files applied them, one file says what changed, and Guided's History takes them out like any applied batch.
+  They live in one plugin that `js/main.js` loads after the game's plugins, so the game's plugin files and plugin list stay as Plugin files applied them, one file says what changed, and Checkpoints takes them out like any applied batch.
 - Running it again is how kinks are ironed out, so every run is idempotent: QA prepared again with the same text is the same task whatever the playtest found, a task records each finding once per reason, and each report counts what was fixed since the last one and marks what is new.
 - Only what the tour drew on screen counts as seen; a static reach or line count says where to look, because fonts, plugins and custom windows decide what fits and what shows.
   On 2026-10-19 descriptions still went to QA by line count alone: Slime Hunter Nena's engine gives its help window three lines, and Arina's gear help draws a description's first sentence beside a stats line of its own, so 23 descriptions reached review as cut off when none was.

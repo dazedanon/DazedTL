@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import uuid
-from pathlib import Path
 from typing import TYPE_CHECKING
 
 from dazedtl import system
@@ -11,7 +10,7 @@ from dazedtl.compatibility.observations import own
 from dazedtl.compatibility.process_view import RUN_ENDED
 from dazedtl.storage import write_json
 
-from .files import digest, project_path
+from .files import digest
 
 if TYPE_CHECKING:
     from .guided import Guided
@@ -405,62 +404,6 @@ class RunInspection:
             )
         return payload(folder, index, self.guided.backend.manual.jobs[run_id], prepared)
 
-    def requests(self, project_id, run_id, group=None, index=None, unconfirmed=False):
-        """One page of a run's request group, read when the inspector needs
-        it; *unconfirmed* counts a request still at the provider as an issue."""
-        _, native = self.guided.record(project_id)
-        if (
-            run_id not in self.guided.owned_runs(native)
-            or run_id not in self.guided.backend.manual.jobs
-        ):
-            raise ValueError("Choose a translation run owned by this project.")
-        if group is not None and not isinstance(group, str):
-            raise ValueError("Choose a request group from this run.")
-        if index is not None and (type(index) is not int or index < 0):
-            raise ValueError("Choose a valid request index.")
-        if type(unconfirmed) is not bool:
-            raise ValueError("Say whether submitted requests are unconfirmed.")
-        from dazedtl.compatibility.process_view import request_page
-
-        with self.guided.observations.read():
-            view = self.guided.observations.requests(
-                self.guided.backend.manual.folder(run_id),
-                self.guided.backend.manual.jobs[run_id],
-                self.guided.run_configuration(run_id),
-            )
-            return request_page(view, group, index, unconfirmed)
-
-    def file_preview(self, project_id, name, offset=0, query="", left=False):
-        _, native = self.guided.record(project_id)
-        if name not in self.guided.supported_files(native):
-            raise ValueError("Choose a supported file from this project.")
-        inputs = self.guided.inputs(native)
-        # Check the runtime path even when a working copy exists. No caller can
-        # turn this reader into arbitrary project/profile filesystem access.
-        relative = (
-            (Path(native["data"]) / name).relative_to(Path(native["source"])).as_posix()
-        )
-        runtime = project_path(native["source"], relative, exists=False)
-        from .file_preview import lines_left, preview
-
-        if not left:
-            return preview(inputs, name, runtime, offset, query)
-        from . import comment_text
-
-        return lines_left(
-            inputs,
-            name,
-            runtime,
-            "database"
-            if name in self.guided.backend.phase_files(native, "database")
-            else "dialogue",
-            comment_text.markers(native["source"])
-            if native["phase1_comments"]
-            else frozenset(),
-            offset,
-            query,
-        )
-
     def name_results(self, project_id, run_id, offset=0):
         _, native = self.guided.record(project_id)
         if (
@@ -620,6 +563,8 @@ class RunInspection:
         return save(self.guided, project_id, run_id, path)
 
     def inspect(self, project_id, run_id):
+        """A saved run or operation of any method, as Save diagnostics reads
+        it (run_diagnostics)."""
         if not isinstance(run_id, str):
             raise ValueError("Choose a saved activity record.")
         _, native = self.guided.record(project_id)

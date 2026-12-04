@@ -70,7 +70,7 @@ export default function Translation({
 }: {
   project: Project;
   settings: (section?: SettingsSection) => void;
-  /** History, versions and backups live on the Project page. */
+  /** Checkpoints, versions and backups live on the Project page. */
   openProject: ProjectLink;
   /** The tab to open on, such as Images for a copied image task. */
   view?: View;

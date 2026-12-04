@@ -28,7 +28,7 @@ from .results import finding
 from .runner import asked, kept_lines
 
 # Where the user settles a request these methods are not sure they sent.
-_SETTLES = "History on the Project page"
+_SETTLES = "The run strip"
 
 
 def _request(job, row, working):

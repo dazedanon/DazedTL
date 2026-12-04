@@ -6,7 +6,6 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from "react";
-import { Eye } from "lucide-react";
 import type { GuidedFile, GuidedState } from "../../api/contracts";
 import { Button } from "../../ui/Button";
 import { VirtualList } from "../../ui/VirtualList";
@@ -57,8 +56,6 @@ export function FileSelection({
   inline?: {
     columns: ReactNode;
     details: (file: GuidedFile) => ReactNode;
-    preview: (name: string) => void;
-    previewed?: string;
   };
 }) {
   const [query, setQuery] = useState("");
@@ -309,7 +306,6 @@ export function FileSelection({
           <div
             className="file-browser-row"
             data-selected={selection.has(file.name)}
-            data-previewed={inline?.previewed === file.name}
             onMouseDown={(event) => {
               if (event.shiftKey) event.preventDefault();
             }}
@@ -340,23 +336,7 @@ export function FileSelection({
               {inline && file.title && <small>{file.title}</small>}
             </span>
             {inline ? (
-              <>
-                {inline.details(file)}
-                <Button
-                  variant="quiet"
-                  className="file-preview-control"
-                  aria-label={`Inspect ${file.name}`}
-                  aria-pressed={inline.previewed === file.name}
-                  title={`Inspect ${file.name}`}
-                  onKeyDown={(event) => event.stopPropagation()}
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    inline.preview(file.name);
-                  }}
-                >
-                  <Eye size={16} aria-hidden="true" />
-                </Button>
-              </>
+              inline.details(file)
             ) : (
               <>
                 <span className="file-browser-title">

@@ -74,7 +74,7 @@ Use the flat, compact [Settings](../app/src/features/settings/Settings.tsx) and 
 The sidebar has five places: Project holds everything about the game, Translation holds the work, Lines lists every line, Compare tries models on a few lines, and Settings holds the app.
 Beside them, the [Guide](../app/src/features/guide/Guide.tsx) shows the user guide from the install, through the main process so it opens while Python is busy or down; help that a guide section covers links to it with Learn more ([guideSections](../app/src/ui/guideSections.ts)).
 It draws the guide with marked's lexer and its own React components, so no HTML from the file reaches the page, and anchors come from github-slugger, so they match the forge's.
-Each game has one translation method, chosen in [MethodDialog](../app/src/features/project/MethodDialog.tsx); changing it keeps the other methods' work, and the Project page's Status, History, Checkpoints and Export/Import tabs serve all three.
+Each game has one translation method, chosen in [MethodDialog](../app/src/features/project/MethodDialog.tsx); changing it keeps the other methods' work, and the Project page's Status, Checkpoints and Export/Import tabs serve all three.
 Screens use four kinds of surface, each with one job:
 
 - A page is somewhere you work or browse, reached from the sidebar and kept when you leave and return.
@@ -84,7 +84,7 @@ Screens use four kinds of surface, each with one job:
 
 New pages start from one of three templates: the task page (stepper, task tabs, TaskHeader, panels, work area, footer), the editor page that Settings, the Project page and [Assistant-led](../app/src/features/translation/Translation.tsx) share (header, tabs, a scrolling body and footer per tab), and the decision dialog (the decision as its title, what will happen, explicit footer choices).
 Editing footers sit outside scrolling content.
-Sheets and inspectors close with the header's one close button; decisions such as spending reviews, resyncs and Apply have no close button and end with explicit footer choices.
+Sheets and detail views close with the header's one close button; decisions such as spending reviews, resyncs and Apply have no close button and end with explicit footer choices.
 Reserve cards for content that needs a distinct container; tables, editors and the image grid stay unboxed.
 
 ## Layout
@@ -112,7 +112,7 @@ Shortcuts come from [useShortcut](../app/src/state/useShortcut.ts), scoped to th
 - Each status shows once: a heading that shows an action's outcome names that action's key, and while it says Done or Applied the control leaves out its success; pending work and failures always stay beside the control.
   [FeedbackOwners](../app/src/ui/FeedbackOwners.tsx) links the two, and saved operations carry their action identity, so feedback stays beside the right control after navigation or restart.
 - Keep failures beside their action, a run's in its [run strip](../app/src/features/runs/RunStrip.tsx); never collect past errors into page-wide reminders or counters.
-- Saved results, logs, frozen scope and record IDs belong in the inspector's Technical view; routine views leave out zero counters, finished progress bars and repeated explanations.
+- Saved results, logs, frozen scope and record IDs belong in a run's [Save diagnostics](../backend/dazedtl/translation/run_diagnostics.py) file; routine views leave out zero counters, finished progress bars and repeated explanations.
 - A control presents a saved artifact as available only after checking it on disk.
 
 ## Reviewing a screen

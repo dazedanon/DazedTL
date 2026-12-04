@@ -207,7 +207,7 @@ system.write_json(
     kept / ".dazedtl/plugin-work/state.json",
     {"receipts": [{"id": "r1", "commit": third}, {"id": "r2", "commit": fourth}]},
 )
-# A text batch's receipt, which History's Undo reads.
+# A text batch's receipt, which its undo reads.
 batch = workspace / "engine/workflows/native/text-publications/b1/receipt.json"
 system.write_json(batch, {"state": "complete", "commit": third, "parent": second})
 # A record escaped as json.dumps escapes by default, with a label of its own.

@@ -290,8 +290,8 @@ export function ProgressPanel({
             Assistant&apos;s report
           </Button>
         )}
-        <Button variant="link" onClick={() => openProject("history")}>
-          Run history
+        <Button variant="link" onClick={() => openProject("runs")}>
+          Runs
         </Button>
         <Button variant="link" onClick={() => openProject("checkpoints")}>
           Checkpoints

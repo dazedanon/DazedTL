@@ -32,7 +32,6 @@ from dazedtl.translation import (
     preparation,
     speaker_setup,
 )
-from dazedtl.translation.file_preview import text_fields
 from dazedtl.translation.files import digest, evidence, read_json
 from dazedtl.translation.guided import Guided, retained_position
 from dazedtl.translation.guided_inputs import GuidedInputs
@@ -53,68 +52,6 @@ def frozen_batch(settings):
     """The OpenRouter Batch policy frozen settings hold, and whether they
     froze it as not read yet (settings/openrouter UNREAD)."""
     return settings["openrouterBatch"], settings.get(openrouter.UNREAD, False)
-
-
-class FilePreviewTests(unittest.TestCase):
-    def test_rows_after_a_joined_message_pair_with_their_own_source(self):
-        # Translation writes a message's text over its first row and drops
-        # the rows after it; later rows must not shift onto other source.
-        from util import rpgmaker_blocks as blocks
-
-        source = [
-            {"code": 101, "parameters": ["", 0, 0, 2, "村長"]},
-            {"code": 401, "parameters": ["よく来てくれた。"]},
-            {"code": 401, "parameters": ["森に杖が眠っている。"]},
-            {"code": 101, "parameters": ["", 0, 0, 2, "ミカ"]},
-            {"code": 401, "parameters": ["わかった！"]},
-            {"code": 355, "parameters": ["$gameMessage.add('杖');"]},
-            {"code": 102, "parameters": [["はい", "いいえ"], 1]},
-            {"code": 0, "parameters": []},
-        ]
-        output = deepcopy(source)
-        blocks.write_text(
-            output, (1, 2), "Thanks for coming.\nA wand sleeps.", record=False
-        )
-        output[1]["_original"] = "よく来てくれた。\n森に杖が眠っている。"
-        output[0]["parameters"][4] = "Chief"
-        output[4]["parameters"][0] = "Got it!"
-        output[5]["parameters"][0] = "$gameMessage.add('A');"
-        # A rewrapped script gains a line; the choice after it keeps its own.
-        output.insert(6, {"code": 655, "parameters": ["$gameMessage.add('wand');"]})
-        output[7]["parameters"][0] = ["Yes", "No"]
-        fields = [
-            ("/list/0/parameters/4", "村長", "Chief"),
-            (
-                "/list/1/parameters/0",
-                "よく来てくれた。\n森に杖が眠っている。",
-                "Thanks for coming.\nA wand sleeps.",
-            ),
-            ("/list/3/parameters/0", "わかった！", "Got it!"),
-            (
-                "/list/4/parameters/0",
-                "$gameMessage.add('杖');",
-                "$gameMessage.add('A');",
-            ),
-            ("/list/5/parameters/0", None, "$gameMessage.add('wand');"),
-            ("/list/6/parameters/0/0", "はい", "Yes"),
-            ("/list/6/parameters/0/1", "いいえ", "No"),
-        ]
-        # The emptied row stays until the engine writes the list back.
-        self.assertEqual(
-            [
-                (row["location"], row["source"], row["text"])
-                for row in text_fields({"list": output}, {"list": source})
-            ][:3],
-            [fields[0], fields[1], ("/list/4/parameters/0", *fields[2][1:])],
-        )
-        output = [command for command in output if not blocks.emptied(command)]
-        self.assertEqual(
-            [
-                (row["location"], row["source"], row["text"])
-                for row in text_fields({"list": output}, {"list": source})
-            ],
-            fields,
-        )
 
 
 class RetainedPositionTests(unittest.TestCase):
@@ -491,104 +428,6 @@ class GuidedTests(unittest.TestCase):
         self.guided = Guided(
             self.backend, self.projects, self.settings, self.translation
         )
-
-    def test_file_preview_uses_actual_files_without_selection_or_request_receipts(self):
-        # A saved translation without request provenance must remain readable;
-        # previewing an unchecked file must never prepare, select or mutate it.
-        self.native["selected"] = []
-        before = {
-            path: path.read_bytes() for path in self.source.rglob("*") if path.is_file()
-        }
-        page = self.guided.file_preview(self.identity, "Items.json")
-        self.assertEqual((page["origin"], page["rows"][0]["text"]), ("game", "薬"))
-        self.assertEqual(self.native["selected"], [])
-        self.assertEqual(
-            before,
-            {
-                path: path.read_bytes()
-                for path in self.source.rglob("*")
-                if path.is_file()
-            },
-        )
-        self.assertFalse((self.folder / "source-inputs.json").exists())
-        write_json(
-            self.folder / "files/Items.json", [{"name": "薬", "description": "説明"}]
-        )
-        self.assertEqual(
-            self.guided.file_preview(self.identity, "Items.json")["origin"], "working"
-        )
-        output = [
-            {
-                "name": "Potion",
-                "description": "",
-                "_original": {"name": "薬", "description": "説明"},
-            }
-        ]
-        write_json(self.folder / "translated/Items.json", output)
-        page = self.guided.file_preview(self.identity, "Items.json")
-        self.assertEqual(page["origin"], "translated")
-        self.assertEqual(
-            [(row["location"], row["source"], row["text"]) for row in page["rows"]],
-            [("/0/name", "薬", "Potion"), ("/0/description", "説明", "")],
-        )
-        self.assertFalse(any("_original" in row["location"] for row in page["rows"]))
-        # Plain unchanged notes should not look like missing translations.
-        note = "ステート1番はHP0のときに付加されます。"
-        write_json(
-            self.folder / "files/Items.json",
-            [{"name": "薬", "description": "説明", "note": note}],
-        )
-        write_json(
-            self.folder / "translated/Items.json",
-            [{**output[0], "note": note, "unmatched": "New text"}],
-        )
-        page = self.guided.file_preview(self.identity, "Items.json")
-        self.assertEqual(
-            [row["location"] for row in page["rows"]],
-            ["/0/name", "/0/description", "/0/unmatched"],
-        )
-        self.assertEqual(
-            self.guided.file_preview(self.identity, "Items.json", query=note)["total"],
-            0,
-        )
-        # Pagination and text search stay bounded, with no dropped text between pages.
-        write_json(
-            self.folder / "translated/Items.json",
-            [
-                {
-                    "name": f"Item {index}",
-                    "note": "long" * 3000 if index == 5 else "Note",
-                }
-                for index in range(180)
-            ],
-        )
-        offset, locations = 0, []
-        while offset is not None:
-            part = self.guided.file_preview(self.identity, "Items.json", offset)
-            self.assertLessEqual(len(part["rows"]), 80)
-            self.assertTrue(all(len(row["text"]) <= 8000 for row in part["rows"]))
-            locations.extend(row["location"] for row in part["rows"])
-            offset = part["nextOffset"]
-        self.assertEqual(len(locations), 360)
-        self.assertEqual(len(set(locations)), 360)
-        match = self.guided.file_preview(self.identity, "Items.json", query="Item 179")
-        self.assertEqual(
-            (match["total"], match["rows"][0]["location"]), (1, "/179/name")
-        )
-        for kwargs in (
-            {"name": "../secret.json"},
-            {"name": "Foreign.json"},
-            {"name": "Items.json", "offset": -1},
-            {"name": "Items.json", "offset": True},
-        ):
-            with self.assertRaises(ValueError):
-                self.guided.file_preview(self.identity, **kwargs)
-        with self.assertRaises(ValueError):
-            self.guided.file_preview("foreign-project", "Items.json")
-        (self.folder / "translated/Items.json").unlink()
-        (self.folder / "translated/Items.json").symlink_to(self.source / "Items.json")
-        with self.assertRaises(ValueError):
-            self.guided.file_preview(self.identity, "Items.json")
 
     def test_matching_estimates_survive_reopening_and_reject_each_changed_input(self):
         with self.assertRaisesRegex(ValueError, "current estimate"):
@@ -2558,8 +2397,8 @@ class GuidedTests(unittest.TestCase):
             self.native["selected"] = []
             with self.assertRaises(ValueError):
                 self.guided.execute(self.identity, review["token"])
-            # That Apply published the newer run's output, so History's
-            # Reapply of the run applies it again.
+            # That Apply published the newer run's output, so the Runs
+            # list's Reapply of the run applies it again.
             write_json(
                 self.backend.manual.folder(newer["id"]) / "translated/Items.json",
                 [{"name": "Newer wording"}],

@@ -26,7 +26,6 @@ from dazedtl.api.contracts.guided import (
     ContextSetup,
     EventTextPicker,
     EventTextRequest,
-    FileTextPreview,
     GuidedAction,
     GuidedForm,
     GuidedOptions,
@@ -37,7 +36,6 @@ from dazedtl.api.contracts.guided import (
     PlaytestCapture,
     PlaytestStatus,
     Preview,
-    QaReport,
     QaSize,
     ReferenceFolder,
     ReleaseDestination,
@@ -74,7 +72,6 @@ from dazedtl.api.contracts.runs import (
     NameTranslationPage,
     PreparationDiscarded,
     ProviderDetails,
-    RequestPage,
     RunPayload,
     SettledEstimate,
 )
@@ -115,7 +112,6 @@ from dazedtl.api.contracts.translation import (
     ReleasePreview,
     RequestPreview,
     RunDiagnostics,
-    RunRequestState,
     ScreenProofReply,
     TranslationFileExport,
     TranslationFileImport,
@@ -910,16 +906,6 @@ class RunControlRequest(TypedDict):
     run_id: NotRequired[str]
 
 
-class GuidedRequestsRequest(TypedDict):
-    project_id: str
-    run_id: str
-    group: NotRequired[str | None]
-    index: NotRequired[int | None]
-    # Whether a request still marked at the provider is an issue, as the
-    # inspector decides for its run.
-    unconfirmed: NotRequired[bool]
-
-
 class GuidedPayloadRequest(RunIndexRequest):
     # Number only the queued requests, as their submission review counts them.
     prepared: NotRequired[bool]
@@ -980,19 +966,6 @@ class GuidedNameResultsRequest(TypedDict):
     project_id: str
     run_id: str
     offset: NotRequired[int]
-
-
-class GuidedFilePreviewRequest(TypedDict):
-    project_id: str
-    name: str
-    offset: NotRequired[int]
-    query: NotRequired[str]
-    left: NotRequired[
-        Annotated[
-            bool,
-            "Only the Database files or Maps & events lines still left in the file.",
-        ]
-    ]
 
 
 class GuidedBatchCancelPreviewRequest(TypedDict):
@@ -1104,14 +1077,9 @@ METHODS: dict[str, Method] = {
     "guided_skill": Method(GuidedSkillRequest, SkillText),
     "guided_apply_speakers": Method(GuidedApplySpeakersRequest, GuidedPreferences),
     "translation_speakers": Method(TranslationSpeakersRequest, SpeakerScan),
-    "guided_inspect": Method(RunRequest, Job, refresh=False),
     "guided_payload": Method(GuidedPayloadRequest, RunPayload, refresh=False),
-    "guided_requests": Method(GuidedRequestsRequest, RequestPage, refresh=False),
     "guided_name_results": Method(
         GuidedNameResultsRequest, NameTranslationPage, refresh=False
-    ),
-    "guided_file_preview": Method(
-        GuidedFilePreviewRequest, FileTextPreview, refresh=False
     ),
     "guided_discard_preparation": Method(RunRequest, PreparationDiscarded),
     "guided_settle_empty_estimate": Method(RunRequest, SettledEstimate),
@@ -1178,7 +1146,6 @@ METHODS: dict[str, Method] = {
     "translation_phase_brief": Method(PhaseBriefRequest, PhaseReply, refresh=False),
     "translation_phase_finish": Method(PhaseFinishRequest, PhaseReply, refresh=False),
     "translation_phase_release": Method(PhaseRequest, PhaseReply, refresh=False),
-    "translation_requests": Method(RunRequest, list[RunRequestState], refresh=False),
     "translation_results": Method(RunRequest, TranslationResults, refresh=False),
     "translation_backups": Method(ProjectRequest, BackupCatalog, refresh=False),
     # How an assistant's injector joins words in plugin commands and note tags.
@@ -1276,7 +1243,6 @@ METHODS: dict[str, Method] = {
     "translation_qa_check": Method(
         TranslationQaCheckRequest, TextQaCheck, refresh=False
     ),
-    "guided_qa_report": Method(ProjectRequest, QaReport, refresh=False),
     "guided_qa_size": Method(ProjectRequest, QaSize, refresh=False),
     "guided_qa_start_over": Method(QaStartOverRequest, TextQaStatus),
     "translation_playtest": Method(TranslationPlaytestRequest, PlaytestStatus),

@@ -87,16 +87,12 @@ export type GuidedIntent =
   | { kind: "resume"; runId: string }
   // A run strip or the Runs list opens a run's cost approval.
   | { kind: "review"; runId: string }
-  // History restores a text batch, such as QA's corrections, through its review.
-  | { kind: "restore"; publication: string }
   // A finished game update opens its task with the files it changed selected,
   // leaving the other group's selection as it was.
   | { kind: "select"; group: "database" | "dialogue"; files: string[] };
-/** Project tools live on the Project page; tasks link to their tab. */
-export type ProjectLink = (
-  tab: "history" | "checkpoints",
-  historyQuery?: string,
-) => void;
+/** Project tools live on the Project page; tasks link to Checkpoints, open
+    on its changes or on the Runs list. */
+export type ProjectLink = (place: "checkpoints" | "runs") => void;
 export type GuidedProps = {
   project: Project;
   opening?: boolean;

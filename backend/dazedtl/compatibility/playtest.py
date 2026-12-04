@@ -113,7 +113,7 @@ def fixes_copy(root, web):
 def run_fixes(plan, log):
     """Plays the game with the assistant's fixes in place of the game's files;
     once nothing new breaks and something the last playtest found is gone,
-    writes them as one batch History can restore, and the play becomes the
+    writes them as one batch Checkpoints can undo, and the play becomes the
     playtest's latest report."""
     from desktop.backend.workflow_actions import action_guard, validate_plan
     from util import rpgmaker_window
@@ -195,7 +195,7 @@ def run_fixes(plan, log):
         frozen = publication.freeze(
             folder, root, candidates, "playtest_fix", created={names[fixes.PLUGIN]}
         )
-        log("Writing the fixes into the game; History can restore them")
+        log("Writing the fixes into the game; Checkpoints can undo them")
         record["publication"] = publication.publish(folder, root, frozen, log)[
             "publication"
         ]

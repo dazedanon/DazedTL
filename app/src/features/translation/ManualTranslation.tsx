@@ -187,7 +187,7 @@ function Workspace({
   // A paused or interrupted run resumes, as does one that stopped with
   // requests it has not sent: estimating again would send the lines it still
   // holds a second time. One whose requests may have reached the provider is
-  // checked in History first.
+  // settled from its run strip in Lines first.
   const resumable =
     !!run?.approved &&
     (["stopped", "interrupted"].includes(run.status) || run.held_back);
@@ -214,7 +214,7 @@ function Workspace({
       : resumable
         ? "Resume the run first, so its lines aren't sent twice."
         : unsure
-          ? "Check the run under History on the Project page first."
+          ? "Settle the run from its strip in Lines first."
           : contextDraft;
   const estimate = (
     <ActionControl

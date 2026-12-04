@@ -1,4 +1,4 @@
-"""Engine run records shown by the guided workflow and its inspectors."""
+"""Engine run records shown by the guided workflow and its run strip."""
 
 from typing import Annotated, Literal, NotRequired, TypedDict
 
@@ -202,20 +202,6 @@ class RequestGroup(TypedDict):
     first: int | None
 
 
-class RequestPage(TypedDict):
-    group: str | None
-    rows: list[ProcessRequest]
-    offset: int
-    total: int
-    previous: int | None
-    next: int | None
-    # Review issues' requests, in the groups' order (process_view issue): the
-    # page's own, the first after the page and the first of all.
-    issues: list[int]
-    nextIssue: int | None
-    firstIssue: int | None
-
-
 class ProviderBatch(TypedDict):
     id: str
     status: str
@@ -251,17 +237,12 @@ class RunProcess(TypedDict):
     unused: NotRequired[int]
     validationIssues: NotRequired[list[ValidationIssue]]
     uncertain: NotRequired[int]
-    duplicateSubmissions: NotRequired[int]
     files: NotRequired[dict[str, FileRequests]]
     groups: NotRequired[list[RequestGroup]]
     attention: NotRequired[list[ProcessRequest]]
-    # Changes whenever a displayed request does, so an open inspector reads its
-    # page of requests again; request rows themselves stay out of observations.
-    requestRevision: NotRequired[str]
     sourceItems: NotRequired[int | None]
     submittedItems: NotRequired[int | None]
     batches: NotRequired[list[ProviderBatch]]
-    runErrors: NotRequired[list[str]]
     errors: list[str]
     usage: NotRequired[dict[str, float] | None]
 

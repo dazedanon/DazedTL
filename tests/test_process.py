@@ -476,7 +476,7 @@ class ProcessTests(unittest.TestCase):
                             ),
                         )
 
-    def test_inspector_requests_group_attempts_by_file_and_batch_receipt(self):
+    def test_requests_group_attempts_by_file_and_batch_receipt(self):
         # Observations no longer carry request rows; the inspector reads these
         # groups a page at a time, so attempts and Batch membership are settled
         # here once. A retry must not become another source request.
@@ -596,46 +596,6 @@ class ProcessTests(unittest.TestCase):
                 )["Items.json"]["submitted"],
                 [{"batches": batches, "finished": False}],
             )
-        # A page holds the requested index; a clarification ID names its group.
-        view = {
-            "groups": [
-                {
-                    "id": "batch",
-                    "batches": ["batch", "clarification"],
-                    "rows": [{"index": n, "indices": [n]} for n in range(250)],
-                },
-                {
-                    "id": "unsent",
-                    "batches": [],
-                    "rows": [{"index": 250, "indices": [250, 251]}],
-                },
-            ]
-        }
-
-        def page(group, index):
-            value = process_view.request_page(view, group, index)
-            return (value["group"], value["offset"], value["previous"], value["next"])
-
-        self.assertEqual(page(None, 201), ("batch", 200, 100, None))
-        self.assertEqual(page("clarification", None), ("batch", 0, None, 100))
-        self.assertEqual(page("batch", 251), ("unsent", 0, None, None))
-        self.assertEqual(page("missing", 999), ("batch", 0, None, 100))
-        self.assertIsNone(process_view.request_page({"groups": []})["group"])
-        # Review issues did nothing on the first failed request's Response; it
-        # steps to the next issue, which may lie past the page or its group.
-        rows = view["groups"][0]["rows"]
-        rows[150]["state"] = "submitted"
-        rows[230]["state"] = "failed"
-        view["groups"][1]["rows"][0]["state"] = "rejected"
-
-        def issues(index, unconfirmed=False):
-            value = process_view.request_page(view, None, index, unconfirmed)
-            return value["issues"], value["nextIssue"], value["firstIssue"]
-
-        self.assertEqual(issues(5, unconfirmed=True), ([], 150, 150))
-        self.assertEqual(issues(5), ([], 230, 230))
-        self.assertEqual(issues(201), ([230], 250, 230))
-        self.assertEqual(issues(251), ([250], None, 230))
 
     def test_older_live_retries_count_once_only_after_a_replaced_attempt(self):
         # Runs saved before retries recorded their first attempt showed a
@@ -2687,8 +2647,6 @@ class ProcessTests(unittest.TestCase):
                 value["retryBlocked"]
             )  # Missing manifest/count proof remains unresolved.
             self.assertIsNone(value["usage"])
-            # A request error must stay beside its own response; a Batch-wide
-            # error must not be assigned to an unsent request with no ID.
             history = process_view.saved(root, "batch_history.json")
             # A fetch keeps the provider's error object as Python's text,
             # which reads as its message, not as that text.
@@ -2701,7 +2659,6 @@ class ProcessTests(unittest.TestCase):
             )
             write_json(root / "log/batch_history.json", history)
             value = process_view.summary(root, {"mode": "batch"})
-            self.assertEqual(value["runErrors"], ["Batch stopped"])
             self.assertEqual(
                 value["errors"], ["Batch stopped", "Unsupported temperature."]
             )
@@ -3013,13 +2970,12 @@ class ProcessTests(unittest.TestCase):
                 process_view.payload(temporary, 0)["usage"],
                 {"input_tokens": 12, "output_tokens": 3, "total_tokens": 15},
             )
-            # Live request failures likewise must not become run-wide errors.
+            # A Live request failure stays beside its own request.
             evidence.update(
                 "rejected",
                 error=json.dumps({"message": "Response did not match the source IDs."}),
             )
             self.assertIn("Response did not match the source IDs.", summary()["errors"])
-            self.assertEqual(summary()["runErrors"], [])
             self.assertEqual(
                 process_view.payload(temporary, 0)["error"]["message"],
                 "Response did not match the source IDs.",

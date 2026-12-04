@@ -170,18 +170,13 @@ p {
   line-height: 1.6;
 }
 small,
-.muted,
-.footnote {
+.muted {
   color: var(--color-muted);
 }
 /* Secondary paragraphs share one size, a step below body text. */
 p.muted {
   font-size: var(--font-control);
   line-height: 1.5;
-}
-.footnote {
-  font-size: var(--font-small);
-  margin: var(--space-4) 0;
 }
 [hidden] {
   display: none !important;

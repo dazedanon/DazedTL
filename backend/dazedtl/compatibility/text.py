@@ -784,96 +784,6 @@ def reason(row):
     return row.get("summary") or row.get("evidence") or ""
 
 
-def review_notes(document):
-    """Each correction's and question's full review, for the History
-    inspector; the page shows only its plain sentence."""
-    return [
-        {
-            "id": row["id"],
-            "current": (row.get("shown") or {}).get(
-                "current",
-                row.get("current")
-                or "\n".join(line["current"] for line in row.get("lines") or []),
-            ),
-            "evidence": row.get("evidence") or "",
-            **(
-                {"editorial": row["editorial"]["note"]}
-                if (row.get("editorial") or {}).get("note")
-                else {}
-            ),
-        }
-        for row in [
-            *document.get("findings", []),
-            *(
-                row
-                for row in document.get("uncertain_playtests", [])
-                if row.get("correction")
-            ),
-        ]
-        # Lint fixes' evidence is their plain sentence, which the page shows.
-        if row.get("evidence") not in (None, "", row.get("summary"))
-        or (row.get("editorial") or {}).get("note")
-    ]
-
-
-def not_corrected(document):
-    """The defects reviewers found but could not correct, as the page shows
-    them: a text variable's as it reads. Older tasks asked a question without
-    a proposal for these."""
-    return [
-        {
-            "id": row["id"],
-            "file": row["id"].split("#", 1)[0],
-            "source": (row.get("shown") or {}).get("source", row["source"]),
-            "current": (row.get("shown") or {}).get("current", row["current"]),
-            "reason": reason(row),
-            **(
-                {"evidence": row["evidence"]}
-                if row.get("summary")
-                and row.get("evidence") not in (None, "", row["summary"])
-                else {}
-            ),
-            "places": int(row.get("places") or 1),
-        }
-        for row in [
-            *document.get("not_corrected", []),
-            *(
-                row
-                for row in document.get("uncertain_playtests", [])
-                if not row.get("correction")
-            ),
-        ]
-    ]
-
-
-def qa_report(plan, state=None):
-    """What QA could not cover, for the History inspector: lines no reviewer
-    judged, defects no correction could fix, Japanese never translated, by
-    file and plugin, and text the game squeezes or cuts off that QA holds no
-    line of. *state* is the task's qa_state where its caller read it."""
-    from util.rpgmaker_qa_preflight import read_sources
-
-    state = qa_state(plan) if state is None else state
-    if not state.get("task"):
-        raise ValueError("Prepare text QA first.")
-    root = Path(state["task"])
-    document = (
-        read_json(root / "findings.json") if (root / "findings.json").exists() else {}
-    )
-    outside = qa_outside(root)
-    interface = state["status"].get("interface") or {}
-    return {
-        "not_reviewed": document.get("not_reviewed", []),
-        "not_corrected": not_corrected(document),
-        "notes": review_notes(document),
-        "not_translated": read_sources(read_json(root / "preflight.json")),
-        "interface_outside": [
-            {"text": row["text"], "title": row["title"]} for row in outside
-        ],
-        **({"interface_error": interface["error"]} if "error" in interface else {}),
-    }
-
-
 def qa_prepared(plan, task, text):
     """Saves the focus's record of the task preparing QA made or resumed: its
     folder, the digests of its evidence, which must not change, and its
@@ -1533,7 +1443,7 @@ def _frozen(plan):
                 if action == "qa_undo" and "Expected" in str(exc):
                     raise ValueError(
                         "A line changed in the game since QA corrected it, so the "
-                        "correction can't be undone here. Use History or edit it."
+                        "correction can't be undone here. Use Checkpoints or edit it."
                     ) from exc
                 if again and "Expected" in str(exc):
                     raise ValueError(

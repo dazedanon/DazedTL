@@ -278,10 +278,6 @@ class ObservationTests(unittest.TestCase):
                 first["files"][filename]["states"][0] = "changed by UI"
                 self.assertEqual(observe()["files"][filename]["states"], ["saved"])
                 self.assertEqual(summarize.call_count, 1)
-                # The inspector's request pages reuse the observed requests.
-                with cache.read():
-                    view = cache.requests(root, job, plan)
-                self.assertEqual(view["files"][filename]["states"], ["saved"])
                 self.assertEqual(read_requests.call_count, 1)
                 output.unlink()
                 self.assertTrue(observe()["retryBlocked"])

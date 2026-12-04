@@ -244,8 +244,8 @@ Every change DazedTL makes to the game is a checkpoint on the Project page's **C
 - **Save a copy…** saves the whole game as it was then into a new folder.
 
 Undoing is a checkpoint too, as are edits you make outside DazedTL.
-**Runs** lists paid runs, their cost and outcome.
-In **History**, **Undo** takes out a whole batch at once, such as Text QA's corrections or the playtest's fixes.
+**Runs** lists each paid run's cost, outcome and buttons.
+Text QA's corrections or the playtest's fixes are one change each, which **Undo this change** takes out whole.
 
 ### Game updates
 

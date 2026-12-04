@@ -147,8 +147,8 @@ export function versionSession(
       "version_abort",
     ].includes(job.action || ""),
   );
-  // History alone can outlive the update: a reset or restored repository no
-  // longer carries the version the job applied.
+  // The job's record alone can outlive the update: a reset or restored
+  // repository no longer carries the version the job applied.
   const finished =
     mutation?.status === "complete" &&
     ["version_apply", "version_continue"].includes(mutation.action || "") &&

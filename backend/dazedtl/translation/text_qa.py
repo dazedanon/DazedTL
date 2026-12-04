@@ -2,8 +2,8 @@
 Text QA task in the app.
 
 The engine reviews and makes findings; the app applies them as a reviewed
-text batch through the Guided publication flow, which History can restore
-and which, as every write to the game does, is its own checkpoint. Open
+text batch through the Guided publication flow, which, as every write to
+the game does, is its own checkpoint that Checkpoints can undo. Open
 questions wait for the user's choice, and an applied correction can be
 undone, and applied again, one at a time.
 No step writes game files itself, and pushing or publishing stays the user's.
@@ -1002,23 +1002,6 @@ class TextQA:
         if self.guided.projects.get(project_id).get("method") == "len":
             return qa_size.of_census(census_path(translation.workspace, project_id))
         return qa_size.of_game(self.guided.record(project_id)[1]["data"])
-
-    def report(self, project_id):
-        from dazedtl.compatibility.text import qa_report
-
-        focus = self.reviewed(project_id)
-        native = self.native(project_id)
-        if native is None:
-            return qa_report(self.units_plan(project_id), self.qa(project_id, None))
-        return qa_report(
-            {
-                "project_id": native["id"],
-                "project": native,
-                "folder": str(self.folder(native)),
-                "guard": self.guided.backend.guided_guard(native, self.folder(native)),
-                "options": {"focus": focus},
-            }
-        )
 
     def units_plan(self, project_id):
         """The record the shared QA readers take for the task of a game

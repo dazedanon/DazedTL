@@ -3,11 +3,10 @@ import type {
   TranslationJob,
   TranslationState,
 } from "../../api/contracts";
-import { batchStatus } from "../guided/batchView.ts";
 
 /**
- * The current attempt's jobs its method's pages show (`own`); Run history
- * keeps every other, such as another method's and those from before the
+ * The current attempt's jobs its method's pages show (`own`); the Runs list
+ * also shows every other, such as another method's and those from before the
  * last start over.
  */
 export function attemptJobs(state: TranslationState) {
@@ -40,7 +39,7 @@ export const releaseBuild = <
  * Whether pages show a run: an estimate nobody approved only while it can
  * still be approved, not once it was discarded or a newer one replaced it.
  */
-export const listedRun = (job: TranslationJob) =>
+const listedRun = (job: TranslationJob) =>
   !job.quote || job.approved || job.status === "ready";
 
 /** The latest API run the app holds for the assistant. */
@@ -148,67 +147,6 @@ export const declinedEstimate = (
 ) =>
   jobs.find((job) => job.kind === "operation" && job.finishes === declined.id);
 
-/** A run's request state as the run inspector names it; a tone marks the
-    states that need the user. */
-export function requestState(state: string) {
-  if (state === "failed") return { label: "Failed", tone: "error" } as const;
-  if (state === "uncertain")
-    return { label: "Submission unconfirmed", tone: "warning" } as const;
-  return {
-    label:
-      (
-        {
-          pending: "Pending",
-          sending: "Sending",
-          queued: "At provider",
-          accepted: "Saved",
-          declined: "Declined",
-        } as Record<string, string>
-      )[state] || "Status unavailable",
-    tone: undefined,
-  };
-}
-
-/** How a run sends its requests, as History names it. */
-export const runMode = (job: TranslationJob) =>
-  job.mode === "agent"
-    ? "Agent"
-    : job.mode === "batch"
-      ? "API Batch"
-      : "Live API";
-
-// The run's own Batch states that say more than the provider's status.
-const batchStates: Record<string, string> = {
-  pending: "Not sent",
-  queued: "Waiting for capacity",
-  submitting: "Not confirmed",
-  unmatched: "Not matched",
-  rejected: "Rejected",
-};
-
-/** Where one of a run's Batches stands. */
-export const batchLabel = (batch: TranslationBatch) =>
-  batchStates[batch.state] ??
-  (batch.api_status
-    ? batchStatus(batch.api_status)
-    : batch.state === "complete"
-      ? "Completed"
-      : batch.state === "canceled"
-        ? "Canceled"
-        : "Submitted");
-
 /** A submission that may have reached the provider; its job can be attached. */
 export const unconfirmedBatch = (batch: TranslationBatch) =>
   batch.state === "submitting" || batch.state === "unmatched";
-
-/** A run's Batches counted by where they stand: "11 completed · 6 not sent". */
-export function batchSummary(batches: TranslationBatch[]) {
-  const counts = new Map<string, number>();
-  for (const batch of batches) {
-    const label = batchLabel(batch);
-    counts.set(label, (counts.get(label) || 0) + 1);
-  }
-  return [...counts]
-    .map(([label, count]) => `${count.toLocaleString()} ${label.toLowerCase()}`)
-    .join(" · ");
-}

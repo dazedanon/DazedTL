@@ -137,7 +137,6 @@ class Renderer:
             view = {
                 "label": row.label,
                 "family": row.family,
-                "restorable": row.restorable,
                 "reports_outcome": row.reports_outcome,
             }
             for key in ("step", "counterpart"):

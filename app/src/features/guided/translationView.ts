@@ -12,10 +12,10 @@ import { DEFAULT_LANGUAGES } from "../../app/languages.ts";
 export const activeRun = (run?: Job | null) =>
   !!run && ["ready", "running", "waiting"].includes(run.status);
 /** The run's own worker is still going, whatever the app monitors after it. */
-export const activeWorker = (run?: Job | null) =>
+const activeWorker = (run?: Job | null) =>
   !!run &&
   ["ready", "running", "waiting"].includes(run.workerStatus ?? run.status);
-export const terminalBatch = (status: string) =>
+const terminalBatch = (status: string) =>
   ["completed", "ended", "failed", "expired", "cancelled", "canceled"].includes(
     status,
   );
@@ -37,33 +37,6 @@ export const requestStateLabel = (state: string) =>
       received: "Not validated",
     }) as Record<string, string>
   )[state] || state;
-
-/** Attempt changes use the already loaded receipt, without another backend read. */
-export function requestAttempt(payload: RunPayload, index: number) {
-  const attempt = payload.responseAttempts?.[index];
-  return (
-    attempt?.payload ||
-    (attempt ? { ...payload, response: attempt.response } : payload)
-  );
-}
-
-/** Keep the inspector current without replacing its retained full log. */
-export function observedRun(detail: Job | null, observed?: Job) {
-  const time = (run: Job) =>
-    Math.max(
-      Date.parse(run.updated || "") || 0,
-      Date.parse(run.process?.monitoring?.checkedAt || "") || 0,
-    );
-  if (
-    !detail ||
-    !observed ||
-    detail.id !== observed.id ||
-    !time(observed) ||
-    time(observed) < time(detail)
-  )
-    return detail;
-  return { ...detail, ...observed, log: detail.log };
-}
 
 /** Preparation has a later approval exit; only running work needs a footer stop. */
 export function translationStopLabel(run?: Job | null) {
@@ -175,23 +148,8 @@ export function completeForSelection(run: Job, selected: readonly string[]) {
     )
   );
 }
-export function filePreviewRun(
-  name: string,
-  run?: Job,
-  estimate?: Job | null,
-  previous?: Job,
-  estimateCurrent = true,
-) {
-  if (run?.files?.includes(name) && activeWorker(run)) return run;
-  if (estimateCurrent && estimate?.files?.includes(name)) return estimate;
-  if (run?.files?.includes(name) && run.scopeComplete) return run;
-  const saved = previous?.files?.includes(name) ? previous : undefined;
-  if (estimate?.files?.includes(name) && (estimateCurrent || !saved))
-    return estimate;
-  return saved;
-}
-/** The newest current run that includes a file, which Inspect opens; a
- * resumed worker owns its files (fileWork). */
+/** The newest current run that includes a file; a resumed worker owns its
+ * files (fileWork). */
 export const fileRun = (
   runs: Job[],
   phase: Phase,
@@ -568,7 +526,7 @@ export function translationTaskComplete(
  * collection prepared none for it (every request reused, or nothing to send
  * at all). The backend records it for Batches only (noRequestFiles).
  */
-export const madeNoRequest = (run: Job, name: string) =>
+const madeNoRequest = (run: Job, name: string) =>
   run.mode === "batch" && !!run.process?.noRequestFiles?.includes(name);
 /** A run that made no request for a file and saved no output of its own
  * changed nothing in it. */
@@ -593,7 +551,7 @@ export const appliedFiles = (run: Job) =>
 /**
  * The runs a file in a translation task reads, from the observer's
  * newest-first runs: `owner`, the newest current run that includes the file,
- * a resumed worker first, which Inspect opens; `run`, whose work the row's
+ * a resumed worker first; `run`, whose work the row's
  * status, Lines, activity and the task's done mark show; and `changed`, the
  * last run that changed the file, whose cost and time the row shows. `run` is
  * the owner, except that a run that left the file alone leaves it as the run
@@ -758,8 +716,8 @@ export function linesLeft(counted: FileLines, source: string) {
     notes > 0 &&
       `${count(notes, "line holds", "lines hold")} a refusal note an earlier run saved instead of a translation.`,
     counted.lines - counted.translated === 1
-      ? "Translate sends it; Inspect lists it."
-      : "Translate sends them; Inspect lists them.",
+      ? "Translate sends it; Lines lists it."
+      : "Translate sends them; Lines lists them.",
   ]
     .filter(Boolean)
     .join(" ");
@@ -810,7 +768,7 @@ export function countedFileStatus(
 }
 /**
  * Other event text's file state from its run's receipts and verified output;
- * run diagnostics stay in Inspect. `untranslated` says no run translated the
+ * run diagnostics go in Save diagnostics. `untranslated` says no run translated the
  * file (translatedFiles), so a run that sent nothing for it leaves nothing to
  * apply. `notes` counts the file's refusal notes outside its Database files
  * or Maps & events lines (otherNotes), which leave a finished file needing
@@ -839,7 +797,7 @@ const unconfirmedFile = (name: string, run?: Job) =>
   run && uncertainSubmission(name, run)
     ? fileState(
         "needs_review",
-        "Its submission could not be confirmed. Check Run history before sending it again.",
+        "Its submission could not be confirmed. Check the provider before sending it again.",
       )
     : undefined;
 /** Why an untouched file reads Not started when its requests failed
@@ -990,7 +948,7 @@ function runFileStatus(
     unconfirmedFile(name, run) ||
     fileState(
       "needs_review",
-      "Some lines were rejected or not saved; Inspect shows which.",
+      "Some lines were rejected or not saved; Lines shows which.",
     );
   const partial =
     run.partialOutputs?.includes(name) ||
@@ -1007,51 +965,6 @@ function runFileStatus(
   if (requestsFailed(name, run))
     return fileState("not_started", failedRequests);
   return idle;
-}
-
-/** Pair only an exact line-key match or the validated Live result of equal length. */
-export function translatedLines(
-  payload: RunPayload,
-): Record<string, string> | null {
-  if (["rejected", "unused"].includes(payload.state)) return null;
-  const keys = Object.keys(payload.source || {});
-  if (!keys.length) return null;
-  // New Live receipts retain both raw bodies and independently validated values.
-  // A received or rejected raw body must not become a saved-text comparison.
-  let value =
-    "translations" in payload ? payload.translations : payload.response;
-  const lines = (response: unknown) =>
-    payload.state === "validated" &&
-    Array.isArray(response) &&
-    response.length === keys.length &&
-    response.every((item) => typeof item === "string")
-      ? Object.fromEntries(keys.map((key, index) => [key, response[index]]))
-      : null;
-  if (Array.isArray(value)) return lines(value);
-  // The engine's Batch cache stores the provider's extracted response text.
-  if (
-    value &&
-    typeof value === "object" &&
-    !Array.isArray(value) &&
-    "text" in value
-  )
-    value = value.text;
-  if (typeof value === "string") {
-    try {
-      value = JSON.parse(value.replace(/^\s*```(?:json)?\s*|\s*```\s*$/g, ""));
-    } catch {
-      return null;
-    }
-  }
-  // A Batch reply wraps its lines in the same list a Live receipt keeps.
-  if (value && typeof value === "object" && "translations" in value)
-    return lines(value.translations);
-  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
-  const record = value as Record<string, unknown>;
-  return Object.keys(record).length === keys.length &&
-    keys.every((key) => typeof record[key] === "string")
-    ? (record as Record<string, string>)
-    : null;
 }
 
 const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");

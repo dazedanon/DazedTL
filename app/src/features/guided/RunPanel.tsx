@@ -1,8 +1,6 @@
 import { Button } from "../../ui/Button";
 import type { Job } from "../../api/contracts";
 import { Message } from "../../ui/Feedback";
-import { api } from "../../api/client";
-import { ProcessPanel } from "./ProcessPanel";
 import { canResumeRun } from "./translationView";
 export function Estimate({ value }: { value: Record<string, unknown> }) {
   const fields = [
@@ -61,7 +59,6 @@ export default function RunPanel({
   error = "",
   pendingKey = "",
   hideTitle = false,
-  projectId,
 }: {
   job: Job;
   active: boolean;
@@ -73,40 +70,20 @@ export default function RunPanel({
   error?: string;
   pendingKey?: string;
   hideTitle?: boolean;
-  projectId?: string;
 }) {
   return (
     <section className="ui-section run-panel">
-      {(!hideTitle || !job.process) && (
-        <div className="section-heading">
-          {!hideTitle && (
-            <h2>
-              {job.mode === "estimate" ? "Cost estimate" : "Translation run"}
-            </h2>
-          )}
-          {/* The process reader shows its own outcome label. */}
-          {!job.process && <span className="badge">{job.status}</span>}
-        </div>
-      )}
+      <div className="section-heading">
+        {!hideTitle && (
+          <h2>
+            {job.mode === "estimate" ? "Cost estimate" : "Translation run"}
+          </h2>
+        )}
+        <span className="badge">{job.status}</span>
+      </div>
       <p>{job.message}</p>
-      <ProcessPanel
-        job={job}
-        readPayload={
-          projectId
-            ? (index) => api.guided.payload(projectId, job.id, index)
-            : undefined
-        }
-        readNames={
-          projectId
-            ? (offset) => api.guided.nameResults(projectId, job.id, offset)
-            : undefined
-        }
-      />
       {active && job.mode === "batch" && (
-        <p className="muted">
-          Submitted Batches are monitored automatically. Open Run history to
-          inspect progress.
-        </p>
+        <p className="muted">Submitted Batches are monitored automatically.</p>
       )}
       {job.progress && (
         <>

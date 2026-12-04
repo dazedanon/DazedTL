@@ -1,7 +1,8 @@
 """Real Git journeys for a game's checkpoints: every write DazedTL makes is
 one commit naming its action and stage, edits made outside DazedTL get their
 own first, a failed or stopped write commits nothing, two writes at once each
-commit only their own, and the Checkpoints tab and History undo through them."""
+commit only their own, and the Checkpoints tab and the features undo through
+them."""
 
 import os
 import shutil
@@ -561,7 +562,7 @@ except ValueError as reason:
     assert "outside the game" in str(reason), reason
 else:
     raise AssertionError("A copy went inside the game.")
-# History undoes a text batch through its checkpoint: its receipt names the
+# A text batch undoes through its checkpoint: its receipt names the
 # checkpoint and keeps no copy, the undo is a checkpoint of its own, and the
 # batch then reads restored with its applied-output entries back.
 from dazedtl.translation import checkpoint_records, publication
@@ -588,8 +589,8 @@ clean()
 assert history()[0] == "Undid “Apply QA corrections”|checkpoint_undo|", history()
 assert (kept / items).read_bytes() == before_qa
 assert [row["state"] for row in publication.history(texts)] == ["complete", "restored"]
-# A restored batch still reads as undone through Git, so History keeps its
-# Undo control, with its result, rather than offering a reviewed restore.
+# A restored batch still reads as undone through Git, so it keeps undoing
+# through its checkpoint rather than a reviewed restore.
 assert publication.undoes(publication.history(texts)[1])
 try:
     publication.undo(texts, kept, applied, records)
@@ -620,8 +621,9 @@ assert (kept / items).read_bytes() == before_qa
 assert (kept / "data/Map001.json").read_bytes() == b'{"by": "a hand edit"}'
 assert history()[0] == "Restored an interrupted text batch|checkpoint_undo|", history()
 # The Checkpoints tab's undo takes the batch of the checkpoint it undoes out
-# too, as History's does, so History and Text QA read it restored and its
-# applied-output entries go back; undoing that undo brings it back.
+# too, as the batch's own undo does, so the workflow and Text QA read it
+# restored and its applied-output entries go back; undoing that undo brings
+# it back.
 
 
 def outputs():
@@ -691,7 +693,7 @@ assert not checkpoint_records.restored_widths(texts)
 git(kept, "checkout", "--", ".")
 # A batch that wrote every file but whose write then failed, here at its
 # checkpoint, as a failed pack or a stop also leave it, made no checkpoint and
-# kept no copies; History once had no way to undo it.
+# kept no copies; earlier versions had no way to undo it.
 from dazedtl.compatibility.checkpoint_commits import Checkpoint
 
 with running(for_action("qa_apply")):

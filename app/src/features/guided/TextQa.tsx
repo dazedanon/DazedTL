@@ -1,20 +1,15 @@
 /**
  * Text QA as both methods show it: where it stands, its questions for the
- * user and its audit log; and what it did not cover, for the inspector.
+ * user and its audit log.
  */
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type {
   PlaytestState,
-  PluginLabel,
   QaFinding,
-  QaInterfaceText,
   QaQuestion,
-  QaReport,
   QaState,
-  QaUntranslatedSource,
 } from "../../api/contracts";
-import type { DisplayState } from "../../ui/displayStatus";
 import { ActionControl } from "../../ui/ActionControl";
 import { ActionList, ActionRow } from "../../ui/ActionList";
 import { AssistantTask, type AssistantTaskState } from "../../ui/AssistantTask";
@@ -23,7 +18,6 @@ import { ExpandableText } from "../../ui/ExpandableText";
 import { LineChange, type LineChangeRow } from "../../ui/LineChange";
 import { useLanguages } from "../../app/LanguagesProvider";
 import { Notice } from "../../ui/Notice";
-import { StatusMark } from "../../ui/StatusMark";
 import { StepProgress } from "../../ui/StepProgress";
 import { QaStartOver } from "./QaStartOver";
 import type { QaStepDetails } from "./qaSteps";
@@ -33,9 +27,7 @@ import {
   qaGroups,
   qaOrigin,
   qaPhase,
-  qaReach,
   qaReviewedBefore,
-  qaSource,
   qaStages,
   qaSummary,
 } from "./qaView";
@@ -87,7 +79,7 @@ export function TextQaWork({
   ) => void;
   /** How the user has an outdated or unreadable task checked again. */
   rerun?: string;
-  /** History on the Project page can restore a whole batch. */
+  /** Checkpoints on the Project page can undo a whole batch. */
   restorable?: boolean;
   /** Fields before QA starts, such as its focus. */
   children?: ReactNode;
@@ -170,7 +162,7 @@ export function TextQaWork({
         help={
           "Verified corrections go into the game as one text batch, saved as a version. Undo puts back one correction and Apply again redoes it" +
           (restorable
-            ? ", and History on the Project page restores a whole batch."
+            ? ", and Checkpoints on the Project page undoes a whole batch."
             : ".")
         }
       >
@@ -552,266 +544,5 @@ export function QaAuditLog({
         </section>
       ))}
     </div>
-  );
-}
-
-/** Texts a source shows before its explicit Show all. */
-const sourcePreview = 3;
-
-/**
- * One file's or plugin's Japanese that was never translated: what it is,
- * whether players can reach it and why, then its first texts.
- */
-function UntranslatedSource({ source }: { source: QaUntranslatedSource }) {
-  const lang = useLanguages().sourceTag ?? undefined;
-
-  const [expanded, setExpanded] = useState(false);
-  const { title, kind } = qaSource(source);
-  const listed = source.texts.length;
-  return (
-    <li>
-      <span className="text-qa-source">
-        <strong>{title}</strong>
-        <small>
-          {kind} · {source.count.toLocaleString()}
-        </small>
-      </span>
-      {source.reach && (
-        <p>
-          <strong>{qaReach(source)}</strong> {source.evidence}
-        </p>
-      )}
-      <ul className="text-qa-texts">
-        {(expanded ? source.texts : source.texts.slice(0, sourcePreview)).map(
-          (row) => (
-            <li key={row.pointer} lang={lang}>
-              {row.text}
-            </li>
-          ),
-        )}
-      </ul>
-      {listed > sourcePreview && !expanded && (
-        <Button variant="link" onClick={() => setExpanded(true)}>
-          {listed < source.count
-            ? `Show the first ${listed.toLocaleString()}`
-            : `Show all ${listed.toLocaleString()}`}
-        </Button>
-      )}
-      {expanded && listed < source.count && (
-        <p className="muted">
-          QA lists the first {listed.toLocaleString()} of{" "}
-          {source.count.toLocaleString()}.
-        </p>
-      )}
-    </li>
-  );
-}
-
-/** A label's state in Plugin files, in the words every screen shares. */
-const pluginLabelStates: Record<
-  Exclude<PluginLabel["state"], "elsewhere">,
-  DisplayState
-> = {
-  waiting: "not_started",
-  ready: "ready",
-  applied: "applied",
-  // The assistant settled it by keeping it, with its reason beside it.
-  kept: "done",
-};
-
-/**
- * Text the game squeezes or cuts off that QA holds no line of. In Guided,
- * Plugin files shortens what comes from plugin files, so each label says
- * where it stands there.
- */
-function ScreenLabels({
-  rows,
-  labels,
-}: {
-  rows: QaInterfaceText[];
-  labels?: PluginLabel[];
-}) {
-  const stands = new Map(labels?.map((row) => [row.text, row]));
-  const handed = (row: QaInterfaceText) => {
-    const state = stands.get(row.text)?.state;
-    return state && state !== "elsewhere" ? state : undefined;
-  };
-  return (
-    <section aria-label="Too long for the screen">
-      <h3>Too long for the screen · {rows.length.toLocaleString()}</h3>
-      <p className="muted">
-        {rows.some(handed)
-          ? "The game squeezes or cuts off this text, which QA holds no line of. Plugin files shortens what comes from plugins."
-          : "The game squeezes or cuts off this text, which QA holds no line of, such as a plugin's menu."}
-      </p>
-      <ActionList>
-        {rows.map((row) => {
-          const label = stands.get(row.text);
-          const state = handed(row);
-          // The mark says where a handed label stands; only a kept one adds
-          // why, and one Plugin files can't find where it goes instead.
-          const note =
-            label?.state === "kept"
-              ? `Kept as it is: ${label.reason || ""}`
-              : label?.state === "elsewhere"
-                ? "In no plugin file"
-                : "";
-          return (
-            <ActionRow
-              key={row.text + row.title}
-              title={row.text}
-              description={[row.title, note].filter(Boolean).join(" · ")}
-            >
-              {state && <StatusMark state={pluginLabelStates[state]} />}
-            </ActionRow>
-          );
-        })}
-      </ActionList>
-    </section>
-  );
-}
-
-/**
- * QA's record for the History inspector: defects no correction could fix,
- * reviewers' full notes, lines reviewers declined, Japanese never translated
- * and screen text QA can't correct. Each has its own owner, so the page leaves it out and the
- * inspector keeps the record.
- */
-export function QaCoverageReport({
-  load,
-  labels,
-}: {
-  load: () => Promise<QaReport>;
-  /** Guided's Plugin files labels; Assistant-led has no such task. */
-  labels?: PluginLabel[];
-}) {
-  const languages = useLanguages();
-  const [report, setReport] = useState<QaReport | null>(null);
-  const [error, setError] = useState("");
-  // The report is read once when the inspector opens, however often the
-  // inspector around it renders.
-  const first = useRef(load);
-  useEffect(() => {
-    first
-      .current()
-      .then(setReport, (reason: unknown) =>
-        setError(reason instanceof Error ? reason.message : String(reason)),
-      );
-  }, []);
-  if (error) return <Notice tone="warning">{error}</Notice>;
-  if (!report) return null;
-  const untranslated = report.not_translated.reduce(
-    (total, source) => total + source.count,
-    0,
-  );
-  return (
-    <>
-      {report.not_corrected.length > 0 && (
-        <section aria-label="Not corrected">
-          <h3>
-            Not corrected · {report.not_corrected.length.toLocaleString()}
-          </h3>
-          <p className="muted">
-            Reviewers found a problem in these lines, but no correction passed
-            apply&apos;s checks, so they stay as they are.
-          </p>
-          <ActionList>
-            {report.not_corrected.map((row) => (
-              <ActionRow
-                key={row.id}
-                label={
-                  <>
-                    <Change source={row.source} before={row.current} />
-                    <small>{row.reason}</small>
-                    {row.evidence && <small>{row.evidence}</small>}
-                    <small>
-                      {row.places > 1
-                        ? `${row.file} · ${row.places} places in the game`
-                        : row.file}
-                    </small>
-                  </>
-                }
-              />
-            ))}
-          </ActionList>
-        </section>
-      )}
-      {report.notes.length > 0 && (
-        <section aria-label="Reviewers' notes">
-          <h3>
-            Reviewers&apos; notes · {report.notes.length.toLocaleString()}
-          </h3>
-          <p className="muted">
-            The full reasoning behind the corrections and questions the page
-            sums up in one sentence.
-          </p>
-          <ActionList>
-            {report.notes.map((row) => (
-              <ActionRow
-                key={row.id}
-                label={
-                  <>
-                    <strong>{row.current}</strong>
-                    <small>{row.evidence}</small>
-                    {row.editorial && <small>Editorial: {row.editorial}</small>}
-                  </>
-                }
-              />
-            ))}
-          </ActionList>
-        </section>
-      )}
-      {report.not_reviewed.length > 0 && (
-        <section aria-label="Not reviewed">
-          <h3>Not reviewed · {report.not_reviewed.length.toLocaleString()}</h3>
-          <p className="muted">
-            Reviewers declined these lines and no reviewer on another AI helper
-            took them, so QA set them aside.
-          </p>
-          <ActionList>
-            {report.not_reviewed.map((row) => (
-              <ActionRow
-                key={row.identity}
-                label={
-                  <>
-                    <Change source={row.source} before={row.current} />
-                    <small>{row.file}</small>
-                  </>
-                }
-              />
-            ))}
-          </ActionList>
-        </section>
-      )}
-      {untranslated > 0 && (
-        <section aria-label="Never translated">
-          <h3>Never translated · {untranslated.toLocaleString()}</h3>
-          <p className="muted">
-            QA reviews translations, so it did not read this {languages.source}.
-            The playtest lists what players can see with the task that
-            translates it.
-          </p>
-          <ul className="text-qa-untranslated">
-            {report.not_translated.map((source) => (
-              <UntranslatedSource
-                key={source.kind + source.file + (source.plugin || "")}
-                source={source}
-              />
-            ))}
-          </ul>
-        </section>
-      )}
-      {report.interface_error && (
-        <section aria-label="Interface screens">
-          <h3>Interface screens</h3>
-          <p className="muted">
-            {`DazedTL couldn't run the game to capture its screens, so QA reviewed its text without them. ${report.interface_error}`}
-          </p>
-        </section>
-      )}
-      {report.interface_outside.length > 0 && (
-        <ScreenLabels rows={report.interface_outside} labels={labels} />
-      )}
-    </>
   );
 }

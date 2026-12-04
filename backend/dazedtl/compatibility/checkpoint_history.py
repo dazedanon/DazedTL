@@ -31,8 +31,8 @@ an earlier version's checkpoint is only saved as a copy.
 A checkpoint undoes on its own once every file it changed is still as it
 left it (`blocker`); otherwise the newest later checkpoint that changed one
 of them names what to undo first. A checkpoint that undid another put the
-file back, so undoing in turn never loops. History, Plugin files and Text
-QA's restores are undos of their apply's checkpoint, and a write that
+file back, so undoing in turn never loops. Plugin files, Text QA and an
+interrupted apply's restores are undos of their apply's checkpoint, and a write that
 stopped midway, which made none, puts its files back as the checkpoint it
 started from had them (`put_back`). The features' records of what they
 applied follow an undo or a go back through
@@ -87,7 +87,8 @@ _LINK = "120000"
 _RULES = frozenset({".gitignore", ".gitattributes"})
 # A file `_Game.wanted` takes from the saved original game, not Git.
 SAVED = "saved"
-# History's blockers, read again only once the repository's metadata moves.
+# The features' blockers, read again only once the repository's metadata
+# moves.
 _blocker_cache = RepositoryStatusCache(stable=True)
 
 
@@ -262,7 +263,7 @@ def _outside_view(entry, outside):
 def blocker(root, commit):
     """The later checkpoint to undo before this one, as {commit, title,
     files}, or None when it undoes on its own; the one rule the Checkpoints
-    tab, its undo and History's restores read."""
+    tab, its undo and the features' restores read."""
     entries = _log(root)
     index = _index(entries, commit)
     return _blocker_view(_blockers(entries[: index + 1])[commit])
@@ -423,7 +424,7 @@ def timeline(root):
 
 
 def named(root, action, commit):
-    """How History names an action on one checkpoint, such as
+    """How the Checkpoints tab names an action on one checkpoint, such as
     Undo “Apply QA corrections”, or Redo it once that undo is undone."""
     entries = _log(root)
     target = entries[_index(entries, commit)]

@@ -4,7 +4,7 @@ import { RequestContext } from "./RequestContext";
 /** Request text as sent; each placeholder that stood in for a control code is
     marked so its position can be checked. The request does not record which
     code a placeholder replaced, so the mark cannot name it. */
-export function ProtectedText({ text }: { text: string }) {
+function ProtectedText({ text }: { text: string }) {
   return text.split(/(__PROTECTED_\d+__)/).map((part, index) =>
     index % 2 ? (
       <span
@@ -42,7 +42,7 @@ export function RequestText({ payload }: { payload: RunPayload }) {
   );
 }
 
-/** The same retained text and context in file previews and the run inspector. */
+/** A request's retained text and context, as Compare shows it. */
 export function RequestSource({ payload }: { payload: RunPayload }) {
   return (
     <div className="request-source-context">

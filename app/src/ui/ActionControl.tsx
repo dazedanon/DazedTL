@@ -12,7 +12,7 @@ import { busyBeside } from "./jobStatusText";
 import type { Job } from "../api/contracts";
 import { useFeedbackOwner, useOutcomeShown } from "./FeedbackOwners";
 
-// Successes finished before this interface loaded belong to History, not
+// A success finished before this interface loaded is old news, not shown
 // beside the control; failures stay until a newer attempt replaces them.
 const loadedAt = performance.timeOrigin;
 export const earlierSuccess = (job: Pick<Job, "status" | "updated">) =>

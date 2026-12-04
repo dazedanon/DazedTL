@@ -52,7 +52,7 @@ interface Work {
   silentWait?: boolean;
 }
 
-/** A Guided run or estimate in the words History uses. */
+/** A Guided run or estimate in the words the Runs list uses. */
 function guidedRun(job: Job): Work {
   const outcome = historyOutcome(job);
   return {

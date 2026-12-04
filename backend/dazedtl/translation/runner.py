@@ -492,7 +492,7 @@ class Runner:
                 return
             params = request["params"]
             lines = self.delivered(identity)
-            # Journaled with the send, so Inspect shows what was sent.
+            # Journaled with the send, so the request shows what was sent.
             if lines:
                 self.job.setdefault("delivered", {})[identity] = lines
                 params = delivered_params(params, lines, request["context"])

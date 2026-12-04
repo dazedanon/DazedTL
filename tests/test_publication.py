@@ -705,36 +705,13 @@ class PublicationTests(unittest.TestCase):
         self.assertEqual(refreshed, [(task_dir, [])])
         self.assertEqual(state["findings"][0]["correction"], "Arjilee Plateau")
         # The page reads the reviewer's plain sentence, or the evidence of a
-        # task made before reviewers wrote one; the inspector keeps the rest.
+        # task made before reviewers wrote one.
         self.assertEqual(
             [row["reason"] for row in state["findings"]],
             ["Other maps call this place a plateau.", "The narration turns present."],
         )
-        self.assertEqual(
-            [
-                (row["id"], row["current"], row["evidence"])
-                for row in text.review_notes(read_json(task_dir / "findings.json"))
-            ],
-            [
-                ("QA-0001", "Arjilee Highlands", "Other maps use Plateau."),
-                ("QA-0002", "It opens.\nShe goes.", "The narration turns present."),
-            ],
-        )
-        # It asks nothing, and the History inspector lists it as not corrected.
+        # A defect no correction could fix asks nothing.
         self.assertEqual(state["questions"], [])
-        self.assertEqual(
-            text.not_corrected(read_json(task_dir / "findings.json")),
-            [
-                {
-                    "id": "Map029.json#/events/57@d",
-                    "file": "Map029.json",
-                    "source": "解放条件",
-                    "current": "Unlock\nCondition",
-                    "reason": "Apply refused every fix.",
-                    "places": 1,
-                }
-            ],
-        )
         self.assertEqual(state["findings"][0]["files"], ["MapInfos.json"])
         scene = state["findings"][1]
         self.assertEqual((scene["kind"], scene["places"]), ("scene", 2))

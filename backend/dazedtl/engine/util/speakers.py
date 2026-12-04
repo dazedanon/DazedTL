@@ -46,7 +46,7 @@ SPEAKER_PREFIX_RE = re.compile(_PREFIX_PATTERN, re.IGNORECASE)
 
 # A names pass translates the speakers of many files together, so its requests
 # belong to no game file. Run records keep them under this name instead, which
-# the app's run inspector (compatibility/process_view.py) reads back.
+# the app's run view (compatibility/process_view.py) reads back.
 NAMES_FILE = "speakers"
 
 # Kana a speaker's name translated into a target that shares the source's

@@ -139,8 +139,8 @@ def unsaved_message(job, canceled=False, collecting=False):
     if unsure:
         return (
             f"The app can't tell whether {unsure} {'request' if unsure == 1 else 'requests'} "
-            f"reached the provider. Check {'it' if unsure == 1 else 'them'} under History "
-            "on the Project page, then estimate again."
+            f"reached the provider. Check {'it' if unsure == 1 else 'them'} at the provider, "
+            "then allow a new quote on the run strip."
         )
     if canceled:
         return "Canceled. Completed results are saved; estimate again to translate the rest."
@@ -149,11 +149,7 @@ def unsaved_message(job, canceled=False, collecting=False):
         [
             f"{len(rows)} {'request was' if len(rows) == 1 else 'requests were'} not saved.",
             *reasons[:1],
-            *(
-                ["History on the Project page lists the other reasons."]
-                if len(reasons) > 1
-                else []
-            ),
+            *(["Lines shows the other reasons."] if len(reasons) > 1 else []),
             *later,
             *(
                 []
@@ -544,7 +540,7 @@ class RunStore:
                 raise ValueError(
                     "A translation run's requests may still be answered by the provider, "
                     "and its replies would replace these lines. Resume that run, or "
-                    "check it under History on the Project page, first."
+                    "settle it on its run strip, first."
                 )
 
     def retire(self, project_id):
@@ -922,8 +918,8 @@ class RunStore:
                     "Run "
                     + job["id"]
                     + " has not sent some of these lines yet. Resume that run "
-                    "under History on the Project page first, or cancel its unsent "
-                    "requests there, then estimate again what it could not save."
+                    "from its run strip first, or cancel its unsent requests there, "
+                    "then estimate again what it could not save."
                 )
             raise ValueError(
                 "Matching work is still in flight or uncertain in run "

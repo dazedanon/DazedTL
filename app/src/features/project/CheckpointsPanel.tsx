@@ -51,6 +51,9 @@ const pendingText: Record<Operation, string> = {
   checkpoint_copy: "Saving a copy…",
 };
 
+/** Changes is the timeline of the game; Runs is what each paid run cost. */
+export type CheckpointsView = "changes" | "runs";
+
 /**
  * Every change DazedTL made to the game, one checkpoint each, by game
  * version and stage; each can be viewed, gone back to, undone or saved as a
@@ -61,6 +64,8 @@ export function CheckpointsPanel({
   state,
   update,
   review,
+  view,
+  onView,
 }: {
   project: Project;
   state: TranslationState;
@@ -68,9 +73,10 @@ export function CheckpointsPanel({
   update: ReactNode;
   /** Opens a Guided run's review, which the Runs list's actions ask for. */
   review?: RunReview;
+  /** The view shown, kept while the game stays open. */
+  view: CheckpointsView;
+  onView: (view: CheckpointsView) => void;
 }) {
-  // Changes is the timeline of the game; Runs is what each paid run cost.
-  const [view, setView] = useState<"changes" | "runs">("changes");
   const application = useApplication();
   const action = useAction({ observer: application });
   // Opening the backup folder reports apart, so a checkpoint's result stays.
@@ -198,7 +204,7 @@ export function CheckpointsPanel({
           { value: "changes", label: "Changes" },
           { value: "runs", label: "Runs" },
         ]}
-        onChange={setView}
+        onChange={onView}
       />
       {update}
       {view === "runs" && <RunsList project={project} review={review} />}

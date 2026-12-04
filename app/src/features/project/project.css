@@ -1,5 +1,4 @@
-/* The Project page: the game's status, history, checkpoints and translation
-   file. */
+/* The Project page: the game's status, checkpoints and translation file. */
 /* The facts line holds links: its path shortens itself, so the line clips
    nothing and a focused link's ring shows whole. The header keeps room
    below the line for that ring and takes it back from its margin. */
@@ -126,7 +125,6 @@
   color: var(--color-muted);
   font-size: var(--font-control);
 }
-/* History fills the tab; its list scrolls and its count sits in the footer. */
 /* With no game open, the dazed cat leads the welcome row. It appears only
    here, in the top bar and as the window icon. */
 .project-welcome {

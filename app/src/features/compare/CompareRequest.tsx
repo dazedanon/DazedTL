@@ -22,8 +22,8 @@ const tabs = [
 ] as const;
 
 /**
- * Show request: the requests a compared model's translation sent, as a
- * run's inspector shows them, one at a time. It only reads them.
+ * Show request: the requests a compared model's translation sent, one at a
+ * time. It only reads them.
  */
 export function CompareRequest({
   projectId,

@@ -1,6 +1,6 @@
-"""Every workflow action DazedTL reviews, runs or lists in History, defined once.
+"""Every workflow action DazedTL reviews, runs or lists, defined once.
 
-A row names the action, what its review and History call it and how it is
+A row names the action, what its review calls it and how it is
 reviewed and run; the backend's checks, the worker's dispatch and the renderer
 (through the generated contracts) all read these rows, so adding an action is
 one row here plus its handler.
@@ -18,7 +18,7 @@ one row here plus its handler.
 - `background` is started by the app itself, never through a review.
 - `helper` is run by an assistant's project helper, never offered by Guided.
 - `engine` is the engine's own and not offered by Guided.
-- `retired` is no longer run; its rows name the records History still holds.
+- `retired` is no longer run; its rows name the records earlier versions saved.
 
 Flags:
 
@@ -31,7 +31,6 @@ Flags:
 - `writes_text`: writes the game's text, which on VX Ace the game-write
   gateway packs into Data, so its review refuses while an RGSS archive sits
   beside Game.exe.
-- `restorable`: History restores its batch.
 - `isolated`: may start while isolated translation workers run.
 - `tools`: installs or configures the MV/MZ playtest tools, which need their
   hotkeys; the engine changes the game's plugins inside the game-write
@@ -42,10 +41,10 @@ Flags:
 
 `stage` is the workflow stage whose checkpoints the action's writes to the
 game make ([checkpoint_commits](compatibility/checkpoint_commits.py)).
-`history` is History's name when it differs from the review's, `step` the
-name of a preparation stage, `counterpart` the action that undoes a tool
-change, and `handler` the `module:function` the worker runs the plan with;
-without one the engine runs it.
+`history` is the name its saved records give it when it differs from the
+review's, `step` the name of a preparation stage, `counterpart` the action
+that undoes a tool change, and `handler` the `module:function` the worker
+runs the plan with; without one the engine runs it.
 """
 
 from __future__ import annotations
@@ -121,7 +120,6 @@ class ActionSpec:
     one_click: bool = False
     ready: bool = False
     writes_text: bool = False
-    restorable: bool = False
     isolated: bool = False
     tools: bool = False
     reports_outcome: bool = False
@@ -197,8 +195,8 @@ ROWS = (
         ready=True,
         writes_text=True,
     ),
-    # QA applies its finished findings, and undoes one, in one click; History
-    # restores each batch.
+    # QA applies its finished findings, and undoes one, in one click;
+    # Checkpoints undoes each batch.
     ActionSpec(
         "qa_apply",
         "Apply QA corrections",
@@ -208,7 +206,6 @@ ROWS = (
         one_click=True,
         ready=True,
         writes_text=True,
-        restorable=True,
         reports_outcome=True,
     ),
     ActionSpec(
@@ -220,7 +217,6 @@ ROWS = (
         one_click=True,
         ready=True,
         writes_text=True,
-        restorable=True,
     ),
     # Preparation
     ActionSpec(
@@ -326,7 +322,7 @@ ROWS = (
         read_only=True,
     ),
     # The assistant's fixes go in once a play with them in place breaks
-    # nothing new; History restores them.
+    # nothing new; Checkpoints undoes them.
     ActionSpec(
         "playtest_fix",
         "Apply playtest fixes",
@@ -335,7 +331,6 @@ ROWS = (
         handler=PLAYTEST + ":run_fixes",
         one_click=True,
         ready=True,
-        restorable=True,
     ),
     ActionSpec(
         "layout_capture",
@@ -479,7 +474,6 @@ ROWS = (
         stage="Context",
         handler="dazedtl.compatibility.text:run_fit",
         writes_text=True,
-        restorable=True,
         stopped=FIT_STOPPED,
     ),
     # A line saved on the Lines page: its file's publication, as an Apply
@@ -491,7 +485,6 @@ ROWS = (
         stage="Translate",
         handler="dazedtl.translation.hand_edits:save",
         writes_text=True,
-        restorable=True,
         stopped=EDIT_STOPPED,
     ),
     ActionSpec(
@@ -538,7 +531,6 @@ ROWS = (
         "Apply glossary fixes",
         "retired",
         stage="Context",
-        restorable=True,
     ),
     # The engine's own
     ActionSpec("prepare", "Prepare game files", "engine", stage="Set up"),

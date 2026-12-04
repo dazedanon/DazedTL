@@ -109,8 +109,8 @@ export function ActionReview({ w }: { w: GuidedWorkspace }) {
               ) && (
                 <p>
                   Existing working outputs for this scope will be replaced as
-                  results are saved. Earlier run copies remain in History; game
-                  files change only after Apply.
+                  results are saved. Earlier run copies stay in the Runs list;
+                  game files change only after Apply.
                 </p>
               )}
           </>
@@ -162,7 +162,7 @@ export function ActionReview({ w }: { w: GuidedWorkspace }) {
           <p>
             Replace the selected working files with their current game-folder
             versions? Their translation progress will be replaced. Previous
-            copies and run history are kept. Your game files won’t change.
+            copies and runs are kept. Your game files won’t change.
           </p>
         )}
         {paid && preview.estimate && (

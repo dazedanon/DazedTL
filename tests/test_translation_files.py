@@ -166,8 +166,8 @@ class TranslationFileTests(unittest.TestCase):
             (again["run"]["requests"], again["summary"]["translated"]), (1, 1)
         )
         store = self.service.jobs.store
-        # The new file discarded the first file's estimate, and Progress
-        # leaves that run to History.
+        # The new file discarded the first file's estimate, and Progress no
+        # longer owns that run.
         self.assertEqual(store.record(run, self.identity)["status"], "canceled")
         views = {job["id"]: job for job in self.service.state(self.identity)["jobs"]}
         self.assertFalse(views[run]["own"])
@@ -218,7 +218,7 @@ class TranslationFileTests(unittest.TestCase):
         self.assertTrue(store.record(again["run"]["id"], self.identity)["superseded"])
         with self.assertRaisesRegex(ValueError, "sends nothing more"):
             self.service.start(self.identity, again["run"]["id"])
-        # Assistant-led's pages leave Manual's runs to History.
+        # Assistant-led's pages don't own Manual's runs.
         self.projects.choose_method(self.identity, "len")
         views = {job["id"]: job for job in self.service.state(self.identity)["jobs"]}
         self.assertFalse(views[run]["own"])

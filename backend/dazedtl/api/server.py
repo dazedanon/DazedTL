@@ -428,7 +428,7 @@ class Application:
                         self.guided.state(project["id"]), project["id"]
                     )
                     # Plugin files applies and restores have no job of their
-                    # own; History lists them with the operations.
+                    # own, so they join the operations the app watches.
                     legacy["operations"] += [
                         {
                             "id": row["id"],
@@ -1086,7 +1086,7 @@ def routes(app):
                 getattr(app.guided, name),
                 lambda value, _params: views.job(value),
             )
-            for name in ("execute", "answer", "stop", "resume", "inspect")
+            for name in ("execute", "answer", "stop", "resume")
         },
         "guided_output_folder": (
             app.guided.output_folder,
@@ -1097,9 +1097,7 @@ def routes(app):
             lambda value, _params: value,
         ),
         "guided_payload": (app.guided.payload, lambda value, _params: value),
-        "guided_requests": (app.guided.requests, lambda value, _params: value),
         "guided_name_results": (app.guided.name_results, lambda value, _params: value),
-        "guided_file_preview": (app.guided.file_preview, lambda value, _params: value),
         "guided_discard_preparation": (
             app.guided.discard_preparation,
             lambda value, _params: value,
@@ -1198,7 +1196,6 @@ def routes(app):
         "run",
         "brief",
         "request",
-        "requests",
         "results",
         "start",
         "stop",
@@ -1309,7 +1306,6 @@ def routes(app):
         app.translation_qa_check,
         lambda value, _params: value,
     )
-    methods["guided_qa_report"] = (app.text_qa.report, lambda value, _params: value)
     methods["guided_qa_size"] = (app.text_qa.size, lambda value, _params: value)
     # Absent from the helper's methods: only the user starts QA over.
     methods["guided_qa_start_over"] = (

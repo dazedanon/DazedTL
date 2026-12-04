@@ -163,8 +163,6 @@ export const api = {
       request("translation_compile", { project_id, input_path }),
     request: (project_id: string, run_id: string, index: number) =>
       request("translation_request", { project_id, run_id, index }),
-    requests: (project_id: string, run_id: string) =>
-      request("translation_requests", { project_id, run_id }),
     start: (project_id: string, run_id: string, approval_token = "") =>
       request("translation_start", { project_id, run_id, approval_token }),
     stop: (project_id: string, run_id: string, cancel_provider = false) =>
@@ -409,44 +407,14 @@ export const api = {
         report_id,
         reset,
       }),
-    inspect: (project_id: string, run_id: string) =>
-      request("guided_inspect", { project_id, run_id }),
     payload: (
       project_id: string,
       run_id: string,
       index: number,
       prepared = false,
     ) => request("guided_payload", { project_id, run_id, index, prepared }),
-    requests: (
-      project_id: string,
-      run_id: string,
-      group: string | null,
-      index: number | null,
-      unconfirmed: boolean,
-    ) =>
-      request("guided_requests", {
-        project_id,
-        run_id,
-        group,
-        index,
-        unconfirmed,
-      }),
     nameResults: (project_id: string, run_id: string, offset = 0) =>
       request("guided_name_results", { project_id, run_id, offset }),
-    filePreview: (
-      project_id: string,
-      name: string,
-      offset = 0,
-      query = "",
-      left = false,
-    ) =>
-      request("guided_file_preview", {
-        project_id,
-        name,
-        offset,
-        query,
-        left,
-      }),
     discardPreparation: (project_id: string, run_id: string) =>
       request("guided_discard_preparation", { project_id, run_id }),
     settleEmptyEstimate: (project_id: string, run_id: string) =>
@@ -500,8 +468,6 @@ export const api = {
         choice?: "keep" | "use";
       } = {},
     ) => request("translation_qa", { project_id, step, ...details }),
-    qaReport: (project_id: string) =>
-      request("guided_qa_report", { project_id }),
     /** About how much Text QA's review reads in the game, for its usage note. */
     qaSize: (project_id: string) => request("guided_qa_size", { project_id }),
     /** Starts text QA over, with the playtest's results when asked. */

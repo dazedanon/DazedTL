@@ -1,13 +1,7 @@
 import { useRef, useState } from "react";
 import { ArrowRight, Check, Folder, FolderOpen, X } from "lucide-react";
 import { api } from "../../api/client";
-import {
-  ACTIONS,
-  type ActionName,
-  type AppState,
-  type Job,
-  type Project,
-} from "../../api/contracts";
+import type { AppState, Project } from "../../api/contracts";
 import { useApplication } from "../../app/ApplicationProvider";
 import { flushDrafts } from "../../state/leaveGuards";
 import { useAction } from "../../state/useAction";
@@ -26,33 +20,27 @@ import { StatusIcon } from "../../ui/StatusIcon";
 import { TabPanel, Tabs, type Tab } from "../../ui/Tabs";
 import { displayLabels, displayMarks } from "../../ui/displayStatus";
 import { useRefocus } from "../../ui/useRefocus";
-import { engineLabel, selectionNames, sentence } from "../../ui/displayText";
+import { engineLabel, sentence } from "../../ui/displayText";
 import { AssistantTaskList } from "../assistant/AssistantTaskList";
 import { RecentProjectName } from "./RecentProject";
 import { useAssistantTasks } from "../assistant/useAssistantTasks";
-import { ActivityHistory } from "../guided/ActivityHistory";
-import type { HistoryTab } from "../guided/historyView";
 import type { GuidedProgress, projectAmounts } from "../guided/progress";
-import { RunInspector } from "../guided/RunInspector";
-import { QaCoverageReport } from "../guided/TextQa";
-import { canResumeRun, observedRun } from "../guided/translationView";
 import { guidedReview } from "../runs/RunStrip";
 import type { GuidedIntent } from "../guided/workspace/model";
-import { RequestsPanel } from "../translation/RequestsPanel";
 import { VersionsPanel } from "../translation/VersionsPanel";
 import type { SettingsSection } from "../settings/Settings";
-import { CheckpointsPanel } from "./CheckpointsPanel";
+import { CheckpointsPanel, type CheckpointsView } from "./CheckpointsPanel";
 import { methodLabels } from "./MethodDialog";
 import { ExportImport } from "./TranslationFile";
 
-export type ProjectTab = "status" | "history" | "checkpoints" | "exchange";
+export type ProjectTab = "status" | "checkpoints" | "exchange";
 /** What removing a game from the recent list does, wherever it is offered. */
 export const removeHint =
   "Remove from list. Opening the game again brings it back with its work.";
 type Amounts = ReturnType<typeof projectAmounts>;
 
 /**
- * The game's own page: where it stands, its history, its checkpoints and its
+ * The game's own page: where it stands, its checkpoints and runs, and its
  * translation file. Every translation method shares these tools here.
  */
 export default function ProjectPage({
@@ -67,9 +55,8 @@ export default function ProjectPage({
   amounts,
   tab,
   onTab,
-  historyQuery,
-  historyTab,
-  onHistoryTab,
+  checkpointsView,
+  onCheckpointsView,
   openTask,
   openTranslation,
   chooseMethod,
@@ -88,11 +75,9 @@ export default function ProjectPage({
   amounts: Amounts | null;
   tab: ProjectTab;
   onTab: (tab: ProjectTab) => void;
-  /** A search the History tab opens with, such as one stage's runs. */
-  historyQuery?: string;
-  /** History's open list, kept while the game stays open. */
-  historyTab: HistoryTab;
-  onHistoryTab: (tab: HistoryTab) => void;
+  /** Checkpoints' view: its changes or the Runs list. */
+  checkpointsView: CheckpointsView;
+  onCheckpointsView: (view: CheckpointsView) => void;
   openTask: (step: string, task: string) => void;
   openTranslation: (view?: "images") => void;
   chooseMethod: () => void;
@@ -115,7 +100,6 @@ export default function ProjectPage({
   const available = !!project.available;
   const tabs: Tab<ProjectTab>[] = [
     { id: "status", label: "Status" },
-    { id: "history", label: "History", disabled: !available },
     { id: "checkpoints", label: "Checkpoints", disabled: !available },
     // A file's lines belong to a method's work.
     {
@@ -196,19 +180,11 @@ export default function ProjectPage({
             settings={settings}
           />
         )}
-        {shown === "history" && (
-          <ProjectHistory
-            key={historyQuery}
-            project={project}
-            query={historyQuery}
-            tab={historyTab}
-            onTab={onHistoryTab}
-            openGuided={openGuided}
-          />
-        )}
         {shown === "checkpoints" && (
           <ProjectCheckpoints
             project={project}
+            view={checkpointsView}
+            onView={onCheckpointsView}
             openTask={openTask}
             openGuided={openGuided}
           />
@@ -566,216 +542,16 @@ function ProjectAmounts({ amounts }: { amounts: Amounts }) {
   );
 }
 
-/** The label History lists a text batch it restores under, or "". */
-function restorable(kind: string) {
-  const row = Object.hasOwn(ACTIONS, kind)
-    ? ACTIONS[kind as ActionName]
-    : undefined;
-  return row?.restorable ? row.label : "";
-}
-
-function ProjectHistory({
-  project,
-  query,
-  tab,
-  onTab,
-  openGuided,
-}: {
-  project: Project;
-  query?: string;
-  tab: HistoryTab;
-  onTab: (tab: HistoryTab) => void;
-  openGuided: (intent: GuidedIntent) => void;
-}) {
-  const application = useApplication();
-  const { snapshot } = application;
-  const guided = snapshot?.guided,
-    translation = snapshot?.translation;
-  const [footer, setFooter] = useState<HTMLDivElement | null>(null);
-  const [inspection, setInspection] = useState<Job | null>(null);
-  // Undoing a batch through its checkpoint runs here in one click.
-  const undo = useAction({ observer: application });
-  const [undoJob, setUndoJob] = useState("");
-  if (!translation || translation.projectId !== project.id) return null;
-  if (project.method !== "guided" || guided?.projectId !== project.id)
-    return (
-      <>
-        <PageBody>
-          <RequestsPanel state={translation} />
-        </PageBody>
-        <ActionBar feedback={null}>{null}</ActionBar>
-      </>
-    );
-  const inspected = observedRun(
-    inspection,
-    guided.runs.find((run) => run.id === inspection?.id),
-  );
-  const baseline = !!translation.git?.configured;
-  // A text QA batch, a glossary fix batch from before Text QA took the
-  // glossary over, a playtest fix batch or a fit to new Line widths restores
-  // from here, once no later batch in the game changed the same files.
-  const publication =
-    !!restorable(inspected?.action || "") &&
-    inspected?.status === "complete" &&
-    typeof inspected.result?.publication === "string"
-      ? inspected.result.publication
-      : "";
-  // Preparing the current QA task records what QA did not cover; the Text
-  // QA page leaves it out, as each part has its own owner.
-  const qaRecord =
-    inspected?.action === "qa_prepare" &&
-    !!guided.readiness.qa.task &&
-    inspected.result?.task === guided.readiness.qa.task;
-  const batch = guided.readiness.publications.find(
-    (row) => row.id === publication,
-  );
-  const blocker = batch?.blocker;
-  const shared =
-    blocker &&
-    selectionNames(blocker.files.map((path) => path.split("/").pop()!));
-  const restoreBlocked = !batch
-    ? "History restores only its ten newest text batches."
-    : batch.state === "restored"
-      ? "This batch is already restored."
-      : !blocker
-        ? ""
-        : blocker.reason
-          ? blocker.reason
-          : restorable(blocker.kind)
-            ? `Restore the later “${restorable(blocker.kind)}” first; it also changed ${shared}.`
-            : `A later Apply replaced ${shared}, so this batch can’t be restored.`;
-  const undone = guided.operations.find((job) => job.id === undoJob);
-  return (
-    <>
-      <PageBody className="history-host-body">
-        <ActivityHistory
-          state={guided}
-          translation={translation}
-          inspect={setInspection}
-          initialQuery={query}
-          footerTarget={footer}
-          tab={tab}
-          onTab={onTab}
-        />
-      </PageBody>
-      <ActionBar
-        feedback={<div ref={setFooter} className="history-host-footer" />}
-      >
-        {null}
-      </ActionBar>
-      {inspected && (
-        <RunInspector
-          key={`${project.id}:${inspected.id}`}
-          projectId={project.id}
-          job={inspected}
-          close={() => setInspection(null)}
-          disabled={!baseline}
-          changed={guided.sourceStatus.changed}
-          details={
-            qaRecord && (
-              <QaCoverageReport
-                load={() => api.guided.qaReport(project.id)}
-                labels={
-                  snapshot?.plugins?.projectId === project.id
-                    ? snapshot.plugins.labels
-                    : undefined
-                }
-              />
-            )
-          }
-          reapply={async (job) =>
-            openGuided({ kind: "reapply", runId: job.id })
-          }
-          actions={
-            publication ? (
-              <ActionList compact>
-                <ActionRow
-                  label={
-                    <small>
-                      {inspected?.action === "qa_apply"
-                        ? "Put back the text these corrections replaced; Text QA then offers them again."
-                        : inspected?.action === "glossary_apply"
-                          ? "Put back the text these glossary fixes replaced."
-                          : inspected?.action === "playtest_fix"
-                            ? "Put back the game's fixes plugin and main.js as they were before these fixes."
-                            : inspected?.action === "fit_text"
-                              ? "Put back the text as it was wrapped before these Line widths."
-                              : "Apply the corrections this batch undid again."}
-                    </small>
-                  }
-                >
-                  {batch?.undo ? (
-                    <ActionControl
-                      label="Undo"
-                      pendingText="Undoing…"
-                      pending={undo.busy}
-                      error={undo.error}
-                      // A finished undo says so; the batch then reads restored.
-                      job={undone?.status === "complete" ? undefined : undone}
-                      notice={undone?.status === "complete" ? "Undone." : ""}
-                      disabled={!baseline || !!restoreBlocked || undo.busy}
-                      disabledReason={restoreBlocked}
-                      onClick={() =>
-                        void undo.run(async () => {
-                          await flushDrafts();
-                          const preview = await api.preview(
-                            project.id,
-                            "runtime_undo",
-                            undefined,
-                            { publication },
-                          );
-                          setUndoJob(
-                            (await api.execute(project.id, preview.token)).id,
-                          );
-                        })
-                      }
-                    />
-                  ) : (
-                    <ActionControl
-                      label="Review restore"
-                      disabled={!baseline || !!restoreBlocked}
-                      disabledReason={restoreBlocked}
-                      onClick={() =>
-                        openGuided({ kind: "restore", publication })
-                      }
-                    />
-                  )}
-                </ActionRow>
-              </ActionList>
-            ) : (
-              canResumeRun(inspected) && (
-                <ActionList compact>
-                  <ActionRow
-                    label={
-                      <small>
-                        Continue Live with this run’s saved settings.
-                      </small>
-                    }
-                  >
-                    <Button
-                      onClick={() =>
-                        openGuided({ kind: "resume", runId: inspected.id })
-                      }
-                    >
-                      Review resume
-                    </Button>
-                  </ActionRow>
-                </ActionList>
-              )
-            )
-          }
-        />
-      )}
-    </>
-  );
-}
-
 function ProjectCheckpoints({
   project,
+  view,
+  onView,
   openTask,
   openGuided,
 }: {
   project: Project;
+  view: CheckpointsView;
+  onView: (view: CheckpointsView) => void;
   openTask: (step: string, task: string) => void;
   openGuided: (intent: GuidedIntent) => void;
 }) {
@@ -791,6 +567,8 @@ function ProjectCheckpoints({
           project={project}
           state={translation}
           review={guided ? guidedReview(openGuided) : undefined}
+          view={view}
+          onView={onView}
           update={
             <VersionsPanel
               guided={guided}

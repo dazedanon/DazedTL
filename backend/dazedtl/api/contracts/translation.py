@@ -103,13 +103,6 @@ class TranslationIssue(TypedDict):
     message: str
 
 
-class RunRequestState(TypedDict):
-    """A run's request in plan order, for choosing one by its ID or state."""
-
-    id: str
-    state: str
-
-
 class QaRequest(TypedDict):
     id: str
     index: int

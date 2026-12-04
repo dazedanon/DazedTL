@@ -42,8 +42,8 @@ def error_evidence(error, secret=""):
                 }
             )
         detail["body"] = body
-    # Historical failure summaries use this field; the inspector retains the
-    # full body separately, including nested OpenRouter metadata.raw errors.
+    # Historical failure summaries use this field; `body` keeps the full
+    # body, including nested OpenRouter metadata.raw errors.
     detail["message"] = clean_message(
         detail.get("message")
         or (

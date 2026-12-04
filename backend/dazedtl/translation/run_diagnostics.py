@@ -1,5 +1,5 @@
 """Save diagnostics: one file per run holding what the screens leave out
-(docs/architecture.md, Run history and inspection), its record and log and
+(docs/architecture.md, Run strip and Runs list), its record and log and
 every request as it was sent with its responses, written where the user
 chooses outside the game folder with every credential removed, so it can go
 with a bug report."""
