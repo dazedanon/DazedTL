@@ -219,3 +219,20 @@ export function lineItems(rows: readonly LinesRow[], files = false) {
   }
   return items;
 }
+
+/** What a line says under its translation: that the user edited it by
+ * hand, then its note (LinesRow `note`), such as that the game reads it as
+ * code or doesn't hold the edit yet. */
+export const lineNote = (row: Pick<LinesRow, "edited" | "note">) =>
+  [row.edited ? "Edited by you" : "", row.note].filter(Boolean).join(" · ");
+
+/** The files of `names` as words: each one up to three, then how many
+ * more. */
+export function fileList(names: readonly string[]) {
+  const shown = names.length > 3 ? names.slice(0, 2) : names;
+  const rest = names.length - shown.length;
+  const all = rest ? [...shown, `${rest} more files`] : [...shown];
+  return all.length > 1
+    ? `${all.slice(0, -1).join(", ")} and ${all[all.length - 1]}`
+    : (all[0] ?? "");
+}

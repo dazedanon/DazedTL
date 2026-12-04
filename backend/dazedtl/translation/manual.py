@@ -79,6 +79,7 @@ class Manual:
             units,
             pair,
             self.translation.settings.convert_quotes(),
+            method="manual",
         )
         current = {
             row["id"]: {"source": row["source"], "translation": row["translation"]}

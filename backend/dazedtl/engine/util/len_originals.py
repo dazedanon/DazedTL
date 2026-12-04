@@ -263,6 +263,18 @@ def preserve_originals(source, translated, *, filename: str, language=None):
     return result
 
 
+def keep_sources(before, after, *, filename: str) -> None:
+    """Records in *after*, in place, the source of each value it changes
+    from *before*, a copy of the same file, as preserve_originals records a
+    write's, and nothing else: a hand edit written straight into a game's
+    file (dazedtl.translation.unit_edits) keeps the Japanese it replaces, so
+    every reader still finds the line by it. A value with a source recorded
+    keeps it. Raises ValueError where a change can't keep its source, such
+    as a script value that isn't one quoted string."""
+    _align(before, after)
+    _walk(before, after, system=filename == "System.json")
+
+
 def write_messages(source, document, language) -> None:
     """Writes the full stops and spacing of each message and scrolling text
     *document* translates over *source* as Guided writes them for *language*,
@@ -317,7 +329,7 @@ def fit_written(document, filename: str, layout) -> dict:
 
 
 def write_rpgmaker_json(
-    source: Path, translated: Path, output: Path, layout=None, corrections=()
+    source: Path, translated: Path, output: Path, layout=None, corrections=(), edits=()
 ) -> dict:
     """Validate staged text and atomically write one file with preserved sources.
 
@@ -332,6 +344,7 @@ def write_rpgmaker_json(
     commands and note tags whose translation splits on spaces into more
     arguments than their source are listed beside the misfits
     (util.word_spacing.split_changes)."""
+    from util.hand_edits import hold
     from util.len_translation import _write_atomic
     from util.qa.apply import carry
     from util.word_spacing import LISTED, split_changes
@@ -353,6 +366,9 @@ def write_rpgmaker_json(
         # from a clean Japanese baseline rather than the previous translated file.
         _inherit(previous, source_doc)
     language = layout.target if layout is not None else None
+    # Written into the staged text first, so the write keeps the sources
+    # they replace, and again once it is spaced and fitted.
+    held = hold(staged_doc, list(edits), output.name, layout)
     result = preserve_texts(
         source_doc, staged_doc, filename=output.name, language=language
     )
@@ -369,6 +385,7 @@ def write_rpgmaker_json(
         if corrections and previous_bytes is not None
         else 0
     )
+    hold(result, list(edits), output.name, layout)
     split = [
         {"file": output.name, **row} for row in split_changes(source_doc, result)
     ]
@@ -383,6 +400,7 @@ def write_rpgmaker_json(
         "split_commands": split[:LISTED],
         "split_count": len(split),
         **({"text_qa_kept": kept} if kept else {}),
+        **({"hand_edits_kept": held} if held else {}),
     }
 
 

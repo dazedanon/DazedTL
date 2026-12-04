@@ -2050,18 +2050,27 @@ export type LinesFile = {
   translated: number | null;
 };
 
+export type LinesWaiting = {
+  lines: number;
+  files: string[];
+};
+
 export type LinesFiles = {
   lacks: "organize" | "file" | null;
   files: LinesFile[];
   more: boolean;
   editable: boolean;
+  waiting: LinesWaiting | null;
 };
 
 /** A line as a person reads it: where it sits in words (`scene`), who
 says it or what it is (`label`), its translation, None while it holds
-none, whether the user edited it by hand, and for a line that is not
-translated the sentence saying why (`reason`, translation/left_reason,
-or that the game's new text dropped their edit). */
+none, whether the user edited it by hand, what Lines says beside it
+(`note`: Game code for text the game reads as code, and Saved, not in
+the game yet for an edit its assistant writes in, unit_edits `notes`),
+and for a line that is not translated the sentence saying why
+(`reason`, translation/left_reason, or that the game's new text dropped
+their edit). */
 export type LinesRow = {
   id: string;
   file: string;
@@ -2071,6 +2080,7 @@ export type LinesRow = {
   translation: string | null;
   translated: boolean;
   edited: boolean;
+  note: string;
   reason: string | null;
 };
 
@@ -2096,14 +2106,18 @@ export type LineEditor = {
   file: string;
   locked: string;
   edited: boolean;
+  care: string;
   parts: LinePart[];
 };
 
 /** A save of a line: the operation that writes it, None where nothing
-changed or it was refused, with why (`problem`), the codes the text
-lacks (`missing`) and the text they are missing from (`part`). */
+changed, it was saved at once, with what its row says beside it if
+anything (`saved`, unit_edits `start`), or it was refused, with why
+(`problem`), the codes the text lacks (`missing`) and the text they
+are missing from (`part`). */
 export type LineSave = {
   operation: string | null;
+  saved: string;
   problem: string;
   missing: string[];
   part: string | null;

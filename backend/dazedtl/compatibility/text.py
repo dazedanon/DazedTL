@@ -1481,12 +1481,7 @@ def _frozen(plan):
         )
         if mine:
             left_out = [
-                {
-                    "id": identity,
-                    "reason": f"You edited \u201c{' '.join(mine[identity].split())}"
-                    "\u201d by hand on Lines, and a line you edited keeps your "
-                    "text.",
-                }
+                {"id": identity, "reason": hand_edits.kept_reason(mine[identity])}
                 for identity in sorted(mine)
             ]
             # A batch that leaves every correction out still names their

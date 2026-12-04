@@ -535,6 +535,11 @@ class LinesFile(TypedDict):
     translated: int | None
 
 
+class LinesWaiting(TypedDict):
+    lines: int
+    files: list[str]
+
+
 class LinesFiles(TypedDict):
     # What the method still needs before it has lines: its text organized,
     # or its text file loaded.
@@ -543,16 +548,24 @@ class LinesFiles(TypedDict):
     # Whether some files' translated lines are still to count, which the
     # next read goes on with.
     more: bool
-    # Whether the page edits these lines (translation/hand_edits).
+    # Whether the page edits these lines (translation/hand_edits,
+    # unit_edits).
     editable: bool
+    # An Assistant-led game's lines saved by hand that the game doesn't
+    # hold yet, which its assistant writes in (unit_edits `waiting`), and
+    # the files they are in; None for another method's.
+    waiting: LinesWaiting | None
 
 
 class LinesRow(TypedDict):
     """A line as a person reads it: where it sits in words (`scene`), who
     says it or what it is (`label`), its translation, None while it holds
-    none, whether the user edited it by hand, and for a line that is not
-    translated the sentence saying why (`reason`, translation/left_reason,
-    or that the game's new text dropped their edit)."""
+    none, whether the user edited it by hand, what Lines says beside it
+    (`note`: Game code for text the game reads as code, and Saved, not in
+    the game yet for an edit its assistant writes in, unit_edits `notes`),
+    and for a line that is not translated the sentence saying why
+    (`reason`, translation/left_reason, or that the game's new text dropped
+    their edit)."""
 
     id: str
     file: str
@@ -562,6 +575,7 @@ class LinesRow(TypedDict):
     translation: str | None
     translated: bool
     edited: bool
+    note: str
     reason: str | None
 
 
@@ -589,15 +603,21 @@ class LineEditor(TypedDict):
     # Why the line can't be edited, empty for one that can.
     locked: str
     edited: bool
+    # Why only the words of text the game reads as code change, empty for
+    # plain text (unit_edits `view`).
+    care: str
     parts: list[LinePart]
 
 
 class LineSave(TypedDict):
     """A save of a line: the operation that writes it, None where nothing
-    changed or it was refused, with why (`problem`), the codes the text
-    lacks (`missing`) and the text they are missing from (`part`)."""
+    changed, it was saved at once, with what its row says beside it if
+    anything (`saved`, unit_edits `start`), or it was refused, with why
+    (`problem`), the codes the text lacks (`missing`) and the text they
+    are missing from (`part`)."""
 
     operation: str | None
+    saved: str
     problem: str
     missing: list[str]
     part: str | None

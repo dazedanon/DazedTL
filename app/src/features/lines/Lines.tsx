@@ -13,13 +13,18 @@ import type {
   LinesFile,
   LinesFiles,
   LinesRows,
+  LinesWaiting,
   Project,
 } from "../../api/contracts";
 import { useApplication } from "../../app/ApplicationProvider";
 import { useLanguages } from "../../app/LanguagesProvider";
+import { flushDrafts } from "../../state/leaveGuards";
+import { useAction } from "../../state/useAction";
 import { useOnChange } from "../../state/useOnChange";
 import { useRead } from "../../state/useRead";
 import { useShownKey } from "../../state/useShownKey";
+import { ActionRow } from "../../ui/ActionList";
+import { ActionControl } from "../../ui/ActionControl";
 import { Button } from "../../ui/Button";
 import { displayLabels, displayMarks } from "../../ui/displayStatus";
 import { unavailableReason } from "../../ui/displayText";
@@ -35,18 +40,23 @@ import {
 import { SegmentedControl } from "../../ui/SegmentedControl";
 import { StatusIcon } from "../../ui/StatusIcon";
 import { StatusMark } from "../../ui/StatusMark";
+import { StatusPanel } from "../../ui/StatusPanel";
 import { VirtualList } from "../../ui/VirtualList";
+import { operating } from "../translation/launchLooks";
 import { EditableText } from "./LineEditor";
 import {
   closeSaved,
   entryChanges,
+  savesDone,
   settleSaves,
   watchEntries,
 } from "./lineEdit";
 import {
   fileItems,
+  fileList,
   foundFiles,
   lineItems,
+  lineNote,
   linesInputs,
   shownFile,
   type FileItem,
@@ -90,11 +100,13 @@ export default function Lines({
     snapshot?.guided?.projectId === project.id ? snapshot.guided : null;
   const missing = project.available === false;
   const shown = visible && !missing;
-  // Showing again reads again, which covers work done on other pages.
+  // Showing again reads again, which covers work done on other pages, and
+  // so does a save that needed no operation of the game's.
   const [visits, setVisits] = useState(0);
   useOnChange(shown, (now) => {
     if (now) setVisits((count) => count + 1);
   });
+  const saves = useSyncExternalStore(watchEntries, savesDone);
 
   // A large game's files are counted over several reads, each asked for by
   // the one before it while the page shows, so no read holds the backend.
@@ -105,6 +117,7 @@ export default function Lines({
       JSON.stringify([
         project.id,
         visits,
+        saves,
         counting,
         linesInputs(snapshot, project.id),
       ]),
@@ -142,6 +155,7 @@ export default function Lines({
   const reading = JSON.stringify([
     project.id,
     visits,
+    saves,
     request,
     linesInputs(snapshot, project.id, target),
   ]);
@@ -226,6 +240,19 @@ export default function Lines({
         title="Lines"
         description="Every line of this game’s text and its translation."
       />
+      {!missing && !!listing?.waiting?.lines && (
+        <PageMessages>
+          <WaitingEdits
+            projectId={project.id}
+            waiting={listing.waiting}
+            busy={operating(
+              snapshot?.translation?.projectId === project.id
+                ? snapshot.translation.jobs
+                : [],
+            )}
+          />
+        </PageMessages>
+      )}
       {missing ? (
         // As the other pages say it; Find game folder is on the Project page.
         <PageMessages>
@@ -480,6 +507,56 @@ export default function Lines({
   );
 }
 
+/**
+ * An Assistant-led game's lines saved by hand that the game doesn't hold
+ * yet, which its assistant writes in once its prompt is pasted again.
+ */
+function WaitingEdits({
+  projectId,
+  waiting,
+  busy,
+}: {
+  projectId: string;
+  waiting: LinesWaiting;
+  /** Whether an operation changing the game holds the prompt. */
+  busy: boolean;
+}) {
+  const action = useAction();
+  const one = waiting.lines === 1;
+  const count = `${waiting.lines.toLocaleString()} ${one ? "line" : "lines"}`;
+  return (
+    <StatusPanel
+      className="assistant-task lines-waiting"
+      title="Edits for your assistant"
+      state="waiting"
+      progress={count}
+      description={`Saved, not in the game yet: DazedTL can’t write ${one ? "this line" : "these lines"} into the game’s files itself. Copy the prompt to resume, and your assistant writes ${one ? "it" : "them"} in.`}
+    >
+      <ActionRow
+        title={`${count}, in ${fileList(waiting.files)}`}
+        description={`Your assistant writes ${one ? "it" : "them"} with its other work, then checks the game.`}
+      >
+        <ActionControl
+          variant="primary"
+          label="Copy prompt to resume"
+          disabled={busy || action.busy}
+          pending={action.busy}
+          pendingText="Copying…"
+          error={action.error}
+          notice={action.notice}
+          onClick={() =>
+            void action.run(async () => {
+              await flushDrafts();
+              const result = await api.translation.prepare(projectId);
+              await window.dazedtl.copyText(result.handoff);
+            }, "Prompt copied. Paste it into your coding assistant to resume.")
+          }
+        />
+      </ActionRow>
+    </StatusPanel>
+  );
+}
+
 function FileRow({
   file,
   shown,
@@ -580,7 +657,7 @@ function LineCells({
       ) : (
         <span className="lines-text">
           {row.translation}
-          {row.edited && <span className="lines-note">Edited by you</span>}
+          {lineNote(row) && <span className="lines-note">{lineNote(row)}</span>}
         </span>
       )}
     </>

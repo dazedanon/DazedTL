@@ -4544,7 +4544,28 @@ def parse(codeList, i, headerString, jaString):
                 engine.rebase_rpgmaker(
                     game, fixture / "ace_json/Map001.json", staged, exports, "original"
                 )
-            self.assertEqual(played(), ["Fine day."])
+                self.assertEqual(played(), ["Fine day."])
+                # A hand edit holds over what the staged text gives
+                # (unit_edits `kept`).
+                edit = {
+                    "source": "いい天気ですね。",
+                    "text": "Nice day, hm?",
+                    "location": {
+                        "file": "ace_json/Map001.json",
+                        "pointers": ["/events/0/pages/0/list/1/parameters/0"],
+                    },
+                }
+                kept = engine.rebase_rpgmaker(
+                    game,
+                    fixture / "ace_json/Map001.json",
+                    staged,
+                    exports,
+                    "original",
+                    edits={"ace_json/Map001.json": [edit]},
+                )
+            self.assertEqual(
+                (played(), kept["hand_edits_kept"]), (["Nice day, hm?"], 1)
+            )
 
     def test_every_action_handler_is_a_worker_function(self):
         # A misspelt handler would fail only once a user runs the action.

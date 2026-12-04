@@ -32,7 +32,7 @@ Wherever it runs, open the game folder in it and give it access to the DazedTL f
   Paste it in and keep DazedTL open: the results show up by themselves.
   Copying a task never costs anything.
 - **Costs.** Anything that uses your API key shows an estimate first, and nothing is charged until you approve it.
-- **Undo.** Every change DazedTL makes to the game is a [checkpoint](#checkpoints-and-undo) you can undo, so there is nothing to save by hand.
+- **Undo.** Every change DazedTL makes to the game is a [checkpoint](#checkpoints-and-undo) you can undo, so nothing needs saving by hand.
 
 Tasks use the same words everywhere:
 
@@ -62,13 +62,12 @@ Pick Manual if you have your own tools that extract a game's text and write it b
 
 ## Good habits
 
-DazedTL already does the safekeeping inside the game folder:
+DazedTL already does the safekeeping inside the game folder, besides [checkpoints](#checkpoints-and-undo):
 
-- Every change it makes is a [checkpoint](#checkpoints-and-undo) you can undo, so nothing needs saving by hand.
 - Before it first changes the game, it records the original files in the game folder's Git repository.
 - A new version of the game merges into your checkpoints through [Game updates](#game-updates).
 
-That record lives only in this game folder on this computer, so two things are still yours to do:
+That record lives only in this game folder on this computer, so two things are yours to do:
 
 - **Keep the developer's original download**, such as the ZIP, somewhere other than the game folder.
 - **Push to a private remote repository** after each work session, so your checkpoints have a copy off this computer; see [Make a remote repository](#make-a-remote-repository).
@@ -208,8 +207,9 @@ In Guided steps the translations go into your working copies, so apply them in T
 
 **Lines** in the sidebar shows every line beside its translation, file by file.
 **Search lines…** searches the open file or **All files**, and **Not translated** lists the lines left, each saying why.
-In Guided steps, click a translation to edit it; **Save** writes the game, and runs and Text QA keep your edit until the game's text changes or you **Remove my edit**.
-**Edited by you** lists them.
+Click a translation to edit it; runs and Text QA keep your edit until the game's text changes or you **Remove my edit**; **Edited by you** lists them.
+**Save** writes the game; Manual saves it for your export.
+An Assistant-led line its assistant hasn't located waits for **Copy prompt to resume** above the list.
 
 ## Compare models
 

@@ -66,7 +66,13 @@ FIELDS = {
     "tokens",
     "max_lines",
     "max_characters",
+    "location",
+    "care",
+    "care_reason",
 }
+# The fields of text a game reads as code, such as a plugin command's
+# argument or a script's string, whose care is code whatever a unit says.
+CODE_FIELDS = {"events.plugin_with_context", "events.code122_brief"}
 # A unit is one message as the player sees it: the lines an engine stores
 # apart, such as RPG Maker's consecutive 401 commands, joined by newlines.
 EXAMPLE = {
@@ -81,6 +87,13 @@ EXAMPLE = {
             "speaker": "リリ",
             "tokens": ["\\C[2]", "\\C[0]"],
             "max_lines": 4,
+            "location": {
+                "file": "data/Map001.json",
+                "pointers": [
+                    "/events/3/pages/0/list/12/parameters/0",
+                    "/events/3/pages/0/list/13/parameters/0",
+                ],
+            },
         },
         {
             "id": "Items/1/name",
@@ -94,6 +107,57 @@ EXAMPLE = {
         },
     ],
 }
+
+
+def _location(value):
+    """Whether *value* is a unit's location: the game-relative path of a
+    JSON file, inside the game, and one JSON pointer or more, each once."""
+    if not isinstance(value, dict) or set(value) != {"file", "pointers"}:
+        return False
+    file, pointers = value["file"], value["pointers"]
+    if (
+        not isinstance(file, str)
+        or not file.endswith(".json")
+        or len(file) > 260
+        or file.startswith(("/", "\\"))
+        or "\\" in file
+        or ":" in file
+        or any(part in {"", ".", ".."} for part in file.split("/"))
+        or any(char in file for char in "\r\n\0")
+    ):
+        return False
+    return (
+        isinstance(pointers, list)
+        and 0 < len(pointers) <= 64
+        and len(set(map(str, pointers))) == len(pointers)
+        and all(
+            isinstance(pointer, str)
+            and pointer.startswith("/")
+            and len(pointer) <= 400
+            and not any(char in pointer for char in "\r\n\0")
+            for pointer in pointers
+        )
+    )
+
+
+def places(value):
+    """Where each unit of a units file *value* that units_input accepted
+    sits in the game and how carefully its text is edited, by unit ID: its
+    `location` or None, and the `care` reason of text the game reads as
+    code, the extractor's own or None, "" for plain text. Organize leaves
+    these out of what it compiles, so they never change a request; the Lines
+    page's editor reads them (unit_edits)."""
+    return {
+        unit["id"]: {
+            "location": unit.get("location"),
+            "care": (
+                unit.get("care_reason")
+                if unit.get("care") == "code" or unit.get("field") in CODE_FIELDS
+                else ""
+            ),
+        }
+        for unit in value["units"]
+    }
 
 
 def holders(requests):
@@ -221,6 +285,31 @@ def units_input(value):
         for bound in ("max_lines", "max_characters"):
             if bound in unit and (type(unit[bound]) is not int or unit[bound] < 1):
                 problem("Layout bounds must be positive whole numbers", identity)
+        if "location" in unit and not _location(unit["location"]):
+            problem(
+                "A location is an object with file, the game-relative path of "
+                "the JSON file the text is in, and pointers, the JSON pointer of "
+                "each of its lines in order",
+                identity,
+            )
+        care = unit.get("care", "code" if field in CODE_FIELDS else "plain")
+        if care not in {"plain", "code"} or (care == "plain" and field in CODE_FIELDS):
+            problem(
+                "Care is plain or code, and code for plugin command and script text",
+                identity,
+            )
+        reason = unit.get("care_reason")
+        if reason is not None and (
+            care != "code"
+            or not isinstance(reason, str)
+            or not reason.strip()
+            or len(reason) > 300
+            or any(char in reason for char in "\r\n\0")
+        ):
+            problem(
+                "A care_reason is one line of at most 300 characters, with care code",
+                identity,
+            )
         result.append(
             {
                 "id": identity,

@@ -99,7 +99,7 @@ class Application:
             self.backend, self.projects, self.settings, self.translation
         )
         self.manual = Manual(self.translation)
-        self.exchange = Exchange(self.translation, self.guided.translation_lines)
+        self.exchange = Exchange(self.translation, self.guided)
         self.images = ImageService(
             self.projects, self.translation, self.settings, self.backend
         )

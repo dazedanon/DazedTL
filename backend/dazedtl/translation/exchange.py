@@ -32,6 +32,7 @@ from . import (
     left_reason,
     organize,
     translation_file,
+    unit_edits,
     unit_reasons,
     unit_results,
 )
@@ -63,10 +64,23 @@ class UnitLines:
     extractor wrote. The Lines page reads them a group at a time, and the
     set is kept between its reads (Exchange) so each group's translations
     are read once (unit_results.GroupTranslations): `read` takes the
-    receipts saved now, which `listing` and `rows` then answer from."""
+    receipts saved now, which `listing` and `rows` then answer from. The
+    set's *method*, "len" or "manual", names the record of its hand edits
+    (unit_edits), and *places* where each unit sits in the game and how
+    carefully its text is edited (organize `places`)."""
 
     def __init__(
-        self, store, project_id, root, units, pair, quotes, at_work=lambda: ()
+        self,
+        store,
+        project_id,
+        root,
+        units,
+        pair,
+        quotes,
+        at_work=lambda: (),
+        *,
+        method,
+        places=None,
     ):
         self.store, self.project_id, self.root = store, project_id, Path(root)
         # The IDs of the project's runs at work now (jobs.Jobs.at_work).
@@ -75,6 +89,7 @@ class UnitLines:
         self.units = units
         self.by_id = {unit["id"]: unit for unit in units}
         self.pair, self.quotes = pair, quotes
+        self.method, self.places = method, places or {}
         self.groups = unit_results.GroupTranslations(
             store, project_id, self.root, units, pair["source"], pair["target"], quotes
         )
@@ -138,27 +153,48 @@ class UnitLines:
         return listed
 
     def rows(self, name):
-        """The lines of the group *name*, in play order."""
+        """The lines of the group *name*, in play order, each with what
+        Lines says of its hand edit (unit_edits `notes`)."""
         if name not in self.groups.groups:
             raise ValueError("Lines doesn't list this file.")
         found = self.groups.of(name)
-        return [
-            {
-                "id": unit["id"],
-                "file": name,
-                "scene": _scene(unit["scene"], name),
-                "label": unit["speaker"] or "",
-                "source": unit["source"],
-                "translation": found.get(unit["id"]),
-                "translated": unit["id"] in found,
-            }
-            for unit in self.groups.groups[name]
-        ]
+        units = self.groups.groups[name]
+        notes = unit_edits.notes(self, units)
+        rows = []
+        for unit in units:
+            said = notes[unit["id"]]
+            translated = unit["id"] in found
+            rows.append(
+                {
+                    "id": unit["id"],
+                    "file": name,
+                    "scene": _scene(unit["scene"], name),
+                    "label": unit["speaker"] or "",
+                    "source": unit["source"],
+                    "translation": found.get(unit["id"]),
+                    "translated": translated,
+                    "edited": said["edited"],
+                    "note": said["note"],
+                    # A dropped edit is said while its line waits for a
+                    # translation.
+                    **(
+                        {"dropped": said["dropped"]}
+                        if "dropped" in said and not translated
+                        else {}
+                    ),
+                }
+            )
+        return rows
 
     def edited(self):
-        """The files holding lines edited by hand: none, since these
-        methods' lines can't be edited on the Lines page yet."""
-        return frozenset()
+        """The groups holding lines with a hand edit in force."""
+        held, _dropped = unit_edits.marks(self)
+        return frozenset(self.by_id[identity]["group"] for identity in held)
+
+    def at_provider(self, identity):
+        """Whether a request holding the unit *identity* is at the provider
+        (unit_reasons.UnitRuns `at_provider`)."""
+        return self._runs.at_provider(identity, self.by_id[identity]["source"])
 
     def reasons(self, name):
         """Why each of rows(name) is not translated (left_reason), None for
@@ -196,11 +232,13 @@ class UnitLines:
             self.pair["target"],
             name,
         )
+        # The import is the user's newer word on a line edited by hand.
+        unit_edits.replaced(self.root, self.method, translations)
 
 
 def units_file(root, relative):
     """The validated units of the units file at *relative* in the game."""
-    return organize.units_input(read_json(project_path(root, relative)))
+    return unit_edits.units_of(root, relative)[0]
 
 
 # What each run organize compiled reads its lines from and writes them as,
@@ -303,28 +341,34 @@ def glossary_counts(root, entries):
     return added, counts
 
 
-# What a line says whose source the game changed under the user's edit.
+# What a line says whose source the game changed under the user's edit, in
+# Guided and in the methods that name lines by unit.
 _DROPPED = (
     "The game's text changed, so your edit \u201c{}\u201d was dropped. "
     "Translate sends this line."
+)
+_UNIT_DROPPED = (
+    "This line's Japanese changed, so your edit \u201c{}\u201d was dropped. "
+    "The next estimate sends this line."
 )
 
 
 class Exchange:
     """Translation files for the projects the Translation service and
-    Guided hold. *guided_lines* gives a Guided project's line set."""
+    *guided* hold (translation/guided), and the Lines page's reads and
+    edits of their lines."""
 
-    def __init__(self, translation, guided_lines):
+    def __init__(self, translation, guided):
         self.translation = translation
-        self.guided_lines = guided_lines
+        self.guided = guided
         # The unit line set last read and what it was read from, so the
         # Lines page's reads of one game parse its units file once.
         self._units: tuple[Any, UnitLines] | None = None
 
-    def _unit_lines(self, project_id, root, relative, pair, quotes):
+    def _unit_lines(self, project_id, root, relative, pair, quotes, method):
         """The line set of the units file at *relative* in the game, kept
-        while that file, the language pair and *quotes* stay as they were,
-        reading the receipts saved now."""
+        while that file, the language pair, *quotes* and the *method* stay
+        as they were, reading the receipts saved now."""
         path = project_path(root, relative)
         key = (
             project_id,
@@ -333,16 +377,20 @@ class Exchange:
             pair["source"],
             pair["target"],
             quotes,
+            method,
         )
         if self._units is None or self._units[0] != key:
+            units, places = unit_edits.units_of(root, relative)
             lines = UnitLines(
                 self.translation.jobs.store,
                 project_id,
                 root,
-                units_file(root, relative),
+                units,
                 pair,
                 quotes,
                 lambda: self.translation.jobs.at_work(project_id),
+                method=method,
+                places=places,
             )
             self._units = (key, lines)
         lines = self._units[1]
@@ -365,7 +413,9 @@ class Exchange:
                 record,
                 root,
                 pair,
-                self.guided_lines(project_id, pair, settings.convert_quotes()),
+                self.guided.translation_lines(
+                    project_id, pair, settings.convert_quotes()
+                ),
             )
         quotes = settings.convert_quotes()
         if method == "manual":
@@ -375,13 +425,17 @@ class Exchange:
                 record,
                 root,
                 pair,
-                self._unit_lines(project_id, root, MANUAL_UNITS, pair, quotes),
+                self._unit_lines(
+                    project_id, root, MANUAL_UNITS, pair, quotes, "manual"
+                ),
             )
         found = assistant_run(self.translation.jobs.store, project_id)
         try:
             if found is None:
                 raise ValueError
-            lines = self._unit_lines(project_id, root, found[1]["units"], pair, quotes)
+            lines = self._unit_lines(
+                project_id, root, found[1]["units"], pair, quotes, "len"
+            )
         except OSError, ValueError, KeyError, IndexError, TypeError:
             return record, root, pair, "organize"
         return record, root, pair, lines
@@ -403,38 +457,57 @@ class Exchange:
         the Translate task's count in the project's state counts it. A
         large game's unit files are counted over several calls
         (UnitLines.listing), each giving the counts read so far and whether
-        `more` are left for the next."""
+        `more` are left for the next. An Assistant-led game's lines saved
+        by hand that its assistant writes in are `waiting`."""
         lines = self._found(project_id)[-1]
         if isinstance(lines, str):
             return {"lacks": lines, "files": [], "more": False}
         files = lines.listing()
-        more = isinstance(lines, UnitLines) and any(
-            listed["translated"] is None for listed in files
-        )
+        units = isinstance(lines, UnitLines)
+        more = units and any(listed["translated"] is None for listed in files)
+        late = unit_edits.waiting(lines) if units else {}
         return {
             "lacks": None,
             "files": files,
             "more": more,
-            "editable": not isinstance(lines, UnitLines),
+            "editable": True,
+            "waiting": {
+                "lines": len(late),
+                "files": [
+                    name
+                    for name in lines.names()
+                    if any(lines.by_id[key]["group"] == name for key in late)
+                ],
+            }
+            if units and lines.method == "len"
+            else None,
         }
-
-    def _editable(self, project_id):
-        """The line set of a project whose lines the Lines page edits."""
-        lines = self._lines(project_id)[-1]
-        if isinstance(lines, UnitLines):
-            raise ValueError("Lines can be edited in Guided projects for now.")
-        return lines
 
     def line(self, project_id, file, line):
         """The editor of the line *line*, a row of rows(), of the file
-        *file* (hand_edits `view`)."""
-        return hand_edits.view(self._editable(project_id), file, line)
+        *file* (hand_edits `view`, unit_edits `view`)."""
+        lines = self._lines(project_id)[-1]
+        if isinstance(lines, UnitLines):
+            return unit_edits.view(lines, file, line)
+        return hand_edits.view(lines, file, line)
 
     def edit(self, project_id, file, line, parts, remove=False):
         """Starts saving the texts an editor changed, *parts*, as the line
         *line*, or with *remove* taking the line's edit back (hand_edits
-        `start`): the operation that saves it, or why it is refused."""
-        lines = self._editable(project_id)
+        `start`, unit_edits `start`): the operation that saves it, what its
+        row says once saved at once, or why it is refused."""
+        lines = self._lines(project_id)[-1]
+        if isinstance(lines, UnitLines):
+            return unit_edits.start(
+                self.translation,
+                self.guided,
+                lines,
+                project_id,
+                file,
+                line,
+                parts,
+                remove,
+            )
         return hand_edits.start(
             lines.guided, lines, project_id, file, line, parts, remove
         )
@@ -490,10 +563,12 @@ class Exchange:
                 reason = (reasons or [])[index]
                 row = {key: value for key, value in listed[index].items()}
                 dropped = row.pop("dropped", None)
+                said = _UNIT_DROPPED if isinstance(lines, UnitLines) else _DROPPED
                 yield {
                     **row,
                     "edited": row.get("edited", False),
-                    "reason": _DROPPED.format(" ".join(dropped.split()))
+                    "note": row.get("note", ""),
+                    "reason": said.format(" ".join(dropped.split()))
                     if dropped
                     else reason and left_reason.sentence(reason),
                 }

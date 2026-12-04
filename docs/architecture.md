@@ -28,7 +28,7 @@ Behavior one module owns is described in its docstring and pinned by its tests; 
 - Every change to a game's files goes through the [game-write gateway](../backend/dazedtl/compatibility/game_write.py), whose docstring holds the rules, and each change is a [checkpoint](#checkpoints).
 - Files and processes go through the [platform layer](../backend/dazedtl/system.py); see [Windows](#windows).
 - Starting a game on the user's desktop, reading its window and closing it again is [game_launch](../backend/dazedtl/game_launch/__init__.py)'s alone, whose docstrings say what it promises and how each desktop keeps it.
-  On KDE Plasma's Wayland session a look tries a [hidden display](../backend/dazedtl/game_launch/_hidden.py) of its own first, drawn on the real desktop's graphics card, size and scale and ended by a keeper whatever ends the look, and on Windows 10 and later a [hidden desktop](../backend/dazedtl/game_launch/_windows.py) whose job object ends the game with the look, then the real screen while it is on and unlocked, and records what each way returned, with what each start itself showed, picture or not; the [launch check](../backend/dazedtl/translation/launch_check.py) keeps what it saw as one record, the [launch gate](../backend/dazedtl/translation/launch_gate.py) runs it at three points of a project's work, the project helper's `launch-check` runs it, and tests and scenarios start a [stand-in game](../scripts/testkit/standin_game.py) instead of a real one.
+  On KDE Plasma's Wayland session a look tries a [hidden display](../backend/dazedtl/game_launch/_hidden.py) of its own first, drawn on the real desktop's graphics card, size and scale and ended by a keeper whatever ends the look, and on Windows 10 and later a [hidden desktop](../backend/dazedtl/game_launch/_windows.py) whose job object ends the game with the look, then the real screen while it is on and unlocked, and records what each way returned; the [launch check](../backend/dazedtl/translation/launch_check.py) keeps what it saw as one record, the [launch gate](../backend/dazedtl/translation/launch_gate.py) runs it at three points of a project's work, and tests and scenarios start a [stand-in game](../scripts/testkit/standin_game.py) instead of a real one.
 
 ## Engine and resources
 
@@ -102,7 +102,7 @@ Among them:
 - Explicit stops, provider cancellations, changed scope and uncertain submissions stop automatic continuation; newer overlapping runs stop it and Resume.
 - A request reads as never sent only with evidence from the [submission journal](../backend/dazedtl/compatibility/batch_continuation.py) or the [transport observer](../backend/dazedtl/compatibility/transmission.py), and a Live request reads failed rather than uncertain only when no try of it can have been billed.
 - Results are consumed automatically only with a durable fetched marker and receipts for every prepared request.
-- Results download only once every Batch of a run has ended, so its files fill in together; [`batch_waiting_message`](../backend/dazedtl/compatibility/process_view.py) is the one waiting line, and it says so with the requests done and failed out of those sent.
+- Results download only once every Batch of a run has ended, so its files fill in together; [`batch_waiting_message`](../backend/dazedtl/compatibility/process_view.py) is the one waiting line.
 - The [OpenAI Batch window](../backend/dazedtl/compatibility/batch_window.py) gives each job at most a quarter of the token allowance, and both methods' jobs on one connection share it.
 - Provider reads and downloads run outside the API lock.
 
@@ -138,6 +138,7 @@ Assistant-led and Manual count units by group from accepted results, a few group
 A line left says why by one rule ([left_reason](../backend/dazedtl/translation/left_reason.py)): Guided from its file's last run ([line_record](../backend/dazedtl/compatibility/line_record.py)), others from their jobs ([unit_reasons](../backend/dazedtl/translation/unit_reasons.py)).
 
 Lines saves a Guided line's edit through [hand_edits](../backend/dazedtl/translation/hand_edits.py): every writer of translated text keeps it (`hold`), and no reader counts its line left (`keeping` in source_text).
+Assistant-led and Manual save theirs through [unit_edits](../backend/dazedtl/translation/unit_edits.py), one record per method: a located unit is written into the game as one checkpoint, others wait as receipts that results give and the injection writes, and no run sends an edited unit.
 
 ### Apply and release
 
@@ -228,7 +229,7 @@ Resync archives a file's working copy, staged outputs and cache, and advances it
 
 #### Compare models
 
-- [Compare](../backend/dazedtl/translation/compare.py) translates the same lines with one to four models, each with its own thinking effort, test glossary and instruction, built as the game's method builds them: Guided as an engine run of the recorded original of one file, cut after a page or entry ([compare](../backend/dazedtl/compatibility/compare.py)); Assistant-led and Manual as their API run of a group's units, compiled against a copy of the game's guidance and sent by the run's Live runner from a store of its own ([compare_units](../backend/dazedtl/compatibility/compare_units.py)).
+- [Compare](../backend/dazedtl/translation/compare.py) translates the same lines with one to four models, built as the game's method builds them: Guided as an engine run of the recorded original of one file, cut after a page or entry ([compare](../backend/dazedtl/compatibility/compare.py)); Assistant-led and Manual as their API run of a group's units, compiled against a copy of the game's guidance and sent by the run's Live runner from a store of its own ([compare_units](../backend/dazedtl/compatibility/compare_units.py)).
 - A model is any saved connection's, frozen through `Choice` in [execution](../backend/dazedtl/settings/execution.py).
 - An estimate operation prices the requests; the click on its price starts one translate operation, refused once used or when its inputs changed, and no reply reaches the game, its results, cache or runs.
 - A model that a finished translation already ran with the same lines, inputs and settings is reused (`_reuse`): its estimate is free and its translation copies that result, so changing one column pays only for that one.

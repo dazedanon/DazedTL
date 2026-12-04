@@ -12,7 +12,7 @@ large game's costs far more than its record.
 
 from __future__ import annotations
 
-from .jobs import FAILED_VALIDATION, REVIEWED, never_sent
+from .jobs import FAILED_VALIDATION, IN_FLIGHT, REVIEWED, never_sent
 from .left_reason import (
     DECLINED,
     FAILED,
@@ -137,6 +137,30 @@ class UnitRuns:
             _KEPT.clear()
             kept = _KEPT[self.project_id] = (key, told)
         return kept[1]
+
+    def at_provider(self, identity, source):
+        """Whether a request of any run holds the unit *identity* with its
+        *source* while the provider may still answer it (jobs IN_FLIGHT: a
+        Batch interrupted before collection included) or a run at work is
+        about to send it: a hand edit of the unit waits for it to end
+        (unit_edits), so no request holding an edited unit is sent after
+        the edit. A stopped run's requests not sent yet don't count."""
+        at_work = set(self.at_work())
+        for job in self.store.list(self.project_id):
+            if job["kind"] != "translation":
+                continue
+            working = job["id"] in at_work or job["status"] in {"running", "waiting"}
+            owed = [
+                request
+                for request, row in job["states"].items()
+                if row["state"] in IN_FLIGHT or (working and row["state"] == "pending")
+            ]
+            if not owed:
+                continue
+            held = self.store.lines(job) or {}
+            if any((identity, source) in held.get(request, ()) for request in owed):
+                return True
+        return False
 
     def left(self, units):
         """The Reason of each of *units* (by ID) that a run of the project

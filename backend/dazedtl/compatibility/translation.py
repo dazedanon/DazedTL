@@ -1136,11 +1136,14 @@ class TranslationEngine:
         game.wrote(*((data / name).as_posix() for name in result["files"]))
         return result
 
-    def write_rpgmaker(self, root, source, translated, output, corrections=None):
+    def write_rpgmaker(
+        self, root, source, translated, output, corrections=None, edits=None
+    ):
         """Writes staged game JSON with its sources kept, its messages'
         full stops and spacing as Guided writes them, fitted to the game's
         Line widths, keeping the Text QA *corrections* the game holds
-        (`_file_corrections`)."""
+        (`_file_corrections`) and the user's hand *edits* of the file, by
+        game-relative path (dazedtl.translation.unit_edits `kept`)."""
         from util.len_originals import write_rpgmaker_json
 
         from dazedtl.translation.files import read_json
@@ -1157,6 +1160,7 @@ class TranslationEngine:
                 Path(output),
                 self.line_layout(root),
                 _file_corrections(root, output, corrections),
+                (edits or {}).get(relative.as_posix(), ()),
             )
             game.wrote(relative.as_posix())
         return {**result, "path": str(result["path"])}
@@ -1169,7 +1173,9 @@ class TranslationEngine:
         output,
         expected_original_commit,
         corrections=None,
+        edits=None,
     ):
+        from util.hand_edits import hold
         from util.len_originals import fit_written, preserve_texts
         from util.qa.apply import carry
         from util.rpgmaker_blocks import NOTES
@@ -1215,9 +1221,14 @@ class TranslationEngine:
             )
 
         layout = self.line_layout(root)
+        # The user's hand edits hold whatever the staged text gives, as
+        # write_rpgmaker keeps them.
+        mine = list((edits or {}).get(relative, ()))
+        staged = without_metadata(read_json(translated))
+        edited = hold(staged, mine, output.name, layout)
         result = preserve_texts(
             read_json(source),
-            without_metadata(read_json(translated)),
+            staged,
             filename=output.name,
             language=layout.target,
         )
@@ -1228,6 +1239,7 @@ class TranslationEngine:
             if held and output.exists()
             else 0
         )
+        hold(result, mine, output.name, layout)
         with write_game(root, paths=[relative]) as game:
             if _run_git(root, "rev-parse", "original").stdout.strip() != commit:
                 raise ValueError("The original branch changed during source rebasing.")
@@ -1239,6 +1251,7 @@ class TranslationEngine:
             "original_blob": original_blob,
             **fit,
             **({"text_qa_kept": kept} if kept else {}),
+            **({"hand_edits_kept": edited} if edited else {}),
         }
 
     def runtime_paths(self, manifest):

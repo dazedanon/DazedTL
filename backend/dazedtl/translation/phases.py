@@ -205,6 +205,21 @@ def preparing(workspace, project_id):
         return bool((record["phases"].get("extraction") or {}).get("holder"))
 
 
+def done_at(workspace, project_id, phase):
+    """When *phase*'s last end report said done, a time workers.now() gave,
+    or "" when its last report says otherwise or there is none: work saved
+    before then that the phase carries into the game, such as a hand edit
+    the assistant writes in (unit_edits), is in it. Read without waiting
+    for the record's lock, for the Lines page."""
+    try:
+        found: Any = read_json(_path(workspace, project_id))
+        ends = found["phases"][phase].get("ends") or []
+        last = ends[-1] if ends else {}
+        return str(last.get("at") or "") if last.get("state") == "done" else ""
+    except OSError, ValueError, KeyError, TypeError, AttributeError:
+        return ""
+
+
 def update(workspace, project_id):
     """The official update whose task the prompt last built was, or None."""
     with _held(workspace, project_id) as record:

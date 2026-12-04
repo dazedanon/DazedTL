@@ -6,7 +6,8 @@ import writes one (guided_lines `write_units`), then publishes that file to
 the game as one checkpoint, as Apply does (compatibility/text), in a tool
 operation of its own (`start`, `save`). The text is written as it was
 typed: its line breaks stay, and only a row too wide for its window is
-wrapped, with what follows it (`lay`), so no command is added or dropped.
+wrapped, with what follows it (util/hand_edits `lay`), so no command is
+added or dropped.
 
 The edit is recorded in the game (util/hand_edits) by its line's ID, with
 the source it was written for, its text, the window it was laid out for
@@ -161,42 +162,6 @@ def _breaks(unit, box):
     )
 
 
-def lay(text, box, source):
-    """A hand edit's *text* as it is written for the window *box* its line
-    shows in, None for text DazedTL lays out in no window: its line breaks
-    as they were typed, and from the first row too wide for the window on,
-    wrapped as the fitter wraps text there (util/rpgmaker_rewrap), without
-    another word. The one place an edit's line breaks are decided."""
-    from util import rpgmaker_rewrap as rewrap
-
-    if box is None:
-        return text
-    if box.kind in ("note", "variable"):
-        return rewrap.fit_value(text, box, source=source)
-    rows = text.split("\n")
-    over = next(
-        (index for index, row in enumerate(rows) if rewrap.over_width(row, box.width)),
-        None,
-    )
-    if over is None:
-        return text
-    if box.kind == "scroll":
-        wrapped = [
-            rewrap.wrap_lines(row, box.width, target=box.target) for row in rows[over:]
-        ]
-    elif box.kind == "lines":
-        wrapped = [
-            rewrap.wrap_lines("\n".join(rows[over:]), box.width, target=box.target)
-        ]
-    else:
-        wrapped = [
-            rewrap.wrap_message(
-                "\n".join(rows[over:]), box.width, target=box.target, original=source
-            )
-        ]
-    return "\n".join([*rows[:over], *wrapped])
-
-
 def _codes(text):
     from util.runtime_text import split_protected_codes
 
@@ -204,10 +169,25 @@ def _codes(text):
 
 
 def _refusal(root, unit, text, box):
-    """Why *text* can't be saved as *unit*'s, as its sentence and the codes
-    it lacks, or None: the check a translation file import passes
-    (unit_results `import_problems`), read with the edit itself, so the
-    source text it keeps is no problem."""
+    """Why *text* can't be saved as *unit*'s (`refusal`)."""
+    return refusal(
+        root,
+        unit["id"],
+        unit["source"],
+        text,
+        breaks=_breaks(unit, box),
+        choice=unit["choice"] is not None,
+    )
+
+
+def refusal(root, identity, source, text, *, breaks, choice=False, constraints=None):
+    """Why *text* can't be saved as the line *identity* whose source is
+    *source*, as its sentence and the codes it lacks, or None: the check a
+    translation file import passes (unit_results `import_problems`), with
+    the line's *constraints*, read with the edit itself, so the source text
+    it keeps is no problem. A text that may not hold line breaks
+    (*breaks*) holds none, and a *choice* keeps the conditions its plugin
+    reads. Every method's hand edit is checked here (unit_edits too)."""
     from util import rpgmaker_blocks as blocks
     from util.languages import active_source, active_target
     from util.source_text import keeping
@@ -216,7 +196,7 @@ def _refusal(root, unit, text, box):
 
     if not text.strip():
         return "A line can't be saved empty.", []
-    if "\n" in text and not _breaks(unit, box):
+    if "\n" in text and not breaks:
         return (
             (
                 "Not saved. This text is on one row in the game, so it can't "
@@ -224,9 +204,7 @@ def _refusal(root, unit, text, box):
             ),
             [],
         )
-    if unit["choice"] is not None and sorted(blocks.conditions(text)) != sorted(
-        blocks.conditions(unit["source"])
-    ):
+    if choice and sorted(blocks.conditions(text)) != sorted(blocks.conditions(source)):
         return (
             (
                 "Not saved. A choice plugin reads if(...) or en(...) in a "
@@ -235,11 +213,10 @@ def _refusal(root, unit, text, box):
             ),
             [],
         )
-    identity, source = unit["id"], unit["source"]
     with keeping([*_record().pairs(root), (source, text)]):
         found = import_problems(
             root,
-            {identity: {"source": source, "constraints": {}}},
+            {identity: {"source": source, "constraints": constraints or {}}},
             {identity: text},
             active_source(),
             active_target(),
@@ -283,6 +260,8 @@ def view(lines, name, identity):
         "file": name,
         "locked": _READ_ONLY.get(members[0]["line"], ""),
         "edited": any(unit["id"] in held for unit in members),
+        # Why only a code line's words change (unit_edits `view`).
+        "care": "",
         "parts": [
             {
                 "id": unit["id"],
@@ -325,7 +304,7 @@ def _changes(root, name, units, boxes, identity, parts):
         if refused is not None:
             raise Refused(refused[0], refused[1], unit["id"])
         with keeping([*_record().pairs(root), (unit["source"], text)]):
-            changes.append((unit, lay(text, box, unit["source"]), box))
+            changes.append((unit, _record().lay(text, box, unit["source"]), box))
     return changes
 
 
@@ -352,7 +331,13 @@ def start(guided, lines, project_id, name, identity, parts, remove=False):
     ends no estimate and no stopped run, and sends nothing."""
     from copy import deepcopy
 
-    refused = {"operation": None, "problem": "", "missing": [], "part": None}
+    refused = {
+        "operation": None,
+        "saved": "",
+        "problem": "",
+        "missing": [],
+        "part": None,
+    }
     try:
         guided.idle(isolated_workers=True)
         guided.translation.ready(project_id)
@@ -462,7 +447,7 @@ def _held(reader, name, document, edits, layout, target):
     where it holds them all. With a *layout* the copy is fitted to the game's
     Line widths: there an edit laid out for another window keeps the
     fitter's rewrap of its own words, and is laid out for this one
-    (`lay`) under any other text."""
+    (util/hand_edits `lay`) under any other text."""
     from util import rpgmaker_rewrap as rewrap
 
     # units() reads the original's places for a copy that holds sources.
@@ -480,7 +465,7 @@ def _held(reader, name, document, edits, layout, target):
             if _shape(box) != edit.get("box"):
                 if _words(unit["held"]) == _words(text):
                     continue
-                text = lay(text, box, unit["source"])
+                text = _record().lay(text, box, unit["source"])
         rows.append((unit, text))
     if not rows:
         return None
@@ -544,15 +529,27 @@ def replaced(root, translations):
         record.write(root, kept)
 
 
+def kept_reason(text):
+    """Why every method's Text QA leaves out a correction of a line the user
+    edited by hand to *text*."""
+    return (
+        f"You edited “{' '.join(text.split())}” by hand on Lines, "
+        "and a line you edited keeps your text."
+    )
+
+
 def kept_from(plan, operations):
     """The findings of Text QA whose correction *operations* (util/qa/apply
     `correction_map`) would write over a line edited by hand, each by its
     ID with that edit's text: the line keeps the user's text, so an apply
-    leaves those corrections out."""
+    leaves those corrections out. An Assistant-led game's edits count where
+    the game holds them (unit_edits `kept_findings`)."""
+    from .unit_edits import kept_findings
+
     project = plan["project"]
     edits = _record().read(project["source"])
     if not edits:
-        return {}
+        return kept_findings(plan, operations)
     by_file: dict[str, list] = {}
     for operation in operations:
         by_file.setdefault(operation["file"], []).append(
@@ -589,7 +586,7 @@ def kept_from(plan, operations):
                     for pointer in pointers
                 ):
                     found.setdefault(finding, held[unit["id"]]["text"])
-    return found
+    return {**kept_findings(plan, operations), **found}
 
 
 def _write(reader, root, folder, name, changes, entries, target):
@@ -667,11 +664,15 @@ def save(plan, log):
     publication to the game as one checkpoint, fitted to the Line widths
     with every hand edit held (compatibility/text `frozen_edit`). A
     publication that fails leaves the working copy and the record as they
-    were."""
+    were. An Assistant-led line's save is unit_edits `save`."""
     from dazedtl.compatibility import text as publishing
 
     from . import publication
 
+    if plan["options"].get("method"):
+        from . import unit_edits
+
+        return unit_edits.save(plan, log)
     project, folder, options = plan["project"], Path(plan["folder"]), plan["options"]
     root, name, identity = project["source"], options["file"], options["line"]
     reader = LineReader.of_plan(plan)
@@ -760,6 +761,11 @@ def follow(folder, root, restored):
     if batch.get("kind") != ACTION or not path.is_file() or path.is_symlink():
         return
     saved = read_json(path)
+    if saved.get("method"):
+        from . import unit_edits
+
+        unit_edits.follow(saved, depth, root)
+        return
     name = saved["file"]
     # Each line's record as this restore leaves it, and as it was.
     wanted = {key: pair[depth % 2] for key, pair in saved["entries"].items()}

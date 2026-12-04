@@ -78,8 +78,14 @@ export type LineDraft = {
   texts: Record<string, string>;
   refusal: Refusal | null;
   /** The save or removal under way: its operation once it shows among the
-   * game's, and whether it ended well and waits for its lines to be read. */
-  saving: { operation: string | null; remove: boolean; done: boolean } | null;
+   * game's, and whether it ended well and waits for its lines to be read,
+   * with what its row says then (LineSave `saved`). */
+  saving: {
+    operation: string | null;
+    remove: boolean;
+    done: boolean;
+    said?: string;
+  } | null;
   /** Just opened, so its text takes the keyboard once. */
   fresh: boolean;
 };
@@ -96,6 +102,7 @@ const entries = new Map<string, LineEntry>();
 const listeners = new Set<() => void>();
 let active: string | null = null;
 let changes = 0;
+let saves = 0;
 
 const told = () => {
   changes++;
@@ -105,6 +112,10 @@ const told = () => {
 /** A count of every change to the open editors, for whoever follows them
  * all. */
 export const entryChanges = () => changes;
+
+/** A count of the saves that ended without an operation of the game's to
+ * follow, after which the page reads its lines again. */
+export const savesDone = () => saves;
 
 export const entryKey = (projectId: string, line: string) =>
   JSON.stringify([projectId, line]);
@@ -198,9 +209,30 @@ export function settleSaves(
   }
 }
 
+/** Ends the save under way in the editor under `key` that needed no
+ * operation, such as one saved at once or one that changed nothing: its
+ * editor closes once its lines are read again (`closeSaved`), saying
+ * `said` in its place. */
+export function savedAtOnce(key: string, said: string) {
+  const entry = entries.get(key);
+  if (entry?.kind !== "draft" || !entry.saving) return;
+  entries.set(key, {
+    ...entry,
+    saving: { ...entry.saving, done: true, said },
+  });
+  saves++;
+  told();
+}
+
 /** Closes each editor of a project whose save ended, now that its lines
- * were read again. */
+ * were read again, with what its save says of the line in its place. */
 export function closeSaved(projectId: string) {
   for (const [key, draft] of projectDrafts(projectId))
-    if (draft.saving?.done) setLineEntry(key, null);
+    if (draft.saving?.done)
+      setLineEntry(
+        key,
+        draft.saving.said
+          ? { kind: "note", text: draft.saving.said, failed: false }
+          : null,
+      );
 }

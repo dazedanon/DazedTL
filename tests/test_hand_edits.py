@@ -284,6 +284,7 @@ class HandEditTests(unittest.TestCase):
         self.assertEqual(self.commands("working"), wanted)
 
     def test_a_row_too_wide_is_wrapped_and_the_rows_before_it_stay(self):
+        from util.hand_edits import lay
         from util.rpgmaker_rewrap import Box
 
         box = Box(20, 4, False, "message", "width", "English")
@@ -298,11 +299,11 @@ class HandEditTests(unittest.TestCase):
         ]
         for text, wanted in cases:
             with self.subTest(text):
-                laid = hand_edits.lay(text, box, "こんにちは")
+                laid = lay(text, box, "こんにちは")
                 self.assertEqual(laid, wanted)
                 self.assertEqual(laid.split(), text.split())
         # Text DazedTL lays out in no window is written as typed.
-        self.assertEqual(hand_edits.lay("a\nb", None, "あ"), "a\nb")
+        self.assertEqual(lay("a\nb", None, "あ"), "a\nb")
         self.assertEqual(
             hand_edits.typed("a\r\nb\rc\u2028d\u2029e\n\n"), "a\nb\nc\nd\ne"
         )
@@ -465,6 +466,154 @@ class HandEditTests(unittest.TestCase):
         # The dropped edit is said on the line it was made on, while that
         # line is still there to say it.
         self.assertEqual(rows[MESSAGE]["dropped"], "Hey.")
+
+
+class CodeTextTests(unittest.TestCase):
+    """A code line's hand edit (util/code_text) changes only its words, or
+    is refused with why and writes nothing."""
+
+    def test_an_edit_keeps_the_command_reading_the_same_or_is_refused(self):
+        import json
+
+        from util import code_text
+
+        def command(code, *parameters):
+            return {"code": code, "indent": 0, "parameters": list(parameters)}
+
+        page = [
+            command(355, "Notice.show('Chest');"),
+            command(356, "Popup add text:Bond_up+3 count:60"),
+            command(
+                357, "Pop", "show", "", {"text": "Chest", "rows": '["Chest","Key"]'}
+            ),
+            command(122, 1, 1, 0, 4, '"Chest"'),
+            command(355, "Notice.show(`Chest`);"),
+            command(401, "Chest"),
+            command(108, "Name Bond up"),
+            command(356, "Popup add text:共鳴度+3"),
+        ]
+        # Each edit is written as the value given, or refused with a reason
+        # holding the words given.
+        written, refused = "written", "refused"
+        cases = {
+            "/0/parameters/0": (
+                "Chest",
+                [
+                    ("It's here", refused, "ends at a '"),
+                    ("It\\'s here", written, "Notice.show('It\\'s here');"),
+                    ("Chest\\", refused, "backslash"),
+                    ("Chest\nKey", refused, "one row"),
+                    (
+                        'A "big", [old] chest',
+                        written,
+                        "Notice.show('A \"big\", [old] chest');",
+                    ),
+                ],
+            ),
+            "/1/parameters/0": (
+                "Bond up",
+                [
+                    ("Bond, up", refused, "\u201c,\u201d"),
+                    ("Bond [up]", refused, "\u201c[\u201d \u201c]\u201d"),
+                    ("Bond's", refused, "\u201c'\u201d"),
+                    ("Bond\\up", refused, "\u201c\\\u201d"),
+                    ("Bond\nup", refused, "one row"),
+                    # Its words stay joined as the command joins them.
+                    ("Bond up more", written, "Popup add text:Bond_up_more+3 count:60"),
+                ],
+            ),
+            # Words that show no joiner are joined as a translation's are.
+            "/7/parameters/0": (
+                "共鳴度",
+                [
+                    ("Bond up", written, "Popup add text:Bond_up+3"),
+                    ("Bond: up", refused, "\u201c:\u201d"),
+                ],
+            ),
+            "/6/parameters/0": (
+                "Bond up",
+                [
+                    ("Bond up more", refused, "one space"),
+                    ("Bond more", written, "Name Bond more"),
+                ],
+            ),
+            # A whole argument is written as typed: the game keeps each apart.
+            "/2/parameters/3/text": (
+                "Chest",
+                [
+                    ('A "big", [old] chest\\', written, 'A "big", [old] chest\\'),
+                    ("Chest\nKey", refused, "one row"),
+                ],
+            ),
+            "/2/parameters/3/rows": (
+                "Chest",
+                [
+                    ('A "big" chest', refused, 'ends at a "'),
+                    ("Chest\\", refused, "backslash"),
+                    ("Big, [old] chest", written, '["Big, [old] chest","Key"]'),
+                ],
+            ),
+            "/3/parameters/4": (
+                "Chest",
+                [
+                    ('A "big" chest', refused, 'ends at a "'),
+                    ("Chest\\", refused, "backslash"),
+                    ("Chest\nKey", refused, "one row"),
+                    ("Big, [old] 'chest'", written, "\"Big, [old] 'chest'\""),
+                ],
+            ),
+            "/4/parameters/0": (
+                "Chest",
+                [
+                    ("Chest ${gold}", refused, "template"),
+                    ("Big 'chest'", written, "Notice.show(`Big 'chest'`);"),
+                ],
+            ),
+            # Text the game shows is written as typed, a row break and all.
+            "/5/parameters/0": ("Chest", [("It's\n[here]", written, "It's\n[here]")]),
+        }
+        for pointer, (source, edits) in cases.items():
+            how = code_text.kind(page, pointer)
+            value = page
+            for part in pointer[1:].split("/"):
+                value = value[int(part)] if isinstance(value, list) else value[part]
+            found = code_text.span(value, ["Tested", source], how)
+            assert found is not None
+            start, end, joiner = found
+            for text, outcome, wanted in edits:
+                with self.subTest(pointer=pointer, text=text):
+                    if outcome == refused:
+                        with self.assertRaises(code_text.Refused) as caught:
+                            code_text.written(value, start, end, text, how, joiner)
+                        message = str(caught.exception)
+                        self.assertTrue(message.startswith("Not saved."), message)
+                        self.assertIn(wanted, message)
+                        continue
+                    new = code_text.written(value, start, end, text, how, joiner)
+                    self.assertEqual(new, wanted)
+                    # Only the text changed around its span.
+                    self.assertEqual(
+                        (new[:start], new[len(new) - (len(value) - end) :]),
+                        (value[:start], value[end:]),
+                    )
+                    # A JSON value still reads as the same shape.
+                    try:
+                        before = json.loads(value)
+                    except ValueError:
+                        continue
+                    after = json.loads(new)
+                    self.assertEqual(type(after), type(before))
+                    if isinstance(before, list):
+                        self.assertEqual(after[1:], before[1:])
+        self.assertEqual(
+            [code_text.kind(page, f"/{at}/parameters/0") for at in (0, 1, 5, 6)],
+            [code_text.SCRIPT, code_text.WORDS, code_text.PLAIN, code_text.WORDS],
+        )
+        self.assertEqual(code_text.kind(page, "/3/parameters/4"), code_text.SCRIPT)
+        # A 401 its extractor marked code is read as an argument.
+        self.assertEqual(
+            code_text.kind(page, "/5/parameters/0", True), code_text.ARGUMENT
+        )
 
 
 def read_json_bytes(data):

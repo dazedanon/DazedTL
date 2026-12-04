@@ -493,8 +493,17 @@ class GuidedActions:
             game_folder(output, native["engine"])
             options["output"] = str(output)
         family = ACTIONS[action].family
+        # The project's translation records, which a text batch's review
+        # reads: Text QA's apply finds where the assistant's units place an
+        # Assistant-led game's hand edits (hand_edits `kept_from`).
+        linked = {
+            "workspace": str(self.guided.translation.workspace),
+            "project_id": project_id,
+        }
         result = (
-            self.guided.backend.guided_text_preview(native["id"], action, options)
+            self.guided.backend.guided_text_preview(
+                native["id"], action, options, linked
+            )
             if family == "text"
             else self.guided.backend.guided_export_preview(
                 native["id"], paths, run_output=run_output
@@ -512,10 +521,7 @@ class GuidedActions:
         if action == "runtime_undo":
             # A game set up before Git kept its original files undoes from
             # the backup it saved then, which the project's records name.
-            self.guided.backend.workflows.previews[token]["original"] = {
-                "workspace": str(self.guided.translation.workspace),
-                "project_id": project_id,
-            }
+            self.guided.backend.workflows.previews[token]["original"] = linked
         if ACTIONS[action].tools:
             configured = self.guided.saved_form(project_id)["release"]["tools"]
             if (

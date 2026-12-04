@@ -52,6 +52,7 @@ from . import (
     screen_proof,
     skill_users,
     tool_feedback,
+    unit_edits,
     unit_results,
     units_qa,
 )
@@ -1810,6 +1811,9 @@ class Translation:
             found = self.translation_facts(project_id, project)
             if found["state"] == "stale":
                 inputs = replace(inputs, stale=found)
+        if phase == "injection":
+            edits = unit_edits.briefed(self.workspace, project_id, project.root)
+            inputs = replace(inputs, edits=edits)
         text = len_steps.brief(inputs, phase, worker=worker, alone=alone, answer=answer)
         command = helper_command(self.workspace, project_id)
         if worker is not None:
@@ -2043,6 +2047,9 @@ class Translation:
             if job["status"] == "complete":
                 job.update(status="ready", message="Ready")
             self.jobs.store.save(job)
+        # A line the user edited by hand gives their text, whatever its
+        # request answered.
+        unit_edits.overlay(plan, translations, missing)
         relative = WORK + "/work/results/" + run_id + ".json"
         write_json(
             project_path(plan["source"], relative, exists=False),
@@ -2126,6 +2133,10 @@ class Translation:
                 job, plan = self.reprice(
                     job, plan, reading.settings, reading.route, reading.figure
                 )
+            # A line edited by hand since the estimate would be paid for in
+            # vain. Only approval asks: a run approved before the edit goes
+            # on, and its answer for the line loses to the edit.
+            unit_edits.refuse_estimate(plan)
             # The run's worker compiles the requests again and compares them
             # before it sends anything. Doing it here as well held every other
             # request to the app for as long: 32 s on a user's big plan.
@@ -2362,9 +2373,18 @@ class Translation:
             for row in exported_translations(project.root)
             if not row.get("converted")
         }
+        # A line the user edited by hand keeps their text: its correction is
+        # left out, with why, and the others apply.
+        left_out: dict[str, str] = unit_edits.left_out(
+            project.root,
+            corrections,
+            {identity: row["source"] for identity, row in rows.items()},
+        )
         grouped: dict[str, dict[str, tuple[str, str]]] = {}
         labels: dict[str, list[str]] = {}
         for label, lines in corrections.items():
+            if label in left_out:
+                continue
             for identity, change in lines.items():
                 row = rows.get(identity)
                 if row is None or "request_sha256" not in row:
@@ -2380,7 +2400,6 @@ class Translation:
         quotes = run_quotes(plan)
         units = None
         read = []
-        left_out: dict[str, str] = {}
         for fingerprint, lines in grouped.items():
             if fingerprint in own:
                 index = own[fingerprint]

@@ -49,6 +49,11 @@ SETTLED = "settled"
 # (save_import), which holds its own index entry, since no run plan holds
 # its request.
 IMPORTED = "translation-file"
+# The provenance of a receipt of a line the user edited by hand on the Lines
+# page (save_edit), kept as an import's is, which answers its line before
+# any other receipt for as long as it is saved (current).
+EDITED = "hand-edit"
+_PREFIXES = {IMPORTED: "imported-", EDITED: "edited-"}
 
 
 def entry(request):
@@ -142,7 +147,10 @@ def current(source, units, language, target, found, listing):
     bounds. Guided's newest compatible run wins the same way. A correction
     gave its receipt's lines their text only where it changed them
     (Results.given), so it never brings back lines a newer request
-    translated again."""
+    translated again. A hand edit's receipt (save_edit) answers before any
+    other, whenever that was saved, as a hand edit holds in Guided: the
+    save checked its text, which may keep source text, such as Sakura
+    (桜)."""
     return {
         identity: fingerprint
         for identity, (fingerprint, _text, _given) in _answers(
@@ -168,10 +176,13 @@ def _answers(source, units, language, target, found, listing):
         if identities:
             holding[fingerprint] = identities
     results = Results(source)
-    answered, newest = {}, {}
+    answered, newest, edited = {}, {}, set()
     for fingerprint in sorted(
-        holding, key=lambda key: listing[key][1][3], reverse=True
+        holding,
+        key=lambda key: (_edit(found[key]), listing[key][1][3]),
+        reverse=True,
     ):
+        edit = _edit(found[fingerprint])
         request = indexed(fingerprint, found[fingerprint])
         try:
             value = results.get(request, listing[fingerprint][0])
@@ -183,6 +194,13 @@ def _answers(source, units, language, target, found, listing):
         for identity in holding[fingerprint]:
             unit = wanted[identity]
             text = value["translations"][identity]
+            if identity in edited:
+                continue
+            if edit:
+                edited.add(identity)
+                answered[identity] = (fingerprint, text, given[identity])
+                newest[identity] = given[identity]
+                continue
             if (
                 identity in answered and given[identity] <= newest[identity]
             ) or untranslated(unit["source"], text, language, target):
@@ -200,6 +218,11 @@ def _answers(source, units, language, target, found, listing):
             answered[identity] = (fingerprint, text, given[identity])
             newest[identity] = given[identity]
     return answered
+
+
+def _edit(value):
+    """Whether an index entry is a hand edit's (save_edit)."""
+    return value["id"].startswith(_PREFIXES[EDITED])
 
 
 def settled(store, job, plan):
@@ -523,15 +546,16 @@ def import_problems(source, units, translations, language, target):
     return problems
 
 
-def _request(units, translations, language, target, imported=""):
+def _request(units, translations, language, target, imported="", kind=IMPORTED):
     """The request a receipt of *translations* answers: their units' source
-    text and constraints, in the language pair. Each import is a request of
-    its own, named by when it was *imported*, so the newest one's receipt
-    wins (current) even when an earlier import gave the same lines."""
+    text and constraints, in the language pair. Each import, or hand edit by
+    *kind*, is a request of its own, named by when it was *imported*, so the
+    newest one's receipt wins (current) even when an earlier import gave
+    the same lines."""
     sources = {identity: units[identity]["source"] for identity in translations}
     fingerprint = digest(
         {
-            "kind": IMPORTED,
+            "kind": kind,
             "sources": sources,
             "translations": translations,
             "language": language,
@@ -540,7 +564,7 @@ def _request(units, translations, language, target, imported=""):
         }
     )
     return {
-        "id": "imported-" + fingerprint[:12],
+        "id": _PREFIXES[kind] + fingerprint[:12],
         "fingerprint": fingerprint,
         "sources": sources,
         "constraints": {
@@ -557,18 +581,65 @@ def save_import(source, units, translations, language, target, file):
     receipt wins (current). Its index entry is saved beside the others and
     inside the receipt, since no run plan holds the request. Every line
     passed import_problems."""
-    request = _request(units, translations, language, target, now())
+    _saved_request(
+        source,
+        _request(units, translations, language, target, now()),
+        translations,
+        {"kind": IMPORTED, "file": file},
+    )
+
+
+def save_edit(source, unit, text, language, target):
+    """Saves *text* the user edited by hand as *unit*'s translation, as the
+    receipt of a request of its own, which answers the unit before any other
+    (current) until drop_edit takes it out; its fingerprint. The text passed
+    the hand-edit save check (hand_edits `refusal`), which may keep source
+    text, so the receipt's own check reads it with the edit."""
+    from util.source_text import keeping
+
+    request = _request(
+        {unit["id"]: unit}, {unit["id"]: text}, language, target, now(), EDITED
+    )
+    with keeping([(unit["source"], text)]):
+        _saved_request(source, request, {unit["id"]: text}, {"kind": EDITED})
+    return request["fingerprint"]
+
+
+def drop_edit(source, fingerprint):
+    """Takes out a hand edit's receipt (save_edit), its request and its index
+    entry, so the receipts it answered before answer the line again."""
+    from dazedtl import system
+
+    if _imported(source, fingerprint) is None:
+        return
+    system.unlink(
+        project_path(
+            source, Results(source).relative({"fingerprint": fingerprint}), exists=False
+        ),
+        missing_ok=True,
+    )
+    saved = _saved(source)
+    if saved.pop(fingerprint, None) is not None:
+        write_json(
+            project_path(source, INDEX, exists=False),
+            {"version": VERSION, "requests": saved},
+        )
+    system.unlink(
+        project_path(source, f"{IMPORTS}/{fingerprint}.json", exists=False),
+        missing_ok=True,
+    )
+
+
+def _saved_request(source, request, translations, provenance):
+    """Saves the receipt of a request no run plan holds, with its request and
+    index entry, as save_import and save_edit do."""
     value = entry(request)
     # Saved first, so a receipt never answers a request nothing holds.
     write_json(
         project_path(source, f"{IMPORTS}/{request['fingerprint']}.json", exists=False),
         request,
     )
-    Results(source).accept(
-        request,
-        translations,
-        {"kind": IMPORTED, "file": file},
-    )
+    Results(source).accept(request, translations, provenance)
     saved = _saved(source)
     saved[request["fingerprint"]] = value
     write_json(

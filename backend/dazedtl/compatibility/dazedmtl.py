@@ -464,7 +464,10 @@ class ExistingBackend:
 
         return prepare_publication(self.workflows.previews[token])
 
-    def guided_text_preview(self, native_id, action, options):
+    def guided_text_preview(self, native_id, action, options, translation):
+        """Freezes the review of the text batch *action*; *translation*
+        names the project's translation records it reads (guided_actions
+        `preview_native`)."""
         result = self.workflows.preview(native_id, "export_selected", {})
         plan = self.workflows.previews[result["token"]]
         shown = label(action)
@@ -487,6 +490,7 @@ class ExistingBackend:
             action=action,
             options=options,
             label=shown,
+            translation=translation,
         )
         return {
             **result,

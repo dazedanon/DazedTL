@@ -24,6 +24,7 @@ Under DazedTL's project helper, the extractor saves everything in scope as sourc
 A unit is one message as the player reads it: join the lines an engine stores separately, such as RPG Maker's consecutive `401` commands, with newlines.
 Requests hold a fixed number of units, each repeating the shared guidance, so a unit per stored line multiplies requests and cuts sentences apart; organize refuses RPG Maker units split that way.
 Run the helper's `units-format` for the file's shape: stable occurrence IDs the injector maps back, scene and group keys in play order with each scene one whole event or conversation rather than one of its blocks, kinds, evidenced speakers or null, literal protected tokens and layout bounds.
+In an RPG Maker game, give each unit its location, the data file and the JSON pointer of each of its lines, and `care: code` for text the game reads as code, such as a plugin command's or a script's words, so the user's edits on Lines go straight into the game.
 Move game text only with scripts; never paste, retype or summarize the Japanese or its translation in replies or hand-written files.
 
 ```bash

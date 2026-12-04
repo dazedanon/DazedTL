@@ -18,6 +18,7 @@ import {
   lineEntry,
   moved,
   pasted,
+  savedAtOnce,
   setActiveEntry,
   setLineEntry,
   stillMissing,
@@ -27,6 +28,7 @@ import {
   type LineDraft,
   type Refusal,
 } from "./lineEdit";
+import { lineNote } from "./linesView";
 
 /**
  * A line's translation where its file can be edited (LinesFiles `editable`):
@@ -76,6 +78,7 @@ export function EditableText({
     }
   };
   const left = row.reason !== null || row.translation === null;
+  const note = lineNote(row);
   return (
     <span className="lines-text">
       <span
@@ -94,7 +97,7 @@ export function EditableText({
       >
         {left ? (row.reason ?? "Not translated") : row.translation}
       </span>
-      {row.edited && <span className="lines-note">Edited by you</span>}
+      {note && <span className="lines-note">{note}</span>}
       {entry && (
         <span
           className={
@@ -184,7 +187,10 @@ function Editor({
             text: (result.part && texts[result.part]) || "",
           },
         }));
-      else if (!result.operation) setLineEntry(key, null);
+      else if (!result.operation)
+        // Saved at once, or nothing changed: it closes once its lines are
+        // read again.
+        savedAtOnce(key, result.saved);
       else {
         // The operation shows among the game's before the page follows it.
         await Promise.resolve(settle(since)).catch(() => undefined);
@@ -250,6 +256,7 @@ function Editor({
           box
         );
       })}
+      {editor.care && <span className="lines-note">{editor.care}</span>}
       {refusal && (
         <div className="feedback error lines-edit-refused" role="alert">
           <span>

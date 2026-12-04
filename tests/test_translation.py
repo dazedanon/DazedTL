@@ -3628,12 +3628,54 @@ class TranslationTests(unittest.TestCase):
                 [valid, {**valid, "id": "two", "field": "database.item"}],
                 "A",
             ),
+            # Where a line sits in the game and how its text is edited.
+            ([{**valid, "location": {"file": "data/Map001.json"}}], "one"),
+            (
+                [{**valid, "location": {"file": "../Map.json", "pointers": ["/0"]}}],
+                "one",
+            ),
+            (
+                [{**valid, "location": {"file": "Map.json", "pointers": ["/0", "/0"]}}],
+                "one",
+            ),
+            ([{**valid, "location": {"file": "Map.json", "pointers": ["0"]}}], "one"),
+            ([{**valid, "care": "careful"}], "one"),
+            ([{**valid, "care_reason": "A script string."}], "one"),
+            ([{**valid, "care": "code", "care_reason": "a\nb"}], "one"),
+            (
+                [{**valid, "field": "events.plugin_with_context", "care": "plain"}],
+                "one",
+            ),
         ):
             with self.subTest(units=units):
                 with self.assertRaises(ValueError) as caught:
                     organize.units_input({"version": 1, "units": units})
                 self.assertIn(named, str(caught.exception))
                 self.assertNotIn("秘密", str(caught.exception))
+        # A location and care are kept apart from what organize compiles.
+        located = {"file": "data/Map001.json", "pointers": ["/events/1/x/0"]}
+        value = {
+            "version": 1,
+            "units": [
+                {**valid, "location": located, "care": "code", "care_reason": "Why."},
+                {
+                    **valid,
+                    "id": "two",
+                    "scene": "B",
+                    "field": "events.plugin_with_context",
+                },
+                {**valid, "id": "three", "scene": "C"},
+            ],
+        }
+        organize.units_input(value)
+        self.assertEqual(
+            organize.places(value),
+            {
+                "one": {"location": located, "care": "Why."},
+                "two": {"location": None, "care": None},
+                "three": {"location": None, "care": ""},
+            },
+        )
 
 
 class ClarifyOnceTests(unittest.TestCase):

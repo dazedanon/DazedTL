@@ -14,6 +14,10 @@
 .lines-page .page-body > :is(p, .notice) {
   margin-top: 0;
 }
+/* Edits an assistant writes in stand over the panes, the page's width. */
+.lines-page .page-messages > .lines-waiting {
+  margin-bottom: var(--space-5);
+}
 .lines-files {
   flex: none;
   display: flex;

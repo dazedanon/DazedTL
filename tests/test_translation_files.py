@@ -23,6 +23,7 @@ from dazedtl.translation.manual import Manual
 from dazedtl.translation.manual import loaded as loaded_file
 from dazedtl.translation.project import WORK
 from dazedtl.translation.results import Results
+from util import hand_edits
 from util import rpgmaker_blocks as blocks
 from util.rpgmaker_blocks import Reading
 
@@ -512,6 +513,19 @@ class TranslationFileTests(unittest.TestCase):
             encoding="utf-8",
         )
         exchange = Exchange(self.service, None)
+        # Two lines edited by hand: the import gives one other words, the
+        # user's newer word on it, and refuses the other, whose edit stays.
+        for identity, loaded, text in (
+            ("a/2", "No.", "Nah."),
+            ("a/1", "\\C[2]Yes\\C[0].", "\\C[2]Yes\\C[0]!"),
+        ):
+            said = exchange.edit(
+                self.identity,
+                "a",
+                identity,
+                [{"id": identity, "loaded": loaded, "text": text}],
+            )
+            self.assertEqual(said["problem"], "", identity)
         exchange.export(self.identity, str(self.root / "shared.json"))
         shared = read_json(self.root / "shared.json")
         self.assertEqual(
@@ -575,12 +589,13 @@ class TranslationFileTests(unittest.TestCase):
         self.assertEqual(
             exported,
             {
-                "a/1": "\\C[2]Yes\\C[0].",
+                "a/1": "\\C[2]Yes\\C[0]!",
                 "a/2": "Nope.",
                 "a/3": "-Chapter One-",
                 "b/1": "Yeah.",
             },
         )
+        self.assertEqual(list(hand_edits.read(self.game, "len")), ["a/1"])
         glossary = (self.game / ".dazedtl/glossary.txt").read_text(encoding="utf-8")
         self.assertIn("ミカ (Mika)", glossary)
         self.assertIn("リリ (Lili) - female", glossary)

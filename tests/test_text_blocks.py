@@ -539,6 +539,81 @@ class TextBlockTests(unittest.TestCase):
                 self.assertEqual(game.read_bytes(), written)
                 game.unlink()
 
+    def test_assistant_led_writes_keep_each_hand_edit_over_the_staged_text(self):
+        # An Assistant-led game's hand edits (util/hand_edits `hold`) hold
+        # whatever the assistant's staged text gives: a message over two
+        # rows, laid out for its window, and a plugin command's words, each
+        # keeping the source it replaces.
+        from util.len_originals import write_rpgmaker_json
+
+        def page(rows, words):
+            return {
+                "list": [
+                    command(101, ["", 0, 0, 2, ""]),
+                    *(command(401, [row]) for row in rows),
+                    command(356, [f"Popup add text:{words}+3 count:60"]),
+                    command(0, []),
+                ]
+            }
+
+        source = page(["あっ！誰？", "待って"], "共鳴度")
+        staged = page(["Ah! Who?", "Wait"], "共鳴度")
+        edits = [
+            {
+                "source": "あっ！誰？\n待って",
+                "text": "Oh! Who goes there, in the dark of the woods? Hold on.",
+                "location": {
+                    "file": "data/Map001.json",
+                    "pointers": ["/list/1/parameters/0", "/list/2/parameters/0"],
+                },
+            },
+            {
+                "source": "共鳴度",
+                "text": "Bond up",
+                "prior": None,
+                "code": True,
+                "location": {
+                    "file": "data/Map001.json",
+                    "pointers": ["/list/3/parameters/0"],
+                },
+            },
+        ]
+        with tempfile.TemporaryDirectory() as folder:
+            files = {
+                name: Path(folder, name + ".json") for name in ("source", "staged")
+            }
+            files["source"].write_text(json.dumps(source, ensure_ascii=False), "utf-8")
+            files["staged"].write_text(json.dumps(staged, ensure_ascii=False), "utf-8")
+            game = Path(folder, "Map001.json")
+            layout = Layout(30, 30, 40, 40, 4, "English")
+            kept = write_rpgmaker_json(
+                files["source"], files["staged"], game, layout, edits=edits
+            )
+            written = game.read_bytes()
+            listed = json.loads(written)["list"]
+            self.assertEqual(kept["hand_edits_kept"], 2)
+            rows = [listed[at]["parameters"][0] for at in (1, 2)]
+            # Laid out for the window, without another word.
+            self.assertEqual(" ".join(rows).split(), edits[0]["text"].split())
+            self.assertEqual(
+                listed[3]["parameters"][0], "Popup add text:Bond_up+3 count:60"
+            )
+            self.assertEqual(
+                [listed[at].get("_original") for at in (1, 2, 3)],
+                ["あっ！誰？\n待って", None, "Popup add text:共鳴度+3 count:60"],
+            )
+            # Writing it again changes nothing.
+            write_rpgmaker_json(
+                files["source"], files["staged"], game, layout, edits=edits
+            )
+            self.assertEqual(game.read_bytes(), written)
+            # Without edits the staged text is written as it was.
+            write_rpgmaker_json(files["source"], files["staged"], game, layout)
+            listed = json.loads(game.read_bytes())["list"]
+            self.assertEqual(
+                [listed[at]["parameters"][0] for at in (1, 2)], ["Ah! Who?", "Wait"]
+            )
+
     def test_a_nameplates_numbered_portrait_code_is_no_part_of_its_name(self):
         # LL_StandingPictureMV numbers its portrait codes, as \F1[hana]: the
         # name kept the code, so the speaker scan dropped it as no name and a

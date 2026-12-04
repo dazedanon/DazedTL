@@ -58,8 +58,10 @@ The file is an object with `version` 1 and `units`, a list in play order:
 | speaker | A name the extractor's rules found, or null (the default). UI has no speaker. |
 | field | A section.key template from data/translation_contexts.json that applies to the whole scene, such as database.item. |
 | tokens, max_lines, max_characters | Protected literal strings present in the source, and layout bounds. |
+| location | RPG Maker: `file`, its JSON file's game-relative path, and `pointers`, each line's JSON pointer in order, where Lines writes edits itself. |
+| care, care_reason | `code`, with why in one line, for text the game reads as code, such as a plugin argument, whose edit changes only its words; else `plain`. |
 
-- Speakers come only from the engine's evidence, such as nameplates and face or speaker codes: never inherit the previous speaker or infer identity or gender from speech style, and leave unknown speakers unknown.
+- Speakers come only from the engine's evidence, such as nameplates and face or speaker codes, never from the previous speaker or speech style.
 - Keep nameplate text apart from speaker labels, and don't deduplicate lines by Japanese.
 - Move game text only with scripts, never by pasting or retyping.
 
@@ -102,7 +104,7 @@ A plan written by hand compiles the same way with `compile --input`, `plan-forma
 
 - Every batch needs `kinds` and `speakers` with exactly the IDs of its `sources`, by the rules for [source units](#source-units); narration may name a known narrator without becoming dialogue, and unknown speakers never raise review flags.
 - A batch may add `source_context`, `scene_context`, an `instruction_key` from the field templates, and `constraints` by source ID: `tokens`, `max_lines` and `max_characters`; pixel fitting stays with the engine's renderer.
-- Optional `qa_notes` map source IDs to short notes, 1 to 2,000 characters, about a concrete ambiguity that could change meaning, gender, perspective or a plot fact; every mode sends them as uncertain context, shown beside the saved translations.
+- Optional `qa_notes` map source IDs to short notes, 1 to 2,000 characters, about a concrete ambiguity that could change meaning, gender, perspective or a plot fact; every mode sends them as uncertain context.
 - Keep occurrence identity and scene order; an exchange split across requests carries its scene's surrounding source.
 - Compiled requests hold their full context, and an API request its exact payload; source is never truncated.
 - Tracked sources bind to their original-branch blobs and other inputs to their bytes, so a changed source, guidance, context or scope needs a new plan before paid work; saved plans, results and approvals are never rewritten.
@@ -118,9 +120,10 @@ A plan written by hand compiles the same way with `compile --input`, `plan-forma
   A line organize kept from an earlier request is corrected through the run that kept it (`reused_request` in [service](../backend/dazedtl/translation/service.py)).
 - A run organized with `--hand-out worker-runs-v1` accepts a first translation only from the request's worker (`accept --worker`), or after `brief --alone` ([claims](../backend/dazedtl/translation/claims.py)).
 - An ordinary retry can't overwrite an accepted translation; record a source-checked `review` only after doing it, and never regenerate hashes to make stale work count as current.
-- Accepted records live under `.dazedtl/len-method/work/accepted`, with their correction history; one checked under older refusal rules is read again under current ones.
+- Accepted records live under `.dazedtl/len-method/work/accepted`; one checked under older refusal rules is read again under current ones.
 - `results --run ID` writes the run's translations by line ID to `.dazedtl/len-method/work/results/ID.json`, with the cleanup and automatic lint fixes Guided gives every line, while the accepted record keeps each translation as accepted.
 - For MV/MZ, `write_rpgmaker` writes that export into the game with Guided's punctuation and spacing (`written_message` in [rpgmaker_blocks](../backend/dazedtl/engine/util/rpgmaker_blocks.py)), and refuses once the extracted lines it was organized from change.
+- Units the user edited on Lines are never sent again; results, `write_rpgmaker` and `rebase_rpgmaker` give their text, and the injection's brief names those the game lacks ([unit_edits](../backend/dazedtl/translation/unit_edits.py)).
 - The app's progress export is a derived view, never an engine's extraction or injection data.
 
 ## Declined requests
@@ -128,7 +131,7 @@ A plan written by hand compiles the same way with `compile --input`, `plan-forma
 In Assistant only, `decline --run ID --batch ID --reason TEXT` sets aside a request the assistant won't translate, and it carries on; the reason is one line of at most 300 characters, without game text.
 Decline rather than soften, shorten or leave out lines; accept refuses a refusal note in place of a line.
 Runs organized with `--hand-out` offer declined requests only to workers on another AI helper.
-Progress then offers the user an API estimate or a prompt for another assistant to translate only those requests; either way they land in the accepted store.
+Progress then offers the user an API estimate or another assistant for only those requests.
 
 ## API execution and recovery
 
@@ -156,7 +159,7 @@ A translation file carries a project's lines out of DazedTL and back in every me
 - A plain units file reads as a translation file without translations.
 
 IDs are the units' own in Assistant-led and Manual.
-Guided names a line `<file>#<JSON pointer>` into the original game file: a value's own, or a message's, scrolling text's or comment's first command's, plus `/parameters/4` for a name box or `~<n>` for a later text the engine sends ([rpgmaker_blocks](../backend/dazedtl/engine/util/rpgmaker_blocks.py) `sent_texts`), so copies of one game version and speaker settings share IDs ([guided_lines](../backend/dazedtl/translation/guided_lines.py)).
+Guided names a line `<file>#<JSON pointer>` into the original game file, as [guided_lines](../backend/dazedtl/translation/guided_lines.py) says, so copies of one game version and speaker settings share IDs.
 
 An import writes a line only where the project's source at its ID is the file's exactly and its translation passes the checks `accept` applies; a file naming another language pair is refused, and the import must read the bytes its preview read.
 
@@ -173,7 +176,7 @@ Its runs freeze `method: manual`: the user's tools decide the scope and write th
 
 - Report progress in the maintained format after the first state read and saved milestones, and before waits or a handoff; reports are refused only while an operation changes the game.
   Counts describe saved units, while extraction coverage, review, images, injection, QA and packaging are separate evidence, so report declined lines, set-aside counts and unresolved extraction explicitly.
-- Save the measured Line widths with `line_widths`, then stage MV/MZ JSON and run `write_rpgmaker`, which keeps `_original` and fits the text; saving widths again refits what it wrote.
+- Save the measured Line widths with `line_widths` before `write_rpgmaker`, which keeps `_original` and fits the text, and refits it when they change.
 - When the official source changes, `rebase_rpgmaker` needs the expected original commit and source bytes identical to it; native formats use their own source and injection sidecars.
 
 Every change DazedTL makes to the game is a [checkpoint](architecture.md#checkpoints).
@@ -181,13 +184,12 @@ Every change DazedTL makes to the game is a [checkpoint](architecture.md#checkpo
 - The app also checkpoints the assistant's own work at each progress report and when a translation run ends, named for the last report's phase, and `write_rpgmaker` and `rebase_rpgmaker` wait for that checkpoint.
 - Undoing a phase's checkpoint, or going back past it, reopens that phase and every later one, and a game update reopens extraction and every later phase ([progress_report](../backend/dazedtl/translation/progress_report.py)).
 - Changes made outside DazedTL get their own checkpoint before DazedTL's next change.
-- Don't create full workspace copies or checkpoint ZIPs.
-  DazedTL takes no new backups: `backups` lists older ones, and `restore_backup` restores one into a new folder outside the game without overwriting anything; the [user guide](user-guide.md#backups-from-before-checkpoints) covers recovery without the app.
+- Don't create full workspace copies or checkpoint ZIPs; `restore_backup` restores an older backup `backups` lists into a new folder outside the game.
 
 Packaging:
 
 - `package` needs current reported QA, saves outstanding changes and builds a local patch from the files the translation branch tracks; it creates no remote and never pushes or uploads.
-- Checkpoints, packages and QA records carry DazedTL's own files the game holds, such as GameUpdate's files, the update check, Forge and the playtest's fixes plugin, so manifests need not list them; `gameupdate/patch-config.txt` ships only in a release of the verified public version (`public_version` in [release](../backend/dazedtl/translation/release.py)).
+- Checkpoints, packages and QA records carry DazedTL's own files the game holds, such as GameUpdate's files, Forge and the playtest's fixes plugin, so manifests need not list them; `gameupdate/patch-config.txt` ships only in a release of the verified public version (`public_version` in [release](../backend/dazedtl/translation/release.py)).
 - A package refuses a `plugins.js` that loads a plugin neither the patch nor the original game holds, and a `js/main.js` that doesn't match the fixes plugin, since players' game would stop at start.
 
 For an official update, `stage_update` records the new release in the game's Git as a separate working copy, as a patch when it holds fewer than half the game's files unless `patch` says otherwise.
