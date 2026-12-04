@@ -36,7 +36,7 @@ def stage_sources(directory, plan, policy):
     from util.source_text import STAGED
 
     from dazedtl.languages import reading_game
-    from dazedtl.settings.preferences import SOURCE_TEXT_LEVELS
+    from dazedtl.settings.preferences import HAND_EDITS, SOURCE_TEXT_LEVELS
     from dazedtl.translation import originals
 
     level = SOURCE_TEXT_LEVELS.get(str((policy or {}).get("sourceText")), 0)
@@ -50,7 +50,7 @@ def stage_sources(directory, plan, policy):
         plan["source"],
         Path(directory) / FOLDER,
     )
-    if level < 5:
+    if policy.get("handEdits") != HAND_EDITS:
         return
     with reading_game(plan["context_source"]):
         edits = hand_edits.pairs(plan["context_source"])

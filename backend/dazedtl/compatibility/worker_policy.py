@@ -16,6 +16,7 @@ from dazedtl.settings.preferences import (
     GALGE_ARGUMENTS,
     GALGE_CHOICES,
     GENERATION_PARAMETERS,
+    HAND_EDITS,
     LEFT_ROWS_LEVELS,
     LINE_NAMES,
     MAP_NAME_IDENTITIES,
@@ -133,9 +134,11 @@ def configure_states(plan, root, policy):
         )
         from util.source_text import keep_staged
 
-        # The lines the user edited by hand, which the run froze (level 5)
-        # in its folder beside its staged originals, where its worker runs.
-        keep_staged(Path.cwd() if cast(Any, module).SOURCE_TEXT >= 5 else None)
+        # The lines the user edited by hand, which the run froze in its
+        # folder beside its staged originals, where its worker runs.
+        keep_staged(
+            Path.cwd() if policy and policy.get("handEdits") == HAND_EDITS else None
+        )
         users = (policy or {}).get("battleMessageUsers")
         cast(Any, module).BATTLE_MESSAGE_USERS = (
             BATTLE_MESSAGE_USERS_LEVELS.get(users, 0) if isinstance(users, str) else 0
@@ -288,6 +291,7 @@ def install(*, coordinator=False):
             or policy.get("runStops") not in (None, RUN_STOPS)
             or policy.get("resends") not in (None, RESENDS)
             or policy.get("lineNames") not in (None, LINE_NAMES)
+            or policy.get("handEdits") not in (None, HAND_EDITS)
             or policy.get("thinkingEffortRefusals") not in (None, effort.REFUSALS)
             or policy.get("battleMessageUsers")
             not in (None, *BATTLE_MESSAGE_USERS_LEVELS)

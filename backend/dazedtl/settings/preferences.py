@@ -173,12 +173,9 @@ BATTLE_MESSAGE_USERS = "battle-message-users-v2"
 # reads as Japanese, the rule Guided's line counts share, and finished labels
 # and map names are not sent again. A run frozen without it reads Japanese by
 # LANGREGEX and sends map names and labels on every pass.
-SOURCE_TEXT = "source-letters-v5"
+SOURCE_TEXT = "source-letters-v4"
 # Each source-text policy a saved run may hold, by the engine level it
-# enables: v5 reads a line the user edited by hand as finished, whatever
-# source text they left in it, from the edits staged in the run's folder
-# (compatibility/manual stage_sources), so no run sends it again; v4 reads
-# a value that keeps no source of its own against the
+# enables: v4 reads a value that keeps no source of its own against the
 # game's original files, staged in the run's folder, so a Chinese plugin
 # command argument, script string or label reads translated and a name
 # translated before it kept a source keeps the original's; v3 reads a value
@@ -192,8 +189,7 @@ SOURCE_TEXT_LEVELS = {
     "source-letters-v1": 1,
     "source-letters-v2": 2,
     "source-letters-v3": 3,
-    "source-letters-v4": 4,
-    SOURCE_TEXT: 5,
+    SOURCE_TEXT: 4,
 }
 # A translation's short-output check measures its text without the codes,
 # placeholders and protected tokens around it (engine util/translation
@@ -277,16 +273,25 @@ RESENDS = "unprocessed-only-v1"
 # it records none from start to end, resumed after an update too, and Lines
 # says what its requests left of each file as a whole.
 LINE_NAMES = "line-names-v1"
+# A run reads a line the user edited by hand as finished, whatever source
+# text they left in it, from the edits staged in its folder
+# (compatibility/manual stage_sources; engine util/source_text keep_staged),
+# so it sends none of them. A run frozen without it stages and reads none, so
+# it sends what it was approved to send.
+HAND_EDITS = "hand-edits-v1"
 # The policies every new run freezes in its request policy alone, unlike
-# FROZEN_POLICIES: they shape only how a reply or a provider's error is read
-# or what the run records beside a request, never what a request holds or an
-# estimate counts, so its estimate, which its Guided settings identify, stays
-# current.
+# FROZEN_POLICIES, so an update that brings one in leaves an estimate, which
+# its Guided settings identify, current. They shape how a reply or a
+# provider's error is read or what the run records beside a request, never
+# what a request holds or an estimate counts; handEdits changes requests
+# only for a game edited by hand, and an edit outdates the estimates of its
+# file by changing the file.
 REPLY_POLICIES = {
     "smallKana": SMALL_KANA,
     "runStops": RUN_STOPS,
     "resends": RESENDS,
     "lineNames": LINE_NAMES,
+    "handEdits": HAND_EDITS,
 }
 
 DEFAULT_OPTIONS = {

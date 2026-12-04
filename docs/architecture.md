@@ -77,7 +77,7 @@ Which comments players read comes from the plugins the game loads ([rpgmaker_mar
 ### Frozen request policies
 
 Each new API run freezes its request policies before estimating.
-A policy joins the estimate's identity and applies to Live and Batch alike, and a run frozen without it keeps its original requests.
+A policy applies to Live and Batch alike and joins the estimate's identity unless `REPLY_POLICIES` holds it, and a run frozen without it keeps its original requests.
 The policies are constants in [preferences.py](../backend/dazedtl/settings/preferences.py), each documented there, except the clarification retry, state calls and PLaMo format, which define their `POLICY` beside their code.
 Among them:
 
@@ -137,7 +137,7 @@ A Guided file's rows are the lines this counts, its status and count the Transla
 Assistant-led and Manual count units by group from accepted results, a few groups per read on a large game ([GroupTranslations](../backend/dazedtl/translation/unit_results.py)).
 A line left says why by one rule ([left_reason](../backend/dazedtl/translation/left_reason.py)): Guided from its file's last run ([line_record](../backend/dazedtl/compatibility/line_record.py)), others from their jobs ([unit_reasons](../backend/dazedtl/translation/unit_reasons.py)).
 
-Lines saves a Guided line's edit through [hand_edits](../backend/dazedtl/translation/hand_edits.py), whose docstring holds the rules: every writer of translated text keeps the edit (`hold`), and no reader counts its line left (`keeping` in source_text).
+Lines saves a Guided line's edit through [hand_edits](../backend/dazedtl/translation/hand_edits.py): every writer of translated text keeps it (`hold`), and no reader counts its line left (`keeping` in source_text).
 
 ### Apply and release
 

@@ -2262,6 +2262,14 @@ async function wholeEstimate(page) {
   return (await page.call("workspace_snapshot")).guided.fullEstimate;
 }
 
+/** Requires the whole game's estimate to read current, or out of date. */
+async function estimateReads(page, current, when) {
+  if ((await wholeEstimate(page)).current !== current)
+    throw new Error(
+      `${when}, the whole game's estimate reads ${current ? "out of date" : "current"}.`,
+    );
+}
+
 /** Estimates the whole game's cost again, as its Estimate again does. */
 async function estimateWholeGame(page) {
   const project = (await page.call("workspace_snapshot")).application.project;
@@ -5112,9 +5120,10 @@ const linesEditedRuns = [
     },
   ],
   [
-    "Edit two lines the failed run left, each keeping Japanese: the saves end no run and send nothing, and the whole game's estimate counts neither line",
+    "Edit two lines the failed run left, each keeping Japanese: the saves end no run and send nothing, and the whole game's estimate reads out of date and, made again, counts neither line",
     async ({ page, state }) => {
       await editBesideRuns(page, state, "path", "refused");
+      await estimateReads(page, false, "After the edits");
       const now = await estimatedInput(page);
       if (
         !(now.dialogue < state.estimated.dialogue) ||
@@ -5395,6 +5404,100 @@ const linesEditedBatch = [
         gameJson(state, "Skills.json")[1].name,
         skill.translation,
       );
+    },
+  ],
+];
+
+// The default game's lines edited once an earlier version's estimate is
+// read, each keeping Japanese: an item it quoted, and the chief's farewell,
+// which a cost review of the database never quotes.
+const estimateEdits = {
+  potion: batchEdits.potion,
+  farewell: ["Map001.json", "頼んだぞ。", "I'm counting on you (頼んだぞ)."],
+};
+
+/** What the database Batch's cost review quotes, once `reached`
+ * (batchReview). */
+async function reviewQuote(page, reached) {
+  if (reached !== "ready") throw new Error("The database Batch has no review.");
+  return (await lastRun(page)).estimate;
+}
+
+const linesEditedEstimates = [
+  [
+    "The update alone leaves the whole game's estimate current, and a cost review of the database in this version quotes the requests and the input it counted",
+    async ({ page, state }) => {
+      await estimateReads(page, true, "After the update");
+      const counted = (await wholeEstimate(page)).result.tasks.find(
+        (task) => task.phase === "database",
+      );
+      await page.click("Translation");
+      await page.click(/^3Translate/);
+      state.review = await reviewQuote(
+        page,
+        await reviewBatch(page, "Database files"),
+      );
+      if (
+        state.review.requests !== counted.requests ||
+        state.review.input_tokens !== counted.inputTokens
+      )
+        throw new Error(
+          `The estimate counted ${counted.requests} requests of ${counted.inputTokens} tokens, and the review quotes ${state.review.requests} of ${state.review.input_tokens}.`,
+        );
+    },
+  ],
+  [
+    "Edit an item both quoted, keeping Japanese: the estimate reads out of date and Submit Batch is refused, saying the files changed, with nothing sent; a fresh review leaves the item out",
+    async ({ page, state }) => {
+      const sent = requestCount(state);
+      const [file, potion, text] = estimateEdits.potion;
+      await editLine(page, file, potion, { text });
+      await estimateReads(page, false, "After the item's edit");
+      await page.click("Submit Batch");
+      await page.waitText(
+        "The files or settings changed after preparation. Click Translate for a fresh estimate.",
+      );
+      if (requestCount(state) !== sent || batchedLines(state).length)
+        throw new Error("The refused Submit Batch sent a request.");
+      await page.click("Try again");
+      const review = await reviewQuote(page, await batchReview(page));
+      if (!(review.input_tokens < state.review.input_tokens))
+        throw new Error(
+          `The review quoted ${state.review.input_tokens} tokens before the edit and ${review.input_tokens} after it.`,
+        );
+      state.review = review;
+    },
+  ],
+  [
+    "With that review waiting, edit a map's line, which it never quoted, keeping Japanese: the review stays, and its Batch, submitted, holds the requests it quoted, neither edited line among them",
+    async ({ page, state }) => {
+      const waiting = await lastRun(page);
+      const sent = requestCount(state);
+      const [file, farewell, text] = estimateEdits.farewell;
+      await editLine(page, file, farewell, { text });
+      const now = await lastRun(page);
+      if (
+        now.id !== waiting.id ||
+        now.status !== "waiting" ||
+        requestCount(state) !== sent
+      )
+        throw new Error(
+          `The edit ended the review, ${now.status}, or sent a request.`,
+        );
+      standIn(state, { hold: true });
+      await page.click("Submit Batch");
+      await page.waitText("Files fill in when");
+      const asked = batchedLines(state);
+      const { submitted } = (await lastRun(page)).process;
+      const edited = [estimateEdits.potion[1], farewell];
+      if (
+        submitted !== state.review.requests ||
+        !asked.includes(heldSkill[1]) ||
+        edited.some((line) => asked.includes(line))
+      )
+        throw new Error(
+          `The review quoted ${state.review.requests} requests, and its Batch holds ${submitted}: ${JSON.stringify(asked)}.`,
+        );
     },
   ],
 ];
@@ -7100,6 +7203,18 @@ export const scenarios = {
     description:
       "Items edited by hand around a Batch of the database on the OpenAI preset: an edit beside a waiting cost review, whose Submit Batch is then refused, a fresh estimate that asks for no edited line, a line the held Batch holds that can't be edited, before and after DazedTL is closed, and a collected Batch and an Apply that keep the edits.",
     steps: () => [open, ...setup, batch[0], ...linesEditedBatch],
+  },
+  "lines-edited-estimates": {
+    description:
+      "The whole game's estimate saved on the OpenAI preset by an earlier version that freezes the same Guided settings, as --from dev builds it, then opened in this version: the update alone leaves it current, and a Batch's cost review quotes what it counted. A line edited by hand that keeps Japanese outdates it and is never asked for: the review that quoted the line is refused its Submit Batch, and the Batch of one that never did holds what the review quoted.",
+    upgrade: true,
+    steps: () => [
+      open,
+      ...setup,
+      batch[0],
+      ["Estimate the whole game's cost", ({ page }) => estimateWholeGame(page)],
+    ],
+    after: () => linesEditedEstimates,
   },
   "lines-edited-ace": {
     description:

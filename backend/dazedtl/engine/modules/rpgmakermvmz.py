@@ -970,11 +970,7 @@ def _apply_event_parameter_originals(snapshots: list[tuple[dict, list]]) -> None
 
 # Text still to translate is what util/source_text reads as Japanese, the
 # rule Guided's line counts share, and labels and map names are sent only
-# while they hold it. Level 5 reads it with the lines the user edited by
-# hand, which the app stages in the run's folder (util/source_text
-# `keep_staged`): a line they wrote with source text in it, such as
-# Sakura (桜), is finished, so no run sends it. Level 4 reads a value that
-# keeps no source of its own
+# while they hold it. Level 4 reads a value that keeps no source of its own
 # against the game's original file (util/original_values), which the app
 # stages in the run's folder: plugin command arguments, scripts, labels and
 # names a translation left unchanged elsewhere read translated, and a name
@@ -987,7 +983,7 @@ def _apply_event_parameter_originals(snapshots: list[tuple[dict, list]]) -> None
 # with an older sourceText request policy keeps its level, and one frozen
 # without it keeps reading Japanese by LANGREGEX and sending labels and map
 # names on every pass, so its requests keep their identities.
-SOURCE_TEXT = 5
+SOURCE_TEXT = 4
 
 
 def _has_japanese_text(text, source=None) -> bool:

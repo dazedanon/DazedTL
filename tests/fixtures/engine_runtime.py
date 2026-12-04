@@ -5623,6 +5623,7 @@ try:
             # edit in the folder its worker runs in (source_text STAGED)
             # reads the line finished and sends nothing, and a run frozen
             # before hand edits sends it as it always did.
+            from dazedtl.settings.preferences import HAND_EDITS
             from util.source_text import STAGED
 
             def edited():
@@ -5653,10 +5654,10 @@ try:
 
             staged = Path.cwd() / STAGED
             assert not staged.exists()
-            for frozen, level, sends in (
-                (False, SOURCE_TEXT, True),
-                (True, SOURCE_TEXT, False),
-                (True, "source-letters-v4", True),
+            for frozen, hand_edits, sends in (
+                (False, {"handEdits": HAND_EDITS}, True),
+                (True, {"handEdits": HAND_EDITS}, False),
+                (True, {}, True),
             ):
                 if frozen:
                     staged.write_text(
@@ -5664,12 +5665,18 @@ try:
                         "utf-8",
                     )
                 configure_states(
-                    {"engine": "MVMZ"}, temporary, {**policy, "sourceText": level}
+                    {"engine": "MVMZ"},
+                    temporary,
+                    {**policy, "sourceText": SOURCE_TEXT, **hand_edits},
                 )
                 found = engine_pass("Map004.json", edited(), False)
-                assert bool(found) is sends, (frozen, level, found)
+                assert bool(found) is sends, (frozen, hand_edits, found)
                 left = file_lines.count("Map004.json", edited(), "dialogue", markers)
-                assert left["translated"] == (0 if sends else 1), (frozen, level, left)
+                assert left["translated"] == (0 if sends else 1), (
+                    frozen,
+                    hand_edits,
+                    left,
+                )
                 staged.unlink(missing_ok=True)
             configure_states(
                 {"engine": "MVMZ"}, temporary, {**policy, "sourceText": SOURCE_TEXT}
