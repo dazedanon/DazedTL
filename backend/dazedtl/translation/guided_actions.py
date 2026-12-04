@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from dazedtl.actions import ACTIONS, GUIDED, spec
+from dazedtl.compatibility.event_text import CODES as ADVANCED_CODES
 from dazedtl.settings import language_pair
 from dazedtl.storage import write_json
 
@@ -19,14 +20,6 @@ from .window_title import refresh as refresh_window_title
 if TYPE_CHECKING:
     from .guided import Guided
 
-ADVANCED_CODES = {
-    "CODE122",
-    "CODE357",
-    "CODE355655",
-    "CODE657",
-    "CODE356",
-    "CODE108",
-}
 MANIFEST = ".dazedtl/guided/runtime-manifest.json"
 
 

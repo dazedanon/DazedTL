@@ -566,12 +566,16 @@ class LinesRow(TypedDict):
     the game yet for an edit its assistant writes in, unit_edits `notes`),
     and for a line that is not translated the sentence saying why
     (`reason`, translation/left_reason, or that the game's new text dropped
-    their edit)."""
+    their edit). A Guided line Other event text reads out of game code
+    (translation/file_lines `code`) names that code in words (`family`,
+    such as Variable assignments (122)) and is read-only; None for any
+    other."""
 
     id: str
     file: str
     scene: str
     label: str
+    family: str | None
     source: str
     translation: str | None
     translated: bool
@@ -624,11 +628,22 @@ class LineSave(TypedDict):
     part: str | None
 
 
+class LinesCode(TypedDict):
+    """An opened Guided file's code lines, which count apart from its own
+    (translation/guided_lines `code`)."""
+
+    lines: int
+    translated: int
+
+
 class LinesRows(TypedDict):
     rows: list[LinesRow]
     # An opened file's lines that are not translated, summed by reason in
     # words; None of a search across files or a file with none.
     reasons: str | None
+    # An opened file's code lines; None of a search across files, another
+    # method's file or a file with none.
+    code: LinesCode | None
     # A search found more lines than it lists.
     more: bool
     # What the next read passes as `after` for the `left` files this one

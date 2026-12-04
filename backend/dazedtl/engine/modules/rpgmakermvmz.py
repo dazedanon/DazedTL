@@ -144,6 +144,8 @@ _EMPTY_ACTOR_IDS_CACHE: set[int] | None = None
 # Regex - Need to change this if you want to translate from/to other languages. Default is Japanese Regex
 # Intentionally skips U+309B (゛). Decorative CJK quotes are normalized via
 # convert_corner_brackets before detection so they do not false-trigger alone.
+# Lines reads which code-read parts are sent by the same variant
+# (util/rpgmaker_code_text `sends`).
 LANGREGEX = source_pattern("mvmz")
 
 # Get pricing configuration based on the model

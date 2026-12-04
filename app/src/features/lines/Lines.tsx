@@ -399,7 +399,18 @@ export default function Lines({
                         <StatusMark state={status.state} size={14} />
                       </span>
                     )}
-                    <span className="muted">{status.summary}</span>
+                    <span
+                      className="muted"
+                      title={
+                        rows?.code
+                          ? `Lines of game code that Other event text translates: ${rows.code.translated.toLocaleString()} of ${rows.code.lines.toLocaleString()} translated`
+                          : undefined
+                      }
+                    >
+                      {status.summary}
+                      {rows?.code &&
+                        ` · ${rows.code.translated.toLocaleString()} of ${rows.code.lines.toLocaleString()} code lines`}
+                    </span>
                   </>
                 )
               )}
@@ -506,11 +517,22 @@ export default function Lines({
                   <div
                     className="lines-line"
                     data-marked={item.row.id === marked || undefined}
+                    title={
+                      item.row.family
+                        ? "Other event text translates this line."
+                        : undefined
+                    }
                   >
                     <LineCells
                       item={item}
                       sourceTag={languages.sourceTag}
-                      editIn={listing.editable ? project.id : undefined}
+                      editIn={
+                        // Game code reads its own lines; they stay as
+                        // Other event text writes them.
+                        listing.editable && !item.row.family
+                          ? project.id
+                          : undefined
+                      }
                     />
                   </div>
                 )
@@ -655,9 +677,15 @@ function LineCells({
   editIn?: string;
 }) {
   const { row } = item;
+  const note = lineNote(row);
   return (
     <>
-      <span className="lines-speaker" title={row.label || undefined}>
+      <span
+        className="lines-speaker"
+        title={
+          (row.family ? `${row.family}: ${row.label}` : row.label) || undefined
+        }
+      >
         {row.label}
       </span>
       <span className="lines-text" lang={sourceTag ?? undefined}>
@@ -669,11 +697,12 @@ function LineCells({
         // Why the line is not translated, in place of a translation.
         <span className="lines-text lines-reason">
           {row.reason ?? "Not translated"}
+          {note && <span className="lines-note">{note}</span>}
         </span>
       ) : (
         <span className="lines-text">
           {row.translation}
-          {lineNote(row) && <span className="lines-note">{lineNote(row)}</span>}
+          {note && <span className="lines-note">{note}</span>}
         </span>
       )}
     </>

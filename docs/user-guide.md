@@ -208,6 +208,7 @@ In Guided steps the translations go into your working copies, so apply them in T
 **Lines** in the sidebar shows every line beside its translation, file by file.
 **Search lines…** searches the open file or **All files**, and **Not translated** lists the lines left, each saying why.
 Click a translation to edit it; runs and Text QA keep your edit until the game's text changes or you **Remove my edit**; **Edited by you** lists them.
+In an MV or MZ map, the text **Other event text** translates from game code follows the command before it, marked **Game code**, and counts apart beside the map's own lines.
 **Save** writes the game; Manual saves it for your export.
 An Assistant-led line its assistant hasn't located waits for **Copy prompt to resume** above the list.
 

@@ -1948,12 +1948,16 @@ none, whether the user edited it by hand, what Lines says beside it
 the game yet for an edit its assistant writes in, unit_edits `notes`),
 and for a line that is not translated the sentence saying why
 (`reason`, translation/left_reason, or that the game's new text dropped
-their edit). */
+their edit). A Guided line Other event text reads out of game code
+(translation/file_lines `code`) names that code in words (`family`,
+such as Variable assignments (122)) and is read-only; None for any
+other. */
 export type LinesRow = {
   id: string;
   file: string;
   scene: string;
   label: string;
+  family: string | null;
   source: string;
   translation: string | null;
   translated: boolean;
@@ -2001,9 +2005,17 @@ export type LineSave = {
   part: string | null;
 };
 
+/** An opened Guided file's code lines, which count apart from its own
+(translation/guided_lines `code`). */
+export type LinesCode = {
+  lines: number;
+  translated: number;
+};
+
 export type LinesRows = {
   rows: LinesRow[];
   reasons: string | null;
+  code: LinesCode | null;
   more: boolean;
   next: string | null;
   left: number;

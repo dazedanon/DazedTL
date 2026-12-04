@@ -27,7 +27,9 @@ copy.
 The Lines page reads the same texts by file (`listing`, `rows`), each row a
 line as Translate counts them (file_lines `state`): a message's texts are
 one row under its speaker, so a file lists as many rows as its count holds
-lines.
+lines. An event file's code lines, which Other event text translates
+(file_lines `code`), are rows of their own in play order, read-only and
+counted apart (`code`); a translation file holds none of them.
 
 Importing writes into each file's working copy, as a run's output does
 (guided_inputs), and records each changed value's source as Guided does,
@@ -46,9 +48,10 @@ import json
 import re
 from collections import defaultdict
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 from dazedtl import system
+from dazedtl.compatibility import event_text
 from dazedtl.compatibility.text import (
     engine_json,
     imported_document,
@@ -57,20 +60,35 @@ from dazedtl.compatibility.text import (
 from dazedtl.freshness import signature
 from dazedtl.languages import reading_game
 
-from . import comment_text, file_lines, guided_reasons
+from . import comment_text, file_lines, guided_reasons, left_reason
 from .files import decode_json, digest
 from .results import game_line
 
 # The rows the Lines page last read of each file of one project, each with
 # what they were read from (GuidedLines._inputs), so a search across a large
 # game's files reads each file once; beside them, what each row that is not
-# translated asks its file's last run about (guided_reasons.of_row).
-_ROWS: dict[str, dict[str, tuple[Any, list, list]]] = {}
+# translated asks its file's last run about (guided_reasons.of_row), or why
+# it is not, and the file's code line count.
+_ROWS: dict[str, dict[str, tuple[Any, list, list, Any]]] = {}
 # Why each of those rows is not translated, with the last run's facts it
 # was read from (guided_reasons.FileRuns.key).
 _REASONS: dict[str, dict[str, tuple[Any, list]]] = {}
+
+
+class _Asked(NamedTuple):
+    """What a row that is not translated asks the last run of its file by
+    the task of *phase* (guided_reasons.of_row): whether it holds a refusal
+    note, and its texts that have no translation, each as (place, source)."""
+
+    phase: str
+    noted: bool
+    units: list
+
+
 # The kind each line is read as, beside its speaker (organize KINDS).
 _KINDS = {"message": "dialogue", "scroll": "narration"}
+# What a code line is in words, by its family (compatibility/event_text).
+_FAMILIES: dict[str, str] = dict(zip(event_text.CODES, event_text.LABELS, strict=True))
 # Lines whose rows or sources an import leaves alone.
 _KEPT = {"help": "Choice help", "label": "Note labels"}
 # Why a choice's translation is not imported when a choice plugin reads
@@ -230,6 +248,14 @@ class LineReader:
 
         self.reading = Reading.of(native["engine_options"])
         self._qa = None
+        self._originals: tuple[str, Any] | None = None
+
+    def _original(self, name):
+        """The file *name* as the game's original version has it
+        (GuidedInputs `original_document`), read once for a file's lines."""
+        if self._originals is None or self._originals[0] != name:
+            self._originals = (name, self.inputs.original_document(name))
+        return self._originals[1]
 
     @classmethod
     def of_plan(cls, plan):
@@ -285,16 +311,6 @@ class LineReader:
             return
         carry(document, game, list(operations))
 
-    def shown(self, name):
-        """units() of the file *name*'s newest copy as the Lines page shows
-        it and a translation file doesn't hold it: with Text QA's
-        corrections the game holds (_carry), and with the one line only the
-        count holds."""
-        raw = system.read_bytes(self.inputs.newest(name))
-        document = decode_json(raw)
-        self._carry(name, document)
-        return self.units(name, raw, document, counted=True)
-
     def editing(self, name):
         """shown() of the file *name* for its lines' editors (hand_edits),
         read anew, and the window each text shows in, by the text's ID,
@@ -339,9 +355,7 @@ class LineReader:
             document = decode_json(raw)
         # A copy translation never touched keeps the original's
         # places, so only a translated one reads the original's.
-        original = (
-            self.inputs.original_document(name) if b'"_original"' in raw else None
-        )
+        original = self._original(name) if b'"_original"' in raw else None
         places = _Places(document, original)
 
         def read_original(value=original):
@@ -517,6 +531,7 @@ class GuidedLines(LineReader):
         self._runs = guided_reasons.FileRuns(
             guided, self.native, self.files, self.inputs
         )
+        self._code: tuple[dict, str] | None = None
 
     def _units(self):
         """Each sent text: its ID, kind, scene, speaker, source, translation
@@ -567,8 +582,6 @@ class GuidedLines(LineReader):
         corrected, its corrections and the game's copy they are kept from."""
         from util import hand_edits as edits
 
-        if self._identities is None:
-            self._identities = self.inputs.identities(list(self.files))
         path = self.inputs.newest(name)
         corrected = self._corrections(name)[1]
         if corrected is not None:
@@ -580,26 +593,72 @@ class GuidedLines(LineReader):
             str(path),
             signature(path.stat()),
             corrected,
-            json.dumps(self._identities[name], sort_keys=True),
+            json.dumps(self._identity(name), sort_keys=True),
             self.files[name],
             self.markers,
             self.variables,
             json.dumps(self.native["engine_options"], sort_keys=True),
+            # What selects its code lines.
+            self._code_settings()[1],
             self.pair["source"],
             self.pair["target"],
             # Which lines are edited by hand, and the edits lines read with.
             edits.stamp(self.native["source"]),
         )
 
+    def _code_settings(self):
+        """Other event text's engine options as its run freezes them
+        (util/rpgmaker_profiles `phase_options`) over the engine's own,
+        which select a file's code lines (file_lines `code`), and the
+        ones that do as a key; none when a run of them would refuse to
+        start for an option the engine no longer takes."""
+        if self._code is None:
+            from util import rpgmaker_code_text as code_text
+            from util.engine_options import engine_options, validate_engine_options
+            from util.rpgmaker_profiles import phase_options
+
+            native = self.native
+            chosen = phase_options(
+                native["engine_options"],
+                "advanced",
+                native["engine"] == "ACE",
+                native["phase1_comments"],
+            )
+            values = {
+                field["key"]: field["default"]
+                for field in engine_options()["rpgmakermvmz"]["fields"]
+            }
+            try:
+                values.update(
+                    validate_engine_options({"rpgmakermvmz": chosen})["rpgmakermvmz"]
+                )
+            except ValueError:
+                values = {}
+            self._code = (
+                values,
+                json.dumps(
+                    {key: values.get(key) for key in code_text.SETTINGS},
+                    sort_keys=True,
+                ),
+            )
+        return self._code
+
     def rows(self, name):
         """The lines of the file *name* as a person reads them, in play
         order: each line Translate counts, its texts as one under the
         speaker its name box or nameplate names, translated when the count
-        reads it so. A file's rows are kept until what they were read from
-        changes (_inputs), which the rows of another project end."""
+        reads it so, and each code line after the command before it. A
+        file's rows are kept until what they were read from changes
+        (_inputs), which the rows of another project end."""
         if name not in self.files:
             raise ValueError("Lines doesn't list this file.")
         return self._kept(name)[1]
+
+    def code(self, name):
+        """How many of rows(name) are code lines, {"lines", "translated"},
+        which count apart from the file's own lines; None of a file with
+        none."""
+        return self._kept(name)[3]
 
     def _kept(self, name):
         # One read of Lines asks for a file's rows and their reasons.
@@ -616,20 +675,23 @@ class GuidedLines(LineReader):
 
     def reasons(self, name):
         """Why each of rows(name) is not translated (left_reason), None for
-        a translated one. A file's are kept until its rows or what its last
-        run left of them change."""
-        inputs, _rows, asked = self._kept(name)
-        if all(row is None for row in asked):
-            # Every line is translated, and no run is asked what it left.
+        a translated one. A file's are kept until its rows or what the last
+        runs of its tasks left of them change."""
+        inputs, _rows, asked, _code = self._kept(name)
+        if all(row is None or isinstance(row, left_reason.Reason) for row in asked):
+            # No run is asked what it left.
             return asked
+        phases = sorted({row.phase for row in asked if isinstance(row, _Asked)})
         kept = _REASONS.setdefault(self.project_id, {})
-        key = (inputs, self._runs.key(name))
+        key = (inputs, *(self._runs.key(name, phase) for phase in phases))
         if name not in kept or kept[name][0] != key:
-            facts = self._runs.of(name)
+            facts = {phase: self._runs.of(name, phase) for phase in phases}
             kept[name] = (
                 key,
                 [
-                    None if row is None else guided_reasons.of_row(facts, *row)
+                    guided_reasons.of_row(facts[row.phase], row.noted, row.units)
+                    if isinstance(row, _Asked)
+                    else row
                     for row in asked
                 ],
             )
@@ -639,14 +701,37 @@ class GuidedLines(LineReader):
         from . import hand_edits
 
         with reading_game(self.native["source"]):
-            units = self.shown(name)
+            raw = system.read_bytes(self.inputs.newest(name))
+            document = decode_json(raw)
+            # As the game holds the file: with Text QA's corrections.
+            self._carry(name, document)
+            # With the one line only the count holds.
+            units = self.units(name, raw, document, counted=True)
+            code = self._code_rows(name, raw, document)
         held, dropped = hand_edits.marks(self.native["source"], name, units)
+        phase = self.files[name]
+        groups = grouped(units)
+        # A value a line of the file's own lists, such as a comment Comment
+        # text shows, is that line, never a code line too.
+        listed = {
+            tuple(path)
+            for members in groups
+            for unit in members
+            for path in unit["paths"]
+        }
+        code = [entry for entry in code if entry[1] not in listed]
         rows, asked = [], []
-        for members in grouped(units):
+        for members in groups:
+            # Each code line before this line in play order goes first.
+            while code and code[0][0] < _order(members[0]["paths"][0]):
+                _key, _path, row, why = code.pop(0)
+                rows.append(row)
+                asked.append(why)
             asked.append(
                 None
                 if members[0]["state"] == "translated"
-                else (
+                else _Asked(
+                    phase,
                     members[0]["state"] == "note",
                     [
                         (unit["place"], unit["source"])
@@ -667,6 +752,7 @@ class GuidedLines(LineReader):
                     "file": name,
                     "scene": scene,
                     "label": speakers[0] if speakers else role,
+                    "family": None,
                     "source": "\n".join(unit["source"] for unit in texts),
                     "translation": None
                     if None in translated
@@ -686,7 +772,91 @@ class GuidedLines(LineReader):
                     ),
                 }
             )
-        return rows, asked
+        for _key, _path, row, why in code:
+            rows.append(row)
+            asked.append(why)
+        lines = [row for row in rows if row["family"]]
+        count = (
+            {
+                "lines": len(lines),
+                "translated": sum(row["translated"] for row in lines),
+            }
+            if lines
+            else None
+        )
+        return rows, asked, count
+
+    def _code_rows(self, name, raw, document):
+        """The code lines of the file *name*'s copy *raw*, decoded and
+        carried as *document* (file_lines `code`), as rows in file order,
+        each with where it sits in play order, its value's path and what
+        its reason asks (reasons()). Its ID names its value as a line's does: by its place
+        in the game's original file."""
+        settings = self._code_settings()[0]
+        blob = self._identity(name).get("original")
+        if file_lines.may_hold_notes(raw, blob):
+            # A copy translated without `_original` reads its sources
+            # from the original file.
+            lines = file_lines.code(
+                name, document, settings, lambda: self._original(name)
+            )
+        else:
+            lines = file_lines.code(name, document, settings, look_for_notes=False)
+        if not lines:
+            return []
+        places = _Places(
+            document, self._original(name) if b'"_original"' in raw else None
+        )
+        # Every run sends a line read as left even though it holds a reply:
+        # its code keeps Japanese around the reply, or nothing is skipped.
+        resent = left_reason.Reason(
+            left_reason.RESENT,
+            "its game code still holds Japanese with the reply written in"
+            if settings.get("IGNORETLTEXT")
+            else "Skip already translated text is off",
+        )
+        found = []
+        for line in lines:
+            scene, _role = _where(name, document, _Shown((line.path,), "code"))
+            translated = line.state == "translated"
+            found.append(
+                (
+                    _order(line.command),
+                    line.path,
+                    {
+                        "id": f"{name}#{_pointer(places.of(line.path))}",
+                        "file": name,
+                        "scene": scene,
+                        "label": line.label,
+                        "family": _FAMILIES[line.family],
+                        "source": line.source,
+                        "translation": line.text
+                        if translated or line.state == "resent"
+                        else None,
+                        "translated": translated,
+                        "edited": False,
+                        "note": "Game code",
+                        "dropped": None,
+                    },
+                    None
+                    if translated
+                    else resent
+                    if line.state == "resent"
+                    else _Asked(
+                        "advanced",
+                        line.state == "note",
+                        [(_pointer(places.of(line.command)), line.source)],
+                    ),
+                )
+            )
+        return found
+
+    def _identity(self, name):
+        """The file *name*'s identity (GuidedInputs `identities`): its
+        original game file's Git blob, by `original`."""
+        if self._identities is None:
+            self._identities = self.inputs.identities(list(self.files))
+        return self._identities[name]
 
     def edited(self):
         """The files holding lines the user edited by hand."""
@@ -882,3 +1052,16 @@ def _parent(document, path):
     for part in path[:-1]:
         document = document[part]
     return document
+
+
+class _Shown(NamedTuple):
+    """A line as _where() reads one."""
+
+    paths: tuple
+    kind: str
+
+
+def _order(path):
+    """A path into a file as a key that sorts the values it names in play
+    order, a list's index before a dict's key at the same depth."""
+    return tuple((isinstance(part, str), part) for part in path)

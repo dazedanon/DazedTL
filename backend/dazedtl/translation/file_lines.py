@@ -11,7 +11,9 @@ on; an actor name, nickname or profile an event changes; a map display
 name; an event's note label), and the database fields and
 system terms Text QA's never-translated report lists
 (util/rpgmaker_qa_preflight `visible_texts`). What another task translates,
-or no task does, is left out.
+or no task does, is left out; Other event text's lines in an event file,
+the game code its engine reads (util/rpgmaker_code_text), are read apart,
+under that task's own phase (`code`).
 
 A line is in scope when its source holds Japanese (util/source_text): the
 source the engine keeps in `_original`, else the text itself. The engine
@@ -617,6 +619,118 @@ def count(
         else:
             result["otherNotes"] = other
     return result
+
+
+class CodeLine(NamedTuple):
+    """One code line of an event file (util/rpgmaker_code_text `Part`): its
+    family and where it comes from in words (`label`), the paths of its
+    command and of the value holding it, the text the engine sends of the
+    game's own value (`source`), the text the value holds now, and whether
+    it is "translated", "untranslated", "resent" (translated, yet read as
+    left, so Translate sends it on every run) or holds a refusal "note"."""
+
+    family: str
+    label: str
+    command: tuple
+    path: tuple
+    source: str
+    text: str
+    state: str
+
+
+def code(
+    name: str,
+    document: Any,
+    settings: dict,
+    original: Callable[[], Any] = lambda: None,
+    *,
+    look_for_notes: bool = True,
+) -> list[CodeLine]:
+    """Each code line of an event file, in file order: the parts Other
+    event text's engine reads of the game's own commands by its *settings*
+    (util/rpgmaker_code_text SETTINGS), each command as the *original* game
+    file has it, else as its `_original` keeps it. A line is left while the
+    engine reads the part from the file now, against the same sources, so
+    the lines left are what Translate sends; a part read now that the
+    game's own command doesn't give is listed too, as its own source.
+    Lines Maps & events count are none of these: these count apart, under
+    the task's own phase (`advanced`). `look_for_notes` false skips looking
+    for notes in a file that holds none (may_hold_notes()). A part the
+    engine reads but sends to no provider, holding no source letter, is no
+    line (util/rpgmaker_code_text `sends`)."""
+    from util import rpgmaker_blocks as blocks
+    from util import rpgmaker_code_text as code_text
+    from util.original_values import Mirror
+
+    if not (
+        _MAP.fullmatch(name) or name in {"CommonEvents.json", "Troops.json"}
+    ) or not any(settings.get(family) is True for family in code_text.FAMILIES):
+        return []
+    notes = note_pointers(document, original) if look_for_notes else frozenset()
+    readable = _events(name, document)
+    theirs = original()
+    theirs = _events(name, theirs) if theirs is not None else None
+    # Read as the engine reads from its source-text level 4: a value keeping
+    # no source of its own takes the original file's.
+    sources = code_text.Sources(
+        Mirror(readable, theirs).of if theirs is not None else lambda _node: None
+    )
+    found: list[CodeLine] = []
+    for listed, commands in blocks.command_lists(readable):
+        restored = [sources.restored(command) for command in commands]
+        # One walk each, as the engine makes one for each list: the game's
+        # own commands read as never translated, and the file's now.
+        before = code_text.Options(settings)
+        now = code_text.Options(settings, sources=sources)
+        for index, command in enumerate(commands):
+            try:
+                was = {
+                    (part.family, part.path, part.label): part
+                    for part in code_text.parts(restored, index, before)
+                    if code_text.sends(part)
+                }
+                current = {
+                    (part.family, part.path, part.label): part
+                    for part in code_text.parts(commands, index, now)
+                    if code_text.sends(part)
+                }
+            except AttributeError, IndexError, KeyError, TypeError, ValueError:
+                # Data shaped unlike RPG Maker's has no code lines.
+                continue
+            place = (*listed, index)
+            for key, part in was.items():
+                path = (*place, *part.path)
+                text = code_text.held(command, part)
+                if notes and _pointer(path) in notes:
+                    state = "note"
+                elif key not in current:
+                    state = "translated"
+                elif text != code_text.held(restored[index], part):
+                    state = "resent"
+                else:
+                    state = "untranslated"
+                found.append(
+                    CodeLine(
+                        part.family, part.label, place, path, part.sent, text, state
+                    )
+                )
+            for key, part in current.items():
+                if key in was:
+                    continue
+                path = (*place, *part.path)
+                state = "note" if notes and _pointer(path) in notes else "untranslated"
+                found.append(
+                    CodeLine(
+                        part.family,
+                        part.label,
+                        place,
+                        path,
+                        part.sent,
+                        part.sent,
+                        state,
+                    )
+                )
+    return found
 
 
 def left(

@@ -11,7 +11,7 @@ from util import system
 from util.paths import from_game, in_game
 from util.engine_options import validate_engine_options, engine_options
 from util.game_settings import GameSettingsError, default_wrap_widths, load_game_wrap_widths, normalize_wrap_widths, save_game_wrap_widths, valid_line_widths, wrap_widths_saved
-from util.rpgmaker_profiles import DB_FILES, EVENT_FILES_EXACT, PHASE0_CONFIG, PHASE1_CONFIG, PHASE1B_CONFIG, PHASE2_CONFIG
+from util.rpgmaker_profiles import DB_FILES, EVENT_FILES_EXACT, phase_options
 from .project import atomic_json, digest
 from .settings import SettingsStore
 from .workflow_actions import LABELS, READ_ONLY, action_guard, describe_game, regular, validate_plan
@@ -438,16 +438,7 @@ class Workflows:
     def phase_workflow(self, project_id, phase):
         """The engine settings an RPG Maker phase's run freezes."""
         project = self.projects[project_id]
-        settings = dict(project["engine_options"])
-        profile = {"database": PHASE0_CONFIG, "dialogue": PHASE1_CONFIG, "variables": PHASE1B_CONFIG, "advanced": PHASE2_CONFIG}.get(phase, {})
-        if phase == "advanced":
-            advanced_codes = {"CODE122", "CODE357", "CODE355655", "CODE657", "CODE356", "CODE108"}
-            profile = {**profile, **{key: value for key, value in settings.items() if key in advanced_codes}}
-        settings.update(profile)
-        # The game decides how scripts are written, whatever the options say.
-        settings["VXACE"] = project["engine"] == "ACE"
-        if phase == "dialogue":
-            settings["CODE408"] = project["phase1_comments"]
+        settings = phase_options(project["engine_options"], phase, project["engine"] == "ACE", project["phase1_comments"])
         return {"id": project_id, "phase": phase, "engine_options": settings, "widths": project["widths"],
                 "glossary_revision": self.documents(project_id)["glossary"]["revision"]}
 

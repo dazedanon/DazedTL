@@ -15,8 +15,8 @@ place, in Guided's `advanced` task (Other event text):
 `parts` is the one reader of these texts. The engine's first pass sends
 each part it gives and its second writes each reply over the same part
 (modules/rpgmakermvmz `_searchCodes`, which keeps the writing, since a
-writer replaces by content); Guided counts and lists them on Lines
-(translation/file_lines); Text QA reads the plugin registry from here; and
+writer replaces by content); Guided counts and lists on Lines those it
+sends to the provider (`sends`, translation/file_lines); Text QA reads the plugin registry from here; and
 the investigation reads HEADER_MAPPINGS_357 and PATTERNS_108 from this
 file's source (compatibility/event_text), so both stay literals. The
 engine's built-in 355/655 and 356 handlers and its inline 357 handlers
@@ -25,6 +25,7 @@ read their own text and are not parts.
 
 from __future__ import annotations
 
+import copy
 import re
 from collections.abc import Callable, Iterator
 from typing import Any, NamedTuple
@@ -32,6 +33,7 @@ from typing import Any, NamedTuple
 from util import custom_patterns, rpgmaker_blocks
 from util import rpgmaker_script_strings as script_strings
 from util.id_ranges import id_in_ranges
+from util.languages import sendable, source_pattern
 from util.original_values import at, source as differing
 from util.source_text import source_left
 
@@ -205,6 +207,44 @@ class Sources:
         if theirs is None:
             return None
         return differing(quoted(command), quoted(theirs))
+
+    def restored(self, command):
+        """*command* as the game had it before translation: the original
+        file's command, else the command with each value its `_original`
+        keeps put back (a 122's quoted value, another code's text, a tree's
+        by path), else the command itself."""
+        theirs = self.original_of(command) if self.original_of else None
+        if theirs is not None:
+            return theirs
+        kept = command.get("_original") if isinstance(command, dict) else None
+        params = command.get("parameters") if isinstance(command, dict) else None
+        if kept is None or not isinstance(params, list):
+            return command
+        restored = {key: value for key, value in command.items() if key != "_original"}
+        restored["parameters"] = params = copy.deepcopy(params)
+        if isinstance(kept, str):
+            if command.get("code") == 122:
+                if len(params) > 4:
+                    params[4] = f'"{kept}"'
+            elif command.get("code") != 357 and params:
+                params[0] = kept
+            return restored
+        tree = kept.get("parameters") if isinstance(kept, dict) else None
+
+        def put(node, slots):
+            for key, value in slots.items():
+                place = int(key) if isinstance(node, list) and key.isdigit() else key
+                try:
+                    if isinstance(value, dict):
+                        put(node[place], value)
+                    elif isinstance(value, str):
+                        node[place] = value
+                except IndexError, KeyError, TypeError:
+                    continue
+
+        if isinstance(tree, dict):
+            put(params, tree)
+        return restored
 
 
 def quoted(command) -> str | None:
@@ -540,3 +580,12 @@ def held(command, part: Part) -> str:
         if found:
             return found.group(1)
     return value
+
+
+def sends(part: Part) -> bool:
+    """Whether the engine's translate call sends *part* to the provider
+    (util/languages `sendable`, by the pattern modules/rpgmakermvmz
+    translates by, LANGREGEX): a part holding no source letter, such as a
+    108 marker's reply written in after it, goes back unsent, so it is no
+    line to translate."""
+    return sendable(part.sent, source_pattern("mvmz"))

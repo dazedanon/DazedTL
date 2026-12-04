@@ -257,7 +257,14 @@ class TranslationFileTests(unittest.TestCase):
         )
         self.assertEqual(
             exchange.rows(self.identity, None, "はい"),
-            {"rows": [], "more": False, "next": None, "left": 0, "reasons": None},
+            {
+                "rows": [],
+                "more": False,
+                "next": None,
+                "left": 0,
+                "reasons": None,
+                "code": None,
+            },
         )
         selected = self.project.read()
         self.service.save(
@@ -347,7 +354,14 @@ class TranslationFileTests(unittest.TestCase):
         # Every file's lines are asked for only by a search or the filter.
         self.assertEqual(
             exchange.rows(self.identity),
-            {"rows": [], "more": False, "next": None, "left": 0, "reasons": None},
+            {
+                "rows": [],
+                "more": False,
+                "next": None,
+                "left": 0,
+                "reasons": None,
+                "code": None,
+            },
         )
         # A line that is not translated says why, an opened file sums its
         # lines by reason, and a search's rows say theirs too.
@@ -872,6 +886,7 @@ class _Guided:
         self.native = {
             "id": "game",
             "source": str(game),
+            "engine": "MVMZ",
             "phase1_comments": False,
             "engine_options": options or {},
         }
@@ -1046,6 +1061,104 @@ class GuidedLineTests(unittest.TestCase):
             ],
             "Hamlet",
         )
+
+    def test_lines_lists_game_code_after_its_command_apart_from_the_count(self):
+        from types import SimpleNamespace
+
+        from dazedtl.translation import left_reason
+        from dazedtl.translation.guided_lines import GuidedLines
+
+        def script(variable, text, **extra):
+            return _command(122, variable, variable, 0, 4, f'"{text}"', **extra)
+
+        # Between two messages, text Other event text reads: a variable
+        # translated, one whose reply kept a kanji, so every run sends it
+        # again, one not sent yet, and a comment the engine reads again for
+        # its Japanese marker but sends no provider, its reply holding none.
+        original = _map(
+            [
+                _command(401, "変数を見てみよう。"),
+                script(11, "森の奥の祠"),
+                script(12, "祠"),
+                script(13, "洞窟"),
+                _command(108, "NW名前指定 村長"),
+                _command(401, "さようなら。"),
+                _command(0),
+            ]
+        )
+        translated = _map(
+            [
+                _command(401, "Let's look.", _original="変数を見てみよう。"),
+                script(11, "The shrine"),
+                script(12, "The 祠"),
+                script(13, "洞窟"),
+                _command(108, "NW名前指定 Elder"),
+                _command(401, "Goodbye.", _original="さようなら。"),
+                _command(0),
+            ]
+        )
+        on = {"CODE122": True, "CODE122_VAR_RANGES": "11-13", "CODE108": True}
+
+        def read(options):
+            lines = GuidedLines(
+                self.game("code", translated, original, options), "code", PAIR, True
+            )
+            # Maps & events' run left nothing, and Other event text's still
+            # works on the file.
+            lines._runs = SimpleNamespace(
+                key=lambda _name, phase=None: phase,
+                of=lambda _name, phase=None: (
+                    {"active": True} if phase == "advanced" else None
+                ),
+            )
+            rows = lines.rows("Map001.json")
+            reasons = [
+                reason and left_reason.sentence(reason)
+                for reason in lines.reasons("Map001.json")
+            ]
+            return (
+                [
+                    (row["label"], row.get("family"), row["source"], row["translation"])
+                    for row in rows
+                ],
+                reasons,
+                lines.code("Map001.json"),
+            )
+
+        rows, reasons, code = read(on)
+        family = "Variable assignments (122)"
+        self.assertEqual(
+            rows,
+            [
+                ("", None, "変数を見てみよう。", "Let's look."),
+                ("Variable 11", family, "森の奥の祠", "The shrine"),
+                ("Variable 12", family, "祠", "The 祠"),
+                ("Variable 13", family, "洞窟", None),
+                ("NW名前指定", "Comment labels (108)", "村長", "Elder"),
+                ("", None, "さようなら。", "Goodbye."),
+            ],
+        )
+        self.assertEqual(
+            reasons,
+            [
+                None,
+                None,
+                (
+                    "Translate sends this line again on every run: its game code "
+                    "still holds Japanese with the reply written in."
+                ),
+                "The run is still working on it.",
+                None,
+                None,
+            ],
+        )
+        self.assertEqual(code, {"lines": 4, "translated": 2})
+        # Off, the file lists its own lines alone, as Translate counts them.
+        rows, reasons, code = read({**on, "CODE122": False, "CODE108": False})
+        self.assertEqual(
+            [row[2] for row in rows], ["変数を見てみよう。", "さようなら。"]
+        )
+        self.assertEqual((reasons, code), ([None, None], None))
 
     def test_lines_keeps_text_qas_corrections_and_a_translation_file_none(self):
         from dazedtl.translation import guided_lines

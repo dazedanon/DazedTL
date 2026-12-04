@@ -1,5 +1,7 @@
 """Shared, Qt-independent RPG Maker workflow phase profiles."""
 
+from util.rpgmaker_code_text import FAMILIES
+
 # Phase profiles applied to rpgmakermvmz.py before each translation run
 # ---------------------------------------------------------------------------
 
@@ -86,3 +88,34 @@ PHASE2_CONFIG = {
     "CODE356": False,   # plugin cmd — user can enable manually if needed
     "CODE108": False,   # comment — rarely needed
 }
+
+
+PROFILES = {
+    "database": PHASE0_CONFIG,
+    "dialogue": PHASE1_CONFIG,
+    "variables": PHASE1B_CONFIG,
+    "advanced": PHASE2_CONFIG,
+}
+# The codes Other event text translates, which the project's own options
+# switch on or off over the phase's profile.
+ADVANCED_CODES = frozenset(FAMILIES)
+
+
+def phase_options(options, phase, ace, comments):
+    """The engine options a run of *phase* freezes: the project's *options*
+    under the phase's profile, with Other event text's codes as the project
+    chose them, scripts written for VX Ace when *ace*, and Comment text
+    (*comments*) deciding 408 in Maps & events."""
+    settings = dict(options)
+    profile = PROFILES.get(phase, {})
+    if phase == "advanced":
+        profile = {
+            **profile,
+            **{key: value for key, value in settings.items() if key in ADVANCED_CODES},
+        }
+    settings.update(profile)
+    # The game decides how scripts are written, whatever the options say.
+    settings["VXACE"] = ace
+    if phase == "dialogue":
+        settings["CODE408"] = comments
+    return settings

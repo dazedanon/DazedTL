@@ -4176,6 +4176,12 @@ def parse(codeList, i, headerString, jaString):
             catalog(ENGINE_ROOT)["fingerprint"],
             "52746873667b3a25cf44a2c7be698b481223ae53b497a58aadd7a916bd26c9c2",
         )
+        # The investigation's sources are the reader's families, which
+        # Other event text's run and its Lines rows read.
+        from dazedtl.compatibility.event_text import CODES
+        from util.rpgmaker_code_text import FAMILIES
+
+        self.assertEqual(set(CODES), set(FAMILIES))
 
     def test_preparation_preview_keeps_native_guards_and_public_configuration(self):
         from dazedtl.compatibility.dazedmtl import ExistingBackend

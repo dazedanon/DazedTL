@@ -29,6 +29,9 @@ FAILED = "failed"
 ERRORED = "errored"
 STOPPED = "stopped"
 WORKING = "working"
+# Translated, yet read as left, so every run sends it again, as a line whose
+# game code keeps Japanese around its reply (translation/file_lines `code`).
+RESENT = "resent"
 LEFT = "left"
 UNSENT = "unsent"
 KINDS = (
@@ -40,6 +43,7 @@ KINDS = (
     ERRORED,
     STOPPED,
     WORKING,
+    RESENT,
     LEFT,
     UNSENT,
 )
@@ -89,6 +93,7 @@ _SENTENCES = {
         "Not sure it was sent: the request may have been billed. {settles} settles it.",
         "Not sure part of this file was sent in its last run: a request may have been billed. {settles} settles it.",
     ),
+    RESENT: ("Translate sends this line again on every run{detail}.", None),
     LEFT: ("Left as it is{detail}.", None),
 }
 _LABELS = {
@@ -101,6 +106,7 @@ _LABELS = {
     REFUSED: ("refused", "after a refusal"),
     DECLINED: ("declined", None),
     UNSURE: ("not sure", "after a request not sure sent"),
+    RESENT: ("sent again every run", None),
     LEFT: ("left as they are", None),
 }
 # A provider's error can be a page of JSON; a row quotes its opening, whole

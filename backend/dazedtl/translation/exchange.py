@@ -533,10 +533,18 @@ class Exchange:
         A line that is not translated says why (`reason`, left_reason
         `sentence`, or that the game's new text dropped the user's edit of
         it), and an opened file sums its left lines by reason
-        (`reasons`, left_reason `summary`), whatever narrows its rows."""
+        (`reasons`, left_reason `summary`), whatever narrows its rows, and
+        counts its code lines apart (GuidedLines `code`)."""
         lines = self._found(project_id)[-1]
         wanted = query.strip().casefold()
-        done = {"rows": [], "more": False, "next": None, "left": 0, "reasons": None}
+        done = {
+            "rows": [],
+            "more": False,
+            "next": None,
+            "left": 0,
+            "reasons": None,
+            "code": None,
+        }
         if isinstance(lines, str) or (
             file is None and not wanted and not untranslated and not edited
         ):
@@ -566,6 +574,7 @@ class Exchange:
                 said = _UNIT_DROPPED if isinstance(lines, UnitLines) else _DROPPED
                 yield {
                     **row,
+                    "family": row.get("family"),
                     "edited": row.get("edited", False),
                     "note": row.get("note", ""),
                     "reason": said.format(" ".join(dropped.split()))
@@ -582,6 +591,7 @@ class Exchange:
                 "reasons": left_reason.summary(
                     reason for reason in reasons if reason is not None
                 ),
+                "code": None if isinstance(lines, UnitLines) else lines.code(file),
             }
         names = lines.names()
         if edited:

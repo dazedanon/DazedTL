@@ -5729,23 +5729,113 @@ try:
                 for folder in (staged, records_off / "log", records_off / "translated"):
                     folder.mkdir(parents=True)
 
+                # The parts the engine's first walk of each page reads with
+                # the code-text reader (util/rpgmaker_code_text) and sends to
+                # the provider (`sends`): Guided's Lines lists as left
+                # exactly these (file_lines `code`).
+                import util.rpgmaker_code_text as code_text
+                from dazedtl.translation import file_lines
+                from util.languages import sendable
+
+                read_parts = []
+                reader_parts = code_text.parts
+
+                def reading_parts(commands, index, options):
+                    found = reader_parts(commands, index, options)
+                    caller = sys._getframe(1)
+                    if (
+                        caller.f_code.co_name != "_searchCodes"
+                        or not caller.f_locals.get("setData")
+                    ):
+                        return found
+                    found = list(found)
+                    # translateAI sends a line by the module's own pattern.
+                    assert all(
+                        code_text.sends(part)
+                        == sendable(part.sent, parser.TRANSLATION_CONFIG.langRegex)
+                        for part in found
+                    ), found
+                    place = parser._place(commands[index])
+                    read_parts.extend(
+                        (place, part.family, part.path, part.label)
+                        for part in found
+                        if code_text.sends(part)
+                    )
+                    return iter(found)
+
+                def code_lines(file, document, settings, original):
+                    """Each code line Lines lists of *document*, by command,
+                    family, path and label, with its state."""
+                    values = {
+                        name: settings.get(name, getattr(parser, name))
+                        for name in code_text.SETTINGS
+                    }
+                    return {
+                        (
+                            pointer(line.command),
+                            line.family,
+                            line.path[len(line.command) :],
+                            line.label,
+                        ): line.state
+                        for line in file_lines.code(
+                            file, document, values, lambda: original
+                        )
+                    }
+
+                def left(lines):
+                    return sorted(
+                        (key for key, state in lines.items() if state != "translated"),
+                        key=repr,
+                    )
+
                 def pin(game, file, settings, vxace):
                     """What a pass over *file* of *game* sends and writes, and
                     what a second pass over that sends."""
                     path = games[game][0] / file
                     document = json.loads(path.read_text("utf-8-sig"))
                     off = settings.get("PRESERVEORIGINAL") is False
+                    original = None
                     if off:
                         document = unoriginal(document)
+                        original = deepcopy(document)
                         (staged / file).write_text(
                             json.dumps(document, ensure_ascii=False), "utf-8"
                         )
                         os.chdir(records_off)
                     try:
-                        translated = deepcopy(document)
-                        sends = record(file, translated, vxace, settings)
-                        written = deepcopy(translated)
-                        resends = record(file, translated, vxace, settings)
+                        with patch.object(code_text, "parts", reading_parts):
+                            translated = deepcopy(document)
+                            lines = code_lines(file, document, settings, original)
+                            listed = left(lines)
+                            read_parts.clear()
+                            sends = record(file, translated, vxace, settings)
+                            assert sorted(read_parts, key=repr) == listed, (
+                                game,
+                                file,
+                                settings,
+                                read_parts,
+                                listed,
+                            )
+                            written = deepcopy(translated)
+                            # A line the pass translated stays listed, read
+                            # from its source as the game had it.
+                            after = code_lines(file, written, settings, original)
+                            assert lines.keys() <= after.keys(), (
+                                game,
+                                file,
+                                settings,
+                                lines.keys() - after.keys(),
+                            )
+                            listed = left(after)
+                            read_parts.clear()
+                            resends = record(file, translated, vxace, settings)
+                            assert sorted(read_parts, key=repr) == listed, (
+                                game,
+                                file,
+                                settings,
+                                read_parts,
+                                listed,
+                            )
                     finally:
                         os.chdir(lines_game)
                     for _text, args, _kwargs, places in resends:
@@ -5824,6 +5914,46 @@ try:
                     "a change meant to alter that "
                     "(docs/development.md#recorded-fixtures).\n" + "\n".join(stale)
                 )
+
+                def read_alike(*commands, **settings):
+                    """What the advanced pass with the code-read game's own
+                    settings sends of a map holding *commands*, which reads
+                    as left exactly the code lines Lines lists so."""
+                    settings = {**advanced, **own, **settings}
+                    page = {"list": [*deepcopy(commands), step(0)]}
+                    document = {
+                        "displayName": "",
+                        "events": [None, {"id": 1, "name": "EV001", "pages": [page]}],
+                    }
+                    listed = left(code_lines("Map001.json", document, settings, None))
+                    read_parts.clear()
+                    with patch.object(code_text, "parts", reading_parts):
+                        sends = engine_pass("Map001.json", document, False, **settings)
+                    assert sorted(read_parts, key=repr) == listed, (
+                        commands,
+                        read_parts,
+                        listed,
+                    )
+                    return sends
+
+                # Rules no line of the recorded games sets apart: a
+                # variable's string is sent with its line breaks as spaces;
+                # the game's own 357 handler reads only Japanese, the skip
+                # setting off too; its own 356 pattern leaves a line KEEP_356
+                # holds and, the skip setting on, a reply that kept a
+                # kaomoji its source holds.
+                assert read_alike(step(122, 11, 11, 0, 4, '"村長の\\n家"')) == [
+                    "村長の 家"
+                ]
+                caption = step(357, "MyCaption", "show", "", {"caption": "Gate"})
+                assert read_alike(caption, IGNORETLTEXT=False) == []
+                kept = "MapCaption show 内部メモ"
+                assert read_alike(step(356, kept), KEEP_356=[kept]) == []
+                reply = {
+                    **step(356, "MapCaption show Forest(・ω・)ﾉ"),
+                    "_original": "MapCaption show 森(・ω・)ﾉ",
+                }
+                assert read_alike(reply) == []
 
             check_engine_requests(policy)
             # The currency unit and the name the plugin draws are sent, and

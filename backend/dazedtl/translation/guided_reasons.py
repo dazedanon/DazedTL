@@ -2,7 +2,8 @@
 line record of the file's last run (compatibility/line_record).
 
 A file's last run is the newest run that translated it as its task does, a
-Translate run or a Batch of the file's own phase, of the file as the game
+Translate run or a Batch of the file's own phase, or of Other event text
+(`advanced`) for its code lines (file_lines `code`), of the file as the game
 has it now: a run of an earlier game version, whose file was retired, says
 nothing of today's lines, and an estimate or a Batch nobody approved sent
 none. While that run is still at work, or its Batch is still being watched
@@ -84,15 +85,17 @@ class FileRuns:
             self._runs = found
         return self._runs
 
-    def last(self, name):
-        """The last run of the file *name* as (ID, record, plan), or None."""
+    def last(self, name, phase=None):
+        """The last run of the file *name* by the task of *phase*, its own
+        task's by default, as (ID, record, plan), or None."""
+        phase = phase or self.files[name]
         versions = self._versions
         if versions is None:
             versions = self._versions = self.inputs.record().get("file_versions", {})
         for identity, job, plan in self._translating():
             if (
                 name in job.get("files", [])
-                and (plan.get("workflow") or {}).get("phase") == self.files[name]
+                and (plan.get("workflow") or {}).get("phase") == phase
                 and versions.get(name, "")
                 == plan.get("dazedtl_source_versions", {}).get(name, "")
             ):
@@ -127,9 +130,9 @@ class FileRuns:
             self._built[identity] = built
         return self._built[identity]
 
-    def key(self, name):
-        """What of(name) answers from, for whoever keeps its answer."""
-        run = self.last(name)
+    def key(self, name, phase=None):
+        """What of(name, phase) answers from, for whoever keeps its answer."""
+        run = self.last(name, phase)
         if run is None:
             return None
         identity, job, plan = run
@@ -155,12 +158,13 @@ class FileRuns:
             (job.get("errors") or {}).get(name),
         )
 
-    def of(self, name):
-        """What the file's last run left of its lines: None without one,
-        else {"active": True} while it works, or line_record's `of` with
-        the places as Lines names them and `rest`, the Reason of a line the
-        run named nowhere, or None where nothing it did left such a line."""
-        run = self.last(name)
+    def of(self, name, phase=None):
+        """What the file's last run by the task of *phase* (last()) left of
+        its lines: None without one, else {"active": True} while it works,
+        or line_record's `of` with the places as Lines names them and
+        `rest`, the Reason of a line the run named nowhere, or None where
+        nothing it did left such a line."""
+        run = self.last(name, phase)
         if run is None:
             return None
         identity, job, plan = run
