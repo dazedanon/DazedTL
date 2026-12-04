@@ -132,11 +132,13 @@ def _builtins(tree, key, subject):
 
 
 @lru_cache(maxsize=4)
-def _catalog(path, modified, changed, size):
-    raw = Path(path).read_bytes()
-    tree = ast.parse(raw)
+def _catalog(path, reader, stamps):
+    tree = ast.parse(Path(path).read_bytes())
     values = _literals(tree)
-    handlers = values.get("HEADER_MAPPINGS_357")
+    # The plugin registry and comment markers are the code-text reader's
+    # (engine/util/rpgmaker_code_text.py); script patterns the module's.
+    shared = _literals(ast.parse(Path(reader).read_bytes()))
+    handlers = shared.get("HEADER_MAPPINGS_357")
     patterns = values.get("PATTERNS_355655")
     if not isinstance(handlers, dict) or not isinstance(patterns, dict):
         raise ValueError("The installed engine has no supported event-text registry.")
@@ -180,23 +182,7 @@ def _catalog(path, modified, changed, size):
         elif key == "CODE356":
             builtins = _builtins(tree, key, "jaString")
         elif key == "CODE108":
-            function = next(
-                (
-                    node
-                    for node in tree.body
-                    if isinstance(node, ast.FunctionDef)
-                    and node.name == "_code108_match"
-                ),
-                None,
-            )
-            for statement in function.body if function else []:
-                if isinstance(statement, ast.Assign) and any(
-                    isinstance(target, ast.Name) and target.id == "patterns"
-                    for target in statement.targets
-                ):
-                    builtins = [
-                        marker for marker, _regex in ast.literal_eval(statement.value)
-                    ]
+            builtins = [marker for marker, _regex in shared.get("PATTERNS_108", ())]
         controls.append(
             {
                 "key": key,
@@ -220,13 +206,17 @@ def _catalog(path, modified, changed, size):
 
 
 def catalog(source):
-    path = Path(source) / "modules/rpgmakermvmz.py"
-    if path.is_symlink():
-        raise ValueError("The installed event-text registry must be a regular file.")
-    stat = path.stat()
-    return deepcopy(
-        _catalog(str(path), stat.st_mtime_ns, stat.st_ctime_ns, stat.st_size)
+    paths = (
+        Path(source) / "modules/rpgmakermvmz.py",
+        Path(source) / "util/rpgmaker_code_text.py",
     )
+    if any(path.is_symlink() for path in paths):
+        raise ValueError("The installed event-text registry must be a regular file.")
+    stamps = tuple(
+        (stat.st_mtime_ns, stat.st_ctime_ns, stat.st_size)
+        for stat in (path.stat() for path in paths)
+    )
+    return deepcopy(_catalog(*map(str, paths), stamps))
 
 
 def validate_options(options, source):

@@ -151,6 +151,7 @@ def _command(before, after):
     elif code == 122:
         if old[4] != new[4] and isinstance(old[4], str):
             # QA maps legacy code-122 originals to the quoted inner string.
+            # Stricter than util/rpgmaker_code_text's 122 reader on purpose.
             pattern = r"\s*(['\"`])((?:\\[^\r\n]|(?!\1)[^\\\r\n])*)\1\s*"
             source = re.fullmatch(pattern, old[4])
             live = re.fullmatch(pattern, new[4])

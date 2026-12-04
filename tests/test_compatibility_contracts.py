@@ -4108,9 +4108,17 @@ class ManualJobs:
         with TemporaryDirectory() as directory:
             root = Path(directory)
             (root / "modules").mkdir()
-            (root / "modules/rpgmakermvmz.py").write_text(
+            (root / "util").mkdir()
+            reader = root / "util/rpgmaker_code_text.py"
+            reader.write_text(
                 """
 HEADER_MAPPINGS_357 = {"Case/Plugin": (["message"], "font")}
+PATTERNS_108 = (("info:", r"info:(.+)"),)
+""",
+                encoding="utf-8",
+            )
+            (root / "modules/rpgmakermvmz.py").write_text(
+                """
 PATTERNS_355655 = {"gameVariables.setValue": ("text(.+)", False)}
 def parse(codeList, i, headerString, jaString):
     if codeList[i]["code"] == 357 and CODE357:
@@ -4138,6 +4146,7 @@ def parse(codeList, i, headerString, jaString):
             self.assertEqual(rows["CODE357"]["choices"][0]["id"], "Case/Plugin")
             self.assertIn("message", rows["CODE357"]["choices"][0]["details"])
             self.assertEqual(rows["CODE356"]["choices"], [])
+            self.assertEqual(rows["CODE108"]["builtins"], ["info:"])
             # Engine fixes elsewhere in the module leave findings current; a
             # new registry entry does not.
             module = root / "modules/rpgmakermvmz.py"
@@ -4147,13 +4156,26 @@ def parse(codeList, i, headerString, jaString):
                 encoding="utf-8",
             )
             self.assertEqual(catalog(root)["fingerprint"], before)
-            module.write_text(
-                module.read_text(encoding="utf-8").replace(
+            reader.write_text(
+                reader.read_text(encoding="utf-8").replace(
                     '"Case/Plugin"', '"Case/Plugin": (["message"], "font"), "New"'
                 ),
                 encoding="utf-8",
             )
             self.assertNotEqual(catalog(root)["fingerprint"], before)
+
+    def test_event_text_catalog_fingerprint_survives_the_code_text_reader(self):
+        # Saved investigation findings are keyed on this fingerprint; moving
+        # the plugin registry and comment markers into the code-text reader
+        # must leave the installed engine's catalog, and so the findings,
+        # current.
+        from dazedtl.compatibility.event_text import catalog
+        from dazedtl.compatibility.runtime import ENGINE_ROOT
+
+        self.assertEqual(
+            catalog(ENGINE_ROOT)["fingerprint"],
+            "52746873667b3a25cf44a2c7be698b481223ae53b497a58aadd7a916bd26c9c2",
+        )
 
     def test_preparation_preview_keeps_native_guards_and_public_configuration(self):
         from dazedtl.compatibility.dazedmtl import ExistingBackend

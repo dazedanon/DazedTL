@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from util import rpgmaker_blocks as blocks
+from util.rpgmaker_code_text import HEADER_MAPPINGS_357
 from util.qa import mechanical
 from util.qa.schema import QA_RULES_VERSION, read_texts
 
@@ -40,35 +41,6 @@ TOOL_MANAGED_QA_EXCLUSIONS = {
     ("System.json", "/_original/gameTitle"),
 }
 SCALAR_PARAMETER = {108: 0, 122: 4, 320: 1, 324: 1, 325: 1, 355: 0, 356: 0, 408: 0, 655: 0, 657: 0}
-CODE357_TEXT_ARGUMENTS = {
-    "LL_InfoPopupWIndow": ("messageText",),
-    "QuestSystem": ("DetailNote",),
-    "BalloonInBattle": ("text",),
-    "MNKR_CommonPopupCoreMZ": ("text",),
-    "DestinationWindow": ("destination",),
-    "_TMLogWindowMZ": ("text",),
-    "TorigoyaMZ_NotifyMessage": ("message",),
-    "SoR_GabWindow": ("arg1",),
-    "DarkPlasma_CharacterText": ("text",),
-    "DTextPicture": ("text",),
-    "MM_UltimateTextAnimation": ("text",),
-    "TextButtonPicture": ("text",),
-    "TextPlacer": ("text",),
-    "TextPicture": ("text",),
-    "TRP_SkitMZ": ("name",),
-    "LogMessage": ("text",),
-    "LogWindow": ("text",),
-    "BattleLogOutput": ("message",),
-    "TorigoyaMZ_NotifyMessage_CommandMessage": ("message",),
-    "NUUN_SaveScreen": ("AnyName",),
-    "build/ARPG_Core": ("Text", "SkillByName"),
-    "EventLabel": ("text",),
-    "KN_MapBattle": ("enemyName",),
-    "KN_Shop": ("goodsType",),
-    "KN_StillManager": ("label",),
-    "Mano_CurrencyUnit": ("unit",),
-    "SceneGlossary": ("category",),
-}
 def _hash(value: bytes | str) -> str:
     return hashlib.sha256(value.encode("utf-8") if isinstance(value, str) else value).hexdigest()
 
@@ -232,7 +204,7 @@ def _expected_live_pointers(document: Any, record: dict[str, Any]) -> list[str]:
         candidates = sorted(
             {
                 key
-                for plugin, keys in CODE357_TEXT_ARGUMENTS.items()
+                for plugin, (keys, _font) in HEADER_MAPPINGS_357.items()
                 if plugin in header
                 for key in keys
                 if isinstance(arguments.get(key), str)

@@ -6,6 +6,8 @@ import re
 import util.dazedwrap as dazedwrap
 from util.languages import ENGLISH, english, source_pattern
 from util import line_places, original_values, rpgmaker_blocks, rpgmaker_rewrap, rpgmaker_scope
+from util import rpgmaker_code_text as code_text
+from util.rpgmaker_code_text import HEADER_MAPPINGS_357
 from util import rpgmaker_script_strings as script_strings
 import threading
 import time
@@ -334,37 +336,8 @@ CUSTOM_108: list = []
 CUSTOM_357: list = []
 
 # ─── Plugin Manager ──────────────────────────────────────────────────────────
-# All known code-357 headerMapping entries. Enable entries via ENABLED_PLUGINS_357.
-# The GUI reads this dict to build the checkbox list dynamically.
-HEADER_MAPPINGS_357 = {
-    "LL_InfoPopupWIndow": (["messageText"], None),
-    "QuestSystem": (["DetailNote"], None),
-    "BalloonInBattle": (["text"], None),
-    "MNKR_CommonPopupCoreMZ": (["text"], None),
-    "DestinationWindow": (["destination"], None),
-    "_TMLogWindowMZ": (["text"], None),
-    "TorigoyaMZ_NotifyMessage": (["message"], None),
-    "SoR_GabWindow": (["arg1"], None),
-    "DarkPlasma_CharacterText": (["text"], None),
-    "DTextPicture": (["text"], None),
-    "MM_UltimateTextAnimation": (["text"], None),
-    "TextButtonPicture": (["text"], None),
-    "TextPlacer": (["text"], None),
-    "TextPicture": (["text"], None),
-    "TRP_SkitMZ": (["name"], None),
-    "LogMessage": (["text"], None),
-    "LogWindow": (["text"], None),
-    "BattleLogOutput": (["message"], None),
-    "TorigoyaMZ_NotifyMessage_CommandMessage": (["message"], None),
-    "NUUN_SaveScreen": (["AnyName"], None),
-    "build/ARPG_Core": (["Text", "SkillByName"], None),
-    "EventLabel": (["text"], None),
-    "KN_MapBattle": (["enemyName"], None),
-    "KN_Shop": (["goodsType"], None),
-    "KN_StillManager": (["label"], None),  # OPEN_GALLERY category label in parameters[3]
-    "Mano_CurrencyUnit": (["unit"], None),
-    "SceneGlossary": (["category"], None),
-}
+# The known code-357 plugin entries are util/rpgmaker_code_text's
+# HEADER_MAPPINGS_357, which reads the text of the ones enabled here.
 # Subset of HEADER_MAPPINGS_357 keys that should be processed (empty = none).
 ENABLED_PLUGINS_357: set = {
     "DTextPicture",
@@ -1177,22 +1150,16 @@ def _param_current(cmd, index: int) -> str:
     return ""
 
 
+def _sources() -> code_text.Sources:
+    """Where event commands keep their sources (util/rpgmaker_code_text
+    `Sources`): from level 4 also the game's original file's."""
+    return code_text.Sources(_original_of if SOURCE_TEXT >= 4 else None)
+
+
 def _param_source(cmd, index: int) -> str | None:
-    """The scalar or path-mirrored _original of parameters[index], or None."""
-    orig = _scalar_original(cmd)
-    if orig is not None:
-        return orig
-    tree = cmd.get("_original")
-    params = tree.get("parameters") if isinstance(tree, dict) else None
-    if isinstance(params, dict) and index < len(cmd.get("parameters") or []):
-        slot = params.get(str(index))
-        if isinstance(slot, str):
-            return slot
-    if cmd.get("code") in rpgmaker_blocks.ROW_CODES:
-        # A message's or comment's rows keep their own source, and their
-        # count may change with translation.
-        return None
-    return _recorded(cmd, "parameters", index)
+    """The scalar or path-mirrored _original of parameters[index], else
+    from level 4 the game's original file's, or None."""
+    return _sources().param(cmd, index)
 
 
 def _command_source(cmd, index: int, *path) -> str | None:
@@ -1201,17 +1168,18 @@ def _command_source(cmd, index: int, *path) -> str | None:
     game's original file. A string a handler finds inside that value, such
     as a script's quoted text, reads against the whole value's source. None
     below level 4, whose runs read these values without one."""
-    if SOURCE_TEXT < 4:
-        return None
-    if not path:
-        return _param_source(cmd, index)
-    tree = cmd.get("_original")
-    slot = tree.get("parameters") if isinstance(tree, dict) else None
-    for part in (index, *path):
-        slot = slot.get(str(part)) if isinstance(slot, dict) else None
-    if isinstance(slot, str):
-        return slot
-    return _recorded(cmd, "parameters", index, *path)
+    return _sources().command(cmd, index, *path)
+
+
+def _code_options() -> code_text.Options:
+    """The options one walk of an event command list reads its code-read
+    text by (util/rpgmaker_code_text), this module's: make one per walk."""
+    values = globals()
+    return code_text.Options(
+        {name: values[name] for name in code_text.SETTINGS},
+        _has_japanese_text,
+        _sources(),
+    )
 
 
 def _param_text(cmd, index: int) -> str:
@@ -1408,48 +1376,17 @@ def _code408_progress_units(codeList) -> int:
     return count
 
 
-def _code108_match(text: str):
-    """Return the marker and player-facing portion selected by the code-108
-    pass, or None for a comment it leaves alone."""
-    if text in KEEP_108:
-        return None
-    patterns = (
-        ("info:", r"info:([^,]+)"),
-        ("ActiveMessage:", r"<ActiveMessage:(.*)>?"),
-        ("event_text", r"event_text\s*:\s*(.*)"),
-        ("Menu Name", r"Menu\sName\s*:\s*(.*)>"),
-        ("text_indicator", r"text_indicator\s?:\s?(.+)"),
-        ("NW名前指定", r"NW名前指定\s+(.+)"),
-        ("<namePop:", r"<namePop:\s*([^>]+)>"),
-    )
-    for marker, pattern in patterns:
-        if marker in text:
-            match = re.search(pattern, text)
-            return (marker, match) if match else None
-    return None
-
-
-def _code108_custom(text: str):
-    """A custom pattern's (entry, start, end) capture in a comment the
-    code-108 pass translates, or None."""
-    if text in KEEP_108:
-        return None
-    return custom_patterns.capture(CUSTOM_108, text, "", _has_japanese_text)
-
-
 def _code108_progress_units(codeList) -> int:
     """Count only code-108 entries that the translation pass will submit."""
     if CODE108 is not True:
         return 0
 
     count = 0
-    for command in codeList:
+    options = _code_options()
+    for index, command in enumerate(codeList):
         if not command or command.get("code") != 108:
             continue
-        current = _param_current(command, 0)
-        if IGNORETLTEXT and not _has_japanese_text(current, _param_source(command, 0)):
-            continue
-        if _code108_custom(current) or _code108_match(current) is not None:
+        if next(code_text.parts(codeList, index, options), None) is not None:
             count += 1
     return count
 
@@ -1601,49 +1538,6 @@ def _apply_choices(cmd, job, translated):
         _apply_choice_original(cmd, originalIndex, job["sources"][idx])
 
 
-def _122_inner_source(cmd) -> str | None:
-    """Code 122's inner quoted value as the game keeps it in _original, else
-    from level 4 as the game's original file has it, or None."""
-    orig = _scalar_original(cmd)
-    if orig is not None:
-        return orig
-    original = _original_of(cmd)
-    if original is None:
-        return None
-    return original_values.source(
-        _122_inner_current(cmd), _122_inner_current(original)
-    )
-
-
-def _122_inner_text(cmd) -> str | None:
-    """Inner quoted value for code 122: _original or extract from parameters[4]."""
-    orig = _scalar_original(cmd)
-    if orig is not None:
-        return orig
-    params = cmd.get("parameters") or []
-    if len(params) <= 4:
-        return None
-    jaString = params[4]
-    if not isinstance(jaString, str):
-        return None
-    if len(re.findall(r"([\'\"\`])", jaString)) >= 2:
-        matchedText = re.search(r"[\'\"\`](.*)[\'\"\`]", jaString)
-        if matchedText and matchedText.group(1).strip():
-            return matchedText.group(1)
-    return None
-
-
-def _122_inner_current(cmd) -> str | None:
-    """Extract the current quoted value for code 122 without consulting _original."""
-    params = cmd.get("parameters") or []
-    if len(params) <= 4 or not isinstance(params[4], str):
-        return None
-    matched = re.search(r"['\"`](.*)['\"`]", params[4])
-    if matched and matched.group(1).strip():
-        return matched.group(1)
-    return None
-
-
 def _122_running(cmd, quote: str) -> str:
     """The inside of code 122's operand when the game interpolates in it: a
     string between *quote* marks, MV/MZ's backtick literal or VX Ace's Ruby
@@ -1693,6 +1587,67 @@ def _ruby_122_operand(text: str, source: str = "") -> str:
     value = script_strings.ruby_value(text, " ")
     value = rpgmaker_rewrap.wrap_script(value.replace('"', ""), LISTWIDTH)
     return f'"{script_strings.release(script_strings.ruby_text(value), kept)}"'
+
+
+# The second pass writes each reply over the part of a command the first
+# sent it from (util/rpgmaker_code_text), by its family.
+
+
+def _write_122(cmd, part, translatedText) -> None:
+    """Sets code 122's operand to *translatedText*, keeping running only
+    the interpolations the game runs: a '${x}' string shows it as text."""
+    hadSemicolon = ";" in cmd["parameters"][4]
+    operand = _ruby_122_operand if VXACE else _js_122_operand
+    running = _122_running(cmd, '"' if VXACE else "`")
+    cmd["parameters"][4] = operand(translatedText, running)
+    if hadSemicolon:
+        cmd["parameters"][4] += ";"
+    _apply_original(cmd, part.value)
+
+
+def _write_357(cmd, part, translatedText) -> None:
+    """Sets a plugin command's argument, or KN_StillManager's gallery label
+    in parameters[2], to *translatedText*: without characters that may
+    break the plugin's script, centred again where it was, and in the
+    registered plugin's font size where it gives one."""
+    if part.path == ("parameters", 2):
+        cmd["parameters"][2] = translatedText.replace('"', "")
+        return
+    for char in ['"', "\n"]:
+        translatedText = translatedText.replace(char, "")
+    translatedText = re.sub(r"[\\]+\*item", r"\\\\*item", translatedText)
+    if "\\ac" in part.value:
+        translatedText = f"\\ac {translatedText.replace('\n', '\n\\ac ')}"
+    arguments = cmd["parameters"][3]
+    if part.label in HEADER_MAPPINGS_357:
+        font = HEADER_MAPPINGS_357[part.label][1]
+        if "fontSize" in arguments and font:
+            arguments["fontSize"] = font
+    arguments[part.path[2]] = f"{translatedText}"
+
+
+def _captured_words(part, translatedText) -> str:
+    """A 356 command or 108 comment with a pattern's capture *part*
+    replaced by *translatedText*, its words joined as the pattern says."""
+    start, end = part.span
+    translatedText = word_spacing.join_words(
+        translatedText.replace("\n", " "), part.spacing
+    )
+    return part.value[:start] + translatedText + part.value[end:]
+
+
+def _write_108(cmd, part, translatedText) -> None:
+    """Sets a comment's selected text to *translatedText*: a pattern's
+    capture, or every occurrence of the text its marker selected, its words
+    joined as the marker's spacing says."""
+    if part.span is not None:
+        cmd["parameters"][0] = _captured_words(part, translatedText)
+        return
+    translatedText = translatedText.replace('"', "")
+    translatedText = word_spacing.join_words(
+        translatedText, word_spacing.chosen(part.label, SPACES_108, NBSP_108)
+    )
+    cmd["parameters"][0] = part.value.replace(part.sent, translatedText)
 
 
 def _101_name_text(cmd, is_var: bool) -> str:
@@ -4285,8 +4240,9 @@ def _searchCodes(page, pbar, jobList, filename):
     translatedText = ""
     sourceQuestion = ""
     romashaCommentContext = False
-    # The first (355) line of the script the current 655 line continues.
-    scriptHeader = ""
+    # What this walk of the page reads its code-read text by: a 655 line
+    # reads the script its 355 starts as the walk read that 355.
+    codeText = _code_options()
     speaker = ""
     speakerID = None
     # From LEFT_ROWS level 6, the rows of the message or scrolling text the
@@ -4851,206 +4807,22 @@ def _searchCodes(page, pbar, jobList, filename):
 
             ## Event Code: 122 [Set Variables]
             if "code" in codeList[i] and codeList[i]["code"] == 122 and CODE122 is True:
-                # Only translate explicitly selected variables. Existing
-                # configurations without a range string retain the former
-                # maximum-exclusive minimum/maximum behavior.
-                variable_id = codeList[i]["parameters"][0]
-                if CODE122_VAR_RANGES.strip():
-                    selected = id_in_ranges(variable_id, CODE122_VAR_RANGES)
-                else:
-                    selected = variable_id in range(CODE122_VAR_MIN, CODE122_VAR_MAX)
-                if not selected:
-                    i += 1
-                    continue
-
-                jaString = codeList[i]["parameters"][4]
-
-                # # For Retarded Devs
-                # VNameValue = jaString
-                # i += 1
-                # continue
-
-                # Validate String
-                if not isinstance(jaString, str):
-                    i += 1
-                    continue
-
-                # Definitely don't want to mess with files
-                if 'gameV' in jaString or '_' in jaString or '"[' in jaString or '＠' in jaString:
-                    i += 1
-                    continue
-
-                # # Avoid anything not quoted
-                # if '\"' not in jaString:
-                #     i += 1
-                #     continue
-
-                # Validate Japanese Text
-                # if not re.search(LANGREGEX, jaString):
-                #     i += 1
-                #     continue
-
-                # Set String
-                innerSource = _122_inner_text(codeList[i])
-                if innerSource is not None and innerSource.strip():
-                    if not _text_needs_translation(
-                        _122_inner_current(codeList[i]), _122_inner_source(codeList[i])
-                    ):
-                        i += 1
-                        continue
-
-                    # Remove Textwrap
-                    finalJAString = script_strings.BREAK.sub(" ", innerSource)
-
-                    # Pass 1
+                for part in code_text.parts(codeList, i, codeText):
                     if setData:
-                        if finalJAString != "":
-                            list122.append(finalJAString, _place(codeList[i]))
-
-                    # Pass 2
-                    else:
-                        if (translatedText := _next_reply(list122)) is not None:
-                            rawInner = innerSource
-                            hadSemicolon = ';' in jaString
-                            # Grab and Replace
-                            translatedText = jaString.replace(jaString, translatedText)
-
-                            # Set, keeping running only the interpolations
-                            # the game runs: a '${x}' string shows it as text.
-                            operand = _ruby_122_operand if VXACE else _js_122_operand
-                            running = _122_running(codeList[i], '"' if VXACE else "`")
-                            codeList[i]["parameters"][4] = operand(translatedText, running)
-                            if hadSemicolon:
-                                codeList[i]["parameters"][4] += ';'
-
-                            _apply_original(codeList[i], rawInner)
+                        list122.append(part.sent, _place(codeList[i]))
+                    elif (translatedText := _next_reply(list122)) is not None:
+                        _write_122(codeList[i], part, translatedText)
 
             ## Event Code: 357 [Picture Text] [Optional]
             if "code" in codeList[i] and codeList[i]["code"] == 357 and CODE357 is True:
                 headerString = codeList[i]["parameters"][0]
-                argVar = None
-
-                def translatePlugins(argVar, font):
-                    ### Message Text First
-                    if argVar in codeList[i]["parameters"][3]:
-                        acExist = False
-                        jaString = codeList[i]["parameters"][3][argVar]
-
-                        # Check ac
-                        if "\\ac" in jaString:
-                            acExist = True
-                        else:
-                            acExist = False
-
-                        # Skip if IGNORETLTEXT is enabled and no Japanese text
-                        if IGNORETLTEXT and not _has_japanese_text(
-                            jaString, _command_source(codeList[i], 3, argVar)
-                        ):
-                            return
-
-                        # If there isn't any Japanese in the text just skip
-                        # if not re.search(r'[一-龠]+|[ぁ-ゔ]+|[ァ-ヴー]+', jaString):
-                        #     i += 1
-                        #     continue
-
-                        # Remove any textwrap & TL
-                        jaString = jaString.replace("\n", " ")
-                        if acExist:
-                            jaString = jaString.replace("\\ac ", " ")
-                            jaString = jaString.replace("\\ac", "")
-
-                        # Pass 1
-                        if setData:
-                            list357.append(jaString, _place(codeList[i]))
-
-                        # Pass 2
-                        else:
-                            if (translatedText := _next_reply(list357)) is not None:
-                                # Grab and Replace
-                                translatedText = jaString.replace(jaString, translatedText)
-
-                                # Remove characters that may break scripts
-                                charList = ['"', "\n"]
-                                for char in charList:
-                                    translatedText = translatedText.replace(char, "")
-
-                                # Textwrap
-                                # translatedText = dazedwrap.wrapText(translatedText, 80)
-                                # translatedText = translatedText.replace("\n", "\\n")
-                                # translatedText = re.sub(r"[\\]+c", r"\\\\c", translatedText)
-                                translatedText = re.sub(r"[\\]+\*item", r"\\\\*item", translatedText)
-
-                                # Center Text
-                                if acExist:
-                                    translatedText = f'\\ac {translatedText.replace('\n', '\n\\ac ')}'
-
-                                # Check and Set Font
-                                if "fontSize" in codeList[i]["parameters"][3]:
-                                    if font:
-                                        codeList[i]["parameters"][3]["fontSize"] = font
-
-                                # Set
-                                codeList[i]["parameters"][3][argVar] = f"{translatedText}"
-
-                # Map Plugins — use module-level registry filtered by ENABLED_PLUGINS_357
-                headerMappings = {
-                    k: v for k, v in HEADER_MAPPINGS_357.items()
-                    if k in ENABLED_PLUGINS_357
-                }
-
-                translated_plugin_args = set()
-                for key, (argVars, font) in headerMappings.items():
-                    if key in headerString:
-                        for argVar in argVars:
-                            # Plugin identifiers can overlap (for example,
-                            # ``TextPicture`` is contained in ``DTextPicture``).
-                            # Translate each argument once even when multiple
-                            # enabled mappings match the same command header.
-                            if argVar in translated_plugin_args:
-                                continue
-                            translatePlugins(argVar, font)
-                            translated_plugin_args.add(argVar)
-                # This game's own handlers name exact plugin commands and their
-                # plain-text arguments; only Japanese text is translated.
-                params = codeList[i]["parameters"]
-                for entry in CUSTOM_357:
-                    if (
-                        params[:2] != [entry["plugin"], entry["command"]]
-                        or len(params) < 4
-                        or not isinstance(params[3], dict)
-                    ):
-                        continue
-                    for argVar in entry["args"]:
-                        value = params[3].get(argVar)
-                        if (
-                            argVar not in translated_plugin_args
-                            and isinstance(value, str)
-                            and _has_japanese_text(
-                                value, _command_source(codeList[i], 3, argVar)
-                            )
-                            and not custom_patterns.structured(value)
-                        ):
-                            translatePlugins(argVar, None)
-                            translated_plugin_args.add(argVar)
-
-                # KN_StillManager: translate parameters[2] (the display label, e.g. "ギャラリーを開く")
-                # Only OPEN_GALLERY has a player-visible label in parameters[2].
-                # Other commands (SHOW_BY_ID, HIDE, etc.) use parameters[2] as an internal label.
-                if (headerString == "KN_StillManager" and "KN_StillManager" in ENABLED_PLUGINS_357
-                        and len(codeList[i]["parameters"]) > 2
-                        and len(codeList[i]["parameters"]) > 1
-                        and codeList[i]["parameters"][1] == "OPEN_GALLERY"):
-                    p2 = codeList[i]["parameters"][2]
-                    if isinstance(p2, str) and p2.strip():
-                        if not (IGNORETLTEXT and not _has_japanese_text(
-                            p2, _command_source(codeList[i], 2)
-                        )):
-                            if setData:
-                                list357.append(p2, _place(codeList[i]))
-                            else:
-                                if (translatedText := _next_reply(list357)) is not None:
-                                    translatedText = translatedText.replace('"', "")
-                                    codeList[i]["parameters"][2] = translatedText
+                # Registered plugins, the game's own handlers and
+                # KN_StillManager's gallery label (util/rpgmaker_code_text).
+                for part in code_text.parts(codeList, i, codeText):
+                    if setData:
+                        list357.append(part.sent, _place(codeList[i]))
+                    elif (translatedText := _next_reply(list357)) is not None:
+                        _write_357(codeList[i], part, translatedText)
 
                 # AdvExtention plugin support (message event)
                 if headerString == "AdvExtentionllk" and len(codeList[i]["parameters"]) > 3:
@@ -5210,54 +4982,18 @@ def _searchCodes(page, pbar, jobList, filename):
                         codeList[i]["parameters"][3]["choices"] = translatedText
 
             ## Event Code: 657 [Picture Text] [Optional]
+            # Only a 'メッセージ = <value>' pair's value; the other keys
+            # (ページ番号, イベントID, アイコンID...) are internal.
             if "code" in codeList[i] and codeList[i]["code"] == 657 and CODE657 is True:
-                jaString = codeList[i]["parameters"][0]
-                if not isinstance(jaString, str):
-                    i += 1
-                    continue
-
-                # Definitely don't want to mess with files
-                if "_" in jaString:
-                    i += 1
-                    continue
-
-                # Only translate 'メッセージ = <value>' key/value pairs.
-                # All other keys (ページ番号, イベントID, アイコンID, etc.) are internal references.
-                kvMatch = re.match(r"^'?([^=]+?)\s*=\s*(.*?)'?$", jaString, re.DOTALL)
-                if kvMatch:
-                    kvKey = kvMatch.group(1).strip()
-                    kvValue = kvMatch.group(2).strip()
-                    # Strip any outer single-quotes wrapping the value
-                    kvValue = re.sub(r"^'(.*)'$", r"\1", kvValue)
-
-                    if kvKey != 'メッセージ':
-                        i += 1
-                        continue
-
-                    # Skip if IGNORETLTEXT is enabled and no Japanese text
-                    if IGNORETLTEXT and not _has_japanese_text(
-                        kvValue, _command_source(codeList[i], 0)
-                    ):
-                        i += 1
-                        continue
-
-                    if not kvValue.strip():
-                        i += 1
-                        continue
-
-                    # Remove any textwrap
-                    kvValue = re.sub(r"\n", " ", kvValue)
-
-                    # Pass 1 – collect value for batch translation
+                for part in code_text.parts(codeList, i, codeText):
                     if setData:
-                        list657.append(kvValue, _place(codeList[i]))
-
-                    # Pass 2 – apply translated value
-                    else:
-                        if (translatedText := _next_reply(list657)) is not None:
-                            for char in ['"', "'"]:
-                                translatedText = translatedText.replace(char, "")
-                            codeList[i]["parameters"][0] = f"'{kvKey} = {translatedText}'"
+                        list657.append(part.sent, _place(codeList[i]))
+                    elif (translatedText := _next_reply(list657)) is not None:
+                        for char in ['"', "'"]:
+                            translatedText = translatedText.replace(char, "")
+                        codeList[i]["parameters"][0] = (
+                            f"'{code_text.PICTURE_KEY} = {translatedText}'"
+                        )
 
             ## Event Code: 101 [Name] [Optional]
             if (
@@ -5425,29 +5161,28 @@ def _searchCodes(page, pbar, jobList, filename):
 
             ## Event Code: 355 or 655 Scripts [Optional]
             if "code" in codeList[i] and (codeList[i]["code"] == 355 or codeList[i]["code"] == 655) and CODE355655 is True:
-                jaString = codeList[i]["parameters"][0]
-                if codeList[i]["code"] == 355:
-                    scriptHeader = jaString if isinstance(jaString, str) else ""
-
-                custom = custom_patterns.capture(
-                    CUSTOM_355655, jaString, scriptHeader, _has_japanese_text
-                )
-                if custom:
-                    entry, start, end = custom
+                # The game's own patterns take a line first
+                # (util/rpgmaker_code_text).
+                custom = False
+                for part in code_text.parts(codeList, i, codeText):
+                    custom = True
                     if setData:
-                        list355655.append(jaString[start:end], _place(codeList[i]))
+                        list355655.append(part.sent, _place(codeList[i]))
                     elif (translatedText := _next_reply(list355655)) is not None:
-                        quote = custom_patterns.quote(jaString, start, end)
+                        start, end = part.span
+                        quote = custom_patterns.quote(part.value, start, end)
                         translatedText = (
                             _escape_quoted_script_text(translatedText, quote)
                             if quote
                             else translatedText.replace("\n", " ")
                         )
                         codeList[i]["parameters"][0] = (
-                            jaString[:start] + translatedText + jaString[end:]
+                            part.value[:start] + translatedText + part.value[end:]
                         )
+                if custom:
                     i += 1
                     continue
+                jaString = codeList[i]["parameters"][0]
 
                 # Patterns — use module-level registry filtered by ENABLED_PATTERNS_355655
                 patterns = {
@@ -5933,74 +5668,14 @@ def _searchCodes(page, pbar, jobList, filename):
                     i = groupStart408 + used - 1
 
             ## Event Code: 108 (Script)
+            # A comment the game's own patterns or a marker selects
+            # (util/rpgmaker_code_text).
             if "code" in codeList[i] and (codeList[i]["code"] == 108) and CODE108 is True:
-                jaString = _param_current(codeList[i], 0)
-
-                # Skip if IGNORETLTEXT is enabled and no Japanese text
-                if IGNORETLTEXT and not _has_japanese_text(
-                    jaString, _param_source(codeList[i], 0)
-                ):
-                    i += 1
-                    continue
-
-                custom = _code108_custom(jaString)
-                if custom:
-                    entry, start, end = custom
+                for part in code_text.parts(codeList, i, codeText):
                     if setData:
-                        list108.append(jaString[start:end], _place(codeList[i]))
+                        list108.append(part.sent, _place(codeList[i]))
                     elif (translatedText := _next_reply(list108)) is not None:
-                        translatedText = word_spacing.join_words(
-                            translatedText.replace("\n", " "), entry["spacing"]
-                        )
-                        codeList[i]["parameters"][0] = (
-                            jaString[:start] + translatedText + jaString[end:]
-                        )
-                    i += 1
-                    continue
-
-                found = _code108_match(jaString)
-                if found is None:
-                    i += 1
-                    continue
-                marker, match = found
-
-                # Need to remove outside code and put it back later
-                if match:
-                    # Pass 1
-                    if setData:
-                        list108.append(match.group(1), _place(codeList[i]))
-
-                        # # Grab Next
-                        # j = i
-                        # while codeList[j + 1]["code"] == 408:
-                        #     j += 1
-                        #     list108[0] = list108[0] + codeList[j]["parameters"][0].replace(">", "")
-                        #     codeList[j]["parameters"][0] = ""
-                        #     list108[0] = list108[0].replace("\n", " ")
-
-                    # Pass 2
-                    elif (translatedText := _next_reply(list108)) is not None:
-                        # Textwrap
-                        # if codeList[i + 1]["code"] == 408:
-                        #     translatedText = dazedwrap.wrapText(translatedText, WIDTH)
-
-                        # Remove characters that may break scripts
-                        charList = ['"']
-                        for char in charList:
-                            translatedText = translatedText.replace(char, "")
-                        translatedText = translatedText.replace('"', '"')
-                        translatedText = word_spacing.join_words(
-                            translatedText,
-                            word_spacing.chosen(marker, SPACES_108, NBSP_108),
-                        )
-                        translatedText = jaString.replace(match.group(1), translatedText)
-
-                        # Add >
-                        # if "ActiveMessage" in translatedText and ">" not in translatedText:
-                        #     translatedText = translatedText + ">"
-
-                        # Set Data
-                        codeList[i]["parameters"][0] = translatedText
+                        _write_108(codeList[i], part, translatedText)
 
             ## Event Code: 356
             if "code" in codeList[i] and codeList[i]["code"] == 356 and CODE356 is True:
@@ -6015,20 +5690,16 @@ def _searchCodes(page, pbar, jobList, filename):
                     i += 1
                     continue
 
-                custom = custom_patterns.capture(
-                    CUSTOM_356, jaString, "", _has_japanese_text
-                )
-                if custom:
-                    entry, start, end = custom
+                # The game's own patterns take a command first
+                # (util/rpgmaker_code_text, which skips it by the same rule).
+                custom = False
+                for part in code_text.parts(codeList, i, codeText):
+                    custom = True
                     if setData:
-                        list356.append(jaString[start:end], _place(codeList[i]))
+                        list356.append(part.sent, _place(codeList[i]))
                     elif (translatedText := _next_reply(list356)) is not None:
-                        translatedText = word_spacing.join_words(
-                            translatedText.replace("\n", " "), entry["spacing"]
-                        )
-                        codeList[i]["parameters"][0] = (
-                            jaString[:start] + translatedText + jaString[end:]
-                        )
+                        codeList[i]["parameters"][0] = _captured_words(part, translatedText)
+                if custom:
                     i += 1
                     continue
 

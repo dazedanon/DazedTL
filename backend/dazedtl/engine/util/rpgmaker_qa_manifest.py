@@ -15,6 +15,7 @@ from typing import Any
 
 from util import system
 from util import rpgmaker_blocks as blocks
+from util.rpgmaker_code_text import HEADER_MAPPINGS_357
 from util.qa import mechanical
 from util.qa.schema import QA_RULES_VERSION, read_texts
 
@@ -62,35 +63,6 @@ SCALAR_PARAMETER = {
     408: 0,
     655: 0,
     657: 0,
-}
-CODE357_TEXT_ARGUMENTS = {
-    "LL_InfoPopupWIndow": ("messageText",),
-    "QuestSystem": ("DetailNote",),
-    "BalloonInBattle": ("text",),
-    "MNKR_CommonPopupCoreMZ": ("text",),
-    "DestinationWindow": ("destination",),
-    "_TMLogWindowMZ": ("text",),
-    "TorigoyaMZ_NotifyMessage": ("message",),
-    "SoR_GabWindow": ("arg1",),
-    "DarkPlasma_CharacterText": ("text",),
-    "DTextPicture": ("text",),
-    "MM_UltimateTextAnimation": ("text",),
-    "TextButtonPicture": ("text",),
-    "TextPlacer": ("text",),
-    "TextPicture": ("text",),
-    "TRP_SkitMZ": ("name",),
-    "LogMessage": ("text",),
-    "LogWindow": ("text",),
-    "BattleLogOutput": ("message",),
-    "TorigoyaMZ_NotifyMessage_CommandMessage": ("message",),
-    "NUUN_SaveScreen": ("AnyName",),
-    "build/ARPG_Core": ("Text", "SkillByName"),
-    "EventLabel": ("text",),
-    "KN_MapBattle": ("enemyName",),
-    "KN_Shop": ("goodsType",),
-    "KN_StillManager": ("label",),
-    "Mano_CurrencyUnit": ("unit",),
-    "SceneGlossary": ("category",),
 }
 def _sha256(data: bytes | str) -> str:
     if isinstance(data, str):
@@ -264,7 +236,7 @@ def live_mapping(
         header = params[0] if params and isinstance(params[0], str) else ""
         arguments = params[3] if len(params) > 3 and isinstance(params[3], dict) else {}
         candidates = []
-        for plugin, keys in CODE357_TEXT_ARGUMENTS.items():
+        for plugin, (keys, _font) in HEADER_MAPPINGS_357.items():
             if plugin in header:
                 candidates.extend(key for key in keys if isinstance(arguments.get(key), str))
         candidates = sorted(set(candidates))
