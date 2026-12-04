@@ -7,6 +7,7 @@ import { Modal } from "../../../ui/Modal";
 import { EventTextPicker } from "../EventTextPicker";
 import { TranslationFlowDialog } from "../TranslationFlowDialog";
 import { TranslationReview } from "../TranslationReview";
+import { runsListShows } from "../../runs/runsView";
 import { fileCount } from "./model";
 import type { GuidedWorkspace } from "./useGuidedWorkspace";
 
@@ -138,10 +139,14 @@ export function GuidedDialogs({ w }: { w: GuidedWorkspace }) {
           )
         }
         // The run's row in the Runs list holds its actions.
-        runs={() => {
-          translationFlow.dismiss();
-          openProject("runs");
-        }}
+        runs={
+          runsListShows(state.runs, translationFlow.state?.runId)
+            ? () => {
+                translationFlow.dismiss();
+                openProject("runs");
+              }
+            : undefined
+        }
       />
       {submission?.approval && (
         <TranslationReview

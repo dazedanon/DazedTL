@@ -33,8 +33,9 @@ export function TranslationFlowDialog({
   provider: { connection: string; model: string };
   approvalCurrent: boolean;
   executionEnabled: boolean;
-  /** Opens the Runs list, where a failed run's saved work and actions are. */
-  runs: () => void;
+  /** Opens the Runs list, where a failed run's saved work and actions are;
+   * absent when the list doesn't hold the failure, as for an estimate's. */
+  runs?: () => void;
 }) {
   const value = flow.state;
   const loading = !!value && flowLoading(value);
@@ -229,7 +230,7 @@ export function TranslationFlowDialog({
             >
               {loading && !value.namesApproved ? "Cancel" : "Close"}
             </Button>
-            {value.stage === "error" && (
+            {value.stage === "error" && runs && (
               <Button disabled={flow.busy} onClick={runs}>
                 View runs
               </Button>

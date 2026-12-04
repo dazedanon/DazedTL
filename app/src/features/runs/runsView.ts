@@ -540,10 +540,7 @@ export function runRows(
   );
   return [
     ...(guided?.runs || [])
-      .filter(
-        (run) =>
-          !run.temporary && !["estimate", "offline"].includes(run.mode || ""),
-      )
+      .filter(listedGuided)
       .map((run) => guidedRow(run, method === "guided", busy)),
     ...(translation?.jobs || [])
       .filter(
@@ -556,4 +553,19 @@ export function runRows(
         apiRow(job, translation!, method !== "guided" && attempt.has(job.id)),
       ),
   ].sort((a, b) => b.created.localeCompare(a.created));
+}
+
+/** The Guided runs the Runs list holds: paid runs, never an estimate, an
+ * offline pass or a Batch preparation nothing approved yet. */
+function listedGuided(run: Job) {
+  return !run.temporary && !["estimate", "offline"].includes(run.mode || "");
+}
+
+/**
+ * Whether the Runs list holds the Guided run `id` names, so a link to it
+ * shows that run; a failed estimate has no run there.
+ */
+export function runsListShows(runs: readonly Job[], id: string | undefined) {
+  const run = id ? runs.find((item) => item.id === id) : undefined;
+  return !!run && listedGuided(run);
 }

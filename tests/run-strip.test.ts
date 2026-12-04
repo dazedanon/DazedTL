@@ -12,6 +12,7 @@ import {
   guidedStrip,
   projectStrip,
   runRows,
+  runsListShows,
 } from "../app/src/features/runs/runsView.ts";
 
 const run = (fields: Partial<Job>) =>
@@ -244,8 +245,17 @@ test("the Runs list holds every paid run newest first, with actions only for the
         outputs: { "Map001.json": "retained" },
         outputsAvailable: true,
       } as Partial<Job>),
+      run({ id: "prepared", mode: "batch", temporary: true, status: "failed" }),
     ],
   } as unknown as GuidedState;
+  // A failed flow links to the Runs list only when the list holds its run;
+  // a failed estimate has none.
+  assert.deepEqual(
+    [undefined, "estimate", "prepared", "gone", "stopped"].map((id) =>
+      runsListShows(guided.runs, id),
+    ),
+    [false, false, false, false, true],
+  );
   const translation = {
     jobs: [
       apiRun({ id: "quote", created: "2026-12-02T00:00:00Z" }),
