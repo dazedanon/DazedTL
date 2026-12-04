@@ -1,0 +1,107 @@
+/* The run strip: a run's one status beside its screen's title, in place of
+   the title's description. Its text takes a second line where the header has
+   room, then ends in an ellipsis; the whole reads on hover and to screen
+   readers, so a status about money is never lost. */
+.run-strip {
+  display: flex;
+  flex: 1 1 24rem;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  min-width: 0;
+  font-size: var(--font-control);
+  line-height: 1.4;
+}
+.run-strip > .status-icon {
+  flex: none;
+}
+.run-strip-text {
+  display: -webkit-box;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  color: var(--color-muted);
+  overflow-wrap: anywhere;
+}
+.run-strip-text > strong {
+  color: var(--color-text);
+  font-weight: var(--weight-semibold);
+}
+.run-strip[data-failed] .run-strip-text > span {
+  color: var(--color-error-text);
+}
+.run-controls {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+}
+/* A Guided task's title keeps its line; the strip takes the rest of it. */
+.task-header-text > .run-strip {
+  align-self: center;
+}
+/* An API run panel's strip takes the state's place beside its title. */
+.status-panel-title > .run-strip {
+  flex-basis: 20rem;
+}
+
+/* The Runs list: one row per paid run, newest first. */
+.runs-list {
+  display: grid;
+  grid-template-columns:
+    auto minmax(0, 1.6fr) minmax(0, 1fr) auto minmax(0, 1.2fr)
+    auto;
+  align-items: stretch;
+  margin-top: var(--space-4);
+}
+.runs-list > div {
+  display: contents;
+}
+/* Cells meet without gaps, so each row's rule runs unbroken. */
+.runs-list > div > * {
+  align-content: center;
+  min-width: 0;
+  padding: var(--space-2) var(--space-4) var(--space-2) 0;
+  overflow: hidden;
+  border-bottom: 1px solid var(--color-border);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.runs-list .runs-head > * {
+  color: var(--color-muted);
+  font-size: var(--font-small);
+}
+.runs-list .runs-cost {
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+.runs-list .runs-outcome {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+/* An outcome wraps rather than cut, so one about money reads in full. */
+.runs-list .runs-outcome > span {
+  min-width: 0;
+  white-space: normal;
+}
+.runs-list .runs-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding-inline-end: 0;
+}
+.runs-list .runs-feedback {
+  grid-column: 1 / -1;
+  white-space: normal;
+}
+.runs-foot {
+  margin-top: var(--space-3);
+  color: var(--color-muted);
+  font-size: var(--font-small);
+}
+.checkpoints-view {
+  margin-bottom: var(--space-4);
+}

@@ -240,29 +240,6 @@ function Workspace({
       }
     />
   );
-  const resume = resumable && run && (
-    <ActionControl
-      variant="primary"
-      label="Resume"
-      disabled={disabled}
-      disabledReason={
-        state.active ? "Wait for the current work to finish." : ""
-      }
-      pending={action.busy && action.key === "resume"}
-      pendingText="Resuming…"
-      error={action.key === "resume" ? action.error : ""}
-      onClick={() =>
-        void action.run(
-          async () => {
-            await flushDrafts();
-            await api.translation.start(project.id, run.id);
-          },
-          "",
-          "resume",
-        )
-      }
-    />
-  );
   const exportControl = (
     <ActionControl
       label="Export translations…"
@@ -523,7 +500,6 @@ function Workspace({
                 state={state}
                 options={options}
                 action={action}
-                actions={resume}
                 reestimate={false}
                 waiting="Estimate the cost of the lines without a translation. Nothing is sent until you approve the estimate."
               />

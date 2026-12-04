@@ -14,6 +14,7 @@ export function StatusPanel({
   state,
   progress,
   description,
+  strip,
   help,
   guide,
   className = "",
@@ -24,6 +25,8 @@ export function StatusPanel({
   /** A short note beside the state, such as "1 of 3 saved". */
   progress?: string;
   description?: ReactNode;
+  /** A run's strip, which takes the place of the state and description. */
+  strip?: ReactNode;
   /** Background on what the panel shows and does not show. */
   help?: ReactNode;
   /** The guide's section on the panel's work, linked from its help. */
@@ -46,12 +49,14 @@ export function StatusPanel({
               {help}
             </HelpPopover>
           )}
-          <span className="status-panel-state">
-            <StatusMark state={state} />
-            {progress && <span>{progress}</span>}
-          </span>
+          {strip || (
+            <span className="status-panel-state">
+              <StatusMark state={state} />
+              {progress && <span>{progress}</span>}
+            </span>
+          )}
         </div>
-        {description && <p>{description}</p>}
+        {!strip && description && <p>{description}</p>}
       </div>
       {children}
     </section>

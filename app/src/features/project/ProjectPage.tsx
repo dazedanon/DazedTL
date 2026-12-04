@@ -36,6 +36,7 @@ import type { GuidedProgress, projectAmounts } from "../guided/progress";
 import { RunInspector } from "../guided/RunInspector";
 import { QaCoverageReport } from "../guided/TextQa";
 import { canResumeRun, observedRun } from "../guided/translationView";
+import { guidedReview } from "../runs/RunStrip";
 import type { GuidedIntent } from "../guided/workspace/model";
 import { RequestsPanel } from "../translation/RequestsPanel";
 import { VersionsPanel } from "../translation/VersionsPanel";
@@ -789,6 +790,7 @@ function ProjectCheckpoints({
         <CheckpointsPanel
           project={project}
           state={translation}
+          review={guided ? guidedReview(openGuided) : undefined}
           update={
             <VersionsPanel
               guided={guided}

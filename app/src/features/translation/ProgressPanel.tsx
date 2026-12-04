@@ -17,7 +17,6 @@ import { AssistantTask } from "../../ui/AssistantTask";
 import { Button } from "../../ui/Button";
 import { DialogBody, DialogHeader } from "../../ui/Dialog";
 import { HelpPopover } from "../../ui/HelpPopover";
-import { Feedback } from "../../ui/Feedback";
 import type { DisplayState } from "../../ui/displayStatus";
 import { timeAgo } from "../../ui/displayText";
 import { JobStatus } from "../../ui/JobStatus";
@@ -25,7 +24,8 @@ import { StatusPanel } from "../../ui/StatusPanel";
 import { Modal } from "../../ui/Modal";
 import { Notice } from "../../ui/Notice";
 import { StepProgress } from "../../ui/StepProgress";
-import { TranslationCost } from "../guided/TranslationReview";
+import { EstimateCost, RunStrip } from "../runs/RunStrip";
+import { assistantStrip } from "../runs/runStrip";
 import type { ProjectLink } from "../guided/workspace/model";
 import {
   approvalUntold,
@@ -36,7 +36,7 @@ import {
   estimateOutdated,
   finishingRun,
   latestApiRun,
-  outdatedBy,
+  outdatedNote,
   priceRange,
   redoneEstimate,
 } from "./apiRun";
@@ -468,7 +468,6 @@ export function ApiRun({
   action,
   untold = false,
   resume = null,
-  actions = null,
   reestimate = true,
   waiting = "Your assistant's estimate appears here, and nothing is sent until you approve it.",
 }: {
@@ -480,8 +479,6 @@ export function ApiRun({
   action: ReturnType<typeof useAction>;
   untold?: boolean;
   resume?: ReactNode;
-  /** The run's own controls beside Pause, such as Manual's Resume. */
-  actions?: ReactNode;
   /** Whether an outdated estimate gets its own Estimate again here; Manual's
    * footer one estimates the loaded file again instead. */
   reestimate?: boolean;
@@ -503,22 +500,9 @@ export function ApiRun({
     : run.status === "complete"
       ? "tell your assistant this run has finished, so it carries on."
       : "tell your assistant you approved this run here, so it checks the run and carries on.";
-  const pause = ["running", "waiting"].includes(run.status) && (
-    <ActionControl
-      label={run.stop_requested ? "Pausing" : "Pause at the next safe point"}
-      disabled={action.busy || run.stop_requested}
-      pending={action.busy && action.key === "pause"}
-      pendingText="Pausing…"
-      error={action.key === "pause" ? action.error : ""}
-      onClick={() =>
-        void action.run(
-          () => api.translation.stop(state.projectId, run.id),
-          "",
-          "pause",
-        )
-      }
-    />
-  );
+  // The strip in the panel's header holds the run's status and actions;
+  // the estimate it approves shows below it.
+  const strip = assistantStrip(run, state, true);
   return (
     <StatusPanel
       title="API run"
@@ -532,16 +516,19 @@ export function ApiRun({
               : runStates[run.status] || "blocked"
       }
       progress={modeLabels[mode]}
+      strip={
+        strip && (
+          <RunStrip projectId={state.projectId} strip={strip} costInView />
+        )
+      }
       description={
-        outdated && run.finishes
-          ? `${outdatedBy(run)} after this estimate, so it can no longer be approved.`
-          : outdated
-            ? `${outdatedBy(run)} after this estimate in a way that needs a new one.`
-            : preparing
-              ? "Your assistant is still preparing the text, so this estimate may change."
-              : quote
-                ? "Nothing is sent until you approve this estimate."
-                : run.message
+        outdated
+          ? outdatedNote(run)
+          : preparing
+            ? "Your assistant is still preparing the text, so this estimate may change."
+            : quote
+              ? "Nothing is sent until you approve this estimate."
+              : run.message
       }
     >
       <div className="status-panel-body">
@@ -582,66 +569,7 @@ export function ApiRun({
             />
           )
         ) : quote ? (
-          <>
-            <TranslationCost
-              value={{
-                requests: quote.requests,
-                input_tokens: quote.input_tokens,
-                output_tokens: quote.output_tokens,
-                [mode === "batch" ? "batch_cost" : "live_cost"]: quote.cost,
-                ...(mode === "batch" && {
-                  batch_cached_cost: quote.batch_cost_reused,
-                  batch_max_cost: quote.cost,
-                }),
-                unestimated_thinking_tokens: quote.unestimated_thinking_tokens,
-                thinking_effort: quote.thinking_effort,
-              }}
-              mode={mode}
-            />
-            {!preparing &&
-              mode === "batch" &&
-              quote.provider === "openrouter" && (
-                <Notice>
-                  OpenRouter uses a 24-hour window, and a submitted Batch cannot
-                  be canceled through this app.
-                </Notice>
-              )}
-            {!preparing && (
-              <ActionControl
-                variant="primary"
-                label={
-                  mode === "batch"
-                    ? "Approve and submit Batch"
-                    : "Approve and start Live"
-                }
-                disabled={action.busy || state.active || !state.providerEnabled}
-                disabledReason={
-                  !state.providerEnabled
-                    ? "Provider execution is off for this launch."
-                    : state.active
-                      ? "Wait for the current work to finish."
-                      : ""
-                }
-                pending={action.busy && action.key === "approve"}
-                pendingText={mode === "batch" ? "Submitting…" : "Starting…"}
-                error={action.key === "approve" ? action.error : ""}
-                onClick={() =>
-                  void action.run(
-                    async () => {
-                      await flushDrafts();
-                      await api.translation.start(
-                        state.projectId,
-                        run.id,
-                        run.approval_token,
-                      );
-                    },
-                    "",
-                    "approve",
-                  )
-                }
-              />
-            )}
-          </>
+          <EstimateCost run={run} />
         ) : (
           <>
             <p className="translation-metrics">
@@ -669,13 +597,6 @@ export function ApiRun({
                 )
               )}
             </p>
-            {/* An approval can be saved and the run still refuse to start;
-                the button that reported it is gone by then. */}
-            {action.key === "approve" && action.error && (
-              <Feedback error={action.error} />
-            )}
-            {pause}
-            {actions}
             {untold && (
               <>
                 <Notice tone="warning">

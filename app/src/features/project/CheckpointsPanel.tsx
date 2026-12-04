@@ -21,7 +21,10 @@ import { Feedback, Message } from "../../ui/Feedback";
 import { HelpPopover } from "../../ui/HelpPopover";
 import { Menu, MenuItem, MenuSeparator } from "../../ui/Menu";
 import { Modal } from "../../ui/Modal";
+import { SegmentedControl } from "../../ui/SegmentedControl";
 import { StatusIcon } from "../../ui/StatusIcon";
+import type { RunReview } from "../runs/RunStrip";
+import { RunsList } from "../runs/RunsList";
 import { plural, sentence } from "../../ui/displayText";
 import { VersionChanges } from "../translation/VersionChanges";
 import {
@@ -57,12 +60,17 @@ export function CheckpointsPanel({
   project,
   state,
   update,
+  review,
 }: {
   project: Project;
   state: TranslationState;
   /** The game update flow, shown under the header. */
   update: ReactNode;
+  /** Opens a Guided run's review, which the Runs list's actions ask for. */
+  review?: RunReview;
 }) {
+  // Changes is the timeline of the game; Runs is what each paid run cost.
+  const [view, setView] = useState<"changes" | "runs">("changes");
   const application = useApplication();
   const action = useAction({ observer: application });
   // Opening the backup folder reports apart, so a checkpoint's result stays.
@@ -182,8 +190,19 @@ export function CheckpointsPanel({
           )}
         </div>
       )}
+      <SegmentedControl
+        label="Checkpoints view"
+        className="checkpoints-view"
+        value={view}
+        options={[
+          { value: "changes", label: "Changes" },
+          { value: "runs", label: "Runs" },
+        ]}
+        onChange={setView}
+      />
       {update}
-      {configured && read.error && !timeline ? (
+      {view === "runs" && <RunsList project={project} review={review} />}
+      {view === "changes" && configured && read.error && !timeline ? (
         <>
           <Message
             message={`Checkpoints could not be read: ${messageOf(read.error)}`}
@@ -191,59 +210,62 @@ export function CheckpointsPanel({
           <Button onClick={read.retry}>Try again</Button>
         </>
       ) : null}
-      {timeline?.versions.map((version) => (
-        <section
-          key={version.version || "untracked"}
-          className="checkpoints-version"
-          aria-label={
-            version.version ? `Version ${version.version}` : "Earlier changes"
-          }
-        >
-          <div className="checkpoints-version-title">
-            <h3>
-              {version.version
-                ? `Version ${version.version}`
-                : "Earlier changes"}
-            </h3>
-            {!version.current && (
-              <small>Earlier version: view or save a copy</small>
-            )}
-          </div>
-          <ActionList>
-            {runs(version.checkpoints).map((run) => (
-              <div key={run.rows[0].commit} className="checkpoints-run">
-                <div className="checkpoints-stage">
-                  {run.group}
-                  <span>· {plural(run.rows.length, "change")}</span>
+      {view === "changes" &&
+        timeline?.versions.map((version) => (
+          <section
+            key={version.version || "untracked"}
+            className="checkpoints-version"
+            aria-label={
+              version.version ? `Version ${version.version}` : "Earlier changes"
+            }
+          >
+            <div className="checkpoints-version-title">
+              <h3>
+                {version.version
+                  ? `Version ${version.version}`
+                  : "Earlier changes"}
+              </h3>
+              {!version.current && (
+                <small>Earlier version: view or save a copy</small>
+              )}
+            </div>
+            <ActionList>
+              {runs(version.checkpoints).map((run) => (
+                <div key={run.rows[0].commit} className="checkpoints-run">
+                  <div className="checkpoints-stage">
+                    {run.group}
+                    <span>· {plural(run.rows.length, "change")}</span>
+                  </div>
+                  {run.rows.map((row) => (
+                    <CheckpointRow
+                      key={row.commit}
+                      row={row}
+                      blocked={blocked}
+                      pending={
+                        action.busy &&
+                        action.key.endsWith(`:${row.commit}`) &&
+                        (action.key.split(":")[0] as Operation)
+                      }
+                      error={
+                        action.key.endsWith(`:${row.commit}`)
+                          ? action.error
+                          : ""
+                      }
+                      job={
+                        reported && reportsBeside(reported, row)
+                          ? reported
+                          : undefined
+                      }
+                      start={(operation) => start(operation, row)}
+                      view={() => setViewing(row)}
+                    />
+                  ))}
                 </div>
-                {run.rows.map((row) => (
-                  <CheckpointRow
-                    key={row.commit}
-                    row={row}
-                    blocked={blocked}
-                    pending={
-                      action.busy &&
-                      action.key.endsWith(`:${row.commit}`) &&
-                      (action.key.split(":")[0] as Operation)
-                    }
-                    error={
-                      action.key.endsWith(`:${row.commit}`) ? action.error : ""
-                    }
-                    job={
-                      reported && reportsBeside(reported, row)
-                        ? reported
-                        : undefined
-                    }
-                    start={(operation) => start(operation, row)}
-                    view={() => setViewing(row)}
-                  />
-                ))}
-              </div>
-            ))}
-          </ActionList>
-        </section>
-      ))}
-      {timeline?.backups && (
+              ))}
+            </ActionList>
+          </section>
+        ))}
+      {view === "changes" && timeline?.backups && (
         <p className="checkpoints-backups">
           Backups from before checkpoints are kept; the user guide explains how
           to restore one.{" "}

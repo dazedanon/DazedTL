@@ -4,6 +4,7 @@ import type {
   GuidedStep,
   ImageForeignWork,
   ImageManagerState,
+  Job,
   PluginForeignWork,
   PluginState,
   TranslationState,
@@ -219,6 +220,14 @@ export function guidedProgress(
   };
 }
 
+/** What a run cost as the engine recorded it, with OpenRouter's Batch
+ * charge once its receipt is in. */
+export const runCost = (run: Job) =>
+  Object.values(run.process?.fileMetrics || {}).reduce(
+    (files, metric) => files + metric.cost,
+    0,
+  ) + (run.process?.billing?.openrouter_cost || 0);
+
 /**
  * The project's amounts: the Database files and Maps & events lines
  * translated, read from the files (with a total only when every file could
@@ -246,16 +255,7 @@ export function projectAmounts(state: GuidedState) {
   } = savedTranslations(state);
   const cost = state.runs
     .filter((run) => run.mode !== "estimate")
-    .reduce(
-      (sum, run) =>
-        sum +
-        Object.values(run.process?.fileMetrics || {}).reduce(
-          (files, metric) => files + metric.cost,
-          0,
-        ) +
-        (run.process?.billing?.openrouter_cost || 0),
-      0,
-    );
+    .reduce((sum, run) => sum + runCost(run), 0);
   return {
     done,
     total,

@@ -10,6 +10,8 @@ import { Button } from "../../ui/Button";
 import { Feedback } from "../../ui/Feedback";
 import { FieldRow } from "../../ui/FieldRow";
 import { Notice } from "../../ui/Notice";
+import { startRun } from "../runs/RunStrip";
+import { apiRunControls } from "../runs/runStrip";
 import { Section } from "../../ui/Section";
 import {
   batchSummary,
@@ -159,36 +161,27 @@ export function RequestsPanel({ state }: { state: TranslationState }) {
               {!!job.requests && (
                 <Button onClick={() => inspect(job.id)}>Inspect run</Button>
               )}
-              {job.mode !== "agent" &&
-                !job.superseded &&
-                (job.approved
-                  ? !["complete", "uncertain", "canceled"].includes(job.status)
-                  : job.status === "ready" && !job.preparing) && (
-                  <Button
-                    variant="primary"
-                    disabled={
-                      action.busy || state.active || !state.providerEnabled
-                    }
-                    pending={
-                      action.busy && action.key === runKey("start", job.id)
-                    }
-                    onClick={() =>
-                      runAction("start", job.id, async () => {
-                        await flushDrafts();
-                        await api.translation.start(
-                          state.projectId,
-                          job.id,
-                          job.approved ? "" : job.approval_token,
-                        );
-                      })
-                    }
-                  >
-                    {job.approved
-                      ? "Resume saved run"
-                      : "Approve estimate and start"}
-                  </Button>
-                )}
-              {["running", "waiting"].includes(job.status) && (
+              {(apiRunControls(job).approve || apiRunControls(job).resume) && (
+                <Button
+                  variant="primary"
+                  disabled={
+                    action.busy || state.active || !state.providerEnabled
+                  }
+                  pending={
+                    action.busy && action.key === runKey("start", job.id)
+                  }
+                  onClick={() =>
+                    runAction("start", job.id, () =>
+                      startRun(state.projectId, job),
+                    )
+                  }
+                >
+                  {job.approved
+                    ? "Resume saved run"
+                    : "Approve estimate and start"}
+                </Button>
+              )}
+              {apiRunControls(job).pause && (
                 <Button
                   disabled={action.busy || job.stop_requested}
                   pending={action.busy && action.key === runKey("stop", job.id)}
@@ -203,7 +196,7 @@ export function RequestsPanel({ state }: { state: TranslationState }) {
                     : "Pause at the next safe point"}
                 </Button>
               )}
-              {job.quote && !job.approved && job.status === "ready" && (
+              {apiRunControls(job).discard && (
                 <Button
                   disabled={action.busy}
                   pending={
@@ -218,11 +211,7 @@ export function RequestsPanel({ state }: { state: TranslationState }) {
                   Discard estimate
                 </Button>
               )}
-              {(job.held_back ||
-                (job.approved &&
-                  job.mode === "batch" &&
-                  job.can_cancel_provider !== false &&
-                  job.status !== "complete")) && (
+              {apiRunControls(job).cancel && (
                 <Button
                   disabled={action.busy || job.cancel_requested}
                   pending={
@@ -236,9 +225,7 @@ export function RequestsPanel({ state }: { state: TranslationState }) {
                 >
                   {job.cancel_requested
                     ? "Cancellation requested"
-                    : job.held_back
-                      ? "Cancel unsent requests"
-                      : "Cancel provider batch"}
+                    : apiRunControls(job).cancel}
                 </Button>
               )}
               {runActions.some((name) => action.key === runKey(name, job.id)) &&

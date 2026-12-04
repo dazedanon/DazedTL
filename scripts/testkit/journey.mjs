@@ -157,9 +157,12 @@ export async function translateTask(page, task, { failed = false } = {}) {
     return nothingToSend;
   }
   await page.click("Start Live translation");
-  // "Run finished." alone, or with what it saved and what failed.
+  // "Run finished." alone, or with what it saved and what failed; a failed
+  // run's strip says so beside the task's title, or that a request may have
+  // been sent when one's outcome is unknown, where releases before the strip
+  // said the last run failed.
   const ending = failed
-    ? /Run finished\b|The last run failed/
+    ? /Run finished\b|Run failed\b|Not sure a request was sent\b|The last run failed/
     : /Run finished\.(?! ·)/;
   return until(
     `${task}'s run to end`,

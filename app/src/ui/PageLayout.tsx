@@ -20,12 +20,15 @@ export function PageLayout({
 export function PageHeader({
   title,
   description,
+  status,
   actions,
   divided = false,
   className = "",
 }: {
   title: string;
   description?: ReactNode;
+  /** A run's strip, which takes the description's place while it shows. */
+  status?: ReactNode;
   actions?: ReactNode;
   divided?: boolean;
   className?: string;
@@ -36,7 +39,7 @@ export function PageHeader({
     >
       <div>
         <h1>{title}</h1>
-        {description && <p>{description}</p>}
+        {status || (description && <p>{description}</p>)}
       </div>
       {actions}
     </header>

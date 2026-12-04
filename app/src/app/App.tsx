@@ -587,6 +587,7 @@ export default function App() {
                           project={project}
                           visible={state?.screen === "lines"}
                           openTranslation={() => openTranslation()}
+                          openGuided={openGuided}
                         />
                       </ErrorBoundary>
                     </div>

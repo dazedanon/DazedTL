@@ -1548,7 +1548,7 @@ const manualLed = [
       );
       await page.shot(path.join(state.work, "logs", "manual-paused.png"));
       fs.writeFileSync(modeFile, JSON.stringify(mode));
-      await page.click("Resume");
+      await page.click(/^Resume( saved run)?$/);
       const run = await until(
         "the Live run to end",
         async () => {
@@ -6663,7 +6663,7 @@ const linesEditedManual = [
         "the run to resume",
         async () => {
           if ((await latestRun(page))?.status !== "stopped") return true;
-          await page.click("Resume");
+          await page.click(/^Resume( saved run)?$/);
           return false;
         },
         60_000,

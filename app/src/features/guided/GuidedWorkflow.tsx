@@ -278,6 +278,7 @@ function Workspace(
                 phaseLabels[runPhase(state)] + " run"
               }
               description={heading?.description ?? selectedTask?.description}
+              status={heading?.status}
               actions={
                 <>
                   {heading?.actions}

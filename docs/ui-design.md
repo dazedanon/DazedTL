@@ -111,7 +111,7 @@ Shortcuts come from [useShortcut](../app/src/state/useShortcut.ts), scoped to th
 - A confirmation with nothing left to do, such as a copy, fades away in [FadingNote](../app/src/ui/FadingNote.tsx); failures and results the user still acts on stay.
 - Each status shows once: a heading that shows an action's outcome names that action's key, and while it says Done or Applied the control leaves out its success; pending work and failures always stay beside the control.
   [FeedbackOwners](../app/src/ui/FeedbackOwners.tsx) links the two, and saved operations carry their action identity, so feedback stays beside the right control after navigation or restart.
-- Keep failures beside their action or in the run or file inspector; never collect historical errors into page-wide reminders or counters.
+- Keep failures beside their action, a run's in its [run strip](../app/src/features/runs/RunStrip.tsx); never collect past errors into page-wide reminders or counters.
 - Saved results, logs, frozen scope and record IDs belong in the inspector's Technical view; routine views leave out zero counters, finished progress bars and repeated explanations.
 - A control presents a saved artifact as available only after checking it on disk.
 

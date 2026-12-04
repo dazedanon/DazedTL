@@ -11,17 +11,17 @@ import { useApplication } from "../../app/ApplicationProvider";
 import { useAction } from "../../state/useAction";
 import { useOnChange } from "../../state/useOnChange";
 import { useRead } from "../../state/useRead";
-import { ActionBar } from "../../ui/ActionBar";
 import { ActionControl } from "../../ui/ActionControl";
 import { ActionList, ActionRow } from "../../ui/ActionList";
 import { Button } from "../../ui/Button";
 import { ComboBox } from "../../ui/ComboBox";
 import { DialogBody, DialogHeader } from "../../ui/Dialog";
-import { Feedback, Message } from "../../ui/Feedback";
+import { Message } from "../../ui/Feedback";
 import { FieldRow } from "../../ui/FieldRow";
 import { Modal } from "../../ui/Modal";
 import { TabPanel, Tabs } from "../../ui/Tabs";
 import { batchLabel, requestState, runMode, unconfirmedBatch } from "./apiRun";
+import { AttachJobDialog } from "../runs/RunStrip";
 import { RequestLines } from "./RequestLines";
 
 export type RunView = "requests" | "batches";
@@ -76,9 +76,10 @@ export function LenRunInspector({
     batches.length ? initialView : "requests",
   );
   // The uncertain submission being attached to its provider job.
-  const [attaching, setAttaching] = useState({ index: -1, id: "" });
+  // The Batch whose provider job is being attached, by its index.
+  const [attaching, setAttaching] = useState(-1);
   const closeAttach = () => {
-    setAttaching({ index: -1, id: "" });
+    setAttaching(-1);
     if (action.key === "attach") action.clear();
   };
   const [index, setIndex] = useState(initialIndex);
@@ -333,7 +334,7 @@ export function LenRunInspector({
           {unconfirmedBatch(batch) && (
             <Button
               disabled={active || action.busy}
-              onClick={() => setAttaching({ index, id: "" })}
+              onClick={() => setAttaching(index)}
             >
               Attach provider job
             </Button>
@@ -424,65 +425,23 @@ export function LenRunInspector({
           </div>
         </DialogBody>
       </Modal>
-      {attaching.index >= 0 && (
-        <Modal
-          label="Attach a provider job"
-          size="sm"
-          dismissible={!action.busy}
-          onDismiss={closeAttach}
-        >
-          <DialogHeader title="Attach the matching provider job?" />
-          <DialogBody>
-            <p>
-              Use the job ID from the provider for this exact submission.
-              Collection will check its request IDs. This does not submit
-              another batch.
-            </p>
-            <FieldRow id="attach-provider-job" label="Provider job ID" wide>
-              {(props) => (
-                <input
-                  {...props}
-                  value={attaching.id}
-                  onChange={(event) =>
-                    setAttaching({ ...attaching, id: event.target.value })
-                  }
-                />
-              )}
-            </FieldRow>
-          </DialogBody>
-          <ActionBar
-            feedback={
-              action.key === "attach" &&
-              action.error && <Feedback error={action.error} />
-            }
-          >
-            <Button disabled={action.busy} onClick={closeAttach}>
-              Back to inspection
-            </Button>
-            <Button
-              variant="primary"
-              disabled={!attaching.id.trim() || active}
-              pending={action.busy && action.key === "attach"}
-              onClick={() =>
-                void action.run(
-                  async () => {
-                    await api.translation.attach(
-                      projectId,
-                      job.id,
-                      attaching.index,
-                      attaching.id,
-                    );
-                    closeAttach();
-                  },
-                  "",
-                  "attach",
-                )
-              }
-            >
-              Attach job
-            </Button>
-          </ActionBar>
-        </Modal>
+      {attaching >= 0 && (
+        <AttachJobDialog
+          busy={action.busy}
+          error={action.key === "attach" ? action.error : ""}
+          disabled={active}
+          close={closeAttach}
+          attach={(id) =>
+            void action.run(
+              async () => {
+                await api.translation.attach(projectId, job.id, attaching, id);
+                closeAttach();
+              },
+              "",
+              "attach",
+            )
+          }
+        />
       )}
     </>
   );

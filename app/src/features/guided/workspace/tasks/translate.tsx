@@ -4,8 +4,9 @@ import { api } from "../../../../api/client";
 import { Button } from "../../../../ui/Button";
 import { ExpandableText } from "../../../../ui/ExpandableText";
 import { StatusIcon } from "../../../../ui/StatusIcon";
-import { RunFailure } from "../../RunFailure";
 import { TranslateWorkspace } from "../../TranslateWorkspace";
+import { RunStrip } from "../../../runs/RunStrip";
+import { guidedStrip } from "../../../runs/runStrip";
 import { speakerNotice } from "../../contextView";
 import { nothingToTranslate } from "../../eventTextSelection";
 import { historyWhen } from "../../historyView";
@@ -35,6 +36,7 @@ export function phaseView(w: GuidedWorkspace): TaskView {
     values,
     setPanel,
     setSubmission,
+    setResume,
     setComparisonReview,
     setComparisonsAccepted,
     openProject,
@@ -109,16 +111,13 @@ export function phaseView(w: GuidedWorkspace): TaskView {
   const nothingLeft =
     phase === "advanced" &&
     nothingToTranslate(state.eventText, values.engine_options);
-  // The latest attempt's failure shows on the task itself, not only in Run
-  // history; an unconfirmed Batch also warns before anything is sent again.
+  // The run strip beside the task's title shows the latest attempt, or an
+  // unconfirmed Batch first, which warns before anything is sent again.
   const unconfirmed = pendingBatches.find(unconfirmedSubmission);
-  const failed =
-    current && !current.temporary && current.status === "failed"
-      ? current
-      : undefined;
-  // A newer run's outcome is not this Batch's, so name its Run history row.
+  // A newer run's outcome is not this Batch's, so name when it started.
   const earlier =
     unconfirmed &&
+    unconfirmed.id !== current?.id &&
     state.runs.some(
       (run) =>
         run.logicalPhase === phase &&
@@ -127,18 +126,15 @@ export function phaseView(w: GuidedWorkspace): TaskView {
         (run.created || "") > (unconfirmed.created || ""),
     );
   const when = earlier ? historyWhen(unconfirmed.created) : "";
-  // Provider progress changes an unconfirmed Batch's message, not its doubt.
-  const failure = unconfirmed
-    ? {
-        run: unconfirmed.id,
-        reason: "unconfirmed " + unconfirmed.process?.uncertain,
-        message: `${earlier ? `An earlier Batch${when ? " from " + when : ""}` : "The last Batch"} could not be confirmed as sent, so it may still be at the provider. ${unconfirmed.message ? unconfirmed.message + " " : ""}Check Run history before translating these files again.`,
-      }
-    : failed && {
-        run: failed.id,
-        reason: "failed " + (failed.message || ""),
-        message: `The last run failed. ${failed.message || "Run history shows why."}`,
-      };
+  const shownStrip = guidedStrip(unconfirmed || current, w.running);
+  const strip = shownStrip && {
+    ...shownStrip,
+    detail: when
+      ? `This Batch started ${when}. ${shownStrip.detail}`
+      : shownStrip.detail,
+  };
+  // What the strip says of the latest attempt is said nowhere else.
+  const stripShowsCurrent = !!strip && strip.run === current?.id;
 
   const prerequisites =
     resyncPending ||
@@ -199,7 +195,6 @@ export function phaseView(w: GuidedWorkspace): TaskView {
           available.
         </p>
       )}
-      {failure && <RunFailure {...failure} />}
       {phase === "advanced" && (
         <>
           <p>
@@ -264,28 +259,30 @@ export function phaseView(w: GuidedWorkspace): TaskView {
       ? "Set up the game before translating."
       : preparing
         ? "Estimating the cost · please wait"
-        : current?.approval
-          ? "Awaiting your cost approval"
-          : activeRun(current)
-            ? current!.message
-            : current?.temporary &&
-                ["failed", "interrupted", "stopped"].includes(current.status)
-              ? current.message ||
-                "Preparation did not finish. Click Translate to try again."
-              : changed.length
-                ? // A changed file keeps Translate unavailable; Apply says so
-                  // beside itself when it would write one.
-                  applyFiles.length && applyBlocked === reloadFirst
-                  ? ""
-                  : reloadFirst
-                : pendingBatches.some((run) => !unconfirmedSubmission(run))
-                  ? applyFiles.length
-                    ? "Earlier Batches are available in Run history. You can apply saved output."
-                    : "Earlier Batches are available in Run history. Translate starts a new estimate."
-                  : noRemainingWork
-                    ? "Checked these files: no new API requests are needed."
-                    : speakers ||
-                      "Translate prepares an estimate for your approval.";
+        : stripShowsCurrent && (current?.approval || activeRun(current))
+          ? ""
+          : current?.approval
+            ? "Awaiting your cost approval"
+            : activeRun(current)
+              ? current!.message
+              : current?.temporary &&
+                  ["failed", "interrupted", "stopped"].includes(current.status)
+                ? current.message ||
+                  "Preparation did not finish. Click Translate to try again."
+                : changed.length
+                  ? // A changed file keeps Translate unavailable; Apply says so
+                    // beside itself when it would write one.
+                    applyFiles.length && applyBlocked === reloadFirst
+                    ? ""
+                    : reloadFirst
+                  : pendingBatches.some((run) => !unconfirmedSubmission(run))
+                    ? applyFiles.length
+                      ? "Earlier Batches are available in Run history. You can apply saved output."
+                      : "Earlier Batches are available in Run history. Translate starts a new estimate."
+                    : noRemainingWork
+                      ? "Checked these files: no new API requests are needed."
+                      : speakers ||
+                        "Translate prepares an estimate for your approval.";
   const footerGuidance =
     (runNotices.includes(action.key) && action.notice) ||
     translationFlow.notice ||
@@ -321,12 +318,12 @@ export function phaseView(w: GuidedWorkspace): TaskView {
   );
   const secondary = (
     <>
-      {current?.approval && (
+      {current?.approval && !stripShowsCurrent && (
         <Button disabled={disabled} onClick={() => setSubmission(current)}>
           Review cost
         </Button>
       )}
-      {stopLabel && (
+      {stopLabel && !stripShowsCurrent && (
         <Button
           variant="quiet"
           disabled={disabled}
@@ -375,8 +372,8 @@ export function phaseView(w: GuidedWorkspace): TaskView {
     ),
     next: advance(undefined, undefined, nothingLeft ? "primary" : "quiet"),
     actionContext,
-    heading:
-      phase === "advanced"
+    heading: {
+      ...(phase === "advanced"
         ? {
             title: "Translate event codes",
             description:
@@ -388,6 +385,19 @@ export function phaseView(w: GuidedWorkspace): TaskView {
               description:
                 "Update variable comparisons from the audited assignments.",
             }
-          : undefined,
+          : {}),
+      status: strip && (
+        <RunStrip
+          projectId={project.id}
+          strip={strip}
+          review={(kind, id) => {
+            const run = state.runs.find((item) => item.id === id);
+            if (!run) return;
+            if (kind === "review-cost") setSubmission(run);
+            if (kind === "review-resume") setResume(run);
+          }}
+        />
+      ),
+    },
   };
 }

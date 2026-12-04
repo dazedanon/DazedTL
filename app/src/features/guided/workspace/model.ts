@@ -85,6 +85,8 @@ export const panelTitles: Record<Exclude<Panel, null>, string> = {
 export type GuidedIntent =
   | { kind: "reapply"; runId: string }
   | { kind: "resume"; runId: string }
+  // A run strip or the Runs list opens a run's cost approval.
+  | { kind: "review"; runId: string }
   // History restores a text batch, such as QA's corrections, through its review.
   | { kind: "restore"; publication: string }
   // A finished game update opens its task with the files it changed selected,

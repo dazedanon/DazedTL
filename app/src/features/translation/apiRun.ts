@@ -82,11 +82,9 @@ export const priceRange = (
 export const estimateOutdated = (run: TranslationJob | undefined) =>
   !!awaitingQuote(run) && !!(run?.settings_changed || run?.pricing_changed);
 
-/** What changed after an outdated estimate, as a sentence's start. */
-export const outdatedBy = (run: TranslationJob) =>
-  run.settings_changed
-    ? "API settings or the translation mode changed"
-    : "DazedTL corrected its prices";
+/** What changed after an outdated estimate and what that means for it. */
+export const outdatedNote = (run: TranslationJob) =>
+  `${run.settings_changed ? "API settings or the translation mode changed" : "DazedTL corrected its prices"} after this estimate${run.finishes ? ", so it can no longer be approved" : " in a way that needs a new one"}.`;
 
 /**
  * The preparation estimating an outdated run again with the current

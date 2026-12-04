@@ -133,7 +133,7 @@ To letter an image yourself, tick it and choose **More > Edit text…**.
 To ask for changes, write **Revision notes** in **Compare images**; they stay with the image, even one in the game, until your assistant's results answer them.
 The **Notes** view lists the noted images; **Copy revision task** sends one from Compare images, or all from the footer.
 
-If a run fails, a banner says why, and **Run history > Inspect** shows each request and the AI's reply.
+A run's status and buttons show beside the task's title.
 
 ### 4. Check
 
@@ -243,8 +243,8 @@ Every change DazedTL makes to the game is a checkpoint on the Project page's **C
 - **Go back to here** puts the game back as it was after that change.
 - **Save a copy…** saves the whole game as it was then into a new folder.
 
-Undoing is a checkpoint too, so it can be undone.
-Edits you make to the game outside DazedTL become a checkpoint of their own.
+Undoing is a checkpoint too, as are edits you make outside DazedTL.
+**Runs** lists paid runs, their cost and outcome.
 In **History**, **Undo** takes out a whole batch at once, such as Text QA's corrections or the playtest's fixes.
 
 ### Game updates
@@ -371,6 +371,7 @@ It fills in your DazedTL version, system, open game and recent errors; add what 
 If something is stuck, copy the report while it's still stuck.
 If you're asked for more detail, **Settings > Updates** has **Copy full diagnostics**.
 Apart from the game's name, it never includes API keys or game text.
+A run's **…** menu has **Save diagnostics…** for its requests and replies, without keys.
 
 If a page fails, its panel offers **Try again** and **Reload interface**; reloading keeps running translations going.
 

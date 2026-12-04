@@ -3,7 +3,6 @@ import type { BatchCancellation, Job } from "../../api/contracts";
 import { api } from "../../api/client";
 import { useApplication } from "../../app/ApplicationProvider";
 import { useAction } from "../../state/useAction";
-import { ActionBar } from "../../ui/ActionBar";
 import { ActionControl } from "../../ui/ActionControl";
 import { ActionList, ActionRow } from "../../ui/ActionList";
 import { Button } from "../../ui/Button";
@@ -12,10 +11,11 @@ import { DialogBody, DialogHeader } from "../../ui/Dialog";
 import { Modal } from "../../ui/Modal";
 import { ExpandableText } from "../../ui/ExpandableText";
 import { JobStatus } from "../../ui/JobStatus";
+import { CancelBatchDialog } from "../runs/RunStrip";
 import { ProcessPanel, type RequestInspectionTarget } from "./ProcessPanel";
 import { InspectedFile } from "./InspectedFile";
 import { RunLog } from "./RunTechnical";
-import { batchOutcome, canRetrySaving, canReapplyRun } from "./batchView";
+import { batchControls, canReapplyRun } from "./batchView";
 import type { RequestBatch } from "./requestView";
 import { observedRun, reloadBeforeRunApply } from "./translationView";
 import { operationSummary } from "./historyView";
@@ -119,23 +119,16 @@ export function RunInspector({
     const providers = group?.provider
       ? [group.provider, ...group.clarifications]
       : [];
-    const cancellable = providers.filter(
-      (batch) =>
-        batch.canCancel !== false &&
-        batchOutcome(batch, job).pending &&
-        !["cancelling", "canceling"].includes(batch.status),
-    );
-    const queue =
-      job.process?.batches?.some((batch) => batch.provider === "openrouter") &&
-      (job.process?.remaining ?? 0) > 0;
-    const collect = canRetrySaving(job) || !!job.process?.resultsUnavailable;
+    const controls = batchControls(job, providers);
+    const { cancellable } = controls;
+    const queue = !!controls.queue;
+    const collect = !!controls.collect;
     const reapplyVisible = job.status === "complete";
     return (
       <div className="inspector-batch-actions">
-        {providers.some(
-          (batch) =>
-            batch.canCancel === false && batchOutcome(batch, job).pending,
-        ) && <p className="muted">Cannot cancel at provider.</p>}
+        {controls.uncancellable && (
+          <p className="muted">Cannot cancel at provider.</p>
+        )}
         <ActionList compact>
           {cancellable.map((batch) => (
             <ActionRow
@@ -218,11 +211,7 @@ export function RunInspector({
           {(collect || action.key === "collect") && (
             <ActionRow label={<small>Saved provider results</small>}>
               <ActionControl
-                label={
-                  job.process?.resultsUnavailable
-                    ? "Retry collection"
-                    : "Retry saving results"
-                }
+                label={controls.collect || "Retry saving results"}
                 variant="quiet"
                 disabled={action.busy || !collect}
                 {...feedback("collect", "Collecting responses…")}
@@ -383,69 +372,22 @@ export function RunInspector({
         </DialogBody>
       </Modal>
       {cancellation && (
-        <Modal
-          label="Cancel provider Batch"
-          size="md"
-          className="guided-sheet translation-review"
-          dismissible={!action.busy}
-          onDismiss={() => setCancellation(null)}
-        >
-          <DialogHeader title="Cancel this Batch?" />
-          <DialogBody>
-            <p>
-              {cancellation.model} · {cancellation.requests} requests ·{" "}
-              {cancellation.provider}
-            </p>
-            <p className="batch-run-files">{cancellation.batchId}</p>
-            <p>
-              The provider will stop unfinished requests where possible.
-              Requests already running may finish and be billed. Cancellation
-              can take several minutes.
-            </p>
-            <p>
-              This affects the whole provider Batch. The run’s files are:{" "}
-              {cancellation.files.join(", ")}.
-            </p>
-            <p>
-              Saved requests and responses are retained. Available results are
-              collected automatically after cancellation finishes. Cancellation
-              does not submit replacement work.
-            </p>
-          </DialogBody>
-          <ActionBar
-            feedback={
-              <Message
-                message={
-                  action.key === "batch:confirm-cancel" ? action.error : ""
-                }
-              />
-            }
-          >
-            <Button
-              disabled={action.busy}
-              onClick={() => setCancellation(null)}
-            >
-              Back to inspection
-            </Button>
-            <Button
-              variant="danger"
-              pending={action.busy}
-              disabled={action.key === "batch:confirm-cancel" && !!action.error}
-              onClick={() =>
-                action.run(
-                  async () => {
-                    await api.guided.batchCancel(projectId, cancellation.token);
-                    setCancellation(null);
-                  },
-                  "Cancellation requested. The provider may still be finishing requests.",
-                  "batch:confirm-cancel",
-                )
-              }
-            >
-              Cancel Batch
-            </Button>
-          </ActionBar>
-        </Modal>
+        <CancelBatchDialog
+          preview={cancellation}
+          busy={action.busy}
+          error={action.key === "batch:confirm-cancel" ? action.error : ""}
+          close={() => setCancellation(null)}
+          confirm={() =>
+            action.run(
+              async () => {
+                await api.guided.batchCancel(projectId, cancellation.token);
+                setCancellation(null);
+              },
+              "Cancellation requested. The provider may still be finishing requests.",
+              "batch:confirm-cancel",
+            )
+          }
+        />
       )}
     </>
   );

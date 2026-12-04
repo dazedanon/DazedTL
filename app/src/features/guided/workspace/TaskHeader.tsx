@@ -4,11 +4,14 @@ import type { ReactNode, Ref } from "react";
 export function TaskHeader({
   title,
   description,
+  status,
   actions,
   headingRef,
 }: {
   title: string;
   description?: string;
+  /** A run's strip, which takes the description's place. */
+  status?: ReactNode;
   actions?: ReactNode;
   headingRef: Ref<HTMLHeadingElement>;
 }) {
@@ -18,7 +21,7 @@ export function TaskHeader({
         <h2 ref={headingRef} tabIndex={-1}>
           {title}
         </h2>
-        {description && <p>{description}</p>}
+        {status || (description && <p>{description}</p>)}
       </div>
       {actions && <div className="actions">{actions}</div>}
     </header>

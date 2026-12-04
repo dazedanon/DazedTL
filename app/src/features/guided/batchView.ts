@@ -77,6 +77,44 @@ export function canRetrySaving(job: Job) {
     ["failed", "stopped", "interrupted", "canceled"].includes(job.status)
   );
 }
+/**
+ * A Batch run's controls, one definition for the run strip and the run
+ * inspector: the provider Batches of *batches* it can cancel, whether one
+ * cannot be, its OpenRouter queue of unsent requests, and the collection to
+ * retry, by its label.
+ */
+export function batchControls(
+  job: Job,
+  batches: readonly ProviderBatch[] = job.process?.batches || [],
+) {
+  const pending = (batch: ProviderBatch) => batchOutcome(batch, job).pending;
+  const remaining = job.process?.remaining ?? 0;
+  return {
+    cancellable: batches.filter(
+      (batch) =>
+        batch.canCancel !== false &&
+        pending(batch) &&
+        !["cancelling", "canceling"].includes(batch.status),
+    ),
+    uncancellable: batches.some(
+      (batch) => batch.canCancel === false && pending(batch),
+    ),
+    queue:
+      job.process?.batches?.some((batch) => batch.provider === "openrouter") &&
+      remaining > 0
+        ? {
+            remaining,
+            stopped: !!job.process?.queueStopped,
+            canContinue: !!job.process?.queueCanContinue,
+          }
+        : null,
+    collect: job.process?.resultsUnavailable
+      ? "Retry collection"
+      : canRetrySaving(job)
+        ? "Retry saving results"
+        : null,
+  };
+}
 /** A complete Batch or Live run whose saved output is still intact. */
 export function canReapplyRun(job: Job) {
   return (

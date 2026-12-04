@@ -120,11 +120,11 @@ A later run reuses it line by line, never as a whole-file skip, while the source
 
 ### Run history and inspection
 
-- Run history is the single run list, and its [run inspector](../app/src/features/guided/RunInspector.tsx) owns cancellation, queue controls, collection recovery and reapplication, reading the observer's receipts without a polling loop of its own.
+- A [run strip](../app/src/features/runs/runStrip.ts) beside a screen's title shows a run's status and actions; Checkpoints' [Runs list](../app/src/features/runs/RunsList.tsx) and the [run inspector](../app/src/features/guided/RunInspector.tsx) share its handlers, none polling on its own.
 - Approved runs stay in History, failed and cancelled ones included.
 - Saved run status never vetoes a new translation: overlapping submitted or uncertain requests get a duplicate-charge advisory in the cost review, and automatic recovery never resends them.
-- Request rows, payloads and logs stay out of observations and browser preferences.
-- A status poll's time doesn't grow with the history: an ended run's folder reads are kept in memory while its job record stays equal, and compared with the folder on every poll while the Batch monitor watches the run, then a few runs per poll ([RunReads](../backend/dazedtl/compatibility/observations.py)).
+- Request rows, payloads and logs stay out of observations and browser preferences; [Save diagnostics](../backend/dazedtl/translation/run_diagnostics.py) writes them outside the game folder without credentials (`redacted` in [provider_responses](../backend/dazedtl/compatibility/provider_responses.py)).
+- A status poll's time doesn't grow with the history ([RunReads](../backend/dazedtl/compatibility/observations.py)): an ended run's folder reads are cached while its record is unchanged, rechecked each poll while the Batch monitor watches it, then a few per poll.
 
 ### File status and Lines
 

@@ -17,6 +17,9 @@ import type {
   Project,
 } from "../../api/contracts";
 import { useApplication } from "../../app/ApplicationProvider";
+import type { GuidedIntent } from "../guided/workspace/model";
+import { RunStrip, guidedReview } from "../runs/RunStrip";
+import { projectStrip } from "../runs/runStrip";
 import { useLanguages } from "../../app/LanguagesProvider";
 import { flushDrafts } from "../../state/leaveGuards";
 import { useAction } from "../../state/useAction";
@@ -88,16 +91,20 @@ export default function Lines({
   project,
   visible,
   openTranslation,
+  openGuided,
 }: {
   project: Project;
   /** Whether the page shows; hidden, it keeps its place and reads nothing. */
   visible: boolean;
   openTranslation: () => void;
+  /** Opens a Guided run's review, which its strip's actions ask for. */
+  openGuided: (intent: GuidedIntent) => void;
 }) {
   const { snapshot } = useApplication();
   const languages = useLanguages();
   const guided =
     snapshot?.guided?.projectId === project.id ? snapshot.guided : null;
+  const strip = projectStrip(project, snapshot);
   const missing = project.available === false;
   const shown = visible && !missing;
   // Showing again reads again, which covers work done on other pages, and
@@ -239,6 +246,15 @@ export default function Lines({
       <PageHeader
         title="Lines"
         description="Every line of this game’s text and its translation."
+        status={
+          strip && (
+            <RunStrip
+              projectId={project.id}
+              strip={strip}
+              review={guidedReview(openGuided)}
+            />
+          )
+        }
       />
       {!missing && !!listing?.waiting?.lines && (
         <PageMessages>

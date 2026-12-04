@@ -13,7 +13,13 @@ export type TaskView = {
   next?: ReactNode;
   actionContext?: ReactNode;
   /** Overrides the task's title and description, and adds header actions. */
-  heading?: { title?: string; description?: string; actions?: ReactNode };
+  heading?: {
+    title?: string;
+    description?: string;
+    actions?: ReactNode;
+    /** A run's strip, shown in place of the description while it needs one. */
+    status?: ReactNode;
+  };
   /** What the save shortcut does on this task, when it has a save. */
   save?: () => void;
 };
