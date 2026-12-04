@@ -83,6 +83,8 @@ from PIL import Image
 # The engine's helpers, for the WolfDawn build bundled for this system.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "backend/dazedtl/engine"))
 
+from util import code_text
+
 # The input every organize command the old prompt's step 5 printed carries
 # (translation/claims organize_command); a phase's worker reads it from its
 # brief instead (briefed).
@@ -93,6 +95,8 @@ JAPANESE = re.compile(r"[぀-ヿ一-鿿]")
 # extractor take a line of it without letters too, which the census counts
 # as unsent and DazedTL writes without a request.
 MARKS = re.compile(r"[\u3001-\u303f\uff01-\uff60]")
+# A run of Japanese text, its punctuation included.
+SOURCE_RUN = re.compile(r"[぀-ヿ一-鿿\u3001-\u303f\uff01-\uff60]+")
 LATIN = re.compile(r"[A-Za-z]")
 # A file name, a switch name or another identifier of an English game.
 IDENTIFIER = re.compile(r"(?=[\w./-]*[\d_./])[\w./-]+")
@@ -149,6 +153,9 @@ class Assistant:
         # its hooks look the game's text up in at run time.
         self.unity = any(path.is_dir() for path in game.glob("*_Data"))
         self.data = "ace_json" if self.ace else "data"
+        # Whether its units leave out where each line sits in the game, as an
+        # extractor written before Lines could edit these lines (--unlocated).
+        self.unlocated = False
         # The game's language pair, which the game's own settings may name.
         settings = game / ".dazedtl/settings.json"
         languages = (
@@ -1036,22 +1043,46 @@ class Assistant:
             ]
         rows = []
         markers = self.help_markers()
+        located = self.locates()
         for path in sorted((self.game / self.data).glob("*.json")):
             document = json.loads(path.read_text(encoding="utf-8-sig"))
             for pointer, text in walk(document, markers=markers, source=self.source):
                 if f"{path.stem}{pointer}" == miss:
                     continue
+                # Text the game reads as code, such as a plugin command or a
+                # script, is sent as its words alone.
+                code = code_text.kind(document, pointer) != code_text.PLAIN
                 rows.append(
                     {
                         "id": f"{path.stem}{pointer}",
                         "group": path.stem,
                         "scene": path.stem,
-                        "source": text,
+                        "source": code_words(text, self.source) if code else text,
                         "kind": "dialogue" if "/list/" in pointer else "ui",
                         "speaker": None,
+                        **(
+                            {
+                                "location": {
+                                    "file": f"{self.data}/{path.name}",
+                                    "pointers": [pointer],
+                                },
+                                **({"care": "code"} if code else {}),
+                            }
+                            if located
+                            else {}
+                        ),
                     }
                 )
         return rows
+
+    def locates(self):
+        """Whether its units say where each line sits in the game: as the
+        helper's units format shows, unless --unlocated."""
+        if self.unlocated:
+            return False
+        if not hasattr(self, "_locates"):
+            self._locates = "location" in json.dumps(self.helper("units-format"))
+        return self._locates
 
     def answer(self, identity, source):
         if self.unity:
@@ -1254,6 +1285,8 @@ class Assistant:
             document = json.loads(game_file.read_text(encoding="utf-8-sig"))
             before = list(kept(document, markers=markers))
             for pointer, value in pointers.items():
+                if code_text.kind(document, pointer) != code_text.PLAIN:
+                    value = self.in_code(document, pointer, value)
                 set_pointer(document, pointer, value)
             (staged / f"{name}.json").write_text(
                 json.dumps(document, ensure_ascii=False), encoding="utf-8"
@@ -1281,6 +1314,31 @@ class Assistant:
                 )
         self.write_counted(results.get("translations", results))
         self.reported(then)
+
+    def in_code(self, document, pointer, english):
+        """The value at *pointer*, which the game reads as code, with only
+        its words translated as *english*: their place in the value the game
+        shipped, kept in its command's _original once written, the words of
+        a plugin command that splits them at spaces joined with _."""
+        from util.hand_edits import value_at
+
+        value = value_at(document, pointer)
+        command = value_at(document, pointer.rsplit("/parameters/", 1)[0])
+        original = command.get("_original") if isinstance(command, dict) else None
+        how = code_text.kind(document, pointer)
+        if how == code_text.WORDS:
+            english = english.replace(" ", "_")
+        if isinstance(original, str) and command.get("code") != 122:
+            # A script's _original holds the rows after it too (655).
+            value = "\n".join(original.split("\n")[: value.count("\n") + 1])
+        words = code_words(value, self.source)
+        if words != value and value.count(words) == 1:
+            return value.replace(words, english)
+        if command.get("code") == 122:
+            # A script's one string, already translated.
+            quote = value.strip()[:1]
+            return f"{quote}{english}{quote}"
+        return english
 
     def reported(self, then):
         """What write reports once the game holds the translation: the qa
@@ -1388,6 +1446,8 @@ class Assistant:
         closed midway. Returns that line, or None."""
         reply = self.helper(*self.printed(line, "brief"))
         phase, name = reply["phase"], reply["worker"]
+        # Kept for a scenario to check what the brief told the worker.
+        (self.work / f"brief-{phase}.txt").write_text(reply["brief"], encoding="utf-8")
         # A worker organizes only as its brief's organize command says.
         self.hand_out = briefed(reply["brief"])
         if f"--worker {name}" not in reply["next"] or not reply["brief"]:
@@ -1597,6 +1657,17 @@ def walk(node, pointer="", markers=frozenset(), source="Japanese"):
         yield pointer, node
 
 
+def code_words(text, language):
+    """The words of a value the game reads as code that its extractor
+    sends: from its first Japanese character to its last, as Len's
+    extractors cut a plugin command's or a script's text; an English game's
+    whole value."""
+    found = [match.span() for match in SOURCE_RUN.finditer(text)]
+    if language == "English" or not found:
+        return text
+    return text[found[0][0] : found[-1][1]]
+
+
 def kept(node, pointer="", markers=frozenset()):
     """Each kept parameter, by pointer."""
     if isinstance(node, dict):
@@ -1754,6 +1825,11 @@ def main() -> None:
     parser.add_argument("--requests", type=int)
     parser.add_argument("--complete", action="store_true")
     parser.add_argument("--miss")
+    parser.add_argument(
+        "--unlocated",
+        action="store_true",
+        help="organize units without their locations, as an older extractor",
+    )
     parser.add_argument("--request", type=Path)
     parser.add_argument("--error", action="append", default=[])
     parser.add_argument(
@@ -1807,9 +1883,11 @@ def main() -> None:
         print(json.dumps(worker, ensure_ascii=False))
         return
     assistant = Assistant(json.loads(args.helper_json), args.game)
+    assistant.unlocated = args.unlocated
     knobs = [
         *(["--complete"] if args.complete else []),
         *(["--miss", args.miss] if args.miss else []),
+        *(["--unlocated"] if args.unlocated else []),
         *(["--whole-keys"] if args.whole_keys else []),
     ]
     if args.step == "orchestrate":

@@ -442,7 +442,7 @@ export function sourceLines(params) {
  * which DeepSeek's models get, names no keys: there the lines are the last
  * object of numbered lines the request carries.
  */
-function keyedLines(params) {
+export function keyedLines(params) {
   const keys = Object.keys(
     params.response_format?.json_schema?.schema?.properties || {},
   );

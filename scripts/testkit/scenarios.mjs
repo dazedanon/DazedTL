@@ -4,6 +4,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import vm from "node:vm";
 import { execFile, execFileSync, spawn } from "node:child_process";
 import { python } from "../dependencies.mjs";
 import { Page, until } from "./cdp.mjs";
@@ -15,6 +16,7 @@ import {
   release,
 } from "./games.mjs";
 import {
+  keyedLines,
   model,
   recordedRequests,
   sourceLines,
@@ -4218,6 +4220,10 @@ function editedFiles(state) {
 }
 
 /** The names under which two readings of editedFiles differ. */
+/** Orders texts by their UTF-16 code units, as `sort` does by default. */
+const byText = (a, b) =>
+  String(a) < String(b) ? -1 : String(a) > String(b) ? 1 : 0;
+
 const filesChanged = (before, after) =>
   [...new Set([...before.keys(), ...after.keys()])].filter(
     (name) => !before.get(name)?.equals(after.get(name) ?? Buffer.alloc(0)),
@@ -5679,6 +5685,1028 @@ const linesEditedAce = [
       await page.waitText("No corrections applied · 1 left out");
       await page.waitText(`Apply left this correction out: ${kept}`);
       await page.shot(path.join(state.work, "logs", "lines-edited-ace-qa.png"));
+    },
+  ],
+];
+
+// Lines of an Assistant-led or Manual game edited by hand (the backend's
+// translation/unit_edits), each method's record beside its other files.
+
+/** The game's record of the lines `method` (its folder in .dazedtl) keeps
+ * edited by hand, by unit ID. */
+const unitEdits = (state, method = "len-method") => {
+  const file = path.join(state.game, ".dazedtl", method, "hand-edits.json");
+  return fs.existsSync(file)
+    ? JSON.parse(fs.readFileSync(file, "utf8")).edits
+    : {};
+};
+
+/** Everything a save of an Assistant-led or Manual line may write, as bytes
+ * by name: the game's data files and each method's record of hand edits. */
+function unitFiles(state) {
+  const files = gameData(state);
+  for (const method of ["len-method", "manual"]) {
+    const record = path.join(state.game, ".dazedtl", method, "hand-edits.json");
+    files.set(
+      `${method}/hand-edits.json`,
+      fs.existsSync(record) ? fs.readFileSync(record) : Buffer.alloc(0),
+    );
+  }
+  return files;
+}
+
+/** The open project's runs as the run store keeps them: each one's status,
+ * approval and how many of its requests are in each state. */
+const storedRuns = async (page) =>
+  JSON.stringify(
+    (
+      await page.call("translation_state", {
+        project_id: await openProject(page),
+      })
+    ).jobs.map((job) => [job.id, job.status, job.approved, job.counts]),
+  );
+
+/**
+ * Saves the line of the Assistant-led or Manual group `file` whose source is
+ * or holds `source` as saveLine does, which must end saved: written into the
+ * game by its operation, or saved at once with what its row then says beside
+ * it (`said`).
+ */
+async function saveUnit(page, file, source, change, said = "") {
+  const reply = await saveLine(page, file, source, change);
+  if (
+    reply.problem ||
+    (reply.operation
+      ? reply.ended?.status !== "complete"
+      : reply.saved !== said)
+  )
+    throw new Error(
+      `The edit of ${source} was not saved as wanted: ${JSON.stringify({ problem: reply.problem, saved: reply.saved, ended: reply.ended?.message })}`,
+    );
+  return reply;
+}
+
+/**
+ * Runs `attempt`, a save of an Assistant-led or Manual line that must be
+ * refused with a sentence holding `reason`: it starts no operation, sends
+ * the provider nothing, makes no checkpoint and leaves the game and every
+ * record of hand edits as they were.
+ */
+async function refusedUnit(page, state, what, reason, attempt) {
+  const before = unitFiles(state);
+  const saved = (await checkpoints(page)).length;
+  const sent = requestCount(state);
+  const reply = await attempt();
+  if (reply.operation || !reply.problem.includes(reason))
+    throw new Error(
+      `${what} was not refused with "${reason}": ${JSON.stringify({ operation: reply.operation, problem: reply.problem })}`,
+    );
+  const changed = filesChanged(before, unitFiles(state));
+  if (
+    changed.length ||
+    (await checkpoints(page)).length !== saved ||
+    requestCount(state) !== sent
+  )
+    throw new Error(
+      `${what} was refused, yet it wrote ${changed.join(", ") || "a checkpoint or sent a request"}.`,
+    );
+  return reply;
+}
+
+/**
+ * The lines the stand-in was asked to translate since `since`, an ISO time:
+ * those of each Live request and of each Batch input uploaded since, never
+ * the lines a request carries before them as context; a message is sent
+ * behind its speaker's name, which is left out.
+ */
+function askedSince(state, since) {
+  const folder = path.join(state.work, "provider");
+  const asked = (body) =>
+    Object.values(keyedLines(body) ?? sourceLines(body) ?? {}).map((line) =>
+      String(line).replace(/^\[[^\]]*\]: /, ""),
+    );
+  const lines = recordedRequests(folder)
+    .filter((item) => item.time >= since && item.route === "/chat/completions")
+    .flatMap((item) => asked(item.body));
+  const batches = path.join(folder, "batches");
+  for (const name of fs.readdirSync(batches)) {
+    const file = path.join(batches, name);
+    if (
+      !/^file-(?!output).*\.jsonl$/.test(name) ||
+      fs.statSync(file).mtime.toISOString() < since
+    )
+      continue;
+    for (const line of fs.readFileSync(file, "utf8").split("\n"))
+      if (line.trim()) lines.push(...asked(JSON.parse(line).body));
+  }
+  return lines;
+}
+
+/** Requires the stand-in to have been asked since `since` to translate each
+ * line of `sent` and none of `edited`, the sources of lines edited by hand. */
+function askedFor(state, since, sent, edited) {
+  const asked = askedSince(state, since);
+  const wrong = [
+    ...sent
+      .filter((text) => !asked.includes(text))
+      .map((text) => `not asked for ${text}`),
+    ...edited
+      .filter((text) => asked.includes(text))
+      .map((text) => `asked for the edited ${text}`),
+  ];
+  if (wrong.length)
+    throw new Error(
+      `The stand-in was ${wrong.join("; ")}: ${JSON.stringify(asked)}.`,
+    );
+}
+
+/** The row of the Assistant-led group `file` whose source is `source`,
+ * which must read edited, with `text` and the note `note`. */
+async function unitHolds(page, file, source, text, note = "Edited by you") {
+  const row = await lineRow(page, file, source);
+  const said = ["Edited by you", row.note].filter(Boolean).join(" · ");
+  if (
+    !row.edited ||
+    row.translation !== text ||
+    row.reason !== null ||
+    said !== note
+  )
+    throw new Error(
+      `Lines reads the edited ${source} as ${JSON.stringify(row)}.`,
+    );
+  return row;
+}
+
+// The event-text and code-122 game's lines the Assistant-led scenario edits,
+// each [group, source] as its assistant's units hold them.
+const chiefEvent = "/events/1/pages/0/list";
+const unitLines = {
+  greeting: ["Map001", "おお、ミカよ。よく来てくれた。"],
+  wand: ["Map001", "森の奥に魔法の杖が眠っているそうじゃ。"],
+  fire: ["Skills", "ファイア"],
+  cast: ["Skills", "%1は魔法を唱えた！"],
+  sleep: ["States", "睡眠"],
+  poison: ["States", "毒"],
+  level: ["System", "レベル"],
+  mapName: ["Map001", "マップ表示名"],
+  popup: ["Map001", "共鳴度"],
+  notice: ["Map001", "宝箱を見つけた"],
+  shrine: ["Map001", "森の奥の祠"],
+};
+
+/** The value at `pointer` in the game's database file `name`. */
+const valueAt = (state, name, pointer) =>
+  pointer
+    .split("/")
+    .slice(1)
+    .reduce((node, part) => node[part], gameJson(state, name));
+
+/** The approved Assistant-led run on Progress once it stops working. */
+const progressRunEnd = (
+  page,
+  state,
+  wanted = ["complete", "failed", "uncertain", "stopped"],
+) =>
+  until(
+    "the run to end",
+    async () => {
+      const job = await organizedRun(page, state);
+      return wanted.includes(job.status) && job;
+    },
+    5 * 60_000,
+  );
+
+/** Resumes the stopped Assistant-led run `run` as Resume saved run under
+ * History does, again until it starts: a Resume while its paused worker is
+ * still exiting changes nothing. */
+async function resumeRun(page, state, run) {
+  const project_id = await openProject(page);
+  await until(
+    "the paused run to resume",
+    async () => {
+      await page.call("translation_start", {
+        project_id,
+        run_id: run.id,
+        approval_token: "",
+      });
+      return (await organizedRun(page, state)).status !== "stopped";
+    },
+    60_000,
+    500,
+  );
+}
+
+/** Cancels the unsent requests of the project's newest Assistant-led run,
+ * as its Cancel unsent requests does, so organize may quote their lines
+ * again. */
+async function cancelUnsent(page, state) {
+  const { id } = await organizedRun(page, state);
+  await page.call("translation_stop", {
+    project_id: await openProject(page),
+    run_id: id,
+    cancel_provider: true,
+  });
+}
+
+const linesEditedAssistant = [
+  reorganized[0],
+  assistantLed[1],
+  [
+    "An older extractor organizes the text without saying where each line is, and the approved Live run fails at the skills, leaving them, the states and the system terms",
+    async ({ page, state }) => {
+      standIn(state, { fail: [unitLines.cast[1]] });
+      await assistant(page, state, "organize", "--complete", "--unlocated");
+      await openProgress(page);
+      await page.click("Approve and start Live");
+      const run = await progressRunEnd(page, state);
+      console.log(`\n  Run ${run.id}: ${run.status}, ${run.message}`);
+      if (run.status !== "failed") throw new Error("The run did not fail.");
+      const units = JSON.parse(
+        fs.readFileSync(
+          path.join(state.game, ".dazedtl/len-method/work/source-units.json"),
+          "utf8",
+        ),
+      ).units;
+      if (units.some((unit) => unit.location))
+        throw new Error("The older extractor said where a line is.");
+    },
+  ],
+  [
+    "Edit a translated line the game's assistant didn't locate: it saves at once without touching the game, ends no run and sends nothing; and its row and the panel at the top of Lines say it is not in the game yet",
+    async ({ page, state }) => {
+      const before = unitFiles(state);
+      const runs = await storedRuns(page);
+      const sent = requestCount(state);
+      const marks = (await checkpoints(page)).length;
+      const [file, source] = unitLines.greeting;
+      await saveUnit(page, file, source, { text: "Mika! Welcome, welcome." });
+      const changed = filesChanged(before, unitFiles(state));
+      if (
+        changed.join() !== "len-method/hand-edits.json" ||
+        (await storedRuns(page)) !== runs ||
+        requestCount(state) !== sent ||
+        (await checkpoints(page)).length !== marks
+      )
+        throw new Error(
+          `The save wrote ${changed.join(", ")}, changed a run or sent a request.`,
+        );
+      await unitHolds(
+        page,
+        file,
+        source,
+        "Mika! Welcome, welcome.",
+        "Edited by you · Saved, not in the game yet",
+      );
+      const project_id = await openProject(page);
+      const listing = await page.call("project_lines_files", { project_id });
+      if (
+        JSON.stringify(listing.waiting) !==
+        JSON.stringify({ lines: 1, files: ["Map001"] })
+      )
+        throw new Error(
+          `Lines lists ${JSON.stringify(listing.waiting)} waiting.`,
+        );
+      await openLinesFile(page, file);
+      await page.waitText("Edits for your assistant");
+      await page.waitText("1 line, in Map001");
+      await page.shot(
+        path.join(state.work, "logs", "lines-edited-waiting.png"),
+      );
+      const handoff = await page.call("translation_prepare", { project_id });
+      if (!handoff.handoff)
+        throw new Error("The prompt to resume holds nothing.");
+    },
+  ],
+  [
+    "Cancel the failed run's unsent requests and organize the rest into a Live estimate, then keep Japanese in a skill's name it holds: the save leaves the estimate waiting and sends nothing, and Approve refuses it, saying why, sending nothing",
+    async ({ page, state }) => {
+      standIn(state, { fail: [] });
+      await cancelUnsent(page, state);
+      await assistant(page, state, "organize", "--complete", "--unlocated");
+      const runs = await storedRuns(page);
+      const sent = requestCount(state);
+      const [file, source] = unitLines.fire;
+      await saveUnit(page, file, source, { text: sakura });
+      await unitHolds(
+        page,
+        file,
+        source,
+        sakura,
+        "Edited by you · Saved, not in the game yet",
+      );
+      if ((await storedRuns(page)) !== runs || requestCount(state) !== sent)
+        throw new Error("The save changed the estimate or sent a request.");
+      await openProgress(page);
+      await page.click("Approve and start Live");
+      await page.waitText(
+        "A line this estimate would pay to translate was edited by hand since",
+      );
+      await page.shot(
+        path.join(state.work, "logs", "lines-edited-estimate.png"),
+      );
+      const run = await organizedRun(page, state);
+      if (run.approved || requestCount(state) !== sent)
+        throw new Error(`Approve went on: ${run.status}, ${run.message}`);
+    },
+  ],
+  [
+    "Organize again and approve Live while the provider is slow and unsure of the states: the run, paused and resumed, is asked for no edited line; a line of the request it is unsure of can't be edited, and one of a later request can",
+    async ({ page, state }) => {
+      await assistant(page, state, "organize", "--complete", "--unlocated");
+      const since = new Date().toISOString();
+      standIn(state, { delay: 1500, unsure: [unitLines.sleep[1]] });
+      await openProgress(page);
+      await page.click("Approve and start Live");
+      await page.click("Pause at the next safe point");
+      const paused = await progressRunEnd(page, state, ["stopped"]);
+      console.log(`\n  Run ${paused.id}: ${paused.status}, ${paused.message}`);
+      standIn(state, { delay: 0 });
+      await resumeRun(page, state, paused);
+      const run = await progressRunEnd(page, state, ["uncertain"]);
+      console.log(`\n  Run ${run.id}: ${run.status}, ${run.message}`);
+      askedFor(
+        state,
+        since,
+        [unitLines.cast[1], unitLines.sleep[1]],
+        [unitLines.fire[1], unitLines.greeting[1]],
+      );
+      const [file, source] = unitLines.poison;
+      await refusedUnit(
+        page,
+        state,
+        "An edit of a line the provider may hold",
+        "provider",
+        () => saveLine(page, file, source, { text: "Venom" }),
+      );
+      const runs = await storedRuns(page);
+      await saveUnit(page, ...unitLines.level, { text: "Lv (レベル)" });
+      if ((await storedRuns(page)) !== runs)
+        throw new Error("The edit beside the unsure run changed a run.");
+      const { request } = await helper(
+        page,
+        state,
+        "request",
+        "--run",
+        run.id,
+        "--index",
+        `${run.issues.find((issue) => issue.state === "uncertain").index}`,
+      );
+      await helper(
+        page,
+        state,
+        "resolve-uncertain",
+        "--run",
+        run.id,
+        "--batch",
+        request.id,
+        "--request-sha256",
+        request.fingerprint,
+        "--retry-reviewed",
+      );
+      await saveUnit(page, ...unitLines.sleep, { text: "Nemuri (睡眠)" });
+    },
+  ],
+  [
+    "Organize the rest into a Batch and approve it, then pause it while the provider holds it and resume it: the stand-in's Batch holds the states and system terms left, and no line edited by hand",
+    async ({ page, state }) => {
+      standIn(state, { unsure: [], hold: true });
+      const project_id = await openProject(page);
+      const current = await page.call("translation_state", { project_id });
+      await page.call("translation_save", {
+        project_id,
+        revision: current.revision,
+        values: { ...current.options, mode: "batch" },
+      });
+      await assistant(page, state, "organize", "--complete", "--unlocated");
+      const since = new Date().toISOString();
+      await openProgress(page);
+      await page.click("Approve and submit Batch");
+      await until(
+        "the Batch to reach the provider",
+        () => askedSince(state, since).length > 0,
+      );
+      await page.click("Pause at the next safe point");
+      const paused = await progressRunEnd(page, state, ["stopped"]);
+      console.log(`\n  Run ${paused.id}: ${paused.status}, ${paused.message}`);
+      standIn(state, { hold: false });
+      await resumeRun(page, state, paused);
+      const run = await progressRunEnd(page, state, [
+        "complete",
+        "failed",
+        "uncertain",
+      ]);
+      console.log(`\n  Run ${run.id}: ${run.status}, ${run.message}`);
+      if (run.status !== "complete")
+        throw new Error("The Batch did not complete.");
+      askedFor(
+        state,
+        since,
+        [unitLines.poison[1]],
+        [unitLines.sleep[1], unitLines.level[1], unitLines.fire[1]],
+      );
+      await unitHolds(
+        page,
+        ...unitLines.sleep,
+        "Nemuri (睡眠)",
+        "Edited by you · Saved, not in the game yet",
+      );
+      await page.call("translation_save", {
+        project_id,
+        revision: (await page.call("translation_state", { project_id }))
+          .revision,
+        values: { ...current.options, mode: "live" },
+      });
+    },
+  ],
+  [
+    "Copy the prompt to resume: the extraction worker extracts again, saying where each line is, so every line keeps its translation and edit and nothing is left to send, and the injection worker, whose brief names each line edited by hand the game doesn't hold, writes them in, after which Lines lists none waiting",
+    async ({ page, state }) => {
+      const sent = requestCount(state);
+      const project_id = await openProject(page);
+      await page.call("translation_prepare", { project_id });
+      const { phases } = await orchestrator(
+        page,
+        state,
+        "--complete",
+        "--until",
+        "checks",
+      );
+      if (!named(phases).includes("injection"))
+        throw new Error(`orchestrate named ${named(phases).join(", ")}.`);
+      const units = JSON.parse(
+        fs.readFileSync(
+          path.join(state.game, ".dazedtl/len-method/work/source-units.json"),
+          "utf8",
+        ),
+      ).units;
+      if (
+        !units
+          .filter((unit) => !unit.id.includes("#"))
+          .every((unit) => unit.location)
+      )
+        throw new Error("The units still lack locations.");
+      const brief = fs.readFileSync(
+        path.join(state.game, ".dazedtl/len-method/work/brief-injection.txt"),
+        "utf8",
+      );
+      for (const [file, source] of [
+        unitLines.greeting,
+        unitLines.fire,
+        unitLines.sleep,
+        unitLines.level,
+      ]) {
+        const row = await lineRow(page, file, source);
+        if (!brief.includes(`\`${row.id}\``))
+          throw new Error(`The injection brief does not name ${source}.`);
+      }
+      if (!brief.includes("The user edited 4 lines by hand"))
+        throw new Error("The injection brief does not count the edited lines.");
+      for (const group of ["Map001", "Skills", "States", "System"])
+        await leftLines(page, group, null);
+      const listing = await page.call("project_lines_files", { project_id });
+      if (listing.waiting?.lines)
+        throw new Error(
+          `Lines still lists ${JSON.stringify(listing.waiting)} waiting.`,
+        );
+      await unitHolds(page, ...unitLines.greeting, "Mika! Welcome, welcome.");
+      holds(
+        "The game's greeting",
+        valueAt(state, "Map001.json", `${chiefEvent}/1/parameters/0`),
+        "Mika! Welcome, welcome.",
+      );
+      holds(
+        "The game's skill name",
+        gameJson(state, "Skills.json")[1].name,
+        sakura,
+      );
+      holds(
+        "The game's state name",
+        gameJson(state, "States.json")[1].name,
+        "Nemuri (睡眠)",
+      );
+      if (requestCount(state) !== sent)
+        throw new Error("Extracting again sent a request.");
+    },
+  ],
+  [
+    "Edit the chief's second line, now located: it is written into the game at once as one checkpoint, changing that command alone, and the accepted results give the same text; Checkpoints undoes it with its edit",
+    async ({ page, state }) => {
+      const project_id = await openProject(page);
+      const marks = (await checkpoints(page)).length;
+      const [file, source] = unitLines.wand;
+      const text = "A wand sleeps deep in the woods.";
+      const before = unitFiles(state);
+      const edits = JSON.stringify(unitEdits(state));
+      const was = (await lineRow(page, file, source)).translation;
+      const commands = valueAt(state, "Map001.json", chiefEvent);
+      await saveUnit(page, file, source, { text });
+      const after = valueAt(state, "Map001.json", chiefEvent);
+      onlyChanged("The edit", commands, after, [2]);
+      holds("The game's line", after[2].parameters[0], text);
+      if ((await checkpoints(page)).length !== marks + 1)
+        throw new Error("The edit made no checkpoint of its own.");
+      const row = await unitHolds(page, file, source, text);
+      const run = await organizedRun(page, state);
+      const saved = await helper(page, state, "results", "--run", run.id);
+      const results = JSON.parse(
+        fs.readFileSync(path.join(state.game, saved.path), "utf8"),
+      );
+      holds(
+        "The accepted results",
+        (results.translations ?? results)[row.id],
+        text,
+      );
+      const [latest] = await checkpoints(page);
+      const undo = await page.call("project_checkpoint", {
+        project_id,
+        action: "checkpoint_undo",
+        commit: latest.commit,
+      });
+      const ended = await until("the undo to end", () =>
+        page
+          .call("translation_state", { project_id })
+          .then(({ jobs }) =>
+            jobs.find(
+              (job) =>
+                job.id === undo.id &&
+                !["ready", "running"].includes(job.status),
+            ),
+          ),
+      );
+      await page.idle();
+      const changed = filesChanged(before, unitFiles(state)).filter(
+        (name) => !name.endsWith("hand-edits.json"),
+      );
+      const back = await lineRow(page, file, source);
+      if (
+        ended.status !== "complete" ||
+        changed.length ||
+        back.edited ||
+        back.translation !== was ||
+        JSON.stringify(unitEdits(state)) !== edits
+      )
+        throw new Error(
+          `After the undo (${ended.status}) ${changed.join(", ") || "no file"} differs and the line reads ${JSON.stringify(back)}.`,
+        );
+      await saveUnit(page, file, source, { text });
+    },
+  ],
+  [
+    "Open a plugin command's line on Lines: it reads Game code, says why only its words change, shows the rest of the command fixed around them, and a save changes only those words in the game",
+    async ({ page, state }) => {
+      const [file, source] = unitLines.mapName;
+      await openLinesFile(page, file);
+      const note = await until(
+        "the plugin command's line to read Game code",
+        () => inLine(page, source, ".lines-note"),
+      );
+      if (!note.text.includes("Game code"))
+        throw new Error(`The plugin command's line reads ${note.text}.`);
+      await clickAt(
+        page,
+        await until("its translation", () =>
+          inLine(page, source, ".lines-edit"),
+        ),
+      );
+      const fixed = await until("the editor's fixed parts", () =>
+        page.evaluate(`(() => {
+          const line = [...document.querySelectorAll(".lines-view .lines-line")]
+            .find((row) => row.textContent.includes(${JSON.stringify(source)}));
+          const chips = [...(line?.querySelectorAll(".lines-chip[data-fixed]") ?? [])];
+          return chips.length ? chips.map((chip) => chip.textContent) : null;
+        })()`),
+      );
+      if (JSON.stringify(fixed) !== JSON.stringify(["D_TEXT [", "] 24"]))
+        throw new Error(`The editor shows ${JSON.stringify(fixed)} fixed.`);
+      await page.waitText(
+        "Game code: the plugin reads the rest of this command, so only its words can change. Your assistant checks the game still starts.",
+      );
+      await page.shot(path.join(state.work, "logs", "lines-edited-code.png"));
+      await clickAt(
+        page,
+        await until("the editor's Cancel", () =>
+          inLine(page, source, ".lines-edit-actions button", "Cancel"),
+        ),
+      );
+      const commands = valueAt(state, "Map001.json", chiefEvent);
+      const shown = await typeLine(page, source, ["Map name"]);
+      if (!shown.includes("Map name"))
+        throw new Error(`The saved line reads ${shown}.`);
+      const after = valueAt(state, "Map001.json", chiefEvent);
+      onlyChanged("The plugin command's edit", commands, after, [9]);
+      holds(
+        "The plugin command",
+        after[9].parameters[0],
+        "D_TEXT [Map_name] 24",
+      );
+    },
+  ],
+  [
+    "Edits of text the game reads as code that would break it are refused, saying why, and write nothing; those that keep it reading the same are written with only their text changed",
+    async ({ page, state }) => {
+      const refusals = [
+        [unitLines.notice, "It's here!", "ends at a '"],
+        [unitLines.notice, "A chest\\", "backslash"],
+        [unitLines.notice, "A chest\nfound", "one row"],
+        [unitLines.popup, "Bond, deeper", "“,”"],
+        [unitLines.popup, "Bond [up]", "“[” “]”"],
+        [unitLines.shrine, 'The "old" shrine', 'ends at a "'],
+      ];
+      for (const [[file, source], text, reason] of refusals)
+        await refusedUnit(
+          page,
+          state,
+          `The edit ${JSON.stringify(text)} of ${source}`,
+          reason,
+          () => saveLine(page, file, source, { text }),
+        );
+      const commands = valueAt(state, "Map001.json", chiefEvent);
+      await saveUnit(page, ...unitLines.notice, { text: "It\\'s a chest!" });
+      await saveUnit(page, ...unitLines.popup, { text: "Bond up" });
+      const after = valueAt(state, "Map001.json", chiefEvent);
+      onlyChanged("The code edits", commands, after, [11, 13]);
+      holds(
+        "The script",
+        after[13].parameters[0],
+        "Notice.show('It\\'s a chest!');",
+      );
+      holds(
+        "The popup",
+        after[11].parameters[0].replace(/text:\S*\+3/, ""),
+        "CommonPopup add  count:60",
+      );
+      if (!after[11].parameters[0].includes("text:Bond_up+3"))
+        throw new Error(`The popup reads ${after[11].parameters[0]}.`);
+      // The game still reads each as it did: the script parses, and the
+      // variable's script is one string.
+      new vm.Script(after[13].parameters[0]);
+      await saveUnit(page, ...unitLines.shrine, { text: "The old shrine" });
+      const sign = gameJson(state, "Map001.json").events[2].pages[0].list[0]
+        .parameters[4];
+      holds("The sign's script", sign, '"The old shrine"');
+    },
+  ],
+  [
+    "The injection writes the game again: every edit holds, in plain text and in code",
+    async ({ page, state }) => {
+      const before = gameData(state);
+      await assistant(page, state, "write");
+      const changed = filesChanged(before, gameData(state));
+      if (changed.length)
+        throw new Error(
+          `Writing the game again changed ${changed.join(", ")}.`,
+        );
+    },
+  ],
+  [
+    "Text QA's only corrections are of lines edited by hand: the chief's message, which holds one edit the injection wrote in and one saved straight into the game, and a state's name the injection wrote in; its apply leaves both out, saying why, and writes nothing",
+    async ({ page, state }) => {
+      const rows = valueAt(state, "Map001.json", chiefEvent)
+        .slice(1, 3)
+        .map((command) => command.parameters[0]);
+      const sleep = "Nemuri (睡眠)";
+      const corrections = path.join(state.work, "edited-corrections.json");
+      fs.writeFileSync(
+        corrections,
+        JSON.stringify(
+          [rows.join("\n"), rows.join(" "), sleep].map((translation) => ({
+            translation,
+            correction: "The weather is fine today.",
+            category: "meaning",
+            summary: "The line says something else.",
+          })),
+        ),
+      );
+      const before = unitFiles(state);
+      await reviewQa({ page, state }, "--corrections", corrections);
+      const qaState = await helper(page, state, "qa");
+      const kept = (text) =>
+        `You edited “${text}” by hand on Lines, and a line you edited keeps your text.`;
+      const reasons = (qaState.left_out ?? []).map((row) => row.reason);
+      const changed = filesChanged(before, unitFiles(state));
+      if (
+        !qaState.applied ||
+        reasons.length !== 2 ||
+        !reasons.includes(kept(sleep)) ||
+        !rows.some((row) => reasons.includes(kept(row))) ||
+        changed.length
+      )
+        throw new Error(
+          `Text QA changed ${changed.join(", ") || "no file"} and reads ${JSON.stringify({ ...qaState, progress: undefined })}`,
+        );
+    },
+  ],
+  [
+    "Switch the project to Manual, load a translation file and edit its line there, then switch back and forth: each method keeps its own edits, none lost, and the game is left as it was",
+    async ({ page, state }) => {
+      const project_id = await openProject(page);
+      const mine = JSON.stringify(unitEdits(state));
+      const game = gameData(state);
+      await page.call("project_method", { project_id, method: "manual" });
+      const file = path.join(state.work, "manual-text.json");
+      const [, greeting] = unitLines.greeting;
+      fs.writeFileSync(
+        file,
+        JSON.stringify({
+          format: "dazedtl-translation",
+          version: 1,
+          lines: [
+            {
+              id: `Map001.json#${chiefEvent}/1`,
+              scene: `Map001.json#${chiefEvent}`,
+              group: "Map001.json",
+              kind: "dialogue",
+              source: greeting,
+              translation: null,
+            },
+          ],
+        }),
+      );
+      await page.call("manual_load", { project_id, path: file });
+      await saveUnit(
+        page,
+        "Map001.json",
+        greeting,
+        { text: "Hello, Mika." },
+        manualSaved,
+      );
+      const manual = () =>
+        JSON.stringify(
+          Object.values(unitEdits(state, "manual")).map((edit) => edit.text),
+        );
+      if (
+        JSON.stringify(unitEdits(state)) !== mine ||
+        manual() !== '["Hello, Mika."]'
+      )
+        throw new Error(
+          `The records hold ${JSON.stringify(unitEdits(state))} and ${manual()}.`,
+        );
+      await page.call("project_method", { project_id, method: "len" });
+      await unitHolds(page, ...unitLines.greeting, "Mika! Welcome, welcome.");
+      await unitHolds(
+        page,
+        ...unitLines.wand,
+        "A wand sleeps deep in the woods.",
+      );
+      await unitHolds(page, ...unitLines.sleep, "Nemuri (睡眠)");
+      await page.call("project_method", { project_id, method: "manual" });
+      await unitHolds(page, "Map001.json", greeting, "Hello, Mika.");
+      await page.call("project_method", { project_id, method: "len" });
+      const changed = filesChanged(game, gameData(state));
+      if (
+        changed.length ||
+        JSON.stringify(unitEdits(state)) !== mine ||
+        manual() !== '["Hello, Mika."]'
+      )
+        throw new Error(
+          `Switching methods changed ${changed.join(", ") || "an edit"}.`,
+        );
+    },
+  ],
+];
+
+// The Manual fixture's lines the Manual scenario edits, each [group, source]
+// as its own extractor (manual_tools.py) writes them.
+const manualLines = {
+  chief: [
+    "Map001.json",
+    "おお、ミカよ。よく来てくれた。\n森の奥に魔法の杖が眠っているそうじゃ。",
+  ],
+  yes: ["Map001.json", "はい"],
+  last: ["Map001.json", "頼んだぞ。"],
+};
+const manualEdits = {
+  chief: ["Mika, welcome.", "A wand sleeps in the woods."],
+  yes: "はい (Yes)",
+  last: "I'm counting on you.",
+};
+const manualSaved =
+  "Saved. Export translations on Progress, and your tools write it into the game.";
+
+/** The lines of the Manual project's translation file, exported to `name`
+ * in the scenario's folder, by their source. */
+async function manualExport(page, state, name) {
+  const file = path.join(state.work, name);
+  await page.call("project_translation_export", {
+    project_id: await openProject(page),
+    path: file,
+  });
+  return Object.fromEntries(
+    JSON.parse(fs.readFileSync(file, "utf8")).lines.map((line) => [
+      line.source,
+      line.translation,
+    ]),
+  );
+}
+
+const linesEditedManual = [
+  manualLed[0],
+  manualLed[1],
+  [
+    "Progress estimates the lines; then, on Lines, the chief's message is edited with a row break typed and a choice keeps its Japanese: each saves at once, saying to export, writes Manual's record alone, leaves the estimate waiting and sends nothing, and Approve refuses that estimate, saying why",
+    async ({ page, state }) => {
+      await page.click("Progress");
+      await page.click("Estimate cost");
+      await page.waitText("Nothing is sent until you approve this estimate.");
+      const runs = await storedRuns(page);
+      const sent = requestCount(state);
+      const before = unitFiles(state);
+      const [file, chief] = manualLines.chief;
+      await openLinesFile(page, file);
+      const shown = await typeLine(page, "おお、ミカよ", manualEdits.chief);
+      if (!shown.includes(manualSaved))
+        throw new Error(`The chief's line reads ${shown} once saved.`);
+      await page.shot(path.join(state.work, "logs", "lines-edited-manual.png"));
+      await saveUnit(
+        page,
+        file,
+        manualLines.yes[1],
+        { text: manualEdits.yes },
+        manualSaved,
+      );
+      const changed = filesChanged(before, unitFiles(state));
+      const edits = Object.values(unitEdits(state, "manual")).map(
+        (edit) => edit.text,
+      );
+      if (
+        changed.join() !== "manual/hand-edits.json" ||
+        JSON.stringify(edits.sort(byText)) !==
+          JSON.stringify(
+            [manualEdits.chief.join("\n"), manualEdits.yes].sort(byText),
+          ) ||
+        (await storedRuns(page)) !== runs ||
+        requestCount(state) !== sent
+      )
+        throw new Error(
+          `The saves wrote ${changed.join(", ")}, kept ${JSON.stringify(edits)}, changed a run or sent a request.`,
+        );
+      await unitHolds(page, file, chief, manualEdits.chief.join("\n"));
+      await unitHolds(page, file, manualLines.yes[1], manualEdits.yes);
+      await page.click("Translation");
+      await page.click("Progress");
+      await page.click("Approve and start Live");
+      await page.waitText(
+        "A line this estimate would pay to translate was edited by hand since",
+      );
+      if ((await latestRun(page)).approved || requestCount(state) !== sent)
+        throw new Error("Approve sent the estimate that holds an edited line.");
+    },
+  ],
+  [
+    "Estimate again and approve Live while the provider is slow, pausing and resuming the run: the stand-in is asked for every other line and neither edited one",
+    async ({ page, state }) => {
+      const since = new Date().toISOString();
+      await page.click("Estimate again");
+      await page.waitText("Nothing is sent until you approve this estimate.");
+      standIn(state, { delay: 1500 });
+      await page.click("Approve and start Live");
+      await page.click("Pause at the next safe point");
+      await until(
+        "the run to pause",
+        async () => (await latestRun(page))?.status === "stopped",
+        60_000,
+      );
+      standIn(state, { delay: 0 });
+      // Again until it starts: a Resume while the paused worker is still
+      // exiting changes nothing.
+      await until(
+        "the run to resume",
+        async () => {
+          if ((await latestRun(page))?.status !== "stopped") return true;
+          await page.click("Resume");
+          return false;
+        },
+        60_000,
+        2000,
+      );
+      const run = await until(
+        "the Live run to end",
+        async () => {
+          const job = await latestRun(page);
+          return job?.approved &&
+            ["complete", "failed", "uncertain"].includes(job.status)
+            ? job
+            : null;
+        },
+        5 * 60_000,
+      );
+      if (run.status !== "complete")
+        throw new Error(`Run ${run.id}: ${run.status}, ${run.message}`);
+      askedFor(
+        state,
+        since,
+        [manualLines.last[1], "いいえ"],
+        [manualLines.chief[1], manualLines.yes[1]],
+      );
+    },
+  ],
+  [
+    "Export the translations on Progress: the file holds both edits as typed, and your own injector writes them into the game",
+    async ({ page, state }) => {
+      const file = path.join(state.work, "translated.json");
+      await chooseFile({ root: state.root, inspect: state.app.inspect }, file);
+      await page.click("Export translations…");
+      await page.waitText("Saved ");
+      const lines = Object.fromEntries(
+        JSON.parse(fs.readFileSync(file, "utf8")).lines.map((line) => [
+          line.source,
+          line.translation,
+        ]),
+      );
+      holds(
+        "The export",
+        lines[manualLines.chief[1]],
+        manualEdits.chief.join("\n"),
+      );
+      holds("The export", lines[manualLines.yes[1]], manualEdits.yes);
+      manualTools(state, "inject", "--file", file);
+      const list = eventCommands(state, "村長");
+      holds(
+        "The game's message",
+        JSON.stringify(
+          list.slice(1, 3).map((command) => command.parameters[0]),
+        ),
+        JSON.stringify(manualEdits.chief),
+      );
+      holds("The game's choice", list[5].parameters[0][0], manualEdits.yes);
+    },
+  ],
+  [
+    "Edit a line the run translated: it saves at once, and the next export holds it beside the earlier edits",
+    async ({ page, state }) => {
+      const [file, source] = manualLines.last;
+      await saveUnit(
+        page,
+        file,
+        source,
+        { text: manualEdits.last },
+        manualSaved,
+      );
+      const lines = await manualExport(page, state, "again.json");
+      holds("The export", lines[source], manualEdits.last);
+      holds(
+        "The export",
+        lines[manualLines.chief[1]],
+        manualEdits.chief.join("\n"),
+      );
+    },
+  ],
+];
+
+const linesEditedAssistantAce = [
+  [
+    "Open the game Assistant-led, the assistant translating, without image text",
+    async (context) => {
+      await assistantLed[0][1](context);
+      const project_id = await openProject(context.page);
+      const current = await context.page.call("translation_state", {
+        project_id,
+      });
+      await context.page.call("translation_save", {
+        project_id,
+        revision: current.revision,
+        values: { ...current.options, include_images: false },
+      });
+    },
+  ],
+  orchestratedSetup,
+  orchestratedWrite(),
+  [
+    "Edit the VX Ace game's message on Lines, typing a row break: its converted file and its packed data hold the rows as typed, as one checkpoint, the accepted results give the same text, and the injection writes the game again unchanged",
+    async ({ page, state }) => {
+      const { message, rows } = aceEdits;
+      const marks = (await checkpoints(page)).length;
+      const before = gameData(state);
+      await saveUnit(page, "Map001", message, { text: rows });
+      holds("The game's converted message", aceMessage(state), rows);
+      const changed = filesChanged(before, gameData(state));
+      if (
+        changed.sort(byText).join() !==
+          "Data/Map001.rvdata2,ace_json/Map001.json" ||
+        !gameData(state)
+          .get("Data/Map001.rvdata2")
+          .includes(Buffer.from(rows)) ||
+        (await checkpoints(page)).length !== marks + 1
+      )
+        throw new Error(
+          `The edit wrote ${changed.join(", ")} in ${(await checkpoints(page)).length - marks} checkpoints.`,
+        );
+      const row = await unitHolds(page, "Map001", message, rows);
+      const run = await organizedRun(page, state);
+      const saved = await helper(page, state, "results", "--run", run.id);
+      const results = JSON.parse(
+        fs.readFileSync(path.join(state.game, saved.path), "utf8"),
+      );
+      holds(
+        "The accepted results",
+        (results.translations ?? results)[row.id],
+        rows,
+      );
+      const written = gameData(state);
+      await assistant(page, state, "write");
+      const again = filesChanged(written, gameData(state));
+      if (again.length)
+        throw new Error(`Writing the game again changed ${again.join(", ")}.`);
     },
   ],
 ];
@@ -7226,6 +8254,23 @@ export const scenarios = {
     description:
       "Translated and applied, both actors' profiles edited by hand on Lines, then version 1.1 brought in, which rewords the first: its edit is dropped, which its line says, and Translate sends it, while the other profile keeps its edit through the update, the reload, the Translate and the Apply.",
     steps: () => [open, ...setup, ...translateAll, ...linesEditedUpdate],
+  },
+  "lines-edited-assistant": {
+    description:
+      "An Assistant-led Live API project on a game whose chief runs plugin commands and a script and whose sign shows a script's value, its lines edited by hand on Lines: first as an older extractor left them, without locations, so each edit waits for the assistant, which the panel at the top of Lines says, an estimate that holds one is refused at Approve, and no later Live run or Batch, each paused and resumed, is asked for one; then extracted again with locations, so the injection writes the waiting edits and each later edit, a plugin command's and a script's words included, goes straight into the game as one checkpoint, a save that would break the game's code is refused, and every edit holds through the next injection and Text QA's apply; switched to Manual and back, each method keeps its own edits.",
+    game: "event-text+code-122",
+    steps: () => linesEditedAssistant,
+  },
+  "lines-edited-manual": {
+    description:
+      "A Manual Live API project whose lines are edited by hand on Lines: a message with a row break typed and a choice keeping its Japanese, saved at once while an estimate waits, which Approve then refuses; a new estimate, paused and resumed, asks for neither, the export holds both for the user's own injector, and a line edited after the run joins them.",
+    steps: () => linesEditedManual,
+  },
+  "lines-edited-assistant-ace": {
+    description:
+      "An Assistant-led project on the VX Ace game its orchestrator translates and writes in, then its message edited by hand on Lines with a row break typed: the converted file and the packed data hold it as one checkpoint, the accepted results give it, and the injection writes the game again unchanged.",
+    game: "ace",
+    steps: () => linesEditedAssistantAce,
   },
   "lines-resent": {
     description:
