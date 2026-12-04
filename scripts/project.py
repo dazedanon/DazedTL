@@ -410,7 +410,7 @@ def main():
         action="store_true",
         help="Play the game with the fixes file the status names in place of the game's "
         "fixes plugin, and write it into the game once nothing new breaks and something "
-        "the last playtest found is gone, as a checkpoint of its own; History restores "
+        "the last playtest found is gone, as a checkpoint of its own; Checkpoints undoes "
         "it in Guided",
     )
     playtest_step.add_argument(
