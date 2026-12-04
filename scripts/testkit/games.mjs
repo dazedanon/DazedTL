@@ -6,8 +6,9 @@
 // entries (`database`: file, entry ID, fields), maps to MapInfos.json, events to
 // Map001 and commands to the village chief's event there, add random
 // pictures, a few of them large, or PNG images, start an empty Git repository, and set the stand-in provider's
-// mode, such as lines it refuses. makeRelease builds the developer's next
-// version of a game.
+// mode, such as lines it refuses; its `eventText` and `engineOptions` are
+// the Guided options scenarios save once the game is set up (gameOptions).
+// makeRelease builds the developer's next version of a game.
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -283,6 +284,25 @@ function picture(width, height, index, noise) {
     pngChunk("IDAT", zlib.deflateSync(raw, { level: 1 })),
     pngChunk("IEND", Buffer.alloc(0)),
   ]);
+}
+
+/**
+ * The Guided engine options the variants in `names` give the game's project
+ * once it is set up: each one's `eventText`, the game's own event-text
+ * settings as its applied findings save them, and `engineOptions`, other
+ * options a user chose, such as source records off. Empty when none does.
+ * @param {string[]} names
+ */
+export function gameOptions(names) {
+  return Object.assign(
+    {},
+    ...names
+      .filter((name) => fs.existsSync(path.join(overlays, name)))
+      .map((name) => {
+        const variant = readJson(path.join(overlays, name, "variant.json"));
+        return { ...variant.eventText, ...variant.engineOptions };
+      }),
+  );
 }
 
 /** Lays the variant `name` over the MZ game at `game`, returning what it

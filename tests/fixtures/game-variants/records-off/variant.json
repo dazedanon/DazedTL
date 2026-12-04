@@ -1,0 +1,6 @@
+{
+  "description": "Translated with Preserve original source fields off, so the engine keeps no _original source records in the files it writes: its engineOptions are the Guided project's own once set up.",
+  "engineOptions": {
+    "PRESERVEORIGINAL": false
+  }
+}
