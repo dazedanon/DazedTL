@@ -6503,6 +6503,46 @@ const linesEditedAssistant = [
       );
     },
   ],
+  [
+    "The older extractor organizes again without saying where each line is, and Text QA, reviewing every line again, corrects lines edited by hand that the injection wrote in: its apply leaves each out, saying why, and writes nothing",
+    async ({ page, state }) => {
+      await assistant(page, state, "organize", "--complete", "--unlocated");
+      // The skill's name was reviewed unchanged before.
+      await helper(page, state, "qa", "--prepare", "--everything");
+      const edited = [sakura, "Nemuri (睡眠)", "Understood, I am off!"];
+      const corrections = path.join(state.work, "unlocated-corrections.json");
+      fs.writeFileSync(
+        corrections,
+        JSON.stringify(
+          edited.map((translation) => ({
+            translation,
+            correction: "The weather is fine today.",
+            category: "meaning",
+            summary: "The line says something else.",
+          })),
+        ),
+      );
+      const before = unitFiles(state);
+      await reviewQa({ page, state }, "--corrections", corrections);
+      const qaState = await helper(page, state, "qa");
+      const kept = (text) =>
+        `You edited “${text}” by hand on Lines, and a line you edited keeps your text.`;
+      const reasons = (qaState.left_out ?? []).map((row) => row.reason);
+      holds(
+        "The game's skill name",
+        gameJson(state, "Skills.json")[1].name,
+        sakura,
+      );
+      const changed = filesChanged(before, unitFiles(state));
+      if (
+        edited.some((text) => !reasons.includes(kept(text))) ||
+        changed.length
+      )
+        throw new Error(
+          `Text QA changed ${changed.join(", ") || "no file"} and reads ${JSON.stringify({ ...qaState, progress: undefined })}`,
+        );
+    },
+  ],
 ];
 
 // The Manual fixture's lines the Manual scenario edits, each [group, source]
@@ -8297,7 +8337,7 @@ export const scenarios = {
   },
   "lines-edited-assistant": {
     description:
-      "An Assistant-led Live API project on a game whose chief runs plugin commands and a script and whose sign shows a script's value, its lines edited by hand on Lines: first as an older extractor left them, without locations, so each edit waits for the assistant, which the panel at the top of Lines says, an estimate that holds one is refused at Approve, and no later Live run or Batch, each paused and resumed, is asked for one; then extracted again with locations, so the injection writes the waiting edits and each later edit, a plugin command's and a script's words included, goes straight into the game as one checkpoint, a save that would break the game's code is refused, and every edit holds through the next injection and Text QA's apply; switched to Manual and back, each method keeps its own edits; and units that place a line where the game holds another leave that other line to the injection as it was.",
+      "An Assistant-led Live API project on a game whose chief runs plugin commands and a script and whose sign shows a script's value, its lines edited by hand on Lines: first as an older extractor left them, without locations, so each edit waits for the assistant, which the panel at the top of Lines says, an estimate that holds one is refused at Approve, and no later Live run or Batch, each paused and resumed, is asked for one; then extracted again with locations, so the injection writes the waiting edits and each later edit, a plugin command's and a script's words included, goes straight into the game as one checkpoint, a save that would break the game's code is refused, and every edit holds through the next injection and Text QA's apply; switched to Manual and back, each method keeps its own edits; units that place a line where the game holds another leave that other line to the injection as it was; and organized again without locations, Text QA's apply leaves out its corrections of the edits the injection wrote in.",
     game: "event-text+code-122",
     steps: () => linesEditedAssistant,
   },

@@ -34,6 +34,7 @@ gives the line other words replaces it (`replaced`).
 from __future__ import annotations
 
 import copy
+import hashlib
 from pathlib import Path
 from typing import Any
 
@@ -855,7 +856,8 @@ def kept_findings(plan, operations):
     its hand edit, each by its ID with that edit's text (hand_edits
     `kept_from`): each edit where the assistant's units place it now
     (`kept`), or for a plan made without the project's link, where its save
-    wrote it."""
+    wrote it, and one saved where no unit placed it on a line of its source
+    that holds its text."""
     project = plan["project"]
     root = project["source"]
     edits = record.read(root, LEN)
@@ -910,6 +912,21 @@ def kept_findings(plan, operations):
                     for pointer in pointers
                 ):
                     found.setdefault(operation["finding_id"], edit["text"])
+    # An edit saved where no unit placed it is where its assistant's
+    # injection wrote it: on a line QA read from its source, which the
+    # record's identity holds hashed (util/rpgmaker_qa_manifest), and that
+    # holds its text.
+    for edit in edits.values():
+        if edit.get("location"):
+            continue
+        source = hashlib.sha256(edit["source"].encode("utf-8")).hexdigest()
+        for operation in operations:
+            if (
+                operation.get("kind") != "show-text"
+                and operation["identity"].rpartition("@")[2] == source
+                and _words(operation["expected"]) == _words(edit["text"])
+            ):
+                found.setdefault(operation["finding_id"], edit["text"])
     return found
 
 
