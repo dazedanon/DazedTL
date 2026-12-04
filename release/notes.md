@@ -13,6 +13,10 @@
 
 - **Projects:** the app answers faster while a translation runs in a project with a long history of saved runs.
 
+### Removed
+
+- **Project:** the History tab and Inspect run are gone; each run's buttons and cost are in Checkpoints > Runs.
+
 ### Fixed
 
 - **Translate:** a file left at Needs review with lines in Japanese, such as a question or narration, sends them instead of saying Nothing to translate.
