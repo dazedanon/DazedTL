@@ -134,6 +134,32 @@ def project_path(root, relative, *, exists=True):
     return path
 
 
+def outside_game(path, game, suffixes, name):
+    """*path* as where a file the user picks may be written: a new or
+    replaced file ending in one of *suffixes*, in a folder that exists,
+    outside the game folder at *game*, so it never joins the game's files.
+    *name*, such as "translation file", names it in the messages."""
+    if not isinstance(path, str) or not path.strip():
+        raise ValueError(f"Choose where to save the {name}.")
+    target = Path(path).expanduser()
+    if not target.is_absolute():
+        raise ValueError(f"Choose where to save the {name}.")
+    if target.suffix.lower() not in suffixes:
+        raise ValueError(f"Save the {name} as {' or '.join(suffixes)}.")
+    if target.is_symlink() or target.is_dir():
+        raise ValueError("Choose a file name, not a folder or a link.")
+    folder = target.parent.resolve()
+    if not folder.is_dir():
+        raise ValueError("That folder doesn't exist.")
+    target = folder / target.name
+    root = Path(game).resolve()
+    if target == root or target.is_relative_to(root):
+        raise ValueError(
+            f"Save the {name} outside the game folder, so it never joins the game's files."
+        )
+    return target
+
+
 def live_path(root, relative, *, exists=True):
     """project_path for a file other processes replace, such as a running
     run's job.json or its translated outputs. It checks the folder holding

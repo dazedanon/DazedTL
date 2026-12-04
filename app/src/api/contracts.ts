@@ -2036,6 +2036,13 @@ export type TranslationFileExport = {
   glossary: number;
 };
 
+/** Where a run's diagnostics file was saved and how many requests it
+holds. */
+export type RunDiagnostics = {
+  path: string;
+  requests: number;
+};
+
 /** A file the Lines page lists (translation/exchange `files`): a Guided
 game's data file or another method's group, the name its game gives it,
 the heading it lists under, and its lines and how many are translated.
@@ -4070,6 +4077,14 @@ export type RunRequest = {
   run_id: string;
 };
 
+/** Where to save a run's diagnostics file: a .json path outside the
+game folder (translation/run_diagnostics). */
+export type RunDiagnosticsRequest = {
+  project_id: string;
+  run_id: string;
+  path: string;
+};
+
 export type RunIndexRequest = {
   project_id: string;
   run_id: string;
@@ -4837,6 +4852,10 @@ export type RpcContract = {
   project_translation_import: {
     request: TranslationFileImportRequest;
     response: TranslationFileImport;
+  };
+  project_run_diagnostics: {
+    request: RunDiagnosticsRequest;
+    response: RunDiagnostics;
   };
   project_lines_files: { request: ProjectRequest; response: LinesFiles };
   project_lines: { request: LinesRequest; response: LinesRows };

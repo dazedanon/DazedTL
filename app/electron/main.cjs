@@ -587,21 +587,37 @@ app
       });
       return selected.canceled ? null : selected.filePaths[0];
     });
-    ipcMain.handle("dazedtl:save-translation-file", async (event, name) => {
+    // Asks where to save a file DazedTL writes, in Documents by default, with
+    // the characters no file name may hold replaced in the suggested *name*.
+    const saveAs = async (event, title, name, filters) => {
       trusted(event);
       const selected = await dialog.showSaveDialog(window, {
-        title: "Save the translation file",
+        title,
         defaultPath: path.join(
           app.getPath("documents"),
-          String(name || "translation.json").replace(/[\\/:*?"<>|]/g, "_"),
+          String(name).replace(/[\\/:*?"<>|]/g, "_"),
         ),
-        // The name's ending picks the format, so one filter offers both:
-        // GTK keeps a typed name's ending when another filter is chosen.
-        filters: translationFiles,
+        filters,
         properties: ["showOverwriteConfirmation"],
       });
       return selected.canceled ? null : selected.filePath;
-    });
+    };
+    // The name's ending picks the format, so one filter offers both: GTK
+    // keeps a typed name's ending when another filter is chosen.
+    ipcMain.handle("dazedtl:save-translation-file", (event, name) =>
+      saveAs(
+        event,
+        "Save the translation file",
+        name || "translation.json",
+        translationFiles,
+      ),
+    );
+    // A run's diagnostics file, which the backend writes where this picks.
+    ipcMain.handle("dazedtl:save-diagnostics", (event, name) =>
+      saveAs(event, "Save diagnostics", name || "diagnostics.json", [
+        { name: "Diagnostics file", extensions: ["json"] },
+      ]),
+    );
     ipcMain.handle("dazedtl:choose-editor", async (event) => {
       trusted(event);
       const selected = await dialog.showOpenDialog(window, {

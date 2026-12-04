@@ -520,6 +520,14 @@ class TranslationFileExport(TypedDict):
     glossary: int
 
 
+class RunDiagnostics(TypedDict):
+    """Where a run's diagnostics file was saved and how many requests it
+    holds."""
+
+    path: str
+    requests: int
+
+
 class LinesFile(TypedDict):
     """A file the Lines page lists (translation/exchange `files`): a Guided
     game's data file or another method's group, the name its game gives it,

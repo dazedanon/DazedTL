@@ -133,6 +133,8 @@ export const api = {
       request("project_translation_preview", { project_id, path }),
     importFile: (project_id: string, path: string, sha256: string) =>
       request("project_translation_import", { project_id, path, sha256 }),
+    diagnostics: (project_id: string, run_id: string, path: string) =>
+      request("project_run_diagnostics", { project_id, run_id, path }),
     manualLoad: (project_id: string, path: string) =>
       request("manual_load", { project_id, path }),
     manualExample: (project_id: string, path: string) =>

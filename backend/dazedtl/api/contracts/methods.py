@@ -114,6 +114,7 @@ from dazedtl.api.contracts.translation import (
     ReleaseInspection,
     ReleasePreview,
     RequestPreview,
+    RunDiagnostics,
     RunRequestState,
     ScreenProofReply,
     TranslationFileExport,
@@ -482,6 +483,15 @@ class TranslationOrganizeRequest(TypedDict):
 class RunRequest(TypedDict):
     project_id: str
     run_id: str
+
+
+class RunDiagnosticsRequest(TypedDict):
+    """Where to save a run's diagnostics file: a .json path outside the
+    game folder (translation/run_diagnostics)."""
+
+    project_id: str
+    run_id: str
+    path: str
 
 
 class RunIndexRequest(TypedDict):
@@ -1218,6 +1228,10 @@ METHODS: dict[str, Method] = {
     ),
     "project_translation_import": Method(
         TranslationFileImportRequest, TranslationFileImport
+    ),
+    # A run's requests, payloads and log in one file, for every method.
+    "project_run_diagnostics": Method(
+        RunDiagnosticsRequest, RunDiagnostics, refresh=False
     ),
     # The Lines page: its files, one file's lines and a search across them
     # (translation/exchange), each asked for, never polled.

@@ -613,6 +613,12 @@ class RunInspection:
         # The fetched marker restricts the native runner to local consumption.
         return self.guided.backend.manual.consume_batch(run_id)
 
+    def diagnostics(self, project_id, run_id, path):
+        """Save diagnostics for a run of any method (run_diagnostics)."""
+        from .run_diagnostics import save
+
+        return save(self.guided, project_id, run_id, path)
+
     def inspect(self, project_id, run_id):
         if not isinstance(run_id, str):
             raise ValueError("Choose a saved activity record.")

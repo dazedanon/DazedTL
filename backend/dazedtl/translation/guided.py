@@ -133,6 +133,7 @@ class Guided:
         self.batch_cancel = self.inspection.batch_cancel
         self.batch_collect = self.inspection.batch_collect
         self.inspect = self.inspection.inspect
+        self.diagnostics = self.inspection.diagnostics
         self.release = GuidedRelease(self)
         self.form = self.release.form
         self.form_value = self.release.form_value

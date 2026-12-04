@@ -1732,6 +1732,54 @@ class WorkflowTests(unittest.TestCase):
         )
         store.overlapping(self.identity, plan["requests"])
 
+    def test_save_diagnostics_holds_the_runs_requests_without_a_credential(self):
+        # A provider can echo the key or an authorization header into its
+        # answer or the run's message; the file goes with bug reports, so it
+        # must hold neither, and never land in the game.
+        from dazedtl.translation import run_diagnostics
+
+        run = self.prepared(self.service.compile(self.identity, self.plan_path))
+        store = self.service.jobs.store
+        job, plan = store.load(run["id"])
+        job["message"] = "Rejected key fixture-private-value"
+        store.save(job)
+        request = plan["requests"][0]
+        responses = store.folder(run["id"]) / "responses"
+        responses.mkdir()
+        write_json(
+            responses / (digest(request["id"]) + ".json"),
+            {
+                "headers": {"Authorization": "Bearer fixture-private-value"},
+                "body": '{"error": {"api_key": "x", "message": "sk-proj-abcdefghijklmnopqrstuv"}}',
+            },
+        )
+        guided = SimpleNamespace(
+            projects=self.projects,
+            backend=SimpleNamespace(manual=SimpleNamespace(jobs={})),
+            translation=self.service,
+        )
+        with self.assertRaisesRegex(ValueError, "outside the game folder"):
+            run_diagnostics.save(
+                guided, self.identity, run["id"], str(self.game / "run.json")
+            )
+        self.assertFalse((self.game / "run.json").exists())
+        saved = run_diagnostics.save(
+            guided, self.identity, run["id"], str(self.root / "run.json")
+        )
+        self.assertEqual(saved, {"path": str(self.root / "run.json"), "requests": 1})
+        text = (self.root / "run.json").read_text(encoding="utf-8")
+        for credential in (
+            "fixture-private-value",
+            "Bearer",
+            "sk-proj",
+            '"x"',
+            run["approval_token"],
+        ):
+            self.assertNotIn(credential, text)
+        [kept] = json.loads(text)["requests"]
+        self.assertEqual(kept["request"]["sources"], request["sources"])
+        self.assertIn("[credential removed]", kept["responses"]["response"]["body"])
+
     def test_a_paid_run_never_waits_for_a_launch_check(self):
         # The user: translation should not be held back by this check.
         self.projects.choose_method(self.identity, "len")

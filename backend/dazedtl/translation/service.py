@@ -1917,7 +1917,7 @@ class Translation:
             or not isinstance(request_sha256, str | None)
         ):
             raise ValueError("Choose a request in this run.")
-        kept = None
+        request = kept = None
         if request_sha256 is not None:
             index = next(
                 (
@@ -1934,46 +1934,7 @@ class Translation:
                 request, kept = found
         elif type(index) is not int or not 0 <= index < len(plan["requests"]):
             raise ValueError("Choose a request in this run.")
-        if kept is None:
-            request = plan["requests"][index]
-        delivered = kept is None and job.get("delivered", {}).get(request["id"])
-        if delivered:
-            # A request was sent with the translation delivered for the
-            # earlier lines it quotes (runner.Runner.delivered).
-            request = {
-                **request,
-                "params": delivered_params(
-                    request["params"], delivered, request["context"]
-                ),
-            }
-        result = Results(plan["source"]).get(request)
-        return {
-            "run_id": run_id,
-            **({"index": index} if kept is None else {"kept": kept}),
-            "total": len(plan["requests"]),
-            # An OpenAI Batch run also keeps each request's input tokens for
-            # the provider's queue limit; a reader needs what was sent.
-            "request": {
-                key: request[key]
-                for key in (
-                    "id",
-                    "sources",
-                    "fingerprint",
-                    "constraints",
-                    "context",
-                    "params",
-                )
-                if key in request
-            },
-            # The saved record also holds its hashes and provenance; a reader
-            # needs the translations and the hash a correction replaces.
-            "result": result
-            and {
-                key: result[key]
-                for key in ("translations", "result_sha256", "reviewed")
-                if key in result
-            },
-        }
+        return request_view(job, plan, index, Results(plan["source"]), request, kept)
 
     def requests(self, project_id, run_id):
         """Each request's ID and state in plan order, read from the run's
@@ -3108,3 +3069,48 @@ If you won't translate a request, skip it and go on; it stays declined. Use the 
                 )
             return handlers[action](project_id, token, approved)
         return handlers[action](project_id)
+
+
+def request_view(job, plan, index, results, request=None, kept=None):
+    """The run's request at *index* as it was sent, with its saved result;
+    or *request*, an earlier request whose lines organize *kept* for it."""
+    if request is None:
+        request = plan["requests"][index]
+    delivered = kept is None and job.get("delivered", {}).get(request["id"])
+    if delivered:
+        # A request was sent with the translation delivered for the
+        # earlier lines it quotes (runner.Runner.delivered).
+        request = {
+            **request,
+            "params": delivered_params(
+                request["params"], delivered, request["context"]
+            ),
+        }
+    result = results.get(request)
+    return {
+        "run_id": job["id"],
+        **({"index": index} if kept is None else {"kept": kept}),
+        "total": len(plan["requests"]),
+        # An OpenAI Batch run also keeps each request's input tokens for
+        # the provider's queue limit; a reader needs what was sent.
+        "request": {
+            key: request[key]
+            for key in (
+                "id",
+                "sources",
+                "fingerprint",
+                "constraints",
+                "context",
+                "params",
+            )
+            if key in request
+        },
+        # The saved record also holds its hashes and provenance; a reader
+        # needs the translations and the hash a correction replaces.
+        "result": result
+        and {
+            key: result[key]
+            for key in ("translations", "result_sha256", "reviewed")
+            if key in result
+        },
+    }

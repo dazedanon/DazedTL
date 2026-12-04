@@ -26,11 +26,12 @@ from pathlib import Path
 from dazedtl import system
 
 from . import organize
-from .files import decode_json, digest
+from .files import decode_json, digest, outside_game
 
 FORMAT = "dazedtl-translation"
 VERSION = 1
-SUFFIXES = {".json", ".csv"}
+# In the order messages name them.
+SUFFIXES = (".json", ".csv")
 # What a file the user picks may hold, since nothing else says it is a
 # translation file before it is read whole; a 970-map game's units take about
 # 40 MB.
@@ -294,25 +295,7 @@ def destination(path, game):
     """*path* as where an export may write: a .json or .csv file outside
     the game folder at *game*, so it never joins the game's files, in a
     folder that exists."""
-    if not isinstance(path, str) or not path.strip():
-        raise ValueError("Choose where to save the translation file.")
-    target = Path(path).expanduser()
-    if not target.is_absolute():
-        raise ValueError("Choose where to save the translation file.")
-    if target.suffix.lower() not in SUFFIXES:
-        raise ValueError("Save the translation file as .json or .csv.")
-    if target.is_symlink() or target.is_dir():
-        raise ValueError("Choose a file name, not a folder or a link.")
-    folder = target.parent.resolve()
-    if not folder.is_dir():
-        raise ValueError("That folder doesn't exist.")
-    target = folder / target.name
-    root = Path(game).resolve()
-    if target == root or target.is_relative_to(root):
-        raise ValueError(
-            "Save the translation file outside the game folder, so it never joins the game's files."
-        )
-    return target
+    return outside_game(path, game, SUFFIXES, "translation file")
 
 
 def document(languages, lines, glossary=(), game=None):

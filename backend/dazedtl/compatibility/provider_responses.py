@@ -126,12 +126,10 @@ def stored_reason(text):
     )
 
 
-def sanitized_body(body, secret=""):
-    """Bound retained diagnostics and redact credentials inside nested JSON."""
-    from .process_view import clean_message
-
-    limit = 64_000
-    sensitive = {
+# Fields whose value is a credential, by their name in lower case with all
+# but its letters dropped.
+SENSITIVE = frozenset(
+    {
         "authorization",
         "proxyauthorization",
         "apikey",
@@ -139,12 +137,30 @@ def sanitized_body(body, secret=""):
         "key",
         "token",
         "accesstoken",
+        # Approves a run's paid work on this computer.
+        "approvaltoken",
         "refreshtoken",
         "password",
         "secret",
         "cookie",
         "setcookie",
     }
+)
+REMOVED = "[credential removed]"
+
+
+def redacted(value, secrets=()):
+    """*value* with every credential removed at any depth, also inside JSON
+    text a string holds: a field named as one, each of *secrets* wherever it
+    appears, and text shaped like a key or an authorization header."""
+    from .process_view import clean_message
+
+    secrets = [secret for secret in secrets if isinstance(secret, str) and secret]
+
+    def text(value):
+        for secret in secrets:
+            value = value.replace(secret, REMOVED)
+        return clean_message(value, limit=None)
 
     def clean(value, depth=0):
         if depth > 20:
@@ -156,11 +172,11 @@ def sanitized_body(body, secret=""):
                 parsed = None
             if isinstance(parsed, (dict, list)):
                 return json.dumps(clean(parsed, depth + 1), ensure_ascii=False)
-            return clean_message(value, secret, limit=None)
+            return text(value)
         if isinstance(value, dict):
             return {
-                clean_message(key, secret): "[credential removed]"
-                if re.sub(r"[^a-z]", "", key.lower()) in sensitive
+                text(str(key)): REMOVED
+                if re.sub(r"[^a-z]", "", str(key).lower()) in SENSITIVE
                 else clean(item, depth + 1)
                 for key, item in value.items()
             }
@@ -168,12 +184,18 @@ def sanitized_body(body, secret=""):
             return [clean(item, depth + 1) for item in value]
         return value
 
+    return clean(value)
+
+
+def sanitized_body(body, secret=""):
+    """Bound retained diagnostics and redact credentials inside nested JSON."""
+    limit = 64_000
     if isinstance(body, str):
         try:
             body = json.loads(body)
         except ValueError, RecursionError:
             pass
-    result = clean(body)
+    result = redacted(body, [secret])
     text = result if isinstance(result, str) else json.dumps(result, ensure_ascii=False)
     return text[:limit] + "\n[response truncated]" if len(text) > limit else result
 

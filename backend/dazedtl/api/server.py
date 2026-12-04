@@ -1260,6 +1260,10 @@ def routes(app):
             function,
             lambda value, _params: value,
         )
+    methods["project_run_diagnostics"] = (
+        app.guided.diagnostics,
+        lambda value, _params: value,
+    )
     for name, function in (
         ("lines_files", app.exchange.files),
         ("lines", app.exchange.rows),
