@@ -3,11 +3,11 @@
 A batch freezes what it will write for its review, then publishes it in one
 game write, whose checkpoint its receipt names (`commit`), with the
 checkpoint it started from (`parent`). Undoing a batch is undoing that
-checkpoint, from the Checkpoints tab, after which `follow` restores it; a batch that stopped midway, or whose write failed after its
-files, such as at packing, made none, so its files go back as `parent` had
-them. Either way a restore receipt then puts the batch's own
-applied-output entries back, so the workflow and Text QA read it as
-restored.
+checkpoint, from the Checkpoints tab, after which `follow` restores it; a
+batch that stopped midway, or whose write failed after its files, such as
+at packing, made none, so its files go back as `parent` had them. Either
+way a restore receipt then puts the batch's own applied-output entries
+back, so the workflow and Text QA read it as restored.
 
 Batches published before their receipts named a checkpoint kept a copy of
 each file they replaced (`<index>.before`), which their reviewed restore
@@ -65,8 +65,8 @@ def history(folder):
 
 def applied_before(folder, run, outputs):
     """Whether an earlier Apply published this saved run's output, so applying
-    it now, as the Runs list's Reapply does, applies it again: one that named the
-    run, or whose newest copies were its output. An Apply saved before
+    it now, as the Runs list's Reapply does, applies it again: one that named
+    the run, or whose newest copies were its output. An Apply saved before
     Applies named their runs counts when it published every one of
     `outputs`, the run's hash per file."""
     published = {}
