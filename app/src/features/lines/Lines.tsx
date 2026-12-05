@@ -92,12 +92,15 @@ function useSettled<T>(value: T, delay: number) {
 export default function Lines({
   project,
   visible,
+  show,
   openTranslation,
   openGuided,
 }: {
   project: Project;
   /** Whether the page shows; hidden, it keeps its place and reads nothing. */
   visible: boolean;
+  /** A file another page asked to show; each new request opens it again. */
+  show?: { file: string };
   openTranslation: () => void;
   /** Opens a Guided run's review, which its strip's actions ask for. */
   openGuided: (intent: GuidedIntent) => void;
@@ -245,6 +248,16 @@ export default function Lines({
       setReveal({ file: `file:${name}`, line });
     } else setReveal({});
   };
+  // A request opens its file whole once the page shows, since a hidden
+  // list has no layout to scroll to it.
+  const [answered, setAnswered] = useState<object>();
+  if (visible && show && answered !== show) {
+    setAnswered(show);
+    openFile(show.file);
+    setScope("file");
+    setQuery("");
+    setReveal({ file: `file:${show.file}` });
+  }
   const fileRevealed = useCallback(
     () => setReveal(({ line }) => ({ line })),
     [],

@@ -40,6 +40,7 @@ export function phaseView(w: GuidedWorkspace): TaskView {
     setComparisonReview,
     setComparisonsAccepted,
     openProject,
+    openLines,
     baseline,
     changed,
     enabledCodes,
@@ -167,6 +168,7 @@ export function phaseView(w: GuidedWorkspace): TaskView {
       settings={settings}
       options={() => setPanel("translation-context")}
       runs={() => openProject("runs")}
+      openLines={openLines}
       fileActions={task(
         "refresh_sources",
         "Reload from game…",

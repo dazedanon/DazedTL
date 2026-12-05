@@ -98,6 +98,8 @@ export type GuidedProps = {
   opening?: boolean;
   settings: (section?: SettingsSection) => void;
   openProject: ProjectLink;
+  /** Opens a file in Lines, to look over its lines. */
+  openLines: (file: string) => void;
   intent?: GuidedIntent | null;
   intentHandled?: () => void;
 };

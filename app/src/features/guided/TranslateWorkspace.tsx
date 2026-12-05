@@ -1,4 +1,5 @@
 import { useMemo, type ReactNode } from "react";
+import { TextAlignStart } from "lucide-react";
 import type {
   GuidedOptions,
   GuidedState,
@@ -32,6 +33,7 @@ export function TranslateWorkspace({
   settings,
   options,
   runs,
+  openLines,
   fileActions,
   children,
 }: {
@@ -52,6 +54,8 @@ export function TranslateWorkspace({
   options: () => void;
   /** Opens the Runs list on the Project page. */
   runs: () => void;
+  /** Opens a file in Lines, to look over its lines. */
+  openLines: (file: string) => void;
   fileActions?: ReactNode;
   children?: ReactNode;
 }) {
@@ -152,6 +156,22 @@ export function TranslateWorkspace({
               change("selected", retainOtherScope(values.selected, rows, names))
             }
             inline={{
+              after: (row) => (
+                <Button
+                  variant="quiet"
+                  className="translation-file-lines-link"
+                  aria-label={`Show ${row.name} in Lines`}
+                  title="Show in Lines"
+                  onClick={(event) => {
+                    // The row's own click and keys choose files.
+                    event.stopPropagation();
+                    openLines(row.name);
+                  }}
+                  onKeyDown={(event) => event.stopPropagation()}
+                >
+                  <TextAlignStart size={15} aria-hidden="true" />
+                </Button>
+              ),
               columns: (
                 <>
                   <span

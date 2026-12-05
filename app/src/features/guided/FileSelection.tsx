@@ -55,6 +55,8 @@ export function FileSelection({
   actions?: ReactNode;
   inline?: {
     columns: ReactNode;
+    /** What follows a file's name, such as a link to its lines. */
+    after?: (file: GuidedFile) => ReactNode;
     details: (file: GuidedFile) => ReactNode;
   };
 }) {
@@ -332,7 +334,14 @@ export function FileSelection({
                 inline && file.title ? `${file.name}\n${file.title}` : file.name
               }
             >
-              {file.name}
+              {inline ? (
+                <span className="file-browser-name-line">
+                  <span className="file-browser-name-text">{file.name}</span>
+                  {inline.after?.(file)}
+                </span>
+              ) : (
+                file.name
+              )}
               {inline && file.title && <small>{file.title}</small>}
             </span>
             {inline ? (

@@ -279,6 +279,32 @@
   white-space: nowrap;
   text-overflow: ellipsis;
 }
+/* A name stays whole up to its link, which the ellipsis never hides. */
+.file-browser-name-line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+}
+.file-browser-name-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+/* The link to a file's lines shows on the row the pointer or focus is on. */
+.ui-button.translation-file-lines-link {
+  flex-shrink: 0;
+  min-height: 0;
+  padding: var(--space-half) var(--space-1);
+  color: var(--color-muted);
+  opacity: 0;
+}
+.file-browser-row:is(:hover, :focus-within) .translation-file-lines-link {
+  opacity: 1;
+}
+.ui-button.translation-file-lines-link:is(:hover, :focus-visible) {
+  color: var(--color-text);
+}
 .file-browser-inline .file-browser-name small {
   display: block;
   overflow: hidden;
