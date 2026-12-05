@@ -5941,7 +5941,12 @@ try:
                 # the game's own 357 handler reads only Japanese, the skip
                 # setting off too; its own 356 pattern leaves a line KEEP_356
                 # holds and, the skip setting on, a reply that kept a
-                # kaomoji its source holds.
+                # kaomoji its source holds, and takes a command before a
+                # built-in handler reads a name in it; the popup reads a
+                # line break as a space, none of the game's patterns on;
+                # a built-in handler's line drops the name a standing
+                # picture set, which a message whose name box is not read
+                # is sent behind.
                 assert read_alike(step(122, 11, 11, 0, 4, '"村長の\\n家"')) == [
                     "村長の 家"
                 ]
@@ -5954,15 +5959,34 @@ try:
                     "_original": "MapCaption show 森(・ω・)ﾉ",
                 }
                 assert read_alike(reply) == []
+                caption = step(356, "MapCaption show 森 Tachie showName ミカ")
+                assert read_alike(caption) == ["森"]
+                popup = step(356, "LL_InfoPopupWIndowMV showWindow 古い\n地図 3")
+                assert read_alike(popup, CUSTOM_356=[]) == ["古い 地図"]
+                message = (step(101, "", 0, 0, 2), step(401, "こんにちは"))
+                assert read_alike(
+                    step(356, "Tachie showName ミカ"),
+                    step(356, "D_TEXT 宝箱 24"),
+                    *message,
+                    CODE401=True,
+                ) == ["ミカ", "宝箱", "こんにちは"]
                 # A script line's first key whose capture holds a letter
                 # decides, the skip setting off too; a block takes its 655
-                # lines from the game's own patterns.
+                # lines from the game's own patterns and the inline
+                # handlers, which a line the game's own pattern reads skips.
                 script = 'MobNameSet("〆"); AddAddress(1, "港")'
                 assert read_alike(step(355, script), IGNORETLTEXT=False) == ["港"]
                 assert read_alike(
                     step(355, "Notice; $gameMessage.show(this,"),
                     step(655, "Notice.show('村に着いた')"),
                 ) == ["村に着いた"]
+                mail = 'this.AddMaill("M","id","ミカ","手紙",[24],193,true,504,1);'
+                assert read_alike(
+                    step(355, "$gameMessage.show(this,"),
+                    step(655, "'森へ');"),
+                    step(655, mail),
+                ) == ["森へ"]
+                assert read_alike(step(355, f"Notice.show('宝箱'); {mail}")) == ["宝箱"]
 
             check_engine_requests(policy)
             # The currency unit and the name the plugin draws are sent, and
