@@ -471,7 +471,7 @@ def phased_workflows(workspace, lock, operations, manual, locate):
                             copies.append(destination)
                         # A Live run's worker may still replace its output.
                         if digest(system.read_bytes(output)) != expected or any(
-                            own.isdisjoint({value, under(name, value)})
+                            own.isdisjoint(under(name, value))
                             for value in (digest(copy.read_bytes()) for copy in copies)
                         ):
                             continue

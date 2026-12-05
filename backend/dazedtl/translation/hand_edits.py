@@ -397,28 +397,37 @@ def _copies(folder):
 
 def under(folder):
     """How a working copy that hand edits were written into is told from the
-    copy under them, in the Guided workspace *folder*: a function that gives,
-    for a file's name and its working copy's digest, the digest of the copy
-    the edits were written over, and the digest itself for any other copy.
-    A run's collection compares it and a file's run is found by it, so an
-    edit makes a file's translation no stranger to the run that saved it."""
+    copies under them, in the Guided workspace *folder*: a function that
+    gives, for a file's name and a copy's digest, the digests the copy
+    counts as: itself, and for the copy the edits were last written into,
+    each copy they were written over, back to the one under them all, such
+    as a run's output. A run's collection compares them and a file's run is
+    found by them, so edits, even ones saved between a run's start and its
+    collection, make a file's translation no stranger to the run that saved
+    or started from it."""
     copies = _copies(folder)
 
-    def base(name, value):
+    def counted(name, value):
         kept = copies.get(name)
         if isinstance(kept, dict) and kept.get("digest") == value:
-            return kept.get("base")
-        return value
+            return frozenset({value, kept.get("base"), *kept.get("over", [])})
+        return frozenset({value})
 
-    return base
+    return counted
 
 
-def _keep(folder, name, value, base):
+def _keep(folder, name, value, written):
     """Records that the working copy of *name* with the digest *value* is
-    hand edits written over the copy with the digest *base*."""
+    hand edits written over the copy with the digest *written*, and so over
+    every copy that one was written over (`under`)."""
+    kept = _copies(folder).get(name)
+    if isinstance(kept, dict) and kept.get("digest") == written:
+        base, over = kept.get("base"), [*kept.get("over", []), written]
+    else:
+        base, over = written, []
     write_json(
         Path(folder) / _COPIES,
-        {**_copies(folder), name: {"digest": value, "base": base}},
+        {**_copies(folder), name: {"digest": value, "base": base, "over": over}},
     )
 
 
@@ -613,7 +622,7 @@ def _write(reader, root, folder, name, changes, entries, target):
     old = system.read_bytes(destination) if destination.is_file() else None
     copies = _copies(folder).get(name)
     system.write_bytes(destination, data)
-    _keep(folder, name, digest(data), under(folder)(name, digest(raw)))
+    _keep(folder, name, digest(data), digest(raw))
     after = reader.units(name, data, counted=True)
     # The record follows the file: an edit that moved with its line is
     # named by its new place, and a dropped one goes once nothing shows it.

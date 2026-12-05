@@ -547,11 +547,7 @@ class Guided:
             # the copy under them, such as a run's output.
             under = hand_edits.under(self.backend.workflows.folder(native["id"]))
             for name in {name for name, _ in built_from} | set(recorded):
-                found = (
-                    {recorded[name], under(name, recorded[name])}
-                    if name in recorded
-                    else set()
-                )
+                found = set(under(name, recorded[name])) if name in recorded else set()
                 try:
                     found.add(
                         self.observed_digest(self.observed_path(native["data"], name))
@@ -623,7 +619,7 @@ class Guided:
                 (Path(native["data"]) / name).relative_to(native["source"]).as_posix(),
             )
             output_hash = self.observed_digest(folder / "translated" / name)
-            copies = {output_hash, under(name, output_hash)}
+            copies = under(name, output_hash)
             game_hash = self.observed_digest(source)
             # Apply may have fitted the output to the Line widths on the way.
             matches = game_hash == output_hash or (
@@ -662,8 +658,9 @@ class Guided:
         }
 
     def newest_output(self, native, name):
-        """The hash of a file's newest saved output, its working copy or the
-        copy under that one's hand edits, or None while it has none."""
+        """The hashes a file's newest saved output counts as: its working
+        copy and the copies under that one's hand edits (hand_edits `under`),
+        none while it has none."""
 
         def read():
             folder = self.backend.workflows.folder(native["id"])
@@ -672,7 +669,7 @@ class Guided:
                     name, self.observed_digest(folder / "translated" / name)
                 )
             except OSError, ValueError:
-                return None
+                return frozenset()
 
         return self.observations.once(("newest output", native["id"], name), read)
 
@@ -713,7 +710,7 @@ class Guided:
             matched = [
                 name
                 for name, output in job.get("outputs", {}).items()
-                if name in newest and name not in found and output == newest[name]
+                if name in newest and name not in found and output in newest[name]
             ]
             if not matched:
                 continue
