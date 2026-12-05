@@ -5110,6 +5110,31 @@ class ManualJobs:
 
         self._collected_map_run(edited, start={"edited": "by hand"})
 
+    def test_a_failed_run_is_collected_over_a_copy_edited_again_after_its_start(
+        self,
+    ):
+        # The run started from a hand-edited copy, then another edit, saved
+        # while a run of another task held the map, wrote over it: the part
+        # the failed run saved is still collected.
+        from dazedtl.translation import hand_edits
+
+        def edited(owner, name, saved, _job, collect):
+            source = digest((owner / "files" / name).read_bytes())
+            copies = [source]
+            for text in ("by hand", "again"):
+                write_json(owner / "translated" / name, {"edited": text})
+                copies.append(digest((owner / "translated" / name).read_bytes()))
+                # As a save writes it (hand_edits `_write`).
+                hand_edits._keep(owner, name, copies[-1], copies[-2])
+                if text == "by hand":
+                    # The run's start (workflow `phase`, sync).
+                    write_json(owner / "files" / name, {"edited": "by hand"})
+            saved({"translated": "the name"})
+            collect()
+            return {"translated": "the name"}
+
+        self._collected_map_run(edited, start={"edited": "by hand"})
+
     def _collected_map_run(self, steps, start=None):
         """Runs *steps* over one Live run of a map in a Guided workspace,
         given the workspace's folder, the map's name, a function that saves

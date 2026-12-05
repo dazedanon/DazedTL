@@ -179,7 +179,7 @@ class RunInspection:
                     [
                         name
                         for name in job["appliedOutputs"]
-                        if self.guided.newest_output(native, name) == outputs[name]
+                        if outputs[name] in self.guided.newest_output(native, name)
                     ],
                 )
                 job["appliedOutputs"] = [

@@ -903,6 +903,9 @@ class _Guided:
             },
         )()
         self.idled = 0
+        self.batch_monitor = type(
+            "BatchMonitor", (), {"retire": lambda _self, _native, _names: None}
+        )()
 
     def record(self, _project_id):
         return {}, self.native

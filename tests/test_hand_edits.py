@@ -331,10 +331,8 @@ class HandEditTests(unittest.TestCase):
             ["Hey.\nHow are you?", "Goodbye."],
         )
         # The run that saved the output still knows the copy as its own.
-        self.assertEqual(
-            hand_edits.under(self.folder)(NAME, digest(held)), digest(output)
-        )
-        self.assertEqual(hand_edits.under(self.folder)(NAME, "other"), "other")
+        self.assertIn(digest(output), hand_edits.under(self.folder)(NAME, digest(held)))
+        self.assertEqual(hand_edits.under(self.folder)(NAME, "other"), {"other"})
         # Apply, and Reapply of an output saved before the edit, write it.
         (self.folder / "translated" / NAME).write_bytes(output)
         self.run_action("export_selected", {"files": [NAME]})
@@ -386,8 +384,15 @@ class HandEditTests(unittest.TestCase):
 
     def test_a_second_edit_and_taking_the_edit_back_replace_the_first(self):
         self.project()
+        working = self.folder / "translated" / NAME
+        copies = [digest(working.read_bytes())]
         self.edit(MESSAGE, {MESSAGE: "Hey."})
+        copies.append(digest(working.read_bytes()))
         self.edit(MESSAGE, {MESSAGE: "Hi!\nAll well?"})
+        # The twice-edited copy is still that of a run that started from
+        # either copy under it, such as a run of another task that held it.
+        copies.append(digest(working.read_bytes()))
+        self.assertEqual(hand_edits.under(self.folder)(NAME, copies[2]), set(copies))
         self.assertEqual(self.texts()[0], "Hi!\nAll well?")
         self.assertEqual(
             (self.record()[MESSAGE]["text"], self.record()[MESSAGE]["prior"]),

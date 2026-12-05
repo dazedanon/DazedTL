@@ -5950,6 +5950,71 @@ const linesEditedFailed = [
   ],
 ];
 
+// An import into a file a failed run already translated, then the run
+// resumed: what the run collects keeps the imported line.
+const linesResumedImport = [
+  [
+    "Translate maps and events live while the provider fails one scene: the run fails, Map001 translated",
+    failedLive,
+  ],
+  [
+    "Import a translation of a Map001 line the failed run translated: it goes in",
+    async ({ page, state }) => {
+      const result = await importLines(page, state, [mapLine]);
+      if (result.problem)
+        throw new Error(`The import did not go in: ${JSON.stringify(result)}.`);
+      const row = (await linesOf(page, mapLine[0])).rows.find(
+        (item) => item.source === mapLine[1],
+      );
+      if (row?.translation !== mapLine[2])
+        throw new Error(`Lines reads ${mapLine[1]} as ${row?.translation}.`);
+    },
+  ],
+  [
+    "Once the provider answers the scene, the failed run, which would write its Map001 over the import, can't be resumed, and the next Translate of maps and events finishes the scene, sends no line of Map001 it had translated and keeps the import",
+    async ({ page, state }) => {
+      standIn(state, { fail: [], decline: [], reply: {} });
+      const project_id = await openProject(page);
+      const failed = (await page.call("workspace_snapshot")).guided.runs.find(
+        (run) => run.files?.includes(mapLine[0]),
+      );
+      if (failed.status !== "canceled")
+        throw new Error(
+          `The failed run reads ${failed.status}, not set aside.`,
+        );
+      const resumed = await page
+        .call("guided_resume", { project_id, run_id: failed.id })
+        .then(
+          () => null,
+          (error) => String(error.message),
+        );
+      if (!resumed?.includes("Your translations"))
+        throw new Error(`The set-aside run's Resume answered ${resumed}.`);
+      const translated = (await linesOf(page, mapLine[0])).rows.filter(
+        (row) => row.translation !== null,
+      );
+      const before = requestCount(state);
+      await page.click("Translation");
+      await page.click(/^3Translate/);
+      await translateTask(page, "Maps & events");
+      const sent = sentSince(state, before);
+      if (!failedScene.every((line) => sent.includes(line)))
+        throw new Error(`The next Translate sent ${JSON.stringify(sent)}.`);
+      const map = (await linesOf(page, mapLine[0])).rows;
+      const again = translated.filter((row) => sent.includes(row.source));
+      if (again.length)
+        throw new Error(
+          `The next Translate sent Map001's ${JSON.stringify(again.map((row) => row.source))} again.`,
+        );
+      const row = map.find((item) => item.source === mapLine[1]);
+      if (row?.translation !== mapLine[2])
+        throw new Error(
+          `After the next Translate, Lines reads ${mapLine[1]} as ${row?.translation}, not the import.`,
+        );
+    },
+  ],
+];
+
 /** The game text of each line the Batches submitted so far asked for. */
 function batchedLines(state) {
   const store = path.join(state.work, "provider/batches");
@@ -9072,6 +9137,12 @@ export const scenarios = {
       "The line-fates game's scene line edited by hand in both of its maps, then maps and events translated live while the provider fails the scene: the run started from the edited copies, and what it paid for before failing is collected, so Lines reads it translated.",
     game: "line-fates",
     steps: () => [open, ...setup, ...linesEditedFailed],
+  },
+  "lines-resumed-import": {
+    description:
+      "The line-fates game's maps and events translated live while the provider fails a scene, then a translation file imported into a map the run translated: the failed run is set aside, as its Resume would write that map over the import, and the next Translate finishes the scene and keeps the imported line.",
+    game: "line-fates",
+    steps: () => [open, ...setup, ...linesResumedImport],
   },
   "lines-edited-older": {
     description:
