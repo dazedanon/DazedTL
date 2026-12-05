@@ -660,7 +660,7 @@ def code(
     line (util/rpgmaker_code_text `sends`)."""
     from util import rpgmaker_blocks as blocks
     from util import rpgmaker_code_text as code_text
-    from util.original_values import Mirror
+    from util.original_values import at
 
     if not (
         _MAP.fullmatch(name) or name in {"CommonEvents.json", "Troops.json"}
@@ -681,13 +681,11 @@ def code(
     notes = note_pointers(document, original) if look_for_notes else frozenset()
     theirs = original()
     theirs = _events(name, theirs) if theirs is not None else None
-    # Read as the engine reads from its source-text level 4: a value keeping
-    # no source of its own takes the original file's.
-    sources = code_text.Sources(
-        Mirror(readable, theirs).of if theirs is not None else lambda _node: None
-    )
     found: list[CodeLine] = []
     for listed, commands, read in lists:
+        # Read as the engine reads from its source-text level 4: a value
+        # keeping no source of its own takes the original file's.
+        sources = code_text.Sources(_originals(commands, at(theirs, listed)))
         # A command the reader skips stands for itself restored, whose code
         # it keeps: all a 655 reads of the commands before it.
         restored = list(commands)
@@ -747,6 +745,28 @@ def code(
                     )
                 )
     return found
+
+
+def _originals(commands: list, theirs: Any) -> Callable[[Any], Any]:
+    """The original game file's command of each of *commands*, an event
+    command list, whose place in that file holds *theirs*: paired by
+    command, as util/original_values Mirror pairs the whole file, else
+    None. A list pairs only its commands, which is all the reader asks of."""
+    from util.original_values import commands as paired
+
+    if not isinstance(theirs, list):
+        return lambda _node: None
+    pairs = {
+        id(commands[mine]): (commands[mine], theirs[other])
+        for mine, other in paired(commands, theirs)
+        if isinstance(commands[mine], dict) and isinstance(theirs[other], dict)
+    }
+
+    def of(node: Any) -> Any:
+        pair = pairs.get(id(node))
+        return pair[1] if pair is not None and pair[0] is node else None
+
+    return of
 
 
 def _code_read(commands: list, options: Any) -> list[int]:
