@@ -5784,6 +5784,74 @@ const linesEditedRuns = [
   ],
 ];
 
+// The scene the provider fails in failedLive, whose two maps each send it.
+const failedScene = ["この先は森の小道だ。", "森でも提供元の失敗が起きた。"];
+
+const linesResumed = [
+  [
+    "Translate maps and events live while the provider fails one scene: the run fails, the map that paid for something first saved in part",
+    failedLive,
+  ],
+  [
+    "Translate the database live, whose start takes the partly saved map as its working copy",
+    async ({ page }) => {
+      await page.click("Database files");
+      await page.click("Live");
+      await page.click("Translate");
+      await page.click("Start Live translation");
+      const run = await until("the database's run to end", async () => {
+        const now = await lastRun(page);
+        return (
+          now.files?.includes("Actors.json") &&
+          now.status !== "running" &&
+          now.workerStatus !== "running" &&
+          now
+        );
+      });
+      if (run.status !== "complete")
+        throw new Error(`The database's run ended ${run.status}.`);
+    },
+  ],
+  [
+    "Resume the failed run once the provider answers the scene: Lines reads the scene's maps translated, and the next Translate of maps and events sends none of their lines",
+    async ({ page, state }) => {
+      standIn(state, { fail: [] });
+      const project_id = await openProject(page);
+      const { runs } = (await page.call("workspace_snapshot")).guided;
+      const failed = runs.find((run) => run.status === "failed");
+      if (!failed || failed.process?.retryBlocked)
+        throw new Error("The failed run can't be resumed.");
+      await page.call("guided_resume", { project_id, run_id: failed.id });
+      const ended = await until("the resumed run to end", async () => {
+        const now = (await page.call("workspace_snapshot")).guided.runs.find(
+          (run) => run.id === failed.id,
+        );
+        return (
+          now.status !== "running" && now.workerStatus !== "running" && now
+        );
+      });
+      await page.idle();
+      if (ended.status !== "complete")
+        throw new Error(`The resumed run ended ${ended.status}.`);
+      for (const file of ["Map002.json", "Map003.json"])
+        await leftLines(page, file, null);
+      // The other maps' lines are left for the next Translate to finish.
+      standIn(state, { decline: [], reply: {} });
+      const before = requestCount(state);
+      await page.click("Translation");
+      await page.click(/^3Translate/);
+      await translateTask(page, "Maps & events");
+      const again = sentSince(state, before).filter((line) =>
+        failedScene.includes(line),
+      );
+      if (again.length)
+        throw new Error(
+          `The next Translate sent the resumed run's ${JSON.stringify(again)} again.`,
+        );
+    },
+  ],
+];
+
 /** The game text of each line the Batches submitted so far asked for. */
 function batchedLines(state) {
   const store = path.join(state.work, "provider/batches");
@@ -8808,6 +8876,12 @@ export const scenarios = {
       "The line-fates game's lines edited by hand around Live runs, each edit keeping Japanese: beside a failed run, which is then resumed, beside a run waiting for the provider and beside one stopped with a request it is not sure it sent. A save ends no run and sends nothing, a line at the provider can't be edited, and the estimate, the next Translate and Apply all treat an edited line as finished.",
     game: "line-fates",
     steps: () => [open, ...setup, ...linesEditedRuns],
+  },
+  "lines-resumed": {
+    description:
+      "The line-fates game's maps and events translated live while the provider fails a scene, then the database translated live, then the failed run resumed once the provider answers: what the resumed run saves of the scene's maps is collected, Lines reads them translated and the next Translate sends none of their lines again.",
+    game: "line-fates",
+    steps: () => [open, ...setup, ...linesResumed],
   },
   "lines-edited-older": {
     description:
