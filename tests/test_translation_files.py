@@ -1160,6 +1160,25 @@ class GuidedLineTests(unittest.TestCase):
         )
         self.assertEqual((reasons, code), ([None, None], None))
 
+    def test_a_file_without_game_code_has_no_code_lines_unread(self):
+        from dazedtl.translation import file_lines
+        from util.engine_options import engine_options
+
+        settings = {
+            field["key"]: field["default"]
+            for field in engine_options()["rpgmakermvmz"]["fields"]
+        }
+        settings.update(CODE122=True, CODE108=True)
+
+        def unread():
+            raise AssertionError("The original game file was read.")
+
+        # Messages and a choice, none of which a source reads: Lines reads
+        # most files of a game so, and needs neither the original nor notes.
+        self.assertEqual(
+            file_lines.code("Map001.json", TRANSLATED, settings, unread), []
+        )
+
     def test_lines_keeps_text_qas_corrections_and_a_translation_file_none(self):
         from dazedtl.translation import guided_lines
 

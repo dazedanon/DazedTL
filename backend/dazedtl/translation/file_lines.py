@@ -666,8 +666,19 @@ def code(
         _MAP.fullmatch(name) or name in {"CommonEvents.json", "Troops.json"}
     ) or not any(settings.get(family) is True for family in code_text.FAMILIES):
         return []
-    notes = note_pointers(document, original) if look_for_notes else frozenset()
     readable = _events(name, document)
+    # Only a command the reader reads gives a line, and translation keeps
+    # each command's code: a file or list holding none is passed by before
+    # its original is read, paired or restored.
+    probe = code_text.Options(settings)
+    lists = [
+        (listed, commands, read)
+        for listed, commands in blocks.command_lists(readable)
+        if (read := _code_read(commands, probe))
+    ]
+    if not lists:
+        return []
+    notes = note_pointers(document, original) if look_for_notes else frozenset()
     theirs = original()
     theirs = _events(name, theirs) if theirs is not None else None
     # Read as the engine reads from its source-text level 4: a value keeping
@@ -676,13 +687,18 @@ def code(
         Mirror(readable, theirs).of if theirs is not None else lambda _node: None
     )
     found: list[CodeLine] = []
-    for listed, commands in blocks.command_lists(readable):
-        restored = [sources.restored(command) for command in commands]
+    for listed, commands, read in lists:
+        # A command the reader skips stands for itself restored, whose code
+        # it keeps: all a 655 reads of the commands before it.
+        restored = list(commands)
+        for index in read:
+            restored[index] = sources.restored(commands[index])
         # One walk each, as the engine makes one for each list: the game's
         # own commands read as never translated, and the file's now.
         before = code_text.Options(settings)
         now = code_text.Options(settings, sources=sources)
-        for index, command in enumerate(commands):
+        for index in read:
+            command = commands[index]
             try:
                 was = {
                     (part.family, part.path, part.label): part
@@ -730,6 +746,23 @@ def code(
                         state,
                     )
                 )
+    return found
+
+
+def _code_read(commands: list, options: Any) -> list[int]:
+    """The positions in *commands* of the commands the code-text reader
+    reads under *options* (util/rpgmaker_code_text `reads`)."""
+    from util import rpgmaker_code_text as code_text
+
+    found = []
+    for index, command in enumerate(commands):
+        try:
+            if code_text.reads(command, options):
+                found.append(index)
+        except TypeError:
+            # A code no reader can be looked up by, such as a list, which
+            # parts() fails on too: data shaped unlike RPG Maker's.
+            continue
     return found
 
 

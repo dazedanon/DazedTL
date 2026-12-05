@@ -327,21 +327,28 @@ class Options:
         return ""
 
 
+def reads(command: Any, options: Options) -> bool:
+    """Whether parts() reads *command* under *options*: one of a family
+    they turn on. Of any other command parts() reads nothing, and a 655
+    looks back only for a 355, which it reads too."""
+    code = command.get("code") if isinstance(command, dict) else None
+    return code in _READERS and options.on(_FAMILY[code])
+
+
 def parts(commands: list, index: int, options: Options) -> Iterator[Part]:
     """The parts of the command at *index* in *commands*, an event command
     list, in the order the engine sends them, read as each is reached: the
     engine's second pass writes each reply before the next part is read,
     as the handlers it replaces did."""
     command = commands[index]
-    code = command.get("code") if isinstance(command, dict) else None
-    if code == 355 and options.on("CODE355655"):
+    if not reads(command, options):
+        return iter(())
+    code = command["code"]
+    if code == 355:
         # The engine reads a script's first line before writing it.
         text = command["parameters"][0]
         options._scripts[id(command)] = (command, text if isinstance(text, str) else "")
-    reader = _READERS.get(code)
-    if reader is None or not options.on(_FAMILY[code]):
-        return iter(())
-    return reader(commands, index, options)
+    return _READERS[code](commands, index, options)
 
 
 def _variable(commands, index, options) -> Iterator[Part]:
