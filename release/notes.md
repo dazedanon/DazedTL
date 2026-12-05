@@ -20,6 +20,7 @@
 
 ### Fixed
 
+- **Import:** in Guided steps, importing into a file a Batch still holds at the provider is refused, so the Batch no longer replaces those lines.
 - **Translate:** a file left at Needs review with lines in Japanese, such as a question or narration, sends them instead of saying Nothing to translate.
 - **Event text:** with the this.BLogAdd script pattern selected, a map holding a battle log line translates instead of failing.
 - **Event text:** translated script lines and ActiveMessage comments keep their quotes and closing brackets instead of breaking the game's script.
