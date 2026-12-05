@@ -824,7 +824,16 @@ class UnlocatedEditTests(unittest.TestCase):
                 "source": "ファイア",
                 "live": "Fire",
             }
-            write_json(game / "inventory.json", {"records": [*records, skill]})
+            # An item whose name has the source of the script's edit, which
+            # is not where the edit is.
+            item = {
+                "identity": "Items.json#/1/name@x",
+                "file": "Items.json",
+                "live_pointers": ["/1/name"],
+                "source": "薬草",
+                "live": "Herb",
+            }
+            write_json(game / "inventory.json", {"records": [*records, skill, item]})
             record.write(
                 game,
                 {key: {"file": "Map001", **edit} for key, edit in edits.items()},
@@ -832,7 +841,7 @@ class UnlocatedEditTests(unittest.TestCase):
             )
             operations = [
                 {"finding_id": line["live"], "expected": line["live"], **line}
-                for line in [*records, skill]
+                for line in [*records, skill, item]
                 if line["live"] != "Hello."
             ] + [
                 {
