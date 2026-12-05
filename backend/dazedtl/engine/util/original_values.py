@@ -240,8 +240,11 @@ def commands(current: list, original: list) -> list[tuple[int, int]]:
     message window, comment or row either side holds alone, as fitting adds;
     rows pair only where their command keeps as many, and pairing stops at
     the first other command that does not match."""
-    if len(current) == len(original) and all(
-        _key(a) == _key(b) for a, b in zip(current, original)
+    # A list translation left as it was, as most lists holding no text are,
+    # is told at once: equal commands hold equal keys.
+    if current == original or (
+        len(current) == len(original)
+        and all(_key(a) == _key(b) for a, b in zip(current, original))
     ):
         return list(zip(range(len(current)), range(len(original))))
     pairs = []
