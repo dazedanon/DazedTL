@@ -236,3 +236,35 @@ export function fileList(names: readonly string[]) {
     ? `${all.slice(0, -1).join(", ")} and ${all[all.length - 1]}`
     : (all[0] ?? "");
 }
+
+/**
+ * What the lines list says when nothing it reads is listed: no line holds
+ * the words `asked`, or every line of those shown is translated, or none
+ * was edited by hand, or the file or game (`across`) has no line of the
+ * `type` chosen, each narrowed by whatever else is chosen.
+ */
+export function noLines({
+  across,
+  asked,
+  untranslated,
+  edited,
+  type,
+}: {
+  across: boolean;
+  asked: string;
+  untranslated: boolean;
+  edited: boolean;
+  type: string | null;
+}) {
+  const of = type ? ` of ${type}` : "";
+  const where = across ? "" : " in this file";
+  if (asked)
+    return `No ${untranslated ? "untranslated " : ""}line${of} ${edited ? "you edited " : ""}holds “${asked}”.`;
+  if (untranslated) return `Every line${of}${where} is translated.`;
+  if (edited)
+    return across
+      ? `You haven’t edited a line${of} in this game.`
+      : `You haven’t edited a line${of} in this file.`;
+  if (type) return `${across ? "This game" : "This file"} has no ${type}.`;
+  return "Nothing to translate in this file.";
+}

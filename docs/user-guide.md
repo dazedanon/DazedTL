@@ -207,6 +207,7 @@ In Guided steps the translations go into your working copies, so apply them in T
 
 **Lines** in the sidebar shows every line beside its translation, file by file.
 **Search lines…** searches the open file or **All files**, and **Not translated** lists the lines left, each saying why.
+**All types** narrows the list to one type of line, such as **Choices (102)** or **Dialogue**; with **All files** it lists that type across the game.
 Click a translation to edit it; runs and Text QA keep your edit until the game's text changes or you **Remove my edit**; **Edited by you** lists them.
 A map's game-code text that **Other event text** translates follows its command, marked **Game code**, read only and counted apart.
 **Save** writes the game; Manual saves it for your export.

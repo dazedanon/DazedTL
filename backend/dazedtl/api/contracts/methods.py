@@ -425,15 +425,17 @@ class TranslationFileRequest(TypedDict):
 
 class LinesRequest(TypedDict):
     """One file's lines, or with no `file` those of every file, narrowed
-    to the ones holding `query`, with `untranslated` not translated and
-    with `edited` edited by hand; `after` is the `next` of the read before,
-    for the files it left."""
+    to the ones holding `query`, with `untranslated` not translated, with
+    `edited` edited by hand and with `line_type` of that type (LinesRow
+    `type`); `after` is the `next` of the read before, for the files it
+    left."""
 
     project_id: str
     file: str | None
     query: str
     untranslated: bool
     edited: NotRequired[bool]
+    line_type: NotRequired[str | None]
     after: NotRequired[str | None]
 
 

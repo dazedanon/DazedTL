@@ -1938,6 +1938,7 @@ export type LinesFiles = {
   files: LinesFile[];
   more: boolean;
   editable: boolean;
+  types: string[];
   waiting: LinesWaiting | null;
 };
 
@@ -1948,7 +1949,10 @@ none, whether the user edited it by hand, what Lines says beside it
 the game yet for an edit its assistant writes in, unit_edits `notes`),
 and for a line that is not translated the sentence saying why
 (`reason`, translation/left_reason, or that the game's new text dropped
-their edit). A Guided line Other event text reads out of game code
+their edit), and what type of line it is in words (`type`, such as
+Choices (102), a code line's family, or Dialogue for another method's
+unit), which Lines' Type menu narrows by. A Guided line Other event
+text reads out of game code
 (translation/file_lines `code`) names that code in words (`family`,
 such as Variable assignments (122)) and is read-only; None for any
 other. */
@@ -1957,6 +1961,7 @@ export type LinesRow = {
   file: string;
   scene: string;
   label: string;
+  type: string;
   family: string | null;
   source: string;
   translation: string | null;
@@ -2012,9 +2017,15 @@ export type LinesCode = {
   translated: number;
 };
 
+export type LinesType = {
+  type: string;
+  lines: number;
+};
+
 export type LinesRows = {
   rows: LinesRow[];
   reasons: string | null;
+  types: LinesType[] | null;
   code: LinesCode | null;
   more: boolean;
   next: string | null;
@@ -3907,15 +3918,17 @@ export type TranslationFileRequest = {
 };
 
 /** One file's lines, or with no `file` those of every file, narrowed
-to the ones holding `query`, with `untranslated` not translated and
-with `edited` edited by hand; `after` is the `next` of the read before,
-for the files it left. */
+to the ones holding `query`, with `untranslated` not translated, with
+`edited` edited by hand and with `line_type` of that type (LinesRow
+`type`); `after` is the `next` of the read before, for the files it
+left. */
 export type LinesRequest = {
   project_id: string;
   file: string | null;
   query: string;
   untranslated: boolean;
   edited?: boolean;
+  line_type?: string | null;
   after?: string | null;
 };
 

@@ -263,6 +263,7 @@ export const api = {
       query: string,
       untranslated: boolean,
       edited: boolean,
+      line_type: string | null,
       after: string | null = null,
     ) =>
       request("project_lines", {
@@ -271,6 +272,7 @@ export const api = {
         query,
         untranslated,
         edited,
+        line_type,
         after,
       }),
     /** A line's editor: its texts as the game holds them. */

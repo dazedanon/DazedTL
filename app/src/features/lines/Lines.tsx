@@ -33,6 +33,7 @@ import { displayLabels, displayMarks } from "../../ui/displayStatus";
 import { unavailableReason } from "../../ui/displayText";
 import { Message } from "../../ui/Feedback";
 import { FileName } from "../../ui/FileName";
+import { Menu, MenuItem } from "../../ui/Menu";
 import { Notice } from "../../ui/Notice";
 import {
   PageBody,
@@ -61,6 +62,7 @@ import {
   lineItems,
   lineNote,
   linesInputs,
+  noLines,
   shownFile,
   type FileItem,
   type LineItem,
@@ -146,6 +148,8 @@ export default function Lines({
   const [query, setQuery] = useState("");
   const [scope, setScope] = useState<Scope>("file");
   const [filter, setFilter] = useState<Filter>("all");
+  // The type of line shown, kept from file to file; null shows every type.
+  const [lineType, setLineType] = useState<string | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   // What to scroll into view once listed, and the line a search opened.
   const [reveal, setReveal] = useState<{ file?: string; line?: string }>({});
@@ -157,8 +161,16 @@ export default function Lines({
   // Only a game whose lines can be edited has lines edited by hand.
   const edited = filter === "edited" && !!listing?.editable;
   const target = across ? null : (open?.name ?? null);
-  const wanted = across ? !!asked || untranslated || edited : target !== null;
-  const request = JSON.stringify([target, asked, untranslated, edited]);
+  const wanted = across
+    ? !!asked || untranslated || edited || !!lineType
+    : target !== null;
+  const request = JSON.stringify([
+    target,
+    asked,
+    untranslated,
+    edited,
+    lineType,
+  ]);
   const reading = JSON.stringify([
     project.id,
     visits,
@@ -173,7 +185,15 @@ export default function Lines({
   const rowsRead = useRead(
     useShownKey(shown && wanted, JSON.stringify([reading, after])),
     () =>
-      api.lines.rows(project.id, target, asked, untranslated, edited, after),
+      api.lines.rows(
+        project.id,
+        target,
+        asked,
+        untranslated,
+        edited,
+        lineType,
+        after,
+      ),
   );
   // The last lines read stay up while the same list reads again, so a
   // refresh or a narrower search never blanks it.
@@ -239,6 +259,11 @@ export default function Lines({
   const rowsFailure =
     rowsRead.error === undefined ? "" : messageOf(rowsRead.error);
   const status = open && shownFile(open, guided, languages.source);
+  // The types the menu offers: an opened file's own, with their lines, and
+  // across files every type the game's method lists.
+  const types = across
+    ? (listing?.types ?? []).map((type) => ({ type, lines: null }))
+    : (rows?.types ?? []);
   const found = rows?.rows.length ?? 0;
 
   // It scrolls with the page body, so in a short window the panes below it
@@ -437,6 +462,13 @@ export default function Lines({
                     setMarked(null);
                   }}
                 />
+                {(types.length > 1 || lineType) && (
+                  <TypeMenu
+                    types={types}
+                    chosen={lineType}
+                    onChoose={setLineType}
+                  />
+                )}
                 <SegmentedControl
                   label="Search in"
                   value={scope}
@@ -489,17 +521,13 @@ export default function Lines({
                           : across
                             ? "Searching…"
                             : "Reading lines…"
-                        : asked
-                          ? `No ${untranslated ? "untranslated " : ""}line ${edited ? "you edited " : ""}holds “${asked}”.`
-                          : untranslated
-                            ? across
-                              ? "Every line is translated."
-                              : "Every line in this file is translated."
-                            : edited
-                              ? across
-                                ? "You haven’t edited a line of this game."
-                                : "You haven’t edited a line in this file."
-                              : "Nothing to translate in this file."}
+                        : noLines({
+                            across,
+                            asked,
+                            untranslated,
+                            edited,
+                            type: lineType,
+                          })}
                   </p>
                 }
               >
@@ -551,6 +579,55 @@ export default function Lines({
         </PageBody>
       )}
     </PageLayout>
+  );
+}
+
+/** The Type menu: every type of line, or one, with the lines of each an
+ * opened file holds. A type chosen that the file lacks stays listed. */
+function TypeMenu({
+  types,
+  chosen,
+  onChoose,
+}: {
+  types: readonly { type: string; lines: number | null }[];
+  chosen: string | null;
+  onChoose: (type: string | null) => void;
+}) {
+  const listed =
+    chosen && !types.some((item) => item.type === chosen)
+      ? [...types, { type: chosen, lines: types[0]?.lines === null ? null : 0 }]
+      : types;
+  const total = listed.every((item) => item.lines !== null)
+    ? listed.reduce((sum, item) => sum + (item.lines ?? 0), 0)
+    : null;
+  return (
+    <Menu
+      label="Type of line"
+      align="start"
+      className="lines-type"
+      data-chosen={chosen !== null || undefined}
+      title="Show one type of line"
+      trigger={
+        <>
+          <span>{chosen ?? "All types"}</span>
+          <ChevronDown size={16} aria-hidden="true" />
+        </>
+      }
+    >
+      {[{ type: null, lines: total }, ...listed].map((item) => (
+        <MenuItem
+          key={item.type ?? ""}
+          className="lines-type-item"
+          current={item.type === chosen}
+          onSelect={() => onChoose(item.type)}
+        >
+          <span>{item.type ?? "All types"}</span>{" "}
+          {item.lines !== null && (
+            <span className="muted">{item.lines.toLocaleString()}</span>
+          )}
+        </MenuItem>
+      ))}
+    </Menu>
   );
 }
 

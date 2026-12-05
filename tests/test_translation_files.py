@@ -253,7 +253,7 @@ class TranslationFileTests(unittest.TestCase):
         # which is no error: the page says what the method still lacks.
         self.assertEqual(
             exchange.files(self.identity),
-            {"lacks": "organize", "files": [], "more": False},
+            {"lacks": "organize", "files": [], "more": False, "types": []},
         )
         self.assertEqual(
             exchange.rows(self.identity, None, "はい"),
@@ -263,6 +263,7 @@ class TranslationFileTests(unittest.TestCase):
                 "next": None,
                 "left": 0,
                 "reasons": None,
+                "types": None,
                 "code": None,
             },
         )
@@ -351,6 +352,27 @@ class TranslationFileTests(unittest.TestCase):
             ],
             [["m/1"], []],
         )
+        # The Type menu offers every kind of unit across files, an opened
+        # file counts the types it holds whatever narrows its rows, and a
+        # type alone lists its lines in every file.
+        self.assertEqual(
+            listed["types"], ["Dialogue", "Narration", "Interface text", "Unsorted"]
+        )
+        self.assertEqual(
+            exchange.rows(self.identity, "Map001", "はい")["types"],
+            [{"type": "Dialogue", "lines": 3}],
+        )
+        self.assertEqual(
+            [
+                [row["id"] for row in exchange.rows(self.identity, *asked)["rows"]]
+                for asked in (
+                    (None, "", False, None, False, "Dialogue"),
+                    (None, "", True, None, False, "Dialogue"),
+                    ("Map001", "", False, None, False, "Interface text"),
+                )
+            ],
+            [["m/1", "m/2", "m/3", "n/1"], ["n/1"], []],
+        )
         # Every file's lines are asked for only by a search or the filter.
         self.assertEqual(
             exchange.rows(self.identity),
@@ -360,6 +382,7 @@ class TranslationFileTests(unittest.TestCase):
                 "next": None,
                 "left": 0,
                 "reasons": None,
+                "types": None,
                 "code": None,
             },
         )
@@ -467,7 +490,7 @@ class TranslationFileTests(unittest.TestCase):
         exchange = Exchange(self.service, None)
         self.assertEqual(
             exchange.files(self.identity),
-            {"lacks": "file", "files": [], "more": False},
+            {"lacks": "file", "files": [], "more": False, "types": []},
         )
         source = self.file(
             "extracted.json",
@@ -1065,6 +1088,17 @@ class GuidedLineTests(unittest.TestCase):
                 ("Map properties", "Map name", "はじまりの村", "Village"),
             ],
         )
+        # Each row says its type, which Lines' Type menu narrows by.
+        self.assertEqual(
+            [row["type"] for row in rows],
+            [
+                "Messages (401)",
+                "Choices (102)",
+                "Choices (102)",
+                "Messages (401)",
+                "Map names",
+            ],
+        )
         counted = file_lines.count(
             "Map001.json", translated, "dialogue", frozenset(), lambda: original
         )
@@ -1165,6 +1199,24 @@ class GuidedLineTests(unittest.TestCase):
                 reason and left_reason.sentence(reason)
                 for reason in lines.reasons("Map001.json")
             ]
+            # A code line's type is its family, and the Type menu offers
+            # only the families the options read.
+            offered = lines.types()
+            self.assertTrue(
+                all(row["type"] == row["family"] for row in rows if row["family"])
+            )
+            self.assertEqual(
+                [
+                    key
+                    for key, family in (
+                        ("CODE122", "Variable assignments (122)"),
+                        ("CODE356", "MV plugin commands (356)"),
+                        ("CODE108", "Comment labels (108)"),
+                    )
+                    if family in offered
+                ],
+                [key for key in ("CODE122", "CODE356", "CODE108") if options[key]],
+            )
             return (
                 [
                     (row["label"], row.get("family"), row["source"], row["translation"])
@@ -1341,10 +1393,11 @@ class GuidedLineTests(unittest.TestCase):
             return _where(name, document, SimpleNamespace(paths=[path], kind=kind))
 
         # A database file lists a field's lines together, so the field heads
-        # them and each names its entry, by the name the game shipped.
+        # them and each names its entry, by its translated name once it has
+        # one, beside the shipped name in the Name field's own row.
         items = [None, {"id": 1, "name": "Herb", "_original": {"name": "薬草"}}]
         self.assertEqual(
-            where("Items.json", items, 1, "description"), ("Description", "薬草 (1)")
+            where("Items.json", items, 1, "description"), ("Description", "Herb (1)")
         )
         # VX Ace keys its map list by ID.
         self.assertEqual(

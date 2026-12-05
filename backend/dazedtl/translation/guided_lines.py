@@ -114,6 +114,22 @@ _ROLES = {
     "nickname change": "Nickname change",
     "profile change": "Profile change",
 }
+# What type each line is, by its kind, as Lines' Type menu names it, in the
+# menu's order; a code line's type is its family's name (_FAMILIES), listed
+# after these.
+_TYPES = {
+    "message": "Messages (401)",
+    "scroll": "Scrolling text (405)",
+    "choice": "Choices (102)",
+    "help": "Choice help",
+    "name change": "Name changes (320)",
+    "nickname change": "Nickname changes (324)",
+    "profile change": "Profile changes (325)",
+    "map name": "Map names",
+    "label": "Note labels",
+    "database field": "Database text",
+    "system term": "System terms",
+}
 # The heading each phase's files list under, as Translate names its tasks.
 _SECTIONS = {"database": "Database", "dialogue": "Maps & events"}
 
@@ -125,14 +141,16 @@ def _words(key):
     return text[:1].upper() + text[1:].lower()
 
 
-def _named(owner, what, place):
+def _named(owner, what, place, *, translated=False):
     """An event, troop or entry by its number in words, such as EV003 from
     the *what* `EV{:03}`, after the name it keeps in the game's own
-    language. Its number is its own ID, which a VX Ace map's list of events
-    doesn't hold it at, or its *place* where it has none."""
+    language, or with *translated* the name the copy holds, as a database
+    entry's translated name reads. Its number is its own ID, which a VX Ace
+    map's list of events doesn't hold it at, or its *place* where it has
+    none."""
     name, number = "", place
     if isinstance(owner, dict):
-        kept = owner.get("_original")
+        kept = None if translated else owner.get("_original")
         name = (kept.get("name") if isinstance(kept, dict) else None) or owner.get(
             "name"
         )
@@ -172,7 +190,7 @@ def _where(name, document, line):
     if "list" in path[1:]:
         what = "Troop {}" if page else "Common event {}"
         return _named(entry, what, path[0]) + page, role
-    return role or _words(path[-1]), _named(entry, "{}", path[0])
+    return role or _words(path[-1]), _named(entry, "{}", path[0], translated=True)
 
 
 def _pointer(path):
@@ -628,6 +646,17 @@ class GuidedLines(LineReader):
             raise ValueError("Lines doesn't list this file.")
         return self._kept(name)[1]
 
+    def types(self):
+        """The types Lines' Type menu offers across files, in its order:
+        each kind of line, then each family of code lines Other event text
+        reads now (_code_settings)."""
+        settings = self._code_settings()[0]
+        return [*_TYPES.values()] + [
+            label
+            for key, label in zip(event_text.CODES, event_text.LABELS, strict=True)
+            if settings.get(key) is True
+        ]
+
     def code(self, name):
         """How many of rows(name) are code lines, {"lines", "translated"},
         which count apart from the file's own lines; None of a file with
@@ -729,6 +758,7 @@ class GuidedLines(LineReader):
                     "file": name,
                     "scene": scene,
                     "label": speakers[0] if speakers else role,
+                    "type": _TYPES[members[0]["line"]],
                     "family": None,
                     "source": "\n".join(unit["source"] for unit in texts),
                     "translation": None
@@ -814,6 +844,7 @@ class GuidedLines(LineReader):
                         "file": name,
                         "scene": scene,
                         "label": line.label,
+                        "type": _FAMILIES[line.family],
                         "family": _FAMILIES[line.family],
                         "source": line.source,
                         "translation": line.text

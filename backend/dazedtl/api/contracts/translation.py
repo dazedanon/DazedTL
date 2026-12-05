@@ -552,6 +552,10 @@ class LinesFiles(TypedDict):
     # Whether the page edits these lines (translation/hand_edits,
     # unit_edits).
     editable: bool
+    # The types of line the Type menu offers across files, in its order:
+    # a Guided game's kinds of line and the code families Other event text
+    # reads, another method's kinds of unit.
+    types: list[str]
     # An Assistant-led game's lines saved by hand that the game doesn't
     # hold yet, which its assistant writes in (unit_edits `waiting`), and
     # the files they are in; None for another method's.
@@ -566,7 +570,10 @@ class LinesRow(TypedDict):
     the game yet for an edit its assistant writes in, unit_edits `notes`),
     and for a line that is not translated the sentence saying why
     (`reason`, translation/left_reason, or that the game's new text dropped
-    their edit). A Guided line Other event text reads out of game code
+    their edit), and what type of line it is in words (`type`, such as
+    Choices (102), a code line's family, or Dialogue for another method's
+    unit), which Lines' Type menu narrows by. A Guided line Other event
+    text reads out of game code
     (translation/file_lines `code`) names that code in words (`family`,
     such as Variable assignments (122)) and is read-only; None for any
     other."""
@@ -575,6 +582,7 @@ class LinesRow(TypedDict):
     file: str
     scene: str
     label: str
+    type: str
     family: str | None
     source: str
     translation: str | None
@@ -636,11 +644,19 @@ class LinesCode(TypedDict):
     translated: int
 
 
+class LinesType(TypedDict):
+    type: str
+    lines: int
+
+
 class LinesRows(TypedDict):
     rows: list[LinesRow]
     # An opened file's lines that are not translated, summed by reason in
     # words; None of a search across files or a file with none.
     reasons: str | None
+    # An opened file's lines of each type it holds, whatever narrows its
+    # rows, in the Type menu's order; None of a search across files.
+    types: list[LinesType] | None
     # An opened file's code lines; None of a search across files, another
     # method's file or a file with none.
     code: LinesCode | None

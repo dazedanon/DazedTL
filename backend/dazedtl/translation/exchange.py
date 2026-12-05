@@ -20,6 +20,7 @@ who says it. Nothing here is polled: the page asks when it opens a file.
 
 import json
 import time
+from collections import Counter
 from pathlib import Path
 from typing import Any
 
@@ -47,6 +48,16 @@ SEARCH_LIMIT = 200
 # seconds: requests share the lock every status poll needs, so the page asks
 # again for the rest.
 BUDGET = 0.15
+
+
+# What type each unit is, by its kind (organize KINDS), as Lines' Type menu
+# names it, in the menu's order.
+_UNIT_TYPES = {
+    "dialogue": "Dialogue",
+    "narration": "Narration",
+    "ui": "Interface text",
+    "unknown": "Unsorted",
+}
 
 
 def _scene(scene, group):
@@ -170,6 +181,7 @@ class UnitLines:
                     "file": name,
                     "scene": _scene(unit["scene"], name),
                     "label": unit["speaker"] or "",
+                    "type": _UNIT_TYPES[unit["kind"]],
                     "source": unit["source"],
                     "translation": found.get(unit["id"]),
                     "translated": translated,
@@ -185,6 +197,10 @@ class UnitLines:
                 }
             )
         return rows
+
+    def types(self):
+        """The types Lines' Type menu offers across groups, in its order."""
+        return list(_UNIT_TYPES.values())
 
     def edited(self):
         """The groups holding lines with a hand edit in force."""
@@ -462,7 +478,7 @@ class Exchange:
         by hand that its assistant writes in are `waiting`."""
         lines = self._found(project_id)[-1]
         if isinstance(lines, str):
-            return {"lacks": lines, "files": [], "more": False}
+            return {"lacks": lines, "files": [], "more": False, "types": []}
         files = lines.listing()
         units = isinstance(lines, UnitLines)
         more = units and any(listed["translated"] is None for listed in files)
@@ -472,6 +488,7 @@ class Exchange:
             "files": files,
             "more": more,
             "editable": True,
+            "types": lines.types(),
             "waiting": {
                 "lines": len(late),
                 "files": [
@@ -521,21 +538,24 @@ class Exchange:
         untranslated=False,
         after=None,
         edited=False,
+        line_type=None,
     ):
         """The lines of one of files()'s files in play order, or with no
         *file* those of every file, in file order: the ones whose source or
         translation holds *query*, whatever its case, with *untranslated*
-        only those not translated yet and with *edited* only those the user
-        edited by hand, read from the files that hold any. Across files it
-        gives nothing until one of the three narrows them, lists
+        only those not translated yet, with *edited* only those the user
+        edited by hand and with *line_type* only those of that type (row
+        `type`), read from the files that hold any. Across files it gives
+        nothing until one of the four narrows them, lists
         SEARCH_LIMIT lines at most, saying whether there are `more`, and
         reads a large game's files for about BUDGET seconds a call: `next`
         then is what to pass as *after* for the lines of the `left` files.
         A line that is not translated says why (`reason`, left_reason
         `sentence`, or that the game's new text dropped the user's edit of
         it), and an opened file sums its left lines by reason
-        (`reasons`, left_reason `summary`), whatever narrows its rows, and
-        counts its code lines apart (GuidedLines `code`)."""
+        (`reasons`, left_reason `summary`) and counts its lines of each type
+        (`types`, in the order types() lists them), whatever narrows its
+        rows, and counts its code lines apart (GuidedLines `code`)."""
         lines = self._found(project_id)[-1]
         wanted = query.strip().casefold()
         done = {
@@ -544,10 +564,15 @@ class Exchange:
             "next": None,
             "left": 0,
             "reasons": None,
+            "types": None,
             "code": None,
         }
         if isinstance(lines, str) or (
-            file is None and not wanted and not untranslated and not edited
+            file is None
+            and not wanted
+            and not untranslated
+            and not edited
+            and not line_type
         ):
             return done
 
@@ -559,6 +584,7 @@ class Exchange:
                 for index, row in enumerate(listed)
                 if not (untranslated and row["translated"])
                 and not (edited and not row.get("edited"))
+                and (not line_type or row["type"] == line_type)
                 and (
                     not wanted
                     or wanted in row["source"].casefold()
@@ -584,7 +610,8 @@ class Exchange:
                 }
 
         if file is not None:
-            lines.rows(file)
+            counted = Counter(row["type"] for row in lines.rows(file))
+            order = {name: index for index, name in enumerate(lines.types())}
             reasons = lines.reasons(file)
             return {
                 **done,
@@ -592,6 +619,12 @@ class Exchange:
                 "reasons": left_reason.summary(
                     reason for reason in reasons if reason is not None
                 ),
+                "types": [
+                    {"type": name, "lines": counted[name]}
+                    for name in sorted(
+                        counted, key=lambda name: order.get(name, len(order))
+                    )
+                ],
                 "code": None if isinstance(lines, UnitLines) else lines.code(file),
             }
         names = lines.names()

@@ -157,6 +157,31 @@
   flex: none;
   flex-wrap: nowrap;
 }
+/* The Type menu's button, marked as a chosen segment is while it narrows
+   the lines to one type. */
+.ui-button.lines-type {
+  flex: none;
+  gap: var(--space-2);
+  max-width: 16rem;
+}
+.ui-button.lines-type > span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.ui-button.lines-type[data-chosen] {
+  border-color: var(--color-accent);
+  background: var(--color-accent-subtle);
+  color: var(--color-accent);
+}
+/* Each type beside its lines in the open file. */
+.menu-item.lines-type-item {
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+.lines-type-item > .muted {
+  font-variant-numeric: tabular-nums;
+}
 .lines-view > .notice {
   margin-top: 0;
 }
