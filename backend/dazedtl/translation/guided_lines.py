@@ -73,6 +73,10 @@ _ROWS: dict[str, dict[str, tuple[Any, list, list, Any]]] = {}
 # Why each of those rows is not translated, with the last run's facts it
 # was read from (guided_reasons.FileRuns.key).
 _REASONS: dict[str, dict[str, tuple[Any, list]]] = {}
+# Other event text's settings (GuidedLines._code_settings) by the project
+# options they are read from: each read of the Lines page makes its own
+# GuidedLines, and a search makes one for each page of files.
+_CODE_SETTINGS: dict[tuple, tuple[dict, str]] = {}
 
 
 class _Asked(NamedTuple):
@@ -180,6 +184,34 @@ def _pointer(path):
 def _phases(names, database):
     """The task that translates each of a project's files *names*."""
     return {name: "database" if name in database else "dialogue" for name in names}
+
+
+def _code_settings(native):
+    """GuidedLines._code_settings of a project's record *native*."""
+    from util import rpgmaker_code_text as code_text
+    from util.engine_options import engine_options, validate_engine_options
+    from util.rpgmaker_profiles import phase_options
+
+    chosen = phase_options(
+        native["engine_options"],
+        "advanced",
+        native["engine"] == "ACE",
+        native["phase1_comments"],
+    )
+    values = {
+        field["key"]: field["default"]
+        for field in engine_options()["rpgmakermvmz"]["fields"]
+    }
+    try:
+        values.update(validate_engine_options({"rpgmakermvmz": chosen})["rpgmakermvmz"])
+    except ValueError:
+        values = {}
+    return (
+        values,
+        json.dumps(
+            {key: values.get(key) for key in code_text.SETTINGS}, sort_keys=True
+        ),
+    )
 
 
 class LineReader:
@@ -573,34 +605,16 @@ class GuidedLines(LineReader):
         ones that do as a key; none when a run of them would refuse to
         start for an option the engine no longer takes."""
         if self._code is None:
-            from util import rpgmaker_code_text as code_text
-            from util.engine_options import engine_options, validate_engine_options
-            from util.rpgmaker_profiles import phase_options
-
             native = self.native
-            chosen = phase_options(
-                native["engine_options"],
-                "advanced",
-                native["engine"] == "ACE",
-                native["phase1_comments"],
+            read_from = json.dumps(
+                [native["engine_options"], native["engine"], native["phase1_comments"]],
+                sort_keys=True,
             )
-            values = {
-                field["key"]: field["default"]
-                for field in engine_options()["rpgmakermvmz"]["fields"]
-            }
-            try:
-                values.update(
-                    validate_engine_options({"rpgmakermvmz": chosen})["rpgmakermvmz"]
-                )
-            except ValueError:
-                values = {}
-            self._code = (
-                values,
-                json.dumps(
-                    {key: values.get(key) for key in code_text.SETTINGS},
-                    sort_keys=True,
-                ),
-            )
+            if read_from not in _CODE_SETTINGS:
+                if len(_CODE_SETTINGS) >= 16:
+                    _CODE_SETTINGS.clear()
+                _CODE_SETTINGS[read_from] = _code_settings(native)
+            self._code = _CODE_SETTINGS[read_from]
         return self._code
 
     def rows(self, name):
