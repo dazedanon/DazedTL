@@ -3854,5 +3854,5 @@ class PolledRunsTests(unittest.TestCase):
         self.assertEqual(kept[:POLLED_RUNS], newest)
         self.assertEqual(
             [job["id"] for job in kept[POLLED_RUNS:]],
-            ["waiting", "stopped", "unsure", "failed"],
+            ["waiting", "stopped", "unsure", "failed", "ended"],
         )
