@@ -744,16 +744,6 @@ def content_problems(sources, translations, language, target, protected=None):
     }
 
 
-def _is_map_name_batch(request_instructions) -> bool:
-    """Return True when this request appears to be map-location name translation."""
-    if not request_instructions:
-        return False
-    if isinstance(request_instructions, (list, tuple)):
-        return any(_is_map_name_batch(item) for item in request_instructions)
-    lowered = str(request_instructions).casefold()
-    return "rpg location name" in lowered
-
-
 # One OpenCode session for this engine process, a Guided file or a reused
 # worker's sequence of files, whose requests go out one after another and
 # share their prompt's cached prefix (settings/providers gateway_headers).
@@ -6338,7 +6328,6 @@ def translateAI(text, history, config, filename=None, pbar=None, lock=None,
         request_context = _typed_request_context(
             request_history, persistent_instructions
         )
-        is_map_name_batch = _is_map_name_batch(persistent_instructions)
         # Check if text contains target language
         if not re.search(config.langRegex, str(tItem)):
             if pbar is not None:
@@ -6529,31 +6518,17 @@ def translateAI(text, history, config, filename=None, pbar=None, lock=None,
                 _reprotect_cached_codes(value, all_replacements.get(line, {}))
                 for line, value in enumerate(cached_values)
             ]
-            if is_map_name_batch:
-                content_ok = True
-                for orig, trans in zip(protected_source_values, cached_content_values):
-                    orig_str = str(orig).strip()
-                    trans_str = str(trans).strip()
-                    if (
-                        orig_str
-                        and orig_str != "Placeholder Text"
-                        and re.search(config.langRegex, orig_str)
-                        and not trans_str
-                    ):
-                        content_ok = False
-                        break
-            else:
-                _content_ok, invalid_indices, _content_reasons = validate_translation_content(
-                    protected_source_values,
-                    cached_content_values,
-                    config.langRegex,
-                    config.language,
-                )
-                # A line a kept response left in its original text is
-                # cached as its source (keep_original_lines).
-                content_ok = len(invalid_indices) < len(cached_values) and all(
-                    cached_values[j] == source_values[j] for j in invalid_indices
-                )
+            _content_ok, invalid_indices, _content_reasons = validate_translation_content(
+                protected_source_values,
+                cached_content_values,
+                config.langRegex,
+                config.language,
+            )
+            # A line a kept response left in its original text is
+            # cached as its source (keep_original_lines).
+            content_ok = len(invalid_indices) < len(cached_values) and all(
+                cached_values[j] == source_values[j] for j in invalid_indices
+            )
             if len(source_values) != len(cached_values) or not controls_ok or not content_ok:
                 # Ignore stale/corrupt cache entries. A successful live result
                 # below overwrites the same key.
@@ -6899,36 +6874,14 @@ def translateAI(text, history, config, filename=None, pbar=None, lock=None,
                                     for reason in control_reasons[:5]:
                                         pbar.write(f"  - {reason}")
                             else:
-                                # Check 3: Validate that translations are not empty or nearly empty
-                                if is_map_name_batch:
-                                    content_valid = True
-                                    invalid_indices = []
-                                    content_reasons = []
-                                    for idx, (orig, trans) in enumerate(
-                                        zip(clean_tItem, extracted), start=1
-                                    ):
-                                        orig_str = str(orig).strip()
-                                        trans_str = str(trans).strip()
-                                        if (
-                                            not orig_str
-                                            or orig_str == "Placeholder Text"
-                                            or not re.search(config.langRegex, orig_str)
-                                        ):
-                                            continue
-                                        if not trans_str:
-                                            content_valid = False
-                                            invalid_indices.append(idx - 1)
-                                            content_reasons.append(
-                                                f"Line{idx}: Empty translation for "
-                                                f"'{orig_str[:50]}...'"
-                                            )
-                                else:
-                                    content_valid, invalid_indices, content_reasons = validate_translation_content(
-                                        clean_tItem,
-                                        extracted,
-                                        config.langRegex,
-                                        config.language,
-                                    )
+                                # Check 3: the content check a single line takes, map
+                                # names grouped in a Batch included.
+                                content_valid, invalid_indices, content_reasons = validate_translation_content(
+                                    clean_tItem,
+                                    extracted,
+                                    config.langRegex,
+                                    config.language,
+                                )
 
                                 # Strip "Placeholder Text" from individual lines (AI placeholder for untranslatable input)
                                 # Also apply the 「→" / 」→" replacements here per-line (safe now that JSON is parsed)

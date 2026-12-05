@@ -5014,6 +5014,26 @@ try:
         assert "Lines kept in Japanese: Map002.json" in (
             live_root / "log/mismatchHistory.txt"
         ).read_text(encoding="utf-8")
+        # Map names a Batch groups into one request are checked as a Live
+        # run checks one name: a mark or a name left in Japanese keeps the
+        # source, where only an empty reply was refused.
+        bodies.append('{"translations":[".","神殿の地下 Temple","Harbor Town"]}')
+        config.batchSize, config.validationRetries = 3, 0
+        with (
+            patch.dict(os.environ, {"BATCH_PHASE": "", "API_PROVIDER": "openai"}),
+            patch.object(
+                translation.openai,
+                "chat",
+                SimpleNamespace(completions=SimpleNamespace(create=completion)),
+            ),
+        ):
+            output, _ = translation.translateAI(
+                ["王都の北門前", "神殿の地下", "港町"],
+                parser.ctx("names.location"),
+                config,
+                filename="Map004.json",
+            )
+        assert output == ["王都の北門前", "神殿の地下", "Harbor Town"], output
         # A request a gateway timed out was sent again with the whole call,
         # five times, though it may have been billed. Under the resend policy
         # a request is sent again, alone, only while it fails unprocessed
