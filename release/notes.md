@@ -3,6 +3,7 @@
 ### Added
 
 - **Lines:** a Type menu shows one type of line, such as Choices (102), in a file or across the whole game.
+- **Translate:** a Lines icon on each file row opens that file in Lines.
 
 ### Changed
 
