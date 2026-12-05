@@ -746,10 +746,11 @@ class GuidedLines(LineReader):
                     ],
                 )
             )
-            # A line holding only a name, its speech empty or out of scope,
-            # shows the name itself.
+            # A line's name box or nameplate heads its text as the game
+            # holds it, codes and all; a line holding only a name, its
+            # speech empty or out of scope, shows the name as its text.
             texts = [unit for unit in members if not unit["names"]] or members
-            speakers = [unit["speaker"] for unit in members if unit["speaker"]]
+            names = [unit for unit in members if unit not in texts]
             scene, role = members[0]["where"]
             translated = [unit["translation"] for unit in texts]
             rows.append(
@@ -757,7 +758,15 @@ class GuidedLines(LineReader):
                     "id": texts[0]["id"],
                     "file": name,
                     "scene": scene,
-                    "label": speakers[0] if speakers else role,
+                    "label": role,
+                    "name": {
+                        "source": "\n".join(unit["source"] for unit in names),
+                        "translation": None
+                        if any(unit["translation"] is None for unit in names)
+                        else "\n".join(unit["translation"] for unit in names),
+                    }
+                    if names
+                    else None,
                     "type": _TYPES[members[0]["line"]],
                     "family": None,
                     "source": "\n".join(unit["source"] for unit in texts),
@@ -844,6 +853,7 @@ class GuidedLines(LineReader):
                         "file": name,
                         "scene": scene,
                         "label": line.label,
+                        "name": None,
                         "type": _FAMILIES[line.family],
                         "family": _FAMILIES[line.family],
                         "source": line.source,

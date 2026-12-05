@@ -1942,9 +1942,17 @@ export type LinesFiles = {
   waiting: LinesWaiting | null;
 };
 
+/** The name box or nameplate heading a Guided line's text, as the game
+holds it with any codes, and its translation, None while it holds
+none. */
+export type LineName = {
+  source: string;
+  translation: string | null;
+};
+
 /** A line as a person reads it: where it sits in words (`scene`), who
-says it or what it is (`label`), its translation, None while it holds
-none, whether the user edited it by hand, what Lines says beside it
+says it or what it is (`label`), a Guided line's name box or nameplate
+(`name`), its translation, None while it holds none, whether the user edited it by hand, what Lines says beside it
 (`note`: Game code for text the game reads as code, and Saved, not in
 the game yet for an edit its assistant writes in, unit_edits `notes`),
 and for a line that is not translated the sentence saying why
@@ -1961,6 +1969,7 @@ export type LinesRow = {
   file: string;
   scene: string;
   label: string;
+  name: LineName | null;
   type: string;
   family: string | null;
   source: string;

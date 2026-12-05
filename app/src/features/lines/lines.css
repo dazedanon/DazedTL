@@ -244,6 +244,13 @@ button.lines-line:hover {
   color: var(--color-muted);
   white-space: normal;
 }
+/* A message's name box, heading its text in both columns. */
+.lines-name {
+  display: block;
+  color: var(--color-label);
+  font-weight: var(--weight-semibold);
+  white-space: pre-wrap;
+}
 /* Under a translation: that the user edited it by hand, or what a click on
    it said, such as why it can't be edited. */
 .lines-note {

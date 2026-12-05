@@ -35,6 +35,12 @@ import { lineNote } from "./linesView";
  * the text, which a click turns into its editor, the mark of a line edited
  * by hand, and what a click on it said, such as why it can't be edited.
  */
+/** A message's name box or nameplate, heading its text as the game holds
+    it, codes and all. */
+export function LineName({ text }: { text: string | null | undefined }) {
+  return text ? <span className="lines-name">{text}</span> : null;
+}
+
 export function EditableText({
   projectId,
   row,
@@ -95,6 +101,7 @@ export function EditableText({
           void open();
         }}
       >
+        <LineName text={row.name?.translation} />
         {left ? (row.reason ?? "Not translated") : row.translation}
       </span>
       {note && <span className="lines-note">{note}</span>}

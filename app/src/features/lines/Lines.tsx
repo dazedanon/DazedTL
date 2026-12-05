@@ -47,7 +47,7 @@ import { StatusMark } from "../../ui/StatusMark";
 import { StatusPanel } from "../../ui/StatusPanel";
 import { VirtualList } from "../../ui/VirtualList";
 import { operating } from "../translation/launchLooks";
-import { EditableText } from "./LineEditor";
+import { EditableText, LineName } from "./LineEditor";
 import {
   closeSaved,
   entryChanges,
@@ -775,6 +775,7 @@ function LineCells({
         {row.label}
       </span>
       <span className="lines-text" lang={sourceTag ?? undefined}>
+        <LineName text={row.name?.source} />
         {row.source}
       </span>
       {editIn ? (
@@ -782,11 +783,13 @@ function LineCells({
       ) : row.reason !== null || row.translation === null ? (
         // Why the line is not translated, in place of a translation.
         <span className="lines-text lines-reason">
+          <LineName text={row.name?.translation} />
           {row.reason ?? "Not translated"}
           {note && <span className="lines-note">{note}</span>}
         </span>
       ) : (
         <span className="lines-text">
+          <LineName text={row.name?.translation} />
           {row.translation}
           {note && <span className="lines-note">{note}</span>}
         </span>

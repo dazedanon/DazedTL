@@ -562,10 +562,19 @@ class LinesFiles(TypedDict):
     waiting: LinesWaiting | None
 
 
+class LineName(TypedDict):
+    """The name box or nameplate heading a Guided line's text, as the game
+    holds it with any codes, and its translation, None while it holds
+    none."""
+
+    source: str
+    translation: str | None
+
+
 class LinesRow(TypedDict):
     """A line as a person reads it: where it sits in words (`scene`), who
-    says it or what it is (`label`), its translation, None while it holds
-    none, whether the user edited it by hand, what Lines says beside it
+    says it or what it is (`label`), a Guided line's name box or nameplate
+    (`name`), its translation, None while it holds none, whether the user edited it by hand, what Lines says beside it
     (`note`: Game code for text the game reads as code, and Saved, not in
     the game yet for an edit its assistant writes in, unit_edits `notes`),
     and for a line that is not translated the sentence saying why
@@ -582,6 +591,7 @@ class LinesRow(TypedDict):
     file: str
     scene: str
     label: str
+    name: LineName | None
     type: str
     family: str | None
     source: str

@@ -587,8 +587,14 @@ class Exchange:
                 and (not line_type or row["type"] == line_type)
                 and (
                     not wanted
-                    or wanted in row["source"].casefold()
-                    or wanted in (row["translation"] or "").casefold()
+                    or any(
+                        wanted in (text or "").casefold()
+                        for text in (
+                            row["source"],
+                            row["translation"],
+                            *(row.get("name") or {}).values(),
+                        )
+                    )
                 )
             ]
             # A search asks only the files it finds lines in why.
@@ -601,6 +607,7 @@ class Exchange:
                 said = _UNIT_DROPPED if isinstance(lines, UnitLines) else _DROPPED
                 yield {
                     **row,
+                    "name": row.get("name"),
                     "family": row.get("family"),
                     "edited": row.get("edited", False),
                     "note": row.get("note", ""),

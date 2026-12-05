@@ -1072,16 +1072,19 @@ class GuidedLineTests(unittest.TestCase):
             ],
         )
         rows = lines.rows("Map001.json")
-        # A message is one row under the speaker its name box names, each
-        # choice is a row, and the lines of an event page share its heading.
+        # A message is one row headed by its name box, the name and its
+        # translation shown as the game holds them, each choice is a row,
+        # and the lines of an event page share its heading.
         page = "EV001 \u00b7 Page 1"
+        self.assertEqual(rows[0]["name"], {"source": "リリ", "translation": "Lili"})
+        self.assertEqual([row["name"] for row in rows[1:]], [None] * 4)
         self.assertEqual(
             [
                 (row["scene"], row["label"], row["source"], row["translation"])
                 for row in rows
             ],
             [
-                (page, "リリ", "こんにちは。\n元気？", "Hello.\nHow are you?"),
+                (page, "", "こんにちは。\n元気？", "Hello.\nHow are you?"),
                 (page, "Choice", "はい", "Yes"),
                 (page, "Choice", "いいえ", "No"),
                 (page, "", "さようなら。", None),
@@ -1481,6 +1484,16 @@ class GuidedLineTests(unittest.TestCase):
             f"{head}~1": ("dialogue", name, speech, english),
         }
         self.assertEqual(rows(self.game("run", translated, original, on)), expected)
+        # Lines heads the speech with its nameplate and the nameplate's
+        # translation, which it had left out.
+        shown = GuidedLines(self.game("run", translated, original, on), "game", PAIR, True)
+        self.assertEqual(
+            [
+                (row["name"], row["source"], row["translation"])
+                for row in shown.rows("Map001.json")
+            ],
+            [({"source": name, "translation": "Rookie Police Officer"}, speech, english)],
+        )
         self.assertEqual(
             rows(self.game("joined", joined, original, on)),
             {head: ("unknown", None, f"{name}\n{speech}", whole)},
