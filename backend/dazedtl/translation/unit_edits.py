@@ -924,7 +924,7 @@ def _edit_places(plan, root, edits, prefix, inventory):
             continue
         if lines is None:
             lines = _lines(inventory, prefix)
-        yield edit, _search(lines, edit)
+        yield edit, _search(lines, edit, location and location["file"])
 
 
 def _held_at(root, location, edit, documents):
@@ -970,15 +970,18 @@ def _lines(inventory, prefix):
     ]
 
 
-def _search(lines, edit):
+def _search(lines, edit, located=None):
     """Where the QA *lines* (`_lines`) hold an edit no location places, which
-    its assistant's injection wrote in, among the lines of the file its
-    unit's group names, or every line when none of that file's holds it (a
-    group may name the map a common event plays in): the lines whose
-    source is the edit's and whose text holds its text, when any is;
-    otherwise those whose source and text hold the edit's, such as a
-    message of which the edit is a row, or that the edit's hold, such as
-    one unit's name row and speech, which QA reads as two lines."""
+    its assistant's injection wrote in. It is searched among the lines of
+    the file *located* names when the edit has a location that no longer
+    holds it, as after a game update changed its line; otherwise among the
+    lines of the file its unit's group names, or every line when none of
+    that file's holds it (a group may name the map a common event plays
+    in). It is at the lines whose source is the edit's and whose text holds
+    its text, when any is; otherwise those whose source and text hold the
+    edit's, such as a message of which the edit is a row, or that the
+    edit's hold, such as one unit's name row and speech, which QA reads as
+    two lines."""
     source, text = _flat(edit["source"]), _flat(edit["text"])
     if not source or not text:
         return []
@@ -994,10 +997,13 @@ def _search(lines, edit):
             or (was and now and was in source and now in text)
         ]
 
-    name = Path(edit["file"]).stem.casefold()
-    return holding(
-        [line for line in lines if Path(line[0]).stem.casefold() == name]
-    ) or holding(lines)
+    def within(file):
+        name = Path(file).stem.casefold()
+        return holding(
+            [line for line in lines if Path(line[0]).stem.casefold() == name]
+        )
+
+    return within(located) if located else within(edit["file"]) or holding(lines)
 
 
 def replaced(root, method, translations):

@@ -787,6 +787,7 @@ class UnlocatedEditTests(unittest.TestCase):
         mentions = [
             command(401, ["Got a Herb!"], "薬草を手に入れた！"),
             command(401, ["A Herb heals you."], "薬草で回復する。"),
+            command(401, ["Drink a Potion."], "ポーションを飲む。"),
             command(0, []),
         ]
         located = f"data/{NAME}"
@@ -810,6 +811,13 @@ class UnlocatedEditTests(unittest.TestCase):
             "F": {"file": "Skills", "source": "ファイア", "text": "Fire"},
             "I": {"source": "またね。", "text": "Farewell."},
             "herb": {"source": "薬草", "text": "Herb"},
+            # A located edit whose line a game update changed: only its own
+            # file is searched, not other maps that mention its words.
+            "stale": {
+                "source": "ポーション",
+                "text": "Potion",
+                "location": {"file": located, "pointers": [f"{head}/1/parameters/0"]},
+            },
             "closed": {
                 "source": "店は閉まっています。",
                 "text": "The shop is closed, sorry!",
