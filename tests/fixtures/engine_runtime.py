@@ -2453,7 +2453,9 @@ try:
                     [
                         command(
                             355,
-                            ['$gameVariables.setValue(5, "剣"); this.AddCmnt(["今日も"], 0);'],
+                            [
+                                '$gameVariables.setValue(5, "剣"); this.AddCmnt(["今日も"], 0);'
+                            ],
                         ),
                         command(355, ['let moji = ""; this.AddCmnt(["今日も"], 0);']),
                         command(655, ['moji += "星が光る";']),
@@ -2467,7 +2469,7 @@ try:
                     ]
                 )
             assert [row["parameters"][0] for row in result[:4]] == [
-                "$gameVariables.setValue(5, \"Sword\"); this.AddCmnt([\"Today too\"], 0);",
+                '$gameVariables.setValue(5, "Sword"); this.AddCmnt(["Today too"], 0);',
                 'let moji = ""; this.AddCmnt(["Today too"], 0);',
                 'moji += "The stars shine";',
                 '$gameVariables.setValue(5, "Sword"); '
@@ -2511,7 +2513,9 @@ try:
                             356,
                             ["<namePop: 店主> LL_InfoPopupWIndowMV showWindow 金貨 3"],
                         ),
-                        command(356, ["PushGab LL_InfoPopupWIndowMV showWindow 金貨 3"]),
+                        command(
+                            356, ["PushGab LL_InfoPopupWIndowMV showWindow 金貨 3"]
+                        ),
                     ]
                 )
             assert [row["parameters"][0] for row in result[:3]] == [
