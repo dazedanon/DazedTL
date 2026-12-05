@@ -530,6 +530,11 @@ def _comment(commands, index, options) -> Iterator[Part]:
     command = commands[index]
     params = command.get("parameters") or []
     text = str(params[0]) if params and params[0] is not None else ""
+    # The first marker it holds: a comment holding none is read by the
+    # game's own patterns alone, so with none it reads as nothing at once.
+    marked = next((each for each in PATTERNS_108 if each[0] in text), None)
+    if marked is None and not options.values["CUSTOM_108"]:
+        return
     if options._skips(text, options.sources.param(command, 0)):
         return
     if text in options.values["KEEP_108"]:
@@ -538,17 +543,20 @@ def _comment(commands, index, options) -> Iterator[Part]:
     if part is not None:
         yield part
         return
-    for marker, pattern in PATTERNS_108:
-        if marker in text:
-            found = re.search(pattern, text)
-            if found:
-                yield Part("CODE108", marker, ("parameters", 0), text, found.group(1))
-            return
+    if marked is not None:
+        marker, pattern = marked
+        found = re.search(pattern, text)
+        if found:
+            yield Part("CODE108", marker, ("parameters", 0), text, found.group(1))
 
 
 def _command(commands, index, options) -> Iterator[Part]:
     command = commands[index]
     text = command["parameters"][0]
+    # Only the game's own patterns read a plugin command: with none, it
+    # reads as nothing at once.
+    if not options.values["CUSTOM_356"]:
+        return
     if (
         options._skips(text, options.sources.param(command, 0))
         or text in options.values["KEEP_356"]
