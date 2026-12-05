@@ -578,6 +578,47 @@ class BatchMonitorTests(unittest.TestCase):
             provider.submit.assert_not_called()
             provider.live.assert_not_called()
 
+    def test_changed_translations_set_aside_the_stopped_live_runs_of_their_files(
+        self,
+    ):
+        # An imported file's lines would be written over by a Resume of a
+        # Live run of the file that stopped before finishing, and its lines
+        # paid for again: the run is set aside and can't go on.
+        from dazedtl.translation.batch_monitor import CHANGED, Owned
+
+        with TemporaryDirectory() as directory:
+            monitor, _job, owner = self.fixture(Path(directory))
+            runs = {
+                "stopped": ("translate", "stopped", ["Map001.json"]),
+                "failed": ("translate", "failed", ["Map001.json", "Map002.json"]),
+                "other": ("translate", "failed", ["Map002.json"]),
+                "complete": ("translate", "complete", ["Map001.json"]),
+                "running": ("translate", "running", ["Map001.json"]),
+                "batch": ("batch", "stopped", ["Map001.json"]),
+            }
+            jobs = monitor.backend.manual.jobs
+            jobs.clear()
+            for identity, (mode, status, files) in runs.items():
+                jobs[identity] = {"mode": mode, "status": status, "files": files}
+            monitor.guided.owned_runs = lambda _native: list(runs)
+            monitor.retire(owner, ["Map001.json"])
+            self.assertEqual(
+                {identity: job["status"] for identity, job in jobs.items()},
+                {
+                    "stopped": "canceled",
+                    "failed": "canceled",
+                    "other": "failed",
+                    "complete": "complete",
+                    "running": "running",
+                    "batch": "stopped",
+                },
+            )
+            self.assertEqual(jobs["failed"]["message"], CHANGED)
+            start = Mock()
+            with self.assertRaisesRegex(Owned, "Your translations"):
+                monitor.go_on("failed", {}, start)
+            start.assert_not_called()
+
     def test_stalled_read_releases_api_lock_and_late_results_cannot_cross_close_owner_or_worker(
         self,
     ):

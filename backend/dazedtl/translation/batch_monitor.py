@@ -19,6 +19,10 @@ SET_ASIDE = (
     "An older run of these files went on in its place. "
     "Click Translate for a fresh estimate."
 )
+CHANGED = (
+    "Your translations of its files changed after this run stopped, so it "
+    "sends nothing more. Click Translate for a fresh estimate."
+)
 
 
 class Owned(ValueError):
@@ -120,7 +124,7 @@ class BatchMonitor:
         manual = self.backend.manual
         with self.backend.lock:
             if manual.jobs[identity].get("dazedtl_set_aside"):
-                raise Owned(SET_ASIDE)
+                raise Owned(manual.jobs[identity].get("message") or SET_ASIDE)
             released = []
             for other_id, other in self._newer(identity, plan):
                 ended_unsent = other.get("status") in {
@@ -139,6 +143,30 @@ class BatchMonitor:
                 )
                 manual.save(other)
             return started
+
+    def retire(self, native, names):
+        """Sets aside each Live run of the project that holds one of the
+        files *names* and stopped before finishing, once their translations
+        changed outside a run, such as by an imported file: its Resume would
+        pay for their lines again and write its output over them. What it
+        saved stays collected, as `jobs` retires an Assistant-led run."""
+        manual = self.backend.manual
+        with self.backend.lock:
+            for identity in self.guided.owned_runs(native):
+                job = manual.jobs.get(identity)
+                if (
+                    not job
+                    or temporary(job)
+                    or job.get("mode") != "translate"
+                    or job.get("status") not in {"failed", "stopped", "interrupted"}
+                    or job.get("dazedtl_set_aside")
+                    or not set(names) & set(job.get("files", []))
+                ):
+                    continue
+                job.update(
+                    status="canceled", message=CHANGED, dazedtl_set_aside="changed"
+                )
+                manual.save(job)
 
     def _newer(self, identity, plan):
         """Each newer approved run of the run's files and phase, by id."""

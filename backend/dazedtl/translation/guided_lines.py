@@ -949,6 +949,8 @@ class GuidedLines(LineReader):
                 written[name] = engine_json(
                     write_units(before, rows, name, self.pair["target"], self.reading)
                 )
+        # A stopped run of these files would write its output over them.
+        self.guided.batch_monitor.retire(self.native, list(written))
         prepared = [name for name in written if not self.inputs.saved("files", name)]
         if prepared:
             self.inputs.prepare(prepared)

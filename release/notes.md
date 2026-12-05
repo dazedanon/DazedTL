@@ -33,5 +33,6 @@
 - **Translate:** a failed Live run resumed after another run started keeps what it translated, instead of Lines reading those lines Not sent yet.
 - **Batch:** a map name the model answered with a lone mark or left in Japanese stays untranslated and is sent again, as in Live runs.
 - **Import:** in Guided steps, importing into a file a Batch still holds at the provider is refused, so the Batch no longer replaces those lines.
+- **Import:** in Guided steps, a stopped Live run of an imported file is set aside, so resuming it no longer replaces the imported lines.
 - **Event text:** a script line or comment whose translation keeps a kaomoji, such as (・ω・)ﾉ, is no longer sent and paid for again every run.
 - **Translate:** a failed Live run on a file with a hand-edited line keeps what it translated, so Lines no longer reads it Not sent yet.
