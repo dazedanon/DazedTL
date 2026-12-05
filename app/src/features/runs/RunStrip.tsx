@@ -416,6 +416,14 @@ export function useRunControls({
   const action = useRunAction(`${projectId}:${run}`);
   const saving = useAction();
   const [dialog, setDialog] = useState<Dialog | null>(null);
+  // What an action said and the dialog it opened belong to their run: once a
+  // screen shows another, such as a new estimate replacing a refused one,
+  // they would read as that run's.
+  useOnChange(run, () => {
+    action.clear();
+    saving.clear();
+    setDialog(null);
+  });
   const job = snapshot?.translation?.jobs.find((item) => item.id === run);
   const act = (item: (typeof actions)[number]) => {
     const go = (task: () => Promise<unknown>, message = "") =>
