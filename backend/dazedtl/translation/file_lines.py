@@ -29,7 +29,7 @@ that the engine sends only the lines left.
 """
 
 import re
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from typing import Any, NamedTuple
 
 from . import refusals
@@ -597,23 +597,25 @@ class Copy:
         return tuple(found)
 
     def originals(
-        self, commands: list, theirs: Any, positions: list[int]
+        self, lists: Iterable[tuple[list, Any, list[int]]]
     ) -> Callable[[Any], Any]:
-        """The original game file's command of each of *commands* at
-        *positions*, a command list of the copy whose place in that file
-        holds *theirs*: paired as place() pairs them, else None."""
-        if not isinstance(theirs, list):
-            return lambda _node: None
-        paired = self._paired(commands, theirs)
+        """The original game file's command of each command at the given
+        positions of the copy's command *lists*, each given as (commands,
+        what its place in that file holds, positions): paired as place()
+        pairs them, else None."""
         pairs: dict[int, tuple[Any, Any]] = {}
-        for mine in positions:
-            other = paired.get(mine)
-            if (
-                other is not None
-                and isinstance(commands[mine], dict)
-                and isinstance(theirs[other], dict)
-            ):
-                pairs[id(commands[mine])] = (commands[mine], theirs[other])
+        for commands, theirs, positions in lists:
+            if not isinstance(theirs, list):
+                continue
+            paired = self._paired(commands, theirs)
+            for mine in positions:
+                other = paired.get(mine)
+                if (
+                    other is not None
+                    and isinstance(commands[mine], dict)
+                    and isinstance(theirs[other], dict)
+                ):
+                    pairs[id(commands[mine])] = (commands[mine], theirs[other])
 
         def of(node: Any) -> Any:
             pair = pairs.get(id(node))
@@ -776,14 +778,17 @@ def code(name: str, copy: Copy, settings: dict) -> list[CodeLine]:
     ) or not any(settings.get(family) is True for family in code_text.FAMILIES):
         return []
     readable = _events(name, copy.document)
+    # Two walks, as the engine makes one for each list: the game's own
+    # commands read as never translated, and the file's now. A walk keeps a
+    # 355's script by the command itself, so one of each reads every list.
+    before = code_text.Options(settings)
     # Only a command the reader reads gives a line, and translation keeps
     # each command's code: a file or list holding none is passed by before
     # its original is read, paired or restored.
-    probe = code_text.Options(settings)
     lists = [
         (listed, commands, read)
         for listed, commands in blocks.command_lists(readable)
-        if (read := code_text.read_positions(commands, probe))
+        if (read := code_text.read_positions(commands, before))
     ]
     if not lists:
         return []
@@ -795,21 +800,22 @@ def code(name: str, copy: Copy, settings: dict) -> list[CodeLine]:
 
     theirs = copy.original()
     theirs = _events(name, theirs) if theirs is not None else None
+    # Read as the engine reads from its source-text level 4: a value keeping
+    # no source of its own takes the original file's. Only the commands read
+    # ask for theirs.
+    sources = code_text.Sources(
+        copy.originals(
+            (commands, at(theirs, listed), read) for listed, commands, read in lists
+        )
+    )
+    now = code_text.Options(settings, sources=sources)
     found: list[CodeLine] = []
     for listed, commands, read in lists:
-        # Read as the engine reads from its source-text level 4: a value
-        # keeping no source of its own takes the original file's. Only the
-        # commands read ask for theirs.
-        sources = code_text.Sources(copy.originals(commands, at(theirs, listed), read))
         # A command the reader skips stands for itself restored, whose code
         # it keeps: all a 655 reads of the commands before it.
         restored = list(commands)
         for index in read:
             restored[index] = sources.restored(commands[index])
-        # One walk each, as the engine makes one for each list: the game's
-        # own commands read as never translated, and the file's now.
-        before = code_text.Options(settings)
-        now = code_text.Options(settings, sources=sources)
         for index in read:
             command = commands[index]
             try:
