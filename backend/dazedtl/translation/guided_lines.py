@@ -177,52 +177,6 @@ def _pointer(path):
     return pointer(path)
 
 
-def _is_commands(value):
-    return isinstance(value, list) and any(
-        isinstance(item, dict) and "code" in item for item in value
-    )
-
-
-class _Places:
-    """Paths into a working copy mapped to the same places in the original
-    file (util/original_values `commands`), each command list paired once."""
-
-    def __init__(self, document, original):
-        self.document, self.original = document, original
-        self.pairs = {}
-        # Whether each list on a path is a command list, by its identity:
-        # every line of a file asks about the same few, such as all of
-        # CommonEvents.json's about its list of events.
-        self.lists = {}
-
-    def _commands(self, node):
-        if id(node) not in self.lists:
-            self.lists[id(node)] = _is_commands(node)
-        return self.lists[id(node)]
-
-    def of(self, path):
-        """*path*'s place in the original, or *path* where the original
-        holds no such place."""
-        if self.original is None:
-            return tuple(path)
-        from util.original_values import at, commands
-
-        node, theirs, found = self.document, self.original, []
-        for part in path:
-            other = part
-            if self._commands(node) and isinstance(theirs, list):
-                if id(node) not in self.pairs:
-                    self.pairs[id(node)] = (node, dict(commands(node, theirs)))
-                other = self.pairs[id(node)][1].get(part)
-                if other is None:
-                    return tuple(path)
-            found.append(other)
-            node, theirs = at(node, (part,)), at(theirs, (other,))
-            if theirs is None:
-                return tuple(path)
-        return tuple(found)
-
-
 def _phases(names, database):
     """The task that translates each of a project's files *names*."""
     return {name: "database" if name in database else "dialogue" for name in names}
@@ -345,30 +299,36 @@ class LineReader:
         box or nameplate (`names`). *counted* adds the one line only the
         count holds, a translated map display name, whose source only the
         original game file keeps."""
+        if document is None:
+            document = decode_json(raw)
+        return self._units_of(name, self._copy(name, raw, document), counted)
+
+    def _copy(self, name, raw, document):
+        """The file *name*'s copy *raw*, decoded as *document*, against its
+        original game file (file_lines Copy). A copy translation never
+        touched keeps the original's places, so only a translated one reads
+        the original's."""
+        if b'"_original"' in raw:
+            return file_lines.Copy(document, lambda: self._original(name))
+        return file_lines.Copy(document)
+
+    def _units_of(self, name, file_copy, counted):
+        """units() of the file *name*'s *file_copy* (file_lines Copy)."""
         from util import rpgmaker_blocks as blocks
         from util.rpgmaker_scope import kept
         from util.source_text import holds_source, source_left
 
         found = {}
         phase = self.files[name]
-        if document is None:
-            document = decode_json(raw)
-        # A copy translation never touched keeps the original's
-        # places, so only a translated one reads the original's.
-        original = self._original(name) if b'"_original"' in raw else None
-        places = _Places(document, original)
-
-        def read_original(value=original):
-            return value
-
-        notes = file_lines.note_pointers(document, read_original)
+        document = file_copy.document
+        notes = file_copy.notes()
         for row, line in enumerate(
             file_lines.read(
                 name,
                 document,
                 phase,
                 self.markers,
-                read_original,
+                file_copy.original,
                 self.variables,
                 self.reading,
             )
@@ -409,7 +369,7 @@ class LineReader:
                 continue
             # A block names its texts by the command it starts at.
             head = (
-                places.of(line.start)
+                file_copy.place(line.start)
                 if line.kind in {"message", "scroll", "help"} and line.start
                 else None
             )
@@ -445,7 +405,7 @@ class LineReader:
                     identity = _pointer(head) + (f"~{part}" if part else "")
                     part += 1
                 else:
-                    identity = _pointer(places.of(paths[0]))
+                    identity = _pointer(file_copy.place(paths[0]))
                 noted = any(_pointer(path) in notes for path in paths)
                 translated = (
                     bool(source and source.strip())
@@ -462,7 +422,7 @@ class LineReader:
                     if line.kind == "message"
                     else _KINDS.get(line.kind, "ui")
                 )
-                listed = places.of(line.start[:-1]) if line.start else None
+                listed = file_copy.place(line.start[:-1]) if line.start else None
                 found[f"{name}#{identity}"] = {
                     "id": f"{name}#{identity}",
                     "scene": name + ("#" + _pointer(listed) if listed else ""),
@@ -505,7 +465,7 @@ class LineReader:
                     "where": where,
                     "names": name_box or nameplate,
                     # Where a run's line record names it (line_record).
-                    "place": _pointer(places.of(paths[0])),
+                    "place": _pointer(file_copy.place(paths[0])),
                 }
         return list(found.values())
 
@@ -705,9 +665,12 @@ class GuidedLines(LineReader):
             document = decode_json(raw)
             # As the game holds the file: with Text QA's corrections.
             self._carry(name, document)
+            # Its lines and code lines read the original game file, its notes
+            # and its places there once for both.
+            file_copy = self._copy(name, raw, document)
             # With the one line only the count holds.
-            units = self.units(name, raw, document, counted=True)
-            code = self._code_rows(name, raw, document)
+            units = self._units_of(name, file_copy, counted=True)
+            code = self._code_rows(name, raw, file_copy)
         held, dropped = hand_edits.marks(self.native["source"], name, units)
         phase = self.files[name]
         groups = grouped(units)
@@ -786,27 +749,28 @@ class GuidedLines(LineReader):
         )
         return rows, asked, count
 
-    def _code_rows(self, name, raw, document):
+    def _code_rows(self, name, raw, file_copy):
         """The code lines of the file *name*'s copy *raw*, decoded and
-        carried as *document* (file_lines `code`), as rows in file order,
-        each with where it sits in play order, its value's path and what
-        its reason asks (reasons()). Its ID names its value as a line's does: by its place
-        in the game's original file."""
+        carried as *file_copy*'s document (file_lines `code`), as rows in
+        file order, each with where it sits in play order, its value's path
+        and what its reason asks (reasons()). Its ID names its value as a
+        line's does: by its place in the game's original file (_copy())."""
         settings = self._code_settings()[0]
-        blob = self._identity(name).get("original")
-        if file_lines.may_hold_notes(raw, blob):
-            # A copy translated without `_original` reads its sources
-            # from the original file.
-            lines = file_lines.code(
-                name, document, settings, lambda: self._original(name)
+        sourced = file_copy
+        if b'"_original"' not in raw:
+            # A copy translated without `_original` reads its sources from
+            # the original file, and holds a note only where it differs.
+            sourced = file_lines.Copy(
+                file_copy.document,
+                lambda: self._original(name),
+                differs=lambda: file_lines.may_hold_notes(
+                    raw, self._identity(name).get("original")
+                ),
             )
-        else:
-            lines = file_lines.code(name, document, settings, look_for_notes=False)
+        lines = file_lines.code(name, sourced, settings)
         if not lines:
             return []
-        places = _Places(
-            document, self._original(name) if b'"_original"' in raw else None
-        )
+        document = file_copy.document
         # Every run sends a line read as left even though it holds a reply:
         # its code keeps Japanese around the reply, or nothing is skipped.
         resent = left_reason.Reason(
@@ -824,7 +788,7 @@ class GuidedLines(LineReader):
                     _order(line.command),
                     line.path,
                     {
-                        "id": f"{name}#{_pointer(places.of(line.path))}",
+                        "id": f"{name}#{_pointer(file_copy.place(line.path))}",
                         "file": name,
                         "scene": scene,
                         "label": line.label,
@@ -845,7 +809,7 @@ class GuidedLines(LineReader):
                     else _Asked(
                         "advanced",
                         line.state == "note",
-                        [(_pointer(places.of(line.command)), line.source)],
+                        [(_pointer(file_copy.place(line.command)), line.source)],
                     ),
                 )
             )

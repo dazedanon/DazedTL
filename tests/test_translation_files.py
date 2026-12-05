@@ -1171,13 +1171,12 @@ class GuidedLineTests(unittest.TestCase):
         settings.update(CODE122=True, CODE108=True)
 
         def unread():
-            raise AssertionError("The original game file was read.")
+            raise AssertionError("The original game file or notes were read.")
 
         # Messages and a choice, none of which a source reads: Lines reads
         # most files of a game so, and needs neither the original nor notes.
-        self.assertEqual(
-            file_lines.code("Map001.json", TRANSLATED, settings, unread), []
-        )
+        copy = file_lines.Copy(TRANSLATED, unread, differs=unread)
+        self.assertEqual(file_lines.code("Map001.json", copy, settings), [])
 
     def test_lines_keeps_text_qas_corrections_and_a_translation_file_none(self):
         from dazedtl.translation import guided_lines

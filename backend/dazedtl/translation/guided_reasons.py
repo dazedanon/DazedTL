@@ -217,14 +217,15 @@ class FileRuns:
         raw = system.read_bytes(path)
         if b'"_original"' not in raw:
             return places
-        from .guided_lines import _Places, _pointer
+        from . import file_lines
+        from .guided_lines import _pointer
 
         document = decode_json(raw)
-        mapper = _Places(document, self.inputs.original_document(name))
+        mapper = file_lines.Copy(document, lambda: self.inputs.original_document(name))
         mapped = {}
         for place, reason in places.items():
             path_ = _path(document, place)
-            mapped[_pointer(mapper.of(path_)) if path_ else place] = reason
+            mapped[_pointer(mapper.place(path_)) if path_ else place] = reason
         return mapped
 
 

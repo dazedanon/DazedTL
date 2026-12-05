@@ -522,6 +522,116 @@ def _is_blob(raw: bytes, blob: str | None) -> bool:
     return found.hexdigest() == blob
 
 
+_UNREAD = object()
+
+
+class Copy:
+    """A copy of a game data file, *document*, read against the original
+    game file it was translated from, once for all of the file's lines: the
+    original's document, read by *original* when a line first needs it; the
+    values holding a refusal note (note_pointers); and each place in the
+    copy at its place in the original, each command list paired once
+    (util/original_values `commands`). *differs* false says the copy holds
+    no note and reads as its own original (may_hold_notes()): neither is
+    then read."""
+
+    def __init__(
+        self,
+        document: Any,
+        original: Callable[[], Any] = lambda: None,
+        *,
+        differs: Callable[[], bool] = lambda: True,
+    ):
+        self.document = document
+        self._read = original
+        self._differs: Callable[[], bool] | bool = differs
+        self._original: Any = _UNREAD
+        self._notes: frozenset[str] | None = None
+        # Whether each list on a path is a command list, and each command
+        # list's pairs, by the list's identity: every line of a file asks
+        # about the same few, such as all of CommonEvents.json's about its
+        # list of events.
+        self._lists: dict[int, bool] = {}
+        self._pairs: dict[int, tuple[list, list, dict[int, int]]] = {}
+
+    def original(self) -> Any:
+        """The original game file's document, or None when unknown."""
+        if self._original is _UNREAD:
+            self._original = self._read() if self._different() else None
+        return self._original
+
+    def notes(self) -> frozenset[str]:
+        """note_pointers() of the copy."""
+        if self._notes is None:
+            self._notes = (
+                note_pointers(self.document, self.original)
+                if self._different()
+                else frozenset()
+            )
+        return self._notes
+
+    def _different(self) -> bool:
+        if not isinstance(self._differs, bool):
+            self._differs = bool(self._differs())
+        return self._differs
+
+    def place(self, path: tuple) -> tuple:
+        """*path*'s place in the original, or *path* where the original
+        holds no such place."""
+        theirs = self.original()
+        if theirs is None:
+            return tuple(path)
+        from util.original_values import at
+
+        node, found = self.document, []
+        for part in path:
+            other = part
+            if isinstance(theirs, list) and self._listed(node):
+                other = self._paired(node, theirs).get(part)
+                if other is None:
+                    return tuple(path)
+            found.append(other)
+            node, theirs = at(node, (part,)), at(theirs, (other,))
+            if theirs is None:
+                return tuple(path)
+        return tuple(found)
+
+    def originals(self, commands: list, theirs: Any) -> Callable[[Any], Any]:
+        """The original game file's command of each of *commands*, a command
+        list of the copy whose place in that file holds *theirs*: paired as
+        place() pairs them, else None."""
+        if not isinstance(theirs, list):
+            return lambda _node: None
+        pairs = {
+            id(commands[mine]): (commands[mine], theirs[other])
+            for mine, other in self._paired(commands, theirs).items()
+            if isinstance(commands[mine], dict) and isinstance(theirs[other], dict)
+        }
+
+        def of(node: Any) -> Any:
+            pair = pairs.get(id(node))
+            return pair[1] if pair is not None and pair[0] is node else None
+
+        return of
+
+    def _listed(self, node: Any) -> bool:
+        from util.rpgmaker_blocks import is_command_list
+
+        if id(node) not in self._lists:
+            self._lists[id(node)] = is_command_list(node)
+        return self._lists[id(node)]
+
+    def _paired(self, commands: list, theirs: list) -> dict[int, int]:
+        """Each position in *commands* paired with one in *theirs*."""
+        from util.original_values import commands as paired
+
+        kept = self._pairs.get(id(commands))
+        if kept is None or kept[0] is not commands or kept[1] is not theirs:
+            kept = (commands, theirs, dict(paired(commands, theirs)))
+            self._pairs[id(commands)] = kept
+        return kept[2]
+
+
 # Raise when count() or read_counts() return other counts for the same bytes
 # and inputs, such as after a change to what counts as a line or as
 # translated: the counts the profile keeps (translation/derived) are then read
@@ -638,26 +748,18 @@ class CodeLine(NamedTuple):
     state: str
 
 
-def code(
-    name: str,
-    document: Any,
-    settings: dict,
-    original: Callable[[], Any] = lambda: None,
-    *,
-    look_for_notes: bool = True,
-) -> list[CodeLine]:
-    """Each code line of an event file, in file order: the parts Other
-    event text's engine reads of the game's own commands by its *settings*
-    (util/rpgmaker_code_text SETTINGS), each command as the *original* game
-    file has it, else as its `_original` keeps it. A line is left while the
-    engine reads the part from the file now, against the same sources, so
-    the lines left are what Translate sends; a part read now that the
-    game's own command doesn't give is listed too, as its own source.
-    Lines Maps & events count are none of these: these count apart, under
-    the task's own phase (`advanced`). `look_for_notes` false skips looking
-    for notes in a file that holds none (may_hold_notes()). A part the
-    engine reads but sends to no provider, holding no source letter, is no
-    line (util/rpgmaker_code_text `sends`)."""
+def code(name: str, copy: Copy, settings: dict) -> list[CodeLine]:
+    """Each code line of an event file's *copy*, in file order: the parts
+    Other event text's engine reads of the game's own commands by its
+    *settings* (util/rpgmaker_code_text SETTINGS), each command as the
+    original game file has it, else as its `_original` keeps it. A line is
+    left while the engine reads the part from the file now, against the same
+    sources, so the lines left are what Translate sends; a part read now
+    that the game's own command doesn't give is listed too, as its own
+    source. Lines Maps & events count are none of these: these count apart,
+    under the task's own phase (`advanced`). A part the engine reads but
+    sends to no provider, holding no source letter, is no line
+    (util/rpgmaker_code_text `sends`)."""
     from util import rpgmaker_blocks as blocks
     from util import rpgmaker_code_text as code_text
     from util.original_values import at
@@ -666,7 +768,7 @@ def code(
         _MAP.fullmatch(name) or name in {"CommonEvents.json", "Troops.json"}
     ) or not any(settings.get(family) is True for family in code_text.FAMILIES):
         return []
-    readable = _events(name, document)
+    readable = _events(name, copy.document)
     # Only a command the reader reads gives a line, and translation keeps
     # each command's code: a file or list holding none is passed by before
     # its original is read, paired or restored.
@@ -678,22 +780,19 @@ def code(
     ]
     if not lists:
         return []
-    # A file's notes are looked for once it gives a line: most give none.
-    notes: frozenset[str] | None = None
 
     def noted(path: tuple) -> bool:
-        nonlocal notes
-        if notes is None:
-            notes = note_pointers(document, original) if look_for_notes else frozenset()
+        # A file's notes are looked for once it gives a line: most give none.
+        notes = copy.notes()
         return bool(notes) and _pointer(path) in notes
 
-    theirs = original()
+    theirs = copy.original()
     theirs = _events(name, theirs) if theirs is not None else None
     found: list[CodeLine] = []
     for listed, commands, read in lists:
         # Read as the engine reads from its source-text level 4: a value
         # keeping no source of its own takes the original file's.
-        sources = code_text.Sources(_originals(commands, at(theirs, listed)))
+        sources = code_text.Sources(copy.originals(commands, at(theirs, listed)))
         # A command the reader skips stands for itself restored, whose code
         # it keeps: all a 655 reads of the commands before it.
         restored = list(commands)
@@ -753,28 +852,6 @@ def code(
                     )
                 )
     return found
-
-
-def _originals(commands: list, theirs: Any) -> Callable[[Any], Any]:
-    """The original game file's command of each of *commands*, an event
-    command list, whose place in that file holds *theirs*: paired by
-    command, as util/original_values Mirror pairs the whole file, else
-    None. A list pairs only its commands, which is all the reader asks of."""
-    from util.original_values import commands as paired
-
-    if not isinstance(theirs, list):
-        return lambda _node: None
-    pairs = {
-        id(commands[mine]): (commands[mine], theirs[other])
-        for mine, other in paired(commands, theirs)
-        if isinstance(commands[mine], dict) and isinstance(theirs[other], dict)
-    }
-
-    def of(node: Any) -> Any:
-        pair = pairs.get(id(node))
-        return pair[1] if pair is not None and pair[0] is node else None
-
-    return of
 
 
 def _code_read(commands: list, options: Any) -> list[int]:

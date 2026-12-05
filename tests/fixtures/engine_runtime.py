@@ -5778,7 +5778,7 @@ try:
                             line.label,
                         ): line.state
                         for line in file_lines.code(
-                            file, document, values, lambda: original
+                            file, file_lines.Copy(document, lambda: original), values
                         )
                     }
 
