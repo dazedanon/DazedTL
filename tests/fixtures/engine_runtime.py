@@ -2479,6 +2479,35 @@ try:
                     'this.AddMaill("M_IcoMail","liliy","Lily","A coupon",_MTxt)'
                 ),
             ], result
+            # The `$gameMessage.add` and `let out` block patterns ended in a
+            # lazy group, so each 655 sent its first character alone and
+            # kept the rest of the line in Japanese.
+            english.update(
+                {"星が見える": "I can see the stars", "夜が来た": "Night came"}
+            )
+            built_in_sent.clear()
+            with patch.multiple(
+                parser,
+                CODE355655=True,
+                ENABLED_PATTERNS_355655={"$gameMessage.add", "let out"},
+                CUSTOM_355655=[],
+                translateAI=extensions.point(built_in_reply),
+            ):
+                result = parse(
+                    [
+                        command(355, ["$gameMessage.add(0)"]),
+                        command(655, ["$gameMessage.add(1)星が見える"]),
+                        command(355, ["let out1 = (x)"]),
+                        command(655, ["let out2 = (x)夜が来た"]),
+                    ]
+                )
+            assert sorted(built_in_sent) == ["夜が来た", "星が見える"], built_in_sent
+            assert [row["parameters"][0] for row in result[:4]] == [
+                "$gameMessage.add(0)",
+                "$gameMessage.add(1)I can see the stars",
+                "let out1 = (x)",
+                "let out2 = (x)Night came",
+            ], result
             # Each handler of an MV plugin command writes onto the command
             # as written so far: the popup's write, made from the command's
             # source, replaced the reply written before it.

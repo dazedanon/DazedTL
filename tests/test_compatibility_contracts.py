@@ -4180,7 +4180,7 @@ def parse(codeList, i, headerString, jaString):
 
         self.assertEqual(
             catalog(ENGINE_ROOT)["fingerprint"],
-            "803681c0f64d49e9c794d37918ae2b269bcbe82e34bba581c09005177c8136d7",
+            "14e4ef58cefb19187b6b4d8425f826cfee25b218c31f094ed1ae4b0a505dcda9",
         )
         # The investigation's sources are the reader's families, which
         # Other event text's run and its Lines rows read.

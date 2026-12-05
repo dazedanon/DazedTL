@@ -118,7 +118,7 @@ PATTERNS_355655 = {
     "gameVariables.setValue": (r'\$gameVariables\.setValue\(\d+,\s*"([^"]*)"\)', False),
     "$gameVariables._data": (r"\$gameVariables\._data(?:\[[^\]]+\])+\s*=\s*['\"]((?:\\.|[^'\"\\])*)['\"]", False),
     "$gameMessage.show(this,": (r"'((?:\\.|[^'\\])*)'\s*\)", True),
-    "$gameMessage.add": (r"\$gameMessage\.add\(.+?\)(.+?)", True),
+    "$gameMessage.add": (r"\$gameMessage\.add\(.+?\)(.+)", True),
     "if (BattleManager.canEscape())": (
         r'\$gameMessage\.add\(\s*"((?:\\.|[^"\\])*)"\s*\)',
         True,
@@ -129,7 +129,7 @@ PATTERNS_355655 = {
         r"BattleManager\._logWindow\.addText\(\s*(?:(?:[^()]|\([^)]*\))*\+\s*)?(['\"])((?:\\.|(?!\1).)*)\1\s*\)",
         True,
     ),
-    "let out": (r"let\s+out\d+\s*=\s*\(.+?\)(.+?)", True),
+    "let out": (r"let\s+out\d+\s*=\s*\(.+?\)(.+)", True),
     "moji": (r"(?:let\s+)?moji\s*\+?=\s*(['\"`])((?:\\.|(?!\1)[^\\])*)\1", True),
     "this.BLogAdd": (r'this\.BLogAdd\(.*?\\?"(.+?)\\?"\)', False),
     "Fuki_Set": (r'Fuki_Set\([\s,\d\w\W]+?"(.+?)",', False),
