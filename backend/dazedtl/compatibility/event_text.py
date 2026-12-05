@@ -134,12 +134,13 @@ def _builtins(tree, key, subject):
 @lru_cache(maxsize=4)
 def _catalog(path, reader, stamps):
     tree = ast.parse(Path(path).read_bytes())
-    values = _literals(tree)
-    # The plugin registry and comment markers are the code-text reader's
-    # (engine/util/rpgmaker_code_text.py); script patterns the module's.
+    # The plugin registry, script patterns, comment markers and built-in MV
+    # command handlers are the code-text reader's
+    # (engine/util/rpgmaker_code_text.py); the module keeps its other
+    # handlers inline.
     shared = _literals(ast.parse(Path(reader).read_bytes()))
     handlers = shared.get("HEADER_MAPPINGS_357")
-    patterns = values.get("PATTERNS_355655")
+    patterns = shared.get("PATTERNS_355655")
     if not isinstance(handlers, dict) or not isinstance(patterns, dict):
         raise ValueError("The installed engine has no supported event-text registry.")
     controls = []
@@ -180,7 +181,14 @@ def _catalog(path, reader, stamps):
             ]
             builtins = _builtins(tree, key, "jaString")
         elif key == "CODE356":
-            builtins = _builtins(tree, key, "jaString")
+            read = (
+                *shared.get("PATTERNS_356", ()),
+                shared.get("POPUP_356"),
+                shared.get("NAME_356"),
+            )
+            builtins = sorted(
+                {*_builtins(tree, key, "jaString"), *(row[0] for row in read if row)}
+            )
         elif key == "CODE108":
             builtins = [marker for marker, _regex in shared.get("PATTERNS_108", ())]
         controls.append(

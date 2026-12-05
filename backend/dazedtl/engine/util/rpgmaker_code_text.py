@@ -7,20 +7,27 @@ place, in Guided's `advanced` task (Other event text):
   (HEADER_MAPPINGS_357, its entries on in ENABLED_PLUGINS_357) or the
   game's own handlers (CUSTOM_357), and KN_StillManager's gallery label;
 - a picture's `メッセージ = ...` value (657);
-- a script line one of the game's own patterns captures (355/655);
+- a script line one of the game's own patterns or the script patterns
+  below (PATTERNS_355655, its entries on in ENABLED_PATTERNS_355655)
+  captures (355/655);
 - a comment one of the markers below (PATTERNS_108) or the game's own
   patterns selects (108);
-- an MV plugin command one of the game's own patterns captures (356).
+- an MV plugin command one of the game's own patterns or the built-in
+  handlers below (PATTERNS_356, POPUP_356) captures (356).
 
 `parts` is the one reader of these texts. The engine's first pass sends
 each part it gives and its second writes each reply over the same part
 (modules/rpgmakermvmz `_searchCodes`, which keeps the writing, since a
 writer replaces by content); Guided counts and lists on Lines those it
-sends to the provider (`sends`, translation/file_lines); Text QA reads the plugin registry from here; and
-the investigation reads HEADER_MAPPINGS_357 and PATTERNS_108 from this
-file's source (compatibility/event_text), so both stay literals. The
-engine's built-in 355/655 and 356 handlers and its inline 357 handlers
-read their own text and are not parts.
+sends to the provider (`sends`, translation/file_lines); Text QA reads
+the plugin registry from here; and the investigation and the engine
+options read the registries and patterns from this file's source
+(compatibility/event_text, util/engine_options), so they stay literals.
+The engine also reads by `left_alone` which MV plugin commands it
+translates, by `named` the names they show, which it translates by
+itself, and by `block` the script lines a block pattern reads: these, the
+engine's inline 357 handlers and its other inline 355/655 and 356
+handlers send their own text, and are not parts.
 """
 
 from __future__ import annotations
@@ -82,6 +89,92 @@ PATTERNS_108 = (
     ("<namePop:", r"<namePop:\s*([^>]+)>"),
 )
 
+# ─── Scripts ─────────────────────────────────────────────────────────────────
+# All known code-355/655 script patterns, by the key a script line holds:
+# the pattern, whose last group is the text, and whether it reads a block.
+# Enable entries via the engine's ENABLED_PATTERNS_355655; the GUI reads
+# this dict to build the checkbox list. Of a line, the first entry on whose
+# key it holds decides: a pattern that misses reads nothing, and one whose
+# capture holds no letter, or text the skip setting leaves, gives way to
+# the next. A block entry deciding a 355 reads its 655 lines instead
+# (`block`), and reads a 655 as one line.
+PATTERNS_355655 = {
+    "テキスト-": (r"テキスト-(.+)", False),
+    "CBR-エロステータス": (r"テキスト-(.+)", True),
+    # Only the second string argument is message text; retain the other arguments.
+    "$gameScreen.OriginalMessage": (
+        r"\$gameScreen\.OriginalMessage\(\s*(['\"])(?:\\.|(?!\1)[^\\])*\1\s*,\s*"
+        r"(['\"])((?:\\.|(?!\2)[^\\])*)\2\s*(?=,|\))",
+        False,
+    ),
+    "=": (r'=\s?(.*)",', False),
+    "var text": (r'var\stext\d+\s=\s\"(.+)\"', False),
+    "logtxt = ": (r"logtxt\s=\s'(.+)'", False),
+    ".setNickname": (r'.setNickname\(\\?"(.+?)\\?"\)', False),
+    "_subject=": (r'_subject=(.+?)(?=[_\\"\]])', False),
+    "text =": (r"text\s*=\s*'(.+[^\\])'", False),
+    "const text": (r'(const\stext\s?=\s?"(.+)";?)', False),
+    "ex_a_name": (r'ex_a_name\(\d+,"(.+)"\)', False),
+    "gameVariables.setValue": (r'\$gameVariables\.setValue\(\d+,\s*"([^"]*)"\)', False),
+    "$gameVariables._data": (r"\$gameVariables\._data(?:\[[^\]]+\])+\s*=\s*['\"]((?:\\.|[^'\"\\])*)['\"]", False),
+    "$gameMessage.show(this,": (r"'((?:\\.|[^'\\])*)'\s*\)", True),
+    "$gameMessage.add": (r"\$gameMessage\.add\(.+?\)(.+?)", True),
+    "if (BattleManager.canEscape())": (
+        r'\$gameMessage\.add\(\s*"((?:\\.|[^"\\])*)"\s*\)',
+        True,
+    ),
+    "BattleManager._logWindow.push('addText'": (r"BattleManager._logWindow.push\('addText',\s'(.+)'\)", False),
+    # Supports addText('msg'), addText("msg"), and addText(expr+'msg') where expr contains () e.g. .members()
+    "BattleManager._logWindow.addText": (
+        r"BattleManager\._logWindow\.addText\(\s*(?:(?:[^()]|\([^)]*\))*\+\s*)?(['\"])((?:\\.|(?!\1).)*)\1\s*\)",
+        True,
+    ),
+    "let out": (r"let\s+out\d+\s*=\s*\(.+?\)(.+?)", True),
+    "moji": (r"(?:let\s+)?moji\s*\+?=\s*(.+)", True),
+    "this.BLogAdd": (r'this\.BLogAdd\?(.+?\\?"(.+?)\\?"\)', False),
+    "Fuki_Set": (r'Fuki_Set\([\s,\d\w\W]+?"(.+?)",', False),
+    "_EventSetting": (r'_EventSetting[\s,\d\w\W]+?"(.+?)";', False),
+    "this.Menu_SexTxtSet(": (r'"(.+)"', True),
+    "Rn_RsltTxtArr": (r'"(.+)"', True),
+    "_章切り替えStart": (r'_章切り替えStart\(\s*\\?"\s?,?.+?\\?"\s?,?\s?\\?"(.+?)\\?"', False),
+    "SkillLogAdd": (r'SkillLogAdd\((?:.+?\+\s*)?\\?"(?:\\\\+[A-Za-z]\[\d+\])?(.+?)\\?"', False),
+    "MobNameSet": (r'MobNameSet\(\\?"(.+?)\\?"\)', False),
+    "AddAddress": (r'AddAddress\(\d+,\s*\\?"(.+?)\\?"', False),
+}
+# A letter of a script pattern's capture, without which it is no text.
+_LETTER = re.compile(r"[a-zA-Z一-龠ぁ-ゔァ-ヴーａ-ｚＡ-Ｚ０-９\uFF61-\uFF9F]")
+# CBR_eroStatus splits each CBR_eroSta_change string on _ and =, reading @_,
+# @= and @@ as the characters themselves; `_subject=` captures one row's
+# text (the engine writes a reply back the same way).
+_CBR_ESCAPE = re.compile(r"@([@_=])")
+
+# ─── MV plugin commands ──────────────────────────────────────────────────────
+# The engine's built-in MV plugin-command handlers whose text is a line of
+# its own, in the order it tries them: the first whose key a command holds
+# decides, and its pattern's group is the text, read with the command's
+# line breaks as underscores and sent with them as spaces. A text that
+# starts with a speaker (\ow[n]\c[n]) is a name instead (`named`).
+PATTERNS_356 = (
+    ("D_TEXT ", r"D_TEXT\s*(.+?)(?:\s+\d+)?$"),
+    ("ShowInfo", r"ShowInfo\s(.*)"),
+    ("PushGab", r"PushGab\s(.*)"),
+    ("addLog", r"addLog\s(.*)"),
+    ("DW_", r"DW_.*\s\d+\s(.+)"),
+    ("CommonPopup", r"CommonPopup\sadd\stext:(.+?)(?=\s+count:|\s*$)"),
+    ("AddCustomChoice", r"AddCustomChoice\s\d+\s(.+)\s\d"),
+)
+# LL_InfoPopupWIndowMV's popup, read the same way after them, of a command
+# one of them reads too.
+POPUP_356 = ("LL_InfoPopupWIndowMV", r"LL_InfoPopupWIndowMV\sshowWindow\s(.+?) .+")
+# A standing picture's name: a command holding its key is a name before
+# any of them reads it, named or not.
+NAME_356 = ("Tachie showName", r"Tachie showName (.+)")
+_SPEAKER_356 = re.compile(r"[\\]+ow\[\d+\][\\]+c\[\d+\](.+)")
+# Any key a built-in handler above reads a command by.
+_KEYS_356 = re.compile(
+    "|".join(re.escape(key) for key, _ in (*PATTERNS_356, POPUP_356, NAME_356))
+)
+
 # The engine options parts are read by, as modules/rpgmakermvmz names them.
 SETTINGS = (
     "CODE122",
@@ -93,6 +186,7 @@ SETTINGS = (
     "CUSTOM_357",
     "CODE657",
     "CODE355655",
+    "ENABLED_PATTERNS_355655",
     "CUSTOM_355655",
     "CODE108",
     "KEEP_108",
@@ -120,10 +214,11 @@ class Part(NamedTuple):
     """One text the engine reads of a command and sends as one line: its
     family (the option that turns it on, such as CODE122), where it comes
     from in words (`label`: the variable, the plugin, a game's own handler
-    as its plugin and command, the pattern, the comment marker), the path
-    below the command of the value holding it, that value as it was read,
-    the text sent, and for a pattern's capture its span in the value and
-    how its words are joined (util/word_spacing)."""
+    as its plugin and command, the pattern or handler, the comment marker),
+    the path below the command of the value holding it, that value as it
+    was read, the text sent, and for a pattern's capture its span in the
+    value and, for one of the game's own patterns (`own`), how its words
+    are joined (util/word_spacing)."""
 
     family: str
     label: str
@@ -132,6 +227,7 @@ class Part(NamedTuple):
     sent: str
     span: tuple[int, int] | None = None
     spacing: str | None = None
+    own: bool = False
 
 
 def left(text, source=None) -> bool:
@@ -298,10 +394,19 @@ class Options:
         self.plugins = {
             key: value for key, value in HEADER_MAPPINGS_357.items() if key in enabled
         }
+        enabled = values["ENABLED_PATTERNS_355655"]
+        # The script patterns on, in the order a line tries them.
+        self.patterns = tuple(
+            (key, pattern, block)
+            for key, (pattern, block) in PATTERNS_355655.items()
+            if key in enabled
+        )
         # The codes of the commands the walk reads: those of a family on.
         self.codes = frozenset(code for code in _READERS if self.on(_FAMILY[code]))
         # The text of each 355 the walk read, by the command's identity.
         self._scripts: dict[int, tuple[Any, str]] = {}
+        # What each 355 the walk read starts (`_header`), by its identity.
+        self._headers: dict[int, tuple[Any, str, _Header]] = {}
 
     def on(self, family: str) -> bool:
         return self.values[family] is True
@@ -316,16 +421,27 @@ class Options:
         """Whether the skip setting leaves *text* alone."""
         return bool(self.values["IGNORETLTEXT"]) and not self.japanese(text, source)
 
+    def _skips_in(self, text, command) -> bool:
+        """Whether the skip setting leaves *text*, found in parameters[0] of
+        *command*, alone, read against that value's source."""
+        return bool(self.values["IGNORETLTEXT"]) and not self.japanese(
+            text, self.sources.command(command, 0)
+        )
+
+    def _first(self, command) -> str:
+        """The text of the 355 *command* as the walk first read it."""
+        kept = self._scripts.get(id(command))
+        if kept is not None and kept[0] is command:
+            return kept[1]
+        text = command["parameters"][0]
+        return text if isinstance(text, str) else ""
+
     def _script(self, commands, index) -> str:
         """The first line of the script the 655 at *index* continues."""
         for before in range(index - 1, -1, -1):
             command = commands[before]
             if isinstance(command, dict) and command.get("code") == 355:
-                kept = self._scripts.get(id(command))
-                if kept is not None and kept[0] is command:
-                    return kept[1]
-                text = command["parameters"][0]
-                return text if isinstance(text, str) else ""
+                return self._first(command)
         return ""
 
 
@@ -508,22 +624,130 @@ def _captured(family, entries, text, header, options, spacing=True):
         text[start:end],
         (start, end),
         entry["spacing"] if spacing else None,
+        True,
     )
+
+
+class Block(NamedTuple):
+    """The 655 lines of a script a block pattern of PATTERNS_355655 reads
+    from its 355 (`key`): of each line it reads, the line's index and the
+    span of its text there; and the index past the script's last 655. The
+    engine sends them as the 355's and writes each reply in its own line,
+    and no other reader reads any 655 of the script."""
+
+    key: str
+    lines: tuple[tuple[int, int, int], ...]
+    end: int
+
+
+class _Header(NamedTuple):
+    # What a 355 reads: the part of its own line, or its block.
+    part: Part | None
+    block: Block | None
+
+
+def block(commands: list, index: int, options: Options) -> Block | None:
+    """The block the 355 at *index* in *commands* starts, as the walk
+    first read it (parts() reads it first), or None: of a command no block
+    pattern decides, a block of no line left to translate, and any other
+    command."""
+    command = commands[index]
+    if not isinstance(command, dict) or command.get("code") != 355:
+        return None
+    return _header(commands, index, options).block
 
 
 def _script(commands, index, options) -> Iterator[Part]:
     command = commands[index]
-    text = command["parameters"][0]
-    header = (
-        options._scripts[id(command)][1]
-        if command.get("code") == 355
-        else options._script(commands, index)
-    )
+    if command.get("code") == 355:
+        part = _header(commands, index, options).part
+    else:
+        text = command["parameters"][0]
+        # A line no pattern can read reads as nothing at once.
+        if not options.values["CUSTOM_355655"] and not any(
+            key in text for key, _pattern, _block in options.patterns
+        ):
+            return
+        if _claimed(commands, index, options):
+            return
+        part = _line(command, text, options._script(commands, index), options)
+    if isinstance(part, Part):
+        yield part
+
+
+def _header(commands, index, options) -> _Header:
+    """What the 355 at *index* reads as the walk first read it, once."""
+    command = commands[index]
+    text = options._first(command)
+    kept = options._headers.get(id(command))
+    if kept is not None and kept[0] is command and kept[1] == text:
+        return kept[2]
+    found = _line(command, text, text, options)
+    if isinstance(found, str):
+        read = _Header(None, _block(commands, index, found, options))
+    else:
+        read = _Header(found, None)
+    options._headers[id(command)] = (command, text, read)
+    return read
+
+
+def _line(command, text, header, options) -> Part | str | None:
+    """What the script line *text* of *command*, of the script whose first
+    line is *header*, reads as: the part the game's own patterns capture
+    first, else the first script pattern on whose key it holds decides (see
+    PATTERNS_355655), with a part, the key of a block pattern deciding a
+    355, or None."""
     part = _captured(
         "CODE355655", options.values["CUSTOM_355655"], text, header, options, False
     )
     if part is not None:
-        yield part
+        return part
+    for key, pattern, reads_block in options.patterns:
+        if key not in text:
+            continue
+        if reads_block and command["code"] == 355:
+            return key
+        found = re.search(pattern, text)
+        if not found:
+            return None
+        start, end = found.span(found.lastindex)
+        captured = text[start:end]
+        if not _LETTER.search(captured) or options._skips_in(captured, command):
+            continue
+        sent = _CBR_ESCAPE.sub(r"\1", captured) if key == "_subject=" else captured
+        return Part("CODE355655", key, ("parameters", 0), text, sent, (start, end))
+    return None
+
+
+def _block(commands, index, key, options) -> Block | None:
+    """The block the pattern of *key* reads of the 655 lines after the 355
+    at *index*, or None where it reads no line left to translate."""
+    pattern = PATTERNS_355655[key][0]
+    lines = []
+    end = index + 1
+    while end < len(commands) and commands[end]["code"] == 655:
+        params = commands[end]["parameters"]
+        line = params[0] if params else ""
+        found = re.search(pattern, line)
+        if found:
+            start, stop = found.span(found.lastindex)
+            if not options._skips_in(line[start:stop], commands[end]):
+                lines.append((end, start, stop))
+        end += 1
+    return Block(key, tuple(lines), end) if lines else None
+
+
+def _claimed(commands, index, options) -> bool:
+    """Whether a block takes the 655 at *index*: the 355 its run of 655
+    lines follows starts one."""
+    start = index - 1
+    while start >= 0 and commands[start].get("code") == 655:
+        start -= 1
+    return (
+        start >= 0
+        and commands[start].get("code") == 355
+        and _header(commands, start, options).block is not None
+    )
 
 
 def _comment(commands, index, options) -> Iterator[Part]:
@@ -550,21 +774,87 @@ def _comment(commands, index, options) -> Iterator[Part]:
             yield Part("CODE108", marker, ("parameters", 0), text, found.group(1))
 
 
+def left_alone(command, options: Options) -> bool:
+    """Whether every handler of the MV plugin command *command* leaves it
+    alone under *options*: the skip setting leaves its text, or KEEP_356
+    names it."""
+    text = command["parameters"][0]
+    return (
+        bool(options.values["IGNORETLTEXT"])
+        and not options.japanese(text, options.sources.param(command, 0))
+    ) or text in options.values["KEEP_356"]
+
+
+class Name(NamedTuple):
+    """A name an MV plugin command shows, which the engine translates by
+    itself as a name: the handler that reads it (`label`), the text it
+    writes it back into, and the name, None where the command names none."""
+
+    label: str
+    value: str
+    text: str | None
+
+
+def named(command) -> Name | None:
+    """The name the MV plugin command *command* shows, which takes it from
+    the built-in handlers (PATTERNS_356, POPUP_356), or None: Tachie's
+    (NAME_356), else a speaker the text the first handler reads starts
+    with. It is read after `left_alone` and the game's own patterns."""
+    raw = command["parameters"][0]
+    key, pattern = NAME_356
+    if key in raw:
+        names = re.findall(pattern, raw)
+        return Name(key, raw, names[0] if names else None)
+    row = _row(raw)
+    speaker = _SPEAKER_356.search(row[2].group(1)) if row else None
+    if speaker is None:
+        return None
+    return Name(row[0], row[1], speaker.group(1))
+
+
+def _row(raw):
+    """Of an MV plugin command's text *raw*, the first built-in handler of
+    PATTERNS_356 whose key it holds, the text it reads, the command's line
+    breaks as underscores, and its pattern's match there; None where none
+    is held or its pattern misses."""
+    for key, pattern in PATTERNS_356:
+        if key in raw:
+            text = raw.replace("\n", "_")
+            found = re.search(pattern, text)
+            return (key, text, found) if found else None
+    return None
+
+
 def _command(commands, index, options) -> Iterator[Part]:
     command = commands[index]
-    text = command["parameters"][0]
-    # Only the game's own patterns read a plugin command: with none, it
-    # reads as nothing at once.
-    if not options.values["CUSTOM_356"]:
+    raw = command["parameters"][0]
+    own = options.values["CUSTOM_356"]
+    # A command no handler reads reads as nothing at once.
+    if not own and not _KEYS_356.search(raw.replace("\n", "_")):
         return
-    if (
-        options._skips(text, options.sources.param(command, 0))
-        or text in options.values["KEEP_356"]
-    ):
+    if left_alone(command, options):
         return
-    part = _captured("CODE356", options.values["CUSTOM_356"], text, "", options)
+    part = _captured("CODE356", own, raw, "", options)
     if part is not None:
         yield part
+        return
+    if named(command) is not None:
+        return
+    row = _row(raw)
+    if row is not None:
+        key, text, found = row
+        yield _handled(key, text, found)
+    text = raw.replace("\n", "_")
+    key, pattern = POPUP_356
+    if key in text and (found := re.search(pattern, text)):
+        yield _handled(key, text, found)
+
+
+def _handled(key, text, found) -> Part:
+    # A built-in handler's text, its underscores sent as spaces.
+    return Part(
+        "CODE356", key, ("parameters", 0), text, found.group(1).replace("_", " "), found.span(1)
+    )
 
 
 _READERS = {

@@ -5686,7 +5686,7 @@ try:
                     **dict.fromkeys(CODES, True),
                     "CODE122_VAR_RANGES": "1-9999",
                     "ENABLED_PLUGINS_357": set(parser.HEADER_MAPPINGS_357),
-                    "ENABLED_PATTERNS_355655": set(parser.PATTERNS_355655),
+                    "ENABLED_PATTERNS_355655": set(parser.code_text.PATTERNS_355655),
                     "VOCAB": "",
                 }
                 # What the app runs, its event-text phase (desktop/backend
@@ -5954,6 +5954,15 @@ try:
                     "_original": "MapCaption show 森(・ω・)ﾉ",
                 }
                 assert read_alike(reply) == []
+                # A script line's first key whose capture holds a letter
+                # decides, the skip setting off too; a block takes its 655
+                # lines from the game's own patterns.
+                script = 'MobNameSet("〆"); AddAddress(1, "港")'
+                assert read_alike(step(355, script), IGNORETLTEXT=False) == ["港"]
+                assert read_alike(
+                    step(355, "Notice; $gameMessage.show(this,"),
+                    step(655, "Notice.show('村に着いた')"),
+                ) == ["村に着いた"]
 
             check_engine_requests(policy)
             # The currency unit and the name the plugin draws are sent, and

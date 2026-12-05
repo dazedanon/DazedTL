@@ -829,8 +829,16 @@ def code(name: str, copy: Copy, settings: dict) -> list[CodeLine]:
                     for part in code_text.parts(commands, index, now)
                     if code_text.sends(part)
                 }
-            except AttributeError, IndexError, KeyError, TypeError, ValueError:
-                # Data shaped unlike RPG Maker's has no code lines.
+            except (
+                AttributeError,
+                IndexError,
+                KeyError,
+                TypeError,
+                ValueError,
+                re.error,
+            ):
+                # Data shaped unlike RPG Maker's has no code lines, nor has a
+                # line a pattern that does not compile reads.
                 continue
             place = (*listed, index)
             for key, part in was.items():

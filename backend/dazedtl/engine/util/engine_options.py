@@ -59,7 +59,8 @@ def _literals(path_string, modified):
 
 def engine_options(code_root=PROJECT_ROOT):
     """Each engine's option schema, parsed again only after its module, or
-    the code-text reader holding the plugin registry, changes."""
+    the code-text reader holding the plugin registry and the script
+    patterns, changes."""
     reader = Path(code_root) / "util" / "rpgmaker_code_text.py"
     try:
         shared = (str(reader), reader.stat().st_mtime_ns)
@@ -79,7 +80,9 @@ def engine_options(code_root=PROJECT_ROOT):
 
 @lru_cache(maxsize=16)
 def _engine_options(modules, shared):
-    registry = _literals(*shared).get("HEADER_MAPPINGS_357", {}) if shared else {}
+    shared_literals = _literals(*shared) if shared else {}
+    registry = shared_literals.get("HEADER_MAPPINGS_357", {})
+    patterns = shared_literals.get("PATTERNS_355655", {})
     result = {}
     for engine, path_string, modified, _size in modules:
         label, path = ENGINE_LABELS[engine], Path(path_string)
@@ -98,7 +101,7 @@ def _engine_options(modules, shared):
             if key == "ENABLED_PLUGINS_357":
                 field["choices"] = sorted(registry)
             if key == "ENABLED_PATTERNS_355655":
-                field["choices"] = sorted(literals.get("PATTERNS_355655", {}))
+                field["choices"] = sorted(patterns)
             fields.append(field)
         result[engine] = {"label": label, "fields": fields}
     return result

@@ -1178,6 +1178,31 @@ class GuidedLineTests(unittest.TestCase):
         copy = file_lines.Copy(TRANSLATED, unread, differs=unread)
         self.assertEqual(file_lines.code("Map001.json", copy, settings), [])
 
+    def test_a_script_pattern_that_does_not_compile_reads_no_line(self):
+        from dazedtl.translation import file_lines
+        from util.engine_options import engine_options
+
+        settings = {
+            field["key"]: field["default"]
+            for field in engine_options()["rpgmakermvmz"]["fields"]
+        }
+        settings.update(
+            CODE355655=True, ENABLED_PATTERNS_355655=["this.BLogAdd", "MobNameSet"]
+        )
+        # this.BLogAdd's pattern fails to compile: its line reads as none,
+        # and the file's other lines are listed still.
+        document = _map(
+            [
+                _command(355, 'this.BLogAdd("村に着いた")'),
+                _command(355, 'MobNameSet("村長")'),
+                _command(0),
+            ]
+        )
+        found = file_lines.code("Map001.json", file_lines.Copy(document), settings)
+        self.assertEqual(
+            [(line.label, line.source) for line in found], [("MobNameSet", "村長")]
+        )
+
     def test_lines_keeps_text_qas_corrections_and_a_translation_file_none(self):
         from dazedtl.translation import guided_lines
 

@@ -4113,13 +4113,14 @@ class ManualJobs:
             reader.write_text(
                 """
 HEADER_MAPPINGS_357 = {"Case/Plugin": (["message"], "font")}
+PATTERNS_355655 = {"gameVariables.setValue": ("text(.+)", False)}
 PATTERNS_108 = (("info:", r"info:(.+)"),)
+PATTERNS_356 = (("ReaderRow", r"ReaderRow (.+)"),)
 """,
                 encoding="utf-8",
             )
             (root / "modules/rpgmakermvmz.py").write_text(
                 """
-PATTERNS_355655 = {"gameVariables.setValue": ("text(.+)", False)}
 def parse(codeList, i, headerString, jaString):
     if codeList[i]["code"] == 357 and CODE357:
         if headerString == "BuiltIn" and len(codeList[i]["parameters"]) > 3:
@@ -4141,7 +4142,11 @@ def parse(codeList, i, headerString, jaString):
             self.assertEqual(rows["CODE357"]["builtins"], ["BuiltIn"])
             self.assertEqual(rows["CODE355655"]["builtins"], ["_Text"])
             self.assertEqual(
-                rows["CODE356"]["builtins"], ["AlwaysCheckedChoice", "MessageCommand"]
+                rows["CODE356"]["builtins"],
+                ["AlwaysCheckedChoice", "MessageCommand", "ReaderRow"],
+            )
+            self.assertEqual(
+                rows["CODE355655"]["choices"][0]["id"], "gameVariables.setValue"
             )
             self.assertEqual(rows["CODE357"]["choices"][0]["id"], "Case/Plugin")
             self.assertIn("message", rows["CODE357"]["choices"][0]["details"])

@@ -350,63 +350,10 @@ ENABLED_PLUGINS_357: set = {
     "TorigoyaMZ_NotifyMessage",
 }
 
-# All known code-355/655 script patterns. Enable entries via ENABLED_PATTERNS_355655.
-PATTERNS_355655 = {
-    "テキスト-": (r"テキスト-(.+)", False),
-    "CBR-エロステータス": (r"テキスト-(.+)", True),
-    # Only the second string argument is message text; retain the other arguments.
-    "$gameScreen.OriginalMessage": (
-        r"\$gameScreen\.OriginalMessage\(\s*(['\"])(?:\\.|(?!\1)[^\\])*\1\s*,\s*"
-        r"(['\"])((?:\\.|(?!\2)[^\\])*)\2\s*(?=,|\))",
-        False,
-    ),
-    "=": (r'=\s?(.*)",', False),
-    "var text": (r'var\stext\d+\s=\s\"(.+)\"', False),
-    "logtxt = ": (r"logtxt\s=\s'(.+)'", False),
-    ".setNickname": (r'.setNickname\(\\?"(.+?)\\?"\)', False),
-    "_subject=": (r'_subject=(.+?)(?=[_\\"\]])', False),
-    "text =": (r"text\s*=\s*'(.+[^\\])'", False),
-    "const text": (r'(const\stext\s?=\s?"(.+)";?)', False),
-    "ex_a_name": (r'ex_a_name\(\d+,"(.+)"\)', False),
-    "gameVariables.setValue": (r'\$gameVariables\.setValue\(\d+,\s*"([^"]*)"\)', False),
-    "$gameVariables._data": (r"\$gameVariables\._data(?:\[[^\]]+\])+\s*=\s*['\"]((?:\\.|[^'\"\\])*)['\"]", False),
-    "$gameMessage.show(this,": (r"'((?:\\.|[^'\\])*)'\s*\)", True),
-    "$gameMessage.add": (r"\$gameMessage\.add\(.+?\)(.+?)", True),
-    "if (BattleManager.canEscape())": (
-        r'\$gameMessage\.add\(\s*"((?:\\.|[^"\\])*)"\s*\)',
-        True,
-    ),
-    "BattleManager._logWindow.push('addText'": (r"BattleManager._logWindow.push\('addText',\s'(.+)'\)", False),
-    # Supports addText('msg'), addText("msg"), and addText(expr+'msg') where expr contains () e.g. .members()
-    "BattleManager._logWindow.addText": (
-        r"BattleManager\._logWindow\.addText\(\s*(?:(?:[^()]|\([^)]*\))*\+\s*)?(['\"])((?:\\.|(?!\1).)*)\1\s*\)",
-        True,
-    ),
-    "let out": (r"let\s+out\d+\s*=\s*\(.+?\)(.+?)", True),
-    "moji": (r"(?:let\s+)?moji\s*\+?=\s*(.+)", True),
-    "this.BLogAdd": (r'this\.BLogAdd\?(.+?\\?"(.+?)\\?"\)', False),
-    "Fuki_Set": (r'Fuki_Set\([\s,\d\w\W]+?"(.+?)",', False),
-    "_EventSetting": (r'_EventSetting[\s,\d\w\W]+?"(.+?)";', False),
-    "this.Menu_SexTxtSet(": (r'"(.+)"', True),
-    "Rn_RsltTxtArr": (r'"(.+)"', True),
-    "_章切り替えStart": (r'_章切り替えStart\(\s*\\?"\s?,?.+?\\?"\s?,?\s?\\?"(.+?)\\?"', False),
-    "SkillLogAdd": (r'SkillLogAdd\((?:.+?\+\s*)?\\?"(?:\\\\+[A-Za-z]\[\d+\])?(.+?)\\?"', False),
-    "MobNameSet": (r'MobNameSet\(\\?"(.+?)\\?"\)', False),
-    "AddAddress": (r'AddAddress\(\d+,\s*\\?"(.+?)\\?"', False),
-}
+# The known code-355/655 script patterns are util/rpgmaker_code_text's
+# PATTERNS_355655, which reads the text of the ones enabled here.
 # Subset of PATTERNS_355655 keys that should be processed (empty = none).
 ENABLED_PATTERNS_355655: set = {"CBR-エロステータス"}
-
-
-def _pat355655_captured_text(match):
-    """Substring to translate for PATTERNS_355655; last capture group is always the visible text."""
-    return match.group(match.lastindex)
-
-
-def _pat355655_replace_captured(source: str, match, replacement: str) -> str:
-    """Replace only the visible capture, even when it also occurs in plugin syntax."""
-    start, end = match.span(match.lastindex)
-    return source[:start] + replacement + source[end:]
 
 
 def _escape_quoted_script_text(text: str, quote: str) -> str:
@@ -440,18 +387,14 @@ def _script_string_quote(line: str, end: int) -> str:
 
 
 # CBR_eroStatus splits each CBR_eroSta_change string on _ and =, reading @_,
-# @= and @@ as the characters themselves; `_subject=` captures one row's text.
-def _cbr_subject_read(text: str) -> str:
-    """A CBR_eroStatus subject as the player reads it."""
-    return re.sub(r"@([@_=])", r"\1", text)
-
-
-def _cbr_subject_write(text: str, line: str, match) -> str:
-    """Translated *text* for the subject *match* found in script *line*: the
+# @= and @@ as the characters themselves; `_subject=` captures one row's text
+# (util/rpgmaker_code_text, which sends it as the player reads it).
+def _cbr_subject_write(text: str, line: str, span) -> str:
+    """Translated *text* for the subject at *span* in script *line*: the
     plugin reads it back as written, the script's string stays valid, and it
     fills its one row."""
     text = re.sub(r"[@_=]", r"@\g<0>", " ".join(text.splitlines()))
-    start, end = match.span(match.lastindex)
+    start, end = span
     quote = _script_string_quote(line, start)
     # A string escaped inside another one, such as eval's, closes on \".
     if not quote or line[end : end + 1] == "\\":
@@ -1636,6 +1579,54 @@ def _captured_words(part, translatedText) -> str:
         translatedText.replace("\n", " "), part.spacing
     )
     return part.value[:start] + translatedText + part.value[end:]
+
+
+def _write_script(part, translatedText) -> str:
+    """A script line with its capture *part* replaced by *translatedText*,
+    the script still valid: in the quotes the capture sits in, or as the
+    script pattern that read it needs."""
+    start, end = part.span
+    if part.own:
+        quote = custom_patterns.quote(part.value, start, end)
+        translatedText = (
+            _escape_quoted_script_text(translatedText, quote)
+            if quote
+            else translatedText.replace("\n", " ")
+        )
+        return part.value[:start] + translatedText + part.value[end:]
+    if part.label == "_subject=":
+        translatedText = _cbr_subject_write(translatedText, part.value, part.span)
+    if part.label == "$gameScreen.OriginalMessage":
+        # The string's quote is the character before its text.
+        translatedText = _escape_quoted_script_text(
+            translatedText, part.value[start - 1]
+        )
+    if "gameVariables.setValue" in part.value:
+        translatedText = translatedText.replace('"', "'")
+    if "$gameVariables._data" in part.value:
+        translatedText = re.sub(r"(?<!\\)'", r"\\'", translatedText)
+    if "BattleManager" in part.value:
+        translatedText = re.sub(r"(?<!\\)'", r"\\'", translatedText)
+    return part.value[:start] + translatedText + part.value[end:]
+
+
+def _write_356(part, translatedText) -> str:
+    """A 356 command's text with a built-in handler's text *part* replaced
+    by *translatedText*, its words joined as SPACES_356 and NBSP_356 say for
+    the handler: a row's without dots and quotes, which may break the
+    plugin (addLog's keep them), and but for D_TEXT's without doubled
+    underscores."""
+    row = part.label != code_text.POPUP_356[0]
+    if row and "addLog" not in part.value:
+        for char in [".", '"']:
+            translatedText = translatedText.replace(char, "")
+    translatedText = word_spacing.join_words(
+        translatedText, word_spacing.chosen(part.label, SPACES_356, NBSP_356)
+    )
+    if row and "D_TEXT " not in part.value:
+        translatedText = translatedText.replace("__", "_")
+    start, end = part.span
+    return part.value.replace(part.value[start:end], translatedText)
 
 
 def _write_108(cmd, part, translatedText) -> None:
@@ -5163,137 +5154,44 @@ def _searchCodes(page, pbar, jobList, filename):
 
             ## Event Code: 355 or 655 Scripts [Optional]
             if "code" in codeList[i] and (codeList[i]["code"] == 355 or codeList[i]["code"] == 655) and CODE355655 is True:
-                # The game's own patterns take a line first
-                # (util/rpgmaker_code_text).
-                custom = False
+                jaString = codeList[i]["parameters"][0]
+                # The game's own patterns take a line first, then the first
+                # script pattern deciding it (util/rpgmaker_code_text).
+                own = False
                 for part in code_text.parts(codeList, i, codeText):
-                    custom = True
+                    own = own or part.own
                     if setData:
                         list355655.append(part.sent, _place(codeList[i]))
                     elif (translatedText := _next_reply(list355655)) is not None:
-                        start, end = part.span
-                        quote = custom_patterns.quote(part.value, start, end)
-                        translatedText = (
-                            _escape_quoted_script_text(translatedText, quote)
-                            if quote
-                            else translatedText.replace("\n", " ")
-                        )
-                        codeList[i]["parameters"][0] = (
-                            part.value[:start] + translatedText + part.value[end:]
-                        )
-                if custom:
+                        codeList[i]["parameters"][0] = _write_script(part, translatedText)
+                if own:
                     i += 1
                     continue
-                jaString = codeList[i]["parameters"][0]
 
-                # Patterns — use module-level registry filtered by ENABLED_PATTERNS_355655
-                patterns = {
-                    k: v for k, v in PATTERNS_355655.items()
-                    if k in ENABLED_PATTERNS_355655
-                }
-
-                for key, (regex, multiline) in patterns.items():
-                    if key in jaString:
-                        # Multi-line pattern: spans 355 + subsequent 655 codes
-                        # Each 655 line is translated separately (as a batch) and stays in its own line
-                        if multiline and codeList[i]["code"] == 355:
-                            textLines = []
-                            textLineIndices = []
-                            j = i + 1
-                            
-                            while j < len(codeList) and codeList[j]["code"] == 655:
-                                param = codeList[j]["parameters"][0] if codeList[j]["parameters"] else ""
-                                textMatch = re.search(regex, param)
-                                if textMatch:
-                                    text = _pat355655_captured_text(textMatch)
-                                    if not (IGNORETLTEXT and not _has_japanese_text(
-                                        text, _command_source(codeList[j], 0)
-                                    )):
-                                        textLines.append(text)
-                                        textLineIndices.append(j)
-                                j += 1
-                            
-                            if textLines:
-                                if setData:
-                                    # Store each line separately for batch translation
-                                    for text in textLines:
-                                        if key == "$gameMessage.show(this,":
-                                            text = _decode_game_message_show_text(text)
-                                        list355655.append(text, _place(codeList[i]))
-                                else:
-                                    # Apply each translated line back to its corresponding 655 code
-                                    for lineIdx in textLineIndices:
-                                        if (translatedText := _next_reply(list355655)) is not None:
-                                            
-                                            # Replace quotes with apostrophes to avoid breaking plugin
-                                            translatedText = translatedText.replace('\\"', "'")
-                                            translatedText = translatedText.replace('"', "'")
-                                            if key == "$gameMessage.show(this,":
-                                                translatedText = _escape_quoted_script_text(
-                                                    translatedText, "'"
-                                                )
-                                            
-                                            origParam = codeList[lineIdx]["parameters"][0]
-                                            origMatch = re.search(regex, origParam)
-                                            if origMatch:
-                                                codeList[lineIdx]["parameters"][0] = (
-                                                    _pat355655_replace_captured(
-                                                        origParam,
-                                                        origMatch,
-                                                        translatedText,
-                                                    )
-                                                )
-                                
-                                i = j - 1
-                            break
-                        
-                        # Single-line pattern
-                        else:
-                            match = re.search(regex, jaString)
-                            if match:
-                                cap = _pat355655_captured_text(match)
-                                if not re.search(r'[a-zA-Z一-龠ぁ-ゔァ-ヴーａ-ｚＡ-Ｚ０-９\uFF61-\uFF9F]', cap):
-                                    continue
-
-                                if IGNORETLTEXT and not _has_japanese_text(
-                                    cap, _command_source(codeList[i], 0)
-                                ):
-                                    continue
-
-                                if setData:
-                                    list355655.append(
-                                        _cbr_subject_read(cap) if key == "_subject=" else cap,
-                                        _place(codeList[i]),
-                                    )
-                                elif (translatedText := _next_reply(list355655)) is not None:
-
-                                    if key == "_subject=":
-                                        translatedText = _cbr_subject_write(
-                                            translatedText, jaString, match
-                                        )
-
-                                    if key == "$gameScreen.OriginalMessage":
-                                        translatedText = _escape_quoted_script_text(
-                                            translatedText, match.group(2)
-                                        )
-
-                                    if "gameVariables.setValue" in codeList[i]["parameters"][0]:
-                                        translatedText = translatedText.replace('\"', "'")
-
-                                    if "$gameVariables._data" in codeList[i]["parameters"][0]:
-                                        translatedText = re.sub(r"(?<!\\)'", r"\\'", translatedText)
-                                    
-                                    if "BattleManager" in codeList[i]["parameters"][0]:
-                                        translatedText = re.sub(r"(?<!\\)'", r"\\'", translatedText)
-
-                                    codeList[i]["parameters"][0] = (
-                                        _pat355655_replace_captured(
-                                            jaString,
-                                            match,
-                                            translatedText,
-                                        )
-                                    )
-                            break
+                # A block pattern deciding a 355 reads its 655 lines: sent as
+                # the 355's, each reply written in its own line.
+                block = code_text.block(codeList, i, codeText)
+                if block is not None:
+                    show = block.key == "$gameMessage.show(this,"
+                    for j, start, end in block.lines:
+                        line = codeList[j]["parameters"][0]
+                        if setData:
+                            text = line[start:end]
+                            if show:
+                                text = _decode_game_message_show_text(text)
+                            list355655.append(text, _place(codeList[i]))
+                        elif (translatedText := _next_reply(list355655)) is not None:
+                            # Replace quotes with apostrophes to avoid breaking plugin
+                            translatedText = translatedText.replace('\\"', "'")
+                            translatedText = translatedText.replace('"', "'")
+                            if show:
+                                translatedText = _escape_quoted_script_text(
+                                    translatedText, "'"
+                                )
+                            codeList[j]["parameters"][0] = (
+                                line[:start] + translatedText + line[end:]
+                            )
+                    i = block.end - 1
 
                 # AddCmnt handler - extract strings from array and name parameter
                 if "AddCmnt(" in jaString:
@@ -5684,119 +5582,60 @@ def _searchCodes(page, pbar, jobList, filename):
                 jaString = codeList[i]["parameters"][0]
                 oldjaString = jaString
 
-                # Skip if IGNORETLTEXT is enabled and no Japanese text
-                if (
-                    IGNORETLTEXT
-                    and not _has_japanese_text(jaString, _param_source(codeList[i], 0))
-                ) or jaString in KEEP_356:
+                # The skip setting or KEEP_356 leaves a command alone; the
+                # game's own patterns take it first, then a name it shows,
+                # then the built-in handlers (util/rpgmaker_code_text).
+                if code_text.left_alone(codeList[i], codeText):
+                    i += 1
+                    continue
+                read = list(code_text.parts(codeList, i, codeText))
+                if read and read[0].own:
+                    for part in read:
+                        if setData:
+                            list356.append(part.sent, _place(codeList[i]))
+                        elif (translatedText := _next_reply(list356)) is not None:
+                            codeList[i]["parameters"][0] = _captured_words(part, translatedText)
                     i += 1
                     continue
 
-                # The game's own patterns take a command first
-                # (util/rpgmaker_code_text, which skips it by the same rule).
-                custom = False
-                for part in code_text.parts(codeList, i, codeText):
-                    custom = True
-                    if setData:
-                        list356.append(part.sent, _place(codeList[i]))
-                    elif (translatedText := _next_reply(list356)) is not None:
-                        codeList[i]["parameters"][0] = _captured_words(part, translatedText)
-                if custom:
-                    i += 1
-                    continue
-
-                # Grab Speaker
-                if "Tachie showName" in jaString:
-                    matchList = re.findall(r"Tachie showName (.+)", jaString)
-                    if len(matchList) > 0:
-                        # Translate
-                        response = _translate_string(
-                            matchList[0], ctx("names.npc"), _place(codeList[i])
-                        )
+                # A name, translated as one
+                name = code_text.named(codeList[i])
+                if name is not None:
+                    if name.label == code_text.NAME_356[0]:
+                        if name.text is not None:
+                            response = _translate_string(
+                                name.text, ctx("names.npc"), _place(codeList[i])
+                            )
+                            translatedText = response[0]
+                            totalTokens[0] += response[1][0]
+                            totalTokens[1] += response[1][1]
+                            speaker = translatedText
+                            speaker = speaker.replace(" ", " ")
+                            codeList[i]["parameters"][0] = name.value.replace(name.text, speaker)
+                    else:
+                        response = getSpeaker(name.text)
                         translatedText = response[0]
                         totalTokens[0] += response[1][0]
                         totalTokens[1] += response[1][1]
-
-                        # Set Text
-                        speaker = translatedText
-                        speaker = speaker.replace(" ", " ")
-                        codeList[i]["parameters"][0] = jaString.replace(matchList[0], speaker)
+                        codeList[i]["parameters"][0] = name.value.replace(name.text, translatedText)
                     i += 1
                     continue
-
-                # Want to translate this script
-                handler = ""
-                if "D_TEXT " in jaString:
-                    handler, regex = "D_TEXT ", r"D_TEXT\s*(.+?)(?:\s+\d+)?$"
-                elif "ShowInfo" in jaString:
-                    handler, regex = "ShowInfo", r"ShowInfo\s(.*)"
-                elif "PushGab" in jaString:
-                    handler, regex = "PushGab", r"PushGab\s(.*)"
-                elif "addLog" in jaString:
-                    handler, regex = "addLog", r"addLog\s(.*)"
-                elif "DW_" in jaString:
-                    handler, regex = "DW_", r"DW_.*\s\d+\s(.+)"
-                elif "CommonPopup" in jaString:
-                    handler, regex = (
-                        "CommonPopup",
-                        r"CommonPopup\sadd\stext:(.+?)(?=\s+count:|\s*$)",
-                    )
-                elif "AddCustomChoice" in jaString:
-                    handler, regex = "AddCustomChoice", r"AddCustomChoice\s\d+\s(.+)\s\d"
-                else:
-                    regex = r""
 
                 # Remove any textwrap
                 jaString = re.sub(r"\n", "_", jaString)
 
-                # Capture Arguments and text
-                textMatch = re.search(regex, jaString)
-                if textMatch and textMatch.group(0) != "":
-                    text = textMatch.group(1)
-
-                    # Capture Speakers
-                    match = re.search(r"[\\]+ow\[\d+\][\\]+c\[\d+\](.+)", text)
-                    if match:
-                        speakerJA = match.group(1)
-
-                        # Translate
-                        response = getSpeaker(speakerJA)
-                        translatedText = response[0]
-                        totalTokens[0] += response[1][0]
-                        totalTokens[1] += response[1][1]
-                        codeList[i]["parameters"][0] = jaString.replace(speakerJA, translatedText)
-                        i += 1
+                # A built-in handler's text; LL_InfoPopupWIndowMV's popup is
+                # sent and written after namePop's.
+                popup = None
+                for part in read:
+                    if part.label == code_text.POPUP_356[0]:
+                        popup = part
                         continue
-                    else:
-                        speaker = ""
-
-                    # Pass 1
+                    speaker = ""
                     if setData:
-                        text = text.replace("_", " ")                       
-                        list356.append(text, _place(codeList[i]))
-
-                    # Pass 2
-                    else:
-                        if (translatedText := _next_reply(list356)) is not None:
-                            # Remove characters that may break scripts
-                            # addLog keeps dots and quotes (they're fine in log text)
-                            if "addLog" not in jaString:
-                                charList = [".", '"']
-                                for char in charList:
-                                    translatedText = translatedText.replace(char, "")
-
-                            translatedText = word_spacing.join_words(
-                                translatedText,
-                                word_spacing.chosen(handler, SPACES_356, NBSP_356),
-                            )
-                            if "D_TEXT " not in jaString:
-                                translatedText = translatedText.replace("__", "_")
-
-                            # Put Args Back
-                            translatedText = jaString.replace(text, translatedText)
-
-                            # Set Data
-                            codeList[i]["parameters"][0] = translatedText
+                        list356.append(part.sent, _place(codeList[i]))
+                    elif (translatedText := _next_reply(list356)) is not None:
+                        codeList[i]["parameters"][0] = _write_356(part, translatedText)
 
                 if "namePop" in jaString:
                     # Support both "<namePop: text>" and "namePop [num] text" formats
@@ -5825,30 +5664,11 @@ def _searchCodes(page, pbar, jobList, filename):
                         )
                         codeList[i]["parameters"][0] = updated
 
-                if "LL_InfoPopupWIndowMV" in jaString:
-                    matchList = re.findall(r"LL_InfoPopupWIndowMV\sshowWindow\s(.+?) .+", jaString)
-                    if len(matchList) > 0:
-                        text = matchList[0]
-
-                        # Pass 1: collect into batch
-                        if setData:
-                            # store without underscores for cleaner translation later
-                            list356.append(text.replace("_", " "), _place(codeList[i]))
-
-                        # Pass 2: apply translations from list356
-                        else:
-                            if (translatedText := _next_reply(list356)) is not None:
-
-                                translatedText = word_spacing.join_words(
-                                    translatedText,
-                                    word_spacing.chosen("LL_InfoPopupWIndowMV", SPACES_356, NBSP_356),
-                                )
-
-                                # Put Args Back
-                                translatedText = jaString.replace(text, translatedText)
-
-                                # Set Data
-                                codeList[i]["parameters"][0] = translatedText
+                if popup is not None:
+                    if setData:
+                        list356.append(popup.sent, _place(codeList[i]))
+                    elif (translatedText := _next_reply(list356)) is not None:
+                        codeList[i]["parameters"][0] = _write_356(popup, translatedText)
 
                 if "OriginMenuStatus SetParam" in jaString:
                     matchList = re.findall(r"OriginMenuStatus\sSetParam\sparam[\d]\s(.*)", jaString)
