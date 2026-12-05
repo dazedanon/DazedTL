@@ -7,3 +7,7 @@
 ### Changed
 
 - **Lines:** database lines name their entry by its English name once translated.
+
+### Fixed
+
+- **Lines:** a message's name box or nameplate and its translation show above its text.
