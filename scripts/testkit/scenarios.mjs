@@ -6726,6 +6726,15 @@ const linesEditedAssistant = [
       const since = new Date().toISOString();
       standIn(state, { delay: 1500, unsure: [unitLines.sleep[1]] });
       await openProgress(page);
+      // The refused estimate's reason stays until a poll shows the new one,
+      // and Approve before that is the refused estimate's.
+      await until(
+        "Progress to show the new estimate",
+        async () =>
+          !(await page.text()).includes(
+            "A line this estimate would pay to translate was edited by hand since",
+          ),
+      );
       await page.click("Approve and start Live");
       await page.click("Pause at the next safe point");
       const paused = await progressRunEnd(page, state, ["stopped"]);
