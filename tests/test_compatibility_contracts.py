@@ -5064,6 +5064,169 @@ class ManualJobs:
                 phases._collect(project)
                 self.assertEqual(len(reads), 9)
 
+    def test_guided_collection_keeps_an_ended_runs_signature_between_looks(self):
+        # A Guided poll statted three files of every saved run to learn it had
+        # nothing more to collect, about a tenth of a 200-run history's poll.
+        # Guided's look at saved runs keeps an ended run's signature as its
+        # view is kept (observations.run_reads), and a change still collects:
+        # a changed record at once, files nobody announced within a few looks,
+        # and a run still settling is read on every look. An app start read
+        # every run's outputs again, about 12 s a whole-game run.
+        import os
+        import time
+        from contextlib import contextmanager
+
+        from dazedtl.compatibility import checkpoints
+        from dazedtl.compatibility import guided as guided_module
+        from dazedtl.compatibility.observations import RECHECKS, RunObservations
+        from dazedtl.translation import derived
+
+        workflow = ModuleType("desktop.backend.workflow")
+
+        class Workflows:
+            def __init__(self, workspace, lock, operations, manual, _locate):
+                self.root, self.operations, self.manual = workspace, operations, manual
+
+            def folder(self, identity):
+                return self.root / identity
+
+            def _collect(self, project):
+                pass
+
+            def save(self, project):
+                pass
+
+        workflow.Workflows = Workflows
+        with (
+            TemporaryDirectory() as temporary,
+            replaced_modules({workflow.__name__: workflow}),
+        ):
+            root = Path(temporary)
+            manual = SimpleNamespace(
+                jobs={}, folder=lambda identity: root / "runs" / identity
+            )
+            phases = phased_workflows(
+                root / "phases", None, SimpleNamespace(jobs={}), manual, {}.get
+            )
+            observations = RunObservations()
+
+            @contextmanager
+            def reading():
+                # As Guided's run inspection gives it (guided_inspection).
+                with observations.read():
+                    yield lambda identity: observations.run_reads(
+                        manual.folder(identity), manual.jobs[identity], ended=True
+                    )
+
+            phases.run_reads = reading
+            owner = phases.folder("owner")
+            write_json(owner / "files/Items.json", {"source": "Items.json"})
+            for index in range(20):
+                identity = f"run{index}"
+                run = manual.folder(identity)
+                write_json(run / "files/Items.json", {"source": "Items.json"})
+                write_json(run / "translated/Items.json", {"translated": identity})
+                row = {
+                    "name": "Items.json",
+                    "sha256": digest((run / "files/Items.json").read_bytes()),
+                }
+                write_json(
+                    run / "plan.json", {"workflow": {"id": "owner"}, "files": [row]}
+                )
+                manual.jobs[identity] = {
+                    "id": identity,
+                    "files": ["Items.json"],
+                    "mode": "translate",
+                    "status": "interrupted",
+                    "plan_hash": digest((run / "plan.json").read_bytes()),
+                }
+
+            def settle(folder=root / "runs"):
+                # Long still (freshness.settled).
+                past = time.time() - 60
+                for path in [folder, *folder.rglob("*")]:
+                    os.utime(path, (past, past))
+
+            def receipt(identity, text):
+                run = manual.folder(identity)
+                write_json(run / "translated/Items.json", {"translated": text})
+                write_json(
+                    run / "log/dazedtl-checkpoints.json",
+                    {
+                        "version": 1,
+                        "plan_hash": manual.jobs[identity]["plan_hash"],
+                        "files": {
+                            "Items.json": digest(
+                                (run / "translated/Items.json").read_bytes()
+                            )
+                        },
+                    },
+                )
+
+            def collected():
+                path = owner / "translated/Items.json"
+                return json.loads(path.read_text("utf-8"))["translated"]
+
+            project = {"id": "owner", "source": str(root / "game"), "manual_job": ""}
+            settle()
+            with patch.object(
+                guided_module,
+                "_collection_signature",
+                wraps=guided_module._collection_signature,
+            ) as signed:
+                for _ in range(10):
+                    phases._collect(project)
+                self.assertEqual(signed.call_count, 20)
+                # A receipt nobody announced is collected within a few looks.
+                receipt("run7", "run7")
+                settle(manual.folder("run7"))
+                looks = 0
+                while not (owner / "translated/Items.json").is_file() and looks < 9:
+                    phases._collect(project)
+                    looks += 1
+                self.assertLessEqual(looks, 2 * -(-20 // RECHECKS))
+                self.assertEqual(collected(), "run7")
+                # A changed record is read at once.
+                receipt("run7", "again")
+                settle(manual.folder("run7"))
+                manual.jobs["run7"] = {**manual.jobs["run7"], "finished": 1}
+                phases._collect(project)
+                self.assertEqual(collected(), "again")
+                # A run still settling, as while a worker writes, is read on
+                # every look, and kept once it has settled.
+                receipt("run7", "third")
+                manual.jobs["run7"] = {**manual.jobs["run7"], "finished": 2}
+                before = signed.call_count
+                phases._collect(project)
+                self.assertEqual(collected(), "third")
+                phases._collect(project)
+                self.assertEqual(signed.call_count - before, 2)
+                settle(manual.folder("run7"))
+                for _ in range(10):
+                    phases._collect(project)
+                before = signed.call_count
+                for _ in range(10):
+                    phases._collect(project)
+                self.assertEqual(signed.call_count, before)
+            # An app start takes what had nothing more to collect from the
+            # project's derived store instead of reading every run's outputs
+            # again; a run that changed meanwhile is read.
+            receipt("run3", "while closed")
+            settle(manual.folder("run3"))
+            derived._stores.pop(str(owner / derived.NAME), None)
+            phases = phased_workflows(
+                root / "phases", None, SimpleNamespace(jobs={}), manual, {}.get
+            )
+            observations = RunObservations()
+            phases.run_reads = reading
+            with patch.object(
+                checkpoints, "outputs", wraps=checkpoints.outputs
+            ) as read:
+                phases._collect(project)
+            self.assertEqual(
+                [call.args[0].name for call in read.call_args_list], ["run3"]
+            )
+
     def test_a_resumed_run_is_collected_over_its_own_output_a_later_start_synced(
         self,
     ):

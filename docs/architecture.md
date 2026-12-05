@@ -279,7 +279,7 @@ Observations stay small:
 - Snapshot work uses bounded summaries or cached derivations with explicit invalidation; source, artifact and spending checks stay at execution or inspection, and cached display state never authorizes paid work or publication.
 - A poll does no whole-game parsing, starts no process per file and rebuilds no request history; a digest cache it reads must hold the whole working set ([ObservedFiles](../backend/dazedtl/translation/files.py), [Digests](../backend/dazedtl/engine/util/freshness.py), bounded [process summaries](../backend/dazedtl/compatibility/process_view.py)).
 - Requests run one at a time behind the lock every snapshot needs, so work that takes seconds on a big game starts an operation worker.
-- Values derived from a game's files live in the project's [derived store](../backend/dazedtl/translation/derived.py), keyed on their inputs and a version per kind, so they outlast a restart.
+- Values derived from game or run files live in the project's [derived store](../backend/dazedtl/translation/derived.py), keyed on their inputs and a per-kind version, so they outlast restarts.
 - Measure nontrivial additions with representative generated data.
 
 Drafts and actions:

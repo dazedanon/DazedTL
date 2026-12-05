@@ -121,6 +121,9 @@ class Guided:
         self.preview = self.actions.preview
         self.execute = self.actions.execute
         self.inspection = RunInspection(self)
+        # Collection reads a run's folder as its view does: a poll reads an
+        # ended run's again only in turn.
+        backend.workflows.run_reads = self.inspection.reading
         self.run_view = self.inspection.run_view
         self.discard_preparation = self.inspection.discard_preparation
         self.settle_empty_estimate = self.inspection.settle_empty_estimate

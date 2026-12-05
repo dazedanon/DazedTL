@@ -2,11 +2,19 @@
 
 import re
 import shutil
+from contextlib import nullcontext
 from pathlib import Path, PurePosixPath
 
 from dazedtl import system
 from dazedtl.storage import write_json
 from dazedtl.translation.files import digest, live_path, project_path, read_json
+
+# The project's derived store keeps which runs had nothing more to collect
+# (`_collect`), so an app start does not read every run's outputs again.
+# Raise the version when collection reads something its signature does not
+# name (`_collection_signature`).
+COLLECTIONS_VERSION = 1
+COLLECTIONS = f"collections/{COLLECTIONS_VERSION}"
 
 
 def file_titles(native):
@@ -343,7 +351,14 @@ def phased_workflows(workspace, lock, operations, manual, locate):
                 write_bytes(destination, held)
 
         def _collect(self, project):
-            from dazedtl.translation import hand_edits
+            # Guided's look at saved runs (translation/guided_inspection
+            # `reading`): an ended run's folder is statted only in turn.
+            reading = self.__dict__.get("run_reads")
+            with reading() if reading else nullcontext(None) as reads:
+                self._collect_runs(project, reads)
+
+        def _collect_runs(self, project, run_reads):
+            from dazedtl.translation import derived, hand_edits
 
             from .preparations import temporary
             from .process_view import _read_cached, _verified_digest, file_stamp
@@ -391,6 +406,10 @@ def phased_workflows(workspace, lock, operations, manual, locate):
             # only once something the pass read changes: polls ran it several
             # times each over every saved run, most of a long history's poll.
             settled = self.__dict__.setdefault("_settled_collections", {})
+            # Read from and saved to the project's derived store, so an app
+            # start does not read them again either.
+            store = derived.store(self.folder(project["id"]))
+            looked = set()
             versions_key = tuple(sorted(versions.items()))
             changed = False
             # A working copy hand edits were written into is the copy under
@@ -409,8 +428,13 @@ def phased_workflows(workspace, lock, operations, manual, locate):
                     continue
                 source = self.manual.folder(identity)
                 key = (project["id"], identity)
-                signature = _collection_signature(source, job, versions_key)
+                signature = _kept_signature(
+                    run_reads and run_reads(identity), key, source, job, versions_key
+                )
+                looked.add(identity)
                 done = settled.pop(key, None)
+                if done is None and signature is not None:
+                    done = _saved_settlement(store.get(COLLECTIONS, identity))
                 if (
                     signature is not None
                     and done is not None
@@ -431,6 +455,7 @@ def phased_workflows(workspace, lock, operations, manual, locate):
                     ):
                         if signature is not None:
                             settled[key] = (signature, {})
+                            store.put(COLLECTIONS, identity, [signature, {}])
                         continue
                     from .checkpoints import outputs as checkpoint_outputs
 
@@ -494,12 +519,55 @@ def phased_workflows(workspace, lock, operations, manual, locate):
                         for name, expected in collectable.items()
                     ):
                         settled[key] = (signature, collectable)
+                        store.put(COLLECTIONS, identity, [signature, collectable])
                 except OSError, ValueError, KeyError:
                     continue
             if changed:
                 self.save(project)
+            store.keep(COLLECTIONS, looked)
+            store.save()
 
     return ScopedWorkflows(workspace, lock, operations, manual, locate)
+
+
+def _saved_settlement(value):
+    """A settled collection the derived store holds, as `_collect` keeps it in
+    memory, or None for anything else."""
+
+    def tupled(item):
+        # JSON saved the signature's tuples as lists.
+        return tuple(map(tupled, item)) if isinstance(item, list) else item
+
+    if (
+        not isinstance(value, list)
+        or len(value) != 2
+        or not isinstance(value[0], (list, tuple))
+        or not isinstance(value[1], dict)
+    ):
+        return None
+    return tupled(value[0]), value[1]
+
+
+class _Unsettled(Exception):
+    """A run's files are still settling, so its signature is not kept."""
+
+
+def _kept_signature(reads, key, source, job, versions):
+    """`_collection_signature`, kept by the run's *reads* while they hold, for
+    each project (*key*) that collects from the run."""
+
+    def read():
+        found = _collection_signature(source, job, versions)
+        if found is None:
+            raise _Unsettled
+        return found
+
+    if reads is None:
+        return _collection_signature(source, job, versions)
+    try:
+        return reads.read(("collection signature", key), read, given=versions)
+    except _Unsettled:
+        return None
 
 
 def _collection_signature(source, job, versions):

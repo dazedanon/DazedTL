@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+from contextlib import contextmanager
 from typing import TYPE_CHECKING
 
 from dazedtl import system
@@ -36,21 +37,10 @@ class RunInspection:
 
         job["temporary"] = temporary(job)
         root = manual.folder(identity)
-        # Everything read from the run's own folder goes through `reads`,
-        # which answers for an ended run without reading it again; what
-        # follows the project (its sources, working copies and game) is
-        # read on every poll.
-        ended = (
-            job["status"] in ENDED
-            and not job["temporary"]
-            and not self.working(identity)
-        )
-        reads = self.guided.observations.run_reads(
-            root,
-            saved_job,
-            ended=ended,
-            watched=ended and self.guided.batch_monitor.watches(identity),
-        )
+        # Everything read from the run's own folder goes through `reads`;
+        # what follows the project (its sources, working copies and game)
+        # is read on every poll.
+        reads = self.reads(identity)
         try:
             folder = root / "translated"
             plan = reads.read("plan", lambda: self.guided.run_configuration(identity))
@@ -294,6 +284,29 @@ class RunInspection:
             # log, and its cache serves the full and compact views alike.
             job["log"] = []
         return job
+
+    @contextmanager
+    def reading(self):
+        """One look at saved runs, giving `reads` for each, so a look that
+        goes over every run reads an ended run's folder only in turn."""
+        with self.guided.observations.read():
+            yield self.reads
+
+    def reads(self, identity):
+        """The RunReads of a saved run (observations.run_reads), which
+        answer for an ended run without reading its folder again."""
+        from dazedtl.compatibility.preparations import temporary
+
+        job = self.guided.backend.manual.jobs[identity]
+        ended = (
+            job["status"] in ENDED and not temporary(job) and not self.working(identity)
+        )
+        return self.guided.observations.run_reads(
+            self.guided.backend.manual.folder(identity),
+            job,
+            ended=ended,
+            watched=ended and self.guided.batch_monitor.watches(identity),
+        )
 
     def working(self, identity):
         """Whether a worker of the run is alive, whatever its record says."""
