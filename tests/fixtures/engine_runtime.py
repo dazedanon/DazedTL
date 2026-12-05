@@ -2473,6 +2473,55 @@ try:
                 '$gameVariables.setValue(5, "Sword"); '
                 'this.AddMaill("M_IcoMail","liliy","Lily","A coupon",_MTxt)',
             ], result
+            # Each handler of an MV plugin command writes onto the command
+            # as written so far: the popup's write, made from the command's
+            # source, replaced the reply written before it.
+            english.update(
+                {
+                    "こんにちは": "Hello",
+                    "金貨": "Gold coins",
+                    "店主": "Shopkeeper",
+                    "LL InfoPopupWIndowMV showWindow 金貨 3": "Popup Gold 3",
+                }
+            )
+
+            def plugin_reply(text, *_, **_places):
+                # namePop sends its name alone, as a string, on both
+                # passes: the second its first reply.
+                if isinstance(text, str):
+                    return [english.get(text, text), [0, 0]]
+                return [[english[value] for value in text], [0, 0]]
+
+            with patch.multiple(
+                parser,
+                CODE356=True,
+                CUSTOM_356=[],
+                translateAI=extensions.point(plugin_reply),
+            ):
+                result = parse(
+                    [
+                        command(
+                            356,
+                            [
+                                "CommonPopup add text:こんにちは count:3 "
+                                "LL_InfoPopupWIndowMV showWindow 金貨 3"
+                            ],
+                        ),
+                        command(
+                            356,
+                            ["<namePop: 店主> LL_InfoPopupWIndowMV showWindow 金貨 3"],
+                        ),
+                        command(356, ["PushGab LL_InfoPopupWIndowMV showWindow 金貨 3"]),
+                    ]
+                )
+            assert [row["parameters"][0] for row in result[:3]] == [
+                "CommonPopup add text:Hello count:3 "
+                "LL_InfoPopupWIndowMV showWindow Gold_coins 3",
+                "<namePop: Shopkeeper> LL_InfoPopupWIndowMV showWindow Gold_coins 3",
+                # The popup sits in the text PushGab shows, whose reply holds
+                # it.
+                "PushGab Popup_Gold_3",
+            ], result
             # VX Ace evaluates a text variable's script with Ruby, where the
             # template literal MV/MZ reads ran a shell command. An Ace
             # project's runs, Batch's saved profile included, say it is Ace.

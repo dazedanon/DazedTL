@@ -1607,12 +1607,19 @@ def _write_script(part, translatedText) -> str:
     return part.value[:start] + translatedText + part.value[end:]
 
 
-def _write_356(part, translatedText) -> str:
-    """A 356 command's text with a built-in handler's text *part* replaced
-    by *translatedText*, its words joined as SPACES_356 and NBSP_356 say for
-    the handler: a row's without dots and quotes, which may break the
-    plugin (addLog's keep them), and but for D_TEXT's without doubled
-    underscores."""
+def _356_written(command) -> str:
+    """A 356 *command*'s text as its handlers have written it so far, its
+    line breaks as underscores, as they read it, so each writes onto the
+    replies written before it rather than the command's source."""
+    return command["parameters"][0].replace("\n", "_")
+
+
+def _write_356(command, part, translatedText) -> None:
+    """Replaces a built-in handler's text *part* in the 356 *command*, as
+    written so far (_356_written), by *translatedText*, its words joined as
+    SPACES_356 and NBSP_356 say for the handler: a row's without dots and
+    quotes, which may break the plugin (addLog's keep them), and but for
+    D_TEXT's without doubled underscores."""
     row = part.label != code_text.POPUP_356[0]
     if row and "addLog" not in part.value:
         for char in [".", '"']:
@@ -1623,7 +1630,9 @@ def _write_356(part, translatedText) -> str:
     if row and "D_TEXT " not in part.value:
         translatedText = translatedText.replace("__", "_")
     start, end = part.span
-    return part.value.replace(part.value[start:end], translatedText)
+    command["parameters"][0] = _356_written(command).replace(
+        part.value[start:end], translatedText
+    )
 
 
 def _write_108(cmd, part, translatedText) -> None:
@@ -5644,7 +5653,7 @@ def _searchCodes(page, pbar, jobList, filename):
                     if setData:
                         list356.append(part.sent, _place(codeList[i]))
                     elif (translatedText := _next_reply(list356)) is not None:
-                        codeList[i]["parameters"][0] = _write_356(part, translatedText)
+                        _write_356(codeList[i], part, translatedText)
 
                 if "namePop" in jaString:
                     # Support both "<namePop: text>" and "namePop [num] text" formats
@@ -5664,7 +5673,7 @@ def _searchCodes(page, pbar, jobList, filename):
                         totalTokens[1] += response[1][1]
 
                         # Set Data
-                        updated = jaString.replace(
+                        updated = _356_written(codeList[i]).replace(
                             text,
                             word_spacing.join_words(
                                 translatedText,
@@ -5677,7 +5686,7 @@ def _searchCodes(page, pbar, jobList, filename):
                     if setData:
                         list356.append(popup.sent, _place(codeList[i]))
                     elif (translatedText := _next_reply(list356)) is not None:
-                        codeList[i]["parameters"][0] = _write_356(popup, translatedText)
+                        _write_356(codeList[i], popup, translatedText)
 
                 if "OriginMenuStatus SetParam" in jaString:
                     matchList = re.findall(r"OriginMenuStatus\sSetParam\sparam[\d]\s(.*)", jaString)
@@ -5696,7 +5705,9 @@ def _searchCodes(page, pbar, jobList, filename):
                             translatedText,
                             word_spacing.chosen("OriginMenuStatus SetParam", SPACES_356, NBSP_356),
                         )
-                        translatedText = jaString.replace(text, translatedText)
+                        translatedText = _356_written(codeList[i]).replace(
+                            text, translatedText
+                        )
                         codeList[i]["parameters"][0] = translatedText
 
                 # LL_GalgeChoiceWindowMV Message
