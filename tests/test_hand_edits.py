@@ -351,7 +351,11 @@ class HandEditTests(unittest.TestCase):
             }
 
         self.assertEqual(
-            hand_edits.kept_from(plan, [correction("mine", 1), correction("other", 9)]),
+            hand_edits.kept_from(
+                plan,
+                [correction("mine", 1), correction("other", 9)],
+                self.folder / "inventory.json",
+            ),
             {"mine": "Hey.\nHow are you?"},
         )
         # New Line widths rewrap the edit like any line, and keep its words.
@@ -700,6 +704,8 @@ class UnlocatedEditTests(unittest.TestCase):
                 },
                 "len",
             )
+            records = build_manifest(game / "data", "release")["records"]
+            write_json(game / "inventory.json", {"records": records})
             operations = [
                 {
                     "finding_id": line["live"],
@@ -708,11 +714,11 @@ class UnlocatedEditTests(unittest.TestCase):
                     "live_pointers": line["live_pointers"],
                     "expected": line["live"],
                 }
-                for line in build_manifest(game / "data", "release")["records"]
+                for line in records
             ]
             plan = {"project": {"source": str(game), "data": str(game / "data")}}
             self.assertEqual(
-                hand_edits.kept_from(plan, operations),
+                hand_edits.kept_from(plan, operations, game / "inventory.json"),
                 {
                     "Mika! Welcome.\nA wand sleeps.": "Mika! Welcome.",
                     "CommonPopup add text:Resonance+3 count:60": "Resonance",
@@ -724,6 +730,136 @@ class UnlocatedEditTests(unittest.TestCase):
                     "text_indicator : Altar\nShrine": "Altar",
                 },
             )
+
+    def test_text_qa_leaves_out_corrections_wherever_the_game_holds_an_edit(self):
+        """Each shape of line the leave-out once missed or over-matched
+        (DazedTL-notes/qa-leave-out-study.md, cases A to I): a correction
+        is left out when it writes where the game holds an edit, and only
+        then."""
+        from dazedtl.translation import unit_edits
+        from util import hand_edits as record
+        from util.rpgmaker_qa_manifest import build_manifest
+
+        def command(code, parameters, original=None):
+            line = {"code": code, "indent": 0, "parameters": parameters}
+            return line if original is None else {**line, "_original": original}
+
+        head = "/events/1/pages/0/list"
+        commands = [
+            # A: a Show Text whose name was edited; its header's correction
+            # names the command's parameters.
+            command(101, ["", 0, 0, 2, "Mika"], "ミカ"),
+            command(401, ["Hello."], "こんにちは。"),
+            # B: code the injector escaped the edit's quotes in.
+            command(355, ["Notice.show('It\\'s a chest');"], "Notice.show('宝箱だ');"),
+            command(
+                357,
+                ["P", "notify", "Notify", {"message": 'Say \\"hi\\"'}],
+                {"parameters": {"3": {"message": 'Say \\"やあ\\"'}}},
+            ),
+            # C: an edit of a part of a row.
+            command(401, ['Yu: "Mika! Welcome."'], "ユウ「おお、ミカよ。」"),
+            # D: one unit over a name and its speech, which QA reads as two.
+            command(101, ["", 0, 0, 2, "Rin"], "リン"),
+            command(401, ["Goodbye."], "さようなら。"),
+            # E: located code whose value holds the edit's words twice.
+            command(
+                355,
+                ["Notice.show('Jewel'); Notice.log('Jewel');"],
+                "Notice.show('宝石'); Notice.log('宝石');",
+            ),
+            # G: a located text variable the fitter wrapped with an escape.
+            command(122, [4, 4, 0, 4, '"The old\\nshrine"'], "森の奥の祠"),
+            # F: a row holding a skill's name, not the skill's own line.
+            command(401, ["Cast Fire!"], "ファイアを唱えた！"),
+            # I: a line whose source changed since it was edited, as a game
+            # update changes it.
+            command(401, ["Farewell."], "さよなら。"),
+            command(0, []),
+        ]
+        located = f"data/{NAME}"
+        edits = {
+            "A": {"source": "ミカ", "text": "Mika"},
+            "B1": {"source": "宝箱だ", "text": "It's a chest"},
+            "B2": {"source": "やあ", "text": '"hi"'},
+            "C": {"source": "おお、ミカよ。", "text": "Mika! Welcome."},
+            "D": {"source": "リン\nさようなら。", "text": "Rin\nGoodbye."},
+            "E": {
+                "source": "宝石",
+                "text": "Jewel",
+                "location": {"file": located, "pointers": [f"{head}/7/parameters/0"]},
+                "code": True,
+            },
+            "G": {
+                "source": "森の奥の祠",
+                "text": "The old shrine",
+                "location": {"file": located, "pointers": [f"{head}/8/parameters/4"]},
+            },
+            "F": {"source": "ファイア", "text": "Fire"},
+            "I": {"source": "またね。", "text": "Farewell."},
+        }
+        with TemporaryDirectory() as folder:
+            game = Path(folder)
+            write_json(
+                game / "data" / NAME,
+                {"events": [None, {"id": 1, "pages": [{"list": commands}]}]},
+            )
+            records = build_manifest(game / "data", "release")["records"]
+            skill = {
+                "identity": "Skills.json#/1/name@x",
+                "file": "Skills.json",
+                "live_pointers": ["/1/name"],
+                "source": "ファイア",
+                "live": "Fire",
+            }
+            write_json(game / "inventory.json", {"records": [*records, skill]})
+            record.write(
+                game,
+                {key: {"file": "Map001", **edit} for key, edit in edits.items()},
+                "len",
+            )
+            operations = [
+                {"finding_id": line["live"], "expected": line["live"], **line}
+                for line in [*records, skill]
+                if line["live"] != "Hello."
+            ] + [
+                {
+                    "finding_id": "header",
+                    "kind": "show-text",
+                    "file": NAME,
+                    "pointer": f"{head}/0/parameters",
+                },
+            ]
+            plan = {"project": {"source": str(game), "data": str(game / "data")}}
+            # H: the same with no assistant run; and the units' sources are
+            # no test, as an extractor reading the edited game takes the
+            # skill's words for its source (F).
+            units = [
+                {"id": identity, "source": edit["source"]}
+                for identity, edit in edits.items()
+            ]
+            units[list(edits).index("F")]["source"] = "Fire"
+            kept = {
+                "header": "Mika",
+                "Mika": "Mika",
+                "Notice.show('It\\'s a chest');": "It's a chest",
+                'Say \\"hi\\"': '"hi"',
+                'Yu: "Mika! Welcome."': "Mika! Welcome.",
+                "Rin": "Rin\nGoodbye.",
+                "Goodbye.": "Rin\nGoodbye.",
+                "Notice.show('Jewel'); Notice.log('Jewel');": "Jewel",
+                "The old\\nshrine": "The old shrine",
+                "Fire": "Fire",
+            }
+            linked = {**plan, "translation": {"workspace": folder, "project_id": "p"}}
+            for found in [(units, {}), None]:
+                with patch.object(unit_edits, "_assistant_units", return_value=found):
+                    self.assertEqual(
+                        hand_edits.kept_from(
+                            linked, operations, game / "inventory.json"
+                        ),
+                        kept,
+                    )
 
 
 def read_json_bytes(data):

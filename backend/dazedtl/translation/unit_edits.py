@@ -34,7 +34,7 @@ gives the line other words replaces it (`replaced`).
 from __future__ import annotations
 
 import copy
-import hashlib
+import re
 from pathlib import Path
 from typing import Any
 
@@ -113,13 +113,14 @@ def units_of(root, relative):
     return kept[1], kept[2]
 
 
-def _in_force(edits, by_id):
-    """The *edits* whose units, by ID in *by_id*, keep the source they were
-    written for, and the text of each other one, by unit ID."""
+def _in_force(edits, sources):
+    """The *edits* whose units keep the source they were written for, each
+    unit's source by its ID in *sources*, and the text of each other one,
+    by unit ID: every reader of an edit counts it only while it is in
+    force."""
     held, dropped = {}, {}
     for identity, edit in edits.items():
-        unit = by_id.get(identity)
-        if unit is not None and unit["source"] == edit["source"]:
+        if identity in sources and sources[identity] == edit["source"]:
             held[identity] = edit
         else:
             dropped[identity] = edit["text"]
@@ -130,7 +131,12 @@ def marks(lines):
     """What the Lines page says of the hand edits of the unit line set
     *lines* (exchange.UnitLines): the edit in force on each unit, by its ID,
     and the text of each edit whose unit's source changed."""
-    return _in_force(record.read(lines.root, lines.method), lines.by_id)
+    return _in_force(record.read(lines.root, lines.method), _sources(lines.by_id))
+
+
+def _sources(by_id):
+    """Each unit's source by its ID, of the units by their IDs *by_id*."""
+    return {identity: unit["source"] for identity, unit in by_id.items()}
 
 
 def _late(workspace, project_id, held):
@@ -170,7 +176,7 @@ def briefed(workspace, project_id, root):
     if found is None:
         return []
     units, _places = found
-    held, _dropped = _in_force(edits, {unit["id"]: unit for unit in units})
+    held, _dropped = _in_force(edits, {unit["id"]: unit["source"] for unit in units})
     late = _late(workspace, project_id, held)
     return [
         {"id": unit["id"], "group": unit["group"]}
@@ -677,7 +683,7 @@ def save(plan, log):
     ).get(identity)
     if (current or "") != options["loaded"]:
         raise ValueError(STALE)
-    held, _dropped = _in_force(record.read(root, LEN), by_id)
+    held, _dropped = _in_force(record.read(root, LEN), _sources(by_id))
     edit = held.get(identity)
     texts = [current, edit and edit.get("prior"), unit["source"]]
     where = _where(root, unit, places.get(identity), texts)
@@ -761,7 +767,7 @@ def kept(workspace, project_id, root, files):
         return {}
     units, places = found
     by_id = {unit["id"]: unit for unit in units}
-    held, _dropped = _in_force(edits, by_id)
+    held, _dropped = _in_force(edits, _sources(by_id))
     by_file: dict[str, list] = {}
     for identity, edit in held.items():
         place = places.get(identity) or {}
@@ -806,10 +812,11 @@ def _held_in(plan, requests_only):
     for request in plan["requests"]:
         sources.update(request["sources"])
     target = plan["configuration"]["language"]
+    held, _dropped = _in_force(edits, sources)
     return {
         identity: edit
-        for identity, edit in edits.items()
-        if sources.get(identity) == edit["source"] and edit.get("target") == target
+        for identity, edit in held.items()
+        if edit.get("target") == target
     }
 
 
@@ -837,31 +844,25 @@ def left_out(root, corrections, sources):
     that would write over a line of an Assistant-led game edited by hand,
     each by its label with why: the line keeps the user's text. *sources*
     gives each line's source by unit ID, which its edit must be for."""
-    edits = record.read(root, LEN)
+    held, _dropped = _in_force(record.read(root, LEN), sources)
     found = {}
-    for label, lines in corrections.items() if edits else ():
-        mine = [
-            edits[identity]["text"]
-            for identity in lines
-            if identity in edits and sources.get(identity) == edits[identity]["source"]
-        ]
+    for label, lines in corrections.items() if held else ():
+        mine = [held[identity]["text"] for identity in lines if identity in held]
         if mine:
             found[label] = hand_edits.kept_reason(mine[0])
     return found
 
 
-def kept_findings(plan, operations):
+def kept_findings(plan, operations, inventory):
     """The findings of Text QA whose correction *operations* (util/qa/apply
     `correction_map`) write over a line of an Assistant-led game that holds
     its hand edit, each by its ID with that edit's text (hand_edits
-    `kept_from`): each edit where the assistant's units place it now
-    (`kept`), or for a plan made without the project's link, where its save
-    wrote it, and one saved where no unit placed it on a line that holds
-    its source and its text (`_covers`)."""
+    `kept_from`): each edit where the game holds it (`_edit_places`), which
+    *inventory*, the QA task's inventory.json, helps find."""
     project = plan["project"]
     root = project["source"]
     edits = record.read(root, LEN)
-    if not edits:
+    if not edits or not operations:
         return {}
     try:
         prefix = (
@@ -869,113 +870,123 @@ def kept_findings(plan, operations):
         )
     except ValueError:
         return {}
-    by_file: dict[str, list] = {}
-    for operation in operations:
-        by_file.setdefault(f"{prefix}/{operation['file']}", []).append(operation)
-    linked = plan.get("translation")
-    placed: dict[str, list] = {}
-    if linked:
-        placed = kept(linked["workspace"], linked["project_id"], root, set(by_file))
-    else:
-        for edit in edits.values():
-            if edit.get("location"):
-                placed.setdefault(edit["location"]["file"], []).append(edit)
     found: dict[str, str] = {}
-    for relative, mine in placed.items():
-        if relative not in by_file:
-            continue
-        try:
-            document = decode_json(system.read_bytes(project_path(root, relative)))
-        except OSError, ValueError:
-            continue
-        for edit in mine:
-            location = edit["location"]
-            where = _Where(
-                relative, b"", document, location["pointers"], edit.get("code")
-            )
-            if not all(isinstance(value, str) for value in where.values) or not _holds(
-                where, edit
+    for edit, places in _edit_places(plan, root, edits, prefix, inventory):
+        for operation in operations:
+            relative = f"{prefix}/{operation['file']}"
+            if any(
+                file == relative and hand_edits.writes_over(operation, pointers)
+                for file, pointers in places
             ):
-                continue
-            for operation in by_file[relative]:
-                pointers = (
-                    [operation["pointer"]]
-                    if operation.get("kind") == "show-text"
-                    else operation["live_pointers"]
-                )
-                # A correction of a header names its command's parameters.
-                if any(
-                    place == pointer
-                    or place.startswith(pointer + "/")
-                    or pointer.startswith(place + "/")
-                    for place in location["pointers"]
-                    for pointer in pointers
-                ):
-                    found.setdefault(operation["finding_id"], edit["text"])
-    # An edit saved where no unit placed it is where its assistant's
-    # injection wrote it, on a line QA read that holds it (`_covers`).
-    unlocated = [edit for edit in edits.values() if not edit.get("location")]
-    read: dict[str, Any] = {}
-    records = [
-        (operation, _record(root, f"{prefix}/{operation['file']}", operation, read))
-        for operation in (operations if unlocated else ())
-        if operation.get("kind") != "show-text"
-    ]
-    for edit in unlocated:
-        for operation, line in records:
-            if _covers(line, operation["expected"], edit):
                 found.setdefault(operation["finding_id"], edit["text"])
     return found
 
 
-def _record(root, relative, operation, read):
-    """The source of the Text QA record a correction *operation* writes
-    over in the game's file *relative* (util/rpgmaker_qa_manifest), the text
-    its identity points at as QA reads the file (util/qa/schema
-    `read_texts`) while it has the identity's hash, with how the game reads
-    the record's text (util/code_text `kind`); None otherwise. *read* keeps
-    each file read, by its path."""
-    from util.qa.schema import read_texts
+def _flat(text):
+    """Text as Text QA's leave-out compares an edit with the game's: blind
+    to whitespace, underscores, `\\n` escapes and a backslash before a quote
+    or a backslash, which a value the game reads as code may add to the
+    words an edit gave it, as an injector or a fitter writes them."""
+    text = str(text or "").replace("\\n", "")
+    text = re.sub(r"\\([\\'\"`])", r"\1", text)
+    return "".join(text.split()).replace("_", "")
 
-    if relative not in read:
+
+def _edit_places(plan, root, edits, prefix, inventory):
+    """Each hand edit on the plan's game with where the game holds it:
+    pairs of a game-relative file and JSON pointers. That is its location,
+    where the assistant's units place its unit now or its save wrote it,
+    while the values there hold its text any number of times; otherwise
+    each line of the QA *inventory* whose source and text hold the edit's,
+    or that the edit's hold, such as a name row of one unit over a name
+    and its speech, and only lines whose source is the edit's own when any
+    is (`_search`). Whether the units still give the edit's source is no
+    test here: an extractor reading a game the edit is in may take its
+    words for the source, and a line whose source changed no longer holds
+    the edit's."""
+    from .jobs import RunStore
+
+    linked = plan.get("translation")
+    found = (
+        _assistant_units(
+            RunStore(Path(linked["workspace"])), linked["project_id"], root
+        )
+        if linked
+        else None
+    )
+    places = found[1] if found is not None else {}
+    documents: dict[str, Any] = {}
+    lines = None
+    for identity, edit in edits.items():
+        location = (places.get(identity) or {}).get("location") or edit.get("location")
+        if location and _held_at(root, location, edit, documents):
+            yield edit, [(location["file"], location["pointers"])]
+            continue
+        if lines is None:
+            lines = _lines(inventory, prefix)
+        yield edit, _search(lines, edit)
+
+
+def _held_at(root, location, edit, documents):
+    """Whether the values at an edit's *location* in the game hold its
+    text; *documents* keeps each file read, by its game-relative path."""
+    relative = location["file"]
+    if relative not in documents:
         try:
-            read[relative] = read_texts(
-                decode_json(system.read_bytes(project_path(root, relative)))
+            documents[relative] = decode_json(
+                system.read_bytes(project_path(root, relative))
             )
         except OSError, ValueError:
-            read[relative] = None
-    document = read[relative]
-    pointer, _, digest = operation["identity"].partition("#")[2].rpartition("@")
-    source = record.value_at(document, pointer)
-    if (
-        not isinstance(source, str)
-        or hashlib.sha256(source.encode("utf-8")).hexdigest() != digest
-    ):
-        return None
-    pointers = operation["live_pointers"]
-    how = code_text.kind(document, pointers[0]) if pointers else code_text.PLAIN
-    return source, how
-
-
-def _covers(line, live, edit):
-    """Whether a Text QA record, its source and how the game reads its text
-    (*line*, `_record`) and its text *live*, holds a hand *edit* saved where
-    no unit placed it: the edit's source is a piece its assistant's
-    extractor cuts from the record's source, and its text is there in the
-    same place. A piece of text the game shows as it is is a run of its
-    rows, such as a whole message or one of its rows; one of text it reads
-    as code is the words inside it (util/code_text `span`), such as a
-    plugin command's or a script's, anywhere it is, since a record of
-    several rows, such as a script's, may hold them more than once."""
-    if line is None:
+            documents[relative] = None
+    document = documents[relative]
+    if document is None:
         return False
-    source, how = line
-    if how == code_text.PLAIN:
-        rows = f"\n{edit['source']}\n" in f"\n{source}\n"
-        return rows and _words(edit["text"]) in _words(live)
-    return code_text.holds(source, edit["source"], how) and code_text.holds(
-        live, edit["text"], how
+    values = [record.value_at(document, pointer) for pointer in location["pointers"]]
+    text = _flat(edit["text"])
+    return (
+        bool(text)
+        and all(isinstance(value, str) for value in values)
+        and text in _flat("".join(values))
     )
+
+
+def _lines(inventory, prefix):
+    """The lines of the QA *inventory* (util/rpgmaker_qa_manifest), each its
+    game-relative file, its live pointers and its source and text as
+    `_flat` reads them; none when it can't be read."""
+    try:
+        lines = read_json(Path(inventory)).get("records") or []
+    except OSError, ValueError, AttributeError:
+        return []
+    return [
+        (
+            f"{prefix}/{line['file']}",
+            line["live_pointers"],
+            _flat(line.get("source")),
+            _flat(line.get("live")),
+        )
+        for line in lines
+        if isinstance(line, dict) and line.get("live_pointers")
+    ]
+
+
+def _search(lines, edit):
+    """Where the QA *lines* (`_lines`) hold an edit no location places, which
+    its assistant's injection wrote in: the lines whose source is the
+    edit's and whose text holds its text, when any is; otherwise those
+    whose source and text hold the edit's, such as a message of which the
+    edit is a row, or that the edit's hold, such as one unit's name row
+    and speech, which QA reads as two lines."""
+    source, text = _flat(edit["source"]), _flat(edit["text"])
+    if not source or not text:
+        return []
+    own = [(file, at) for file, at, was, now in lines if was == source and text in now]
+    return own or [
+        (file, at)
+        for file, at, was, now in lines
+        if (source in was and text in now)
+        or (was and now and was in source and now in text)
+    ]
 
 
 def replaced(root, method, translations):

@@ -535,28 +535,41 @@ def kept_reason(text):
     )
 
 
-def kept_from(plan, operations):
+def writes_over(operation, places):
+    """Whether a Text QA correction *operation* (util/qa/apply
+    `correction_map`) writes over a line at the JSON pointers *places* of
+    its file: the same value, or one inside the other, as a correction of a
+    Show Text header names its command's parameters."""
+    pointers = (
+        [operation["pointer"]]
+        if operation.get("kind") == "show-text"
+        else operation["live_pointers"]
+    )
+    return any(
+        place == pointer
+        or place.startswith(pointer + "/")
+        or pointer.startswith(place + "/")
+        for place in places
+        for pointer in pointers
+    )
+
+
+def kept_from(plan, operations, inventory):
     """The findings of Text QA whose correction *operations* (util/qa/apply
     `correction_map`) would write over a line edited by hand, each by its
     ID with that edit's text: the line keeps the user's text, so an apply
     leaves those corrections out. An Assistant-led game's edits count where
-    the game holds them (unit_edits `kept_findings`)."""
+    the game holds them, which *inventory*, the QA task's inventory.json,
+    helps find (unit_edits `kept_findings`)."""
     from .unit_edits import kept_findings
 
     project = plan["project"]
     edits = _record().read(project["source"])
     if not edits:
-        return kept_findings(plan, operations)
+        return kept_findings(plan, operations, inventory)
     by_file: dict[str, list] = {}
     for operation in operations:
-        by_file.setdefault(operation["file"], []).append(
-            (
-                operation["finding_id"],
-                [operation["pointer"]]
-                if operation.get("kind") == "show-text"
-                else operation["live_pointers"],
-            )
-        )
+        by_file.setdefault(operation["file"], []).append(operation)
     found: dict[str, str] = {}
     reader = None
     for name, corrections in by_file.items():
@@ -573,17 +586,10 @@ def kept_from(plan, operations):
             if unit["id"] not in held:
                 continue
             places = [_pointer(path) for path in unit["paths"]]
-            for finding, pointers in corrections:
-                # A correction of a header names its command's parameters.
-                if any(
-                    place == pointer
-                    or place.startswith(pointer + "/")
-                    or pointer.startswith(place + "/")
-                    for place in places
-                    for pointer in pointers
-                ):
-                    found.setdefault(finding, held[unit["id"]]["text"])
-    return {**kept_findings(plan, operations), **found}
+            for operation in corrections:
+                if writes_over(operation, places):
+                    found.setdefault(operation["finding_id"], held[unit["id"]]["text"])
+    return {**kept_findings(plan, operations, inventory), **found}
 
 
 def _write(reader, root, folder, name, changes, entries, target):
