@@ -775,6 +775,13 @@ class UnlocatedEditTests(unittest.TestCase):
             # I: a line whose source changed since it was edited, as a game
             # update changes it.
             command(401, ["Farewell."], "さよなら。"),
+            # An item's name in a script, which other maps' rows mention.
+            command(355, ["Notice.show('Herb');"], "Notice.show('薬草');"),
+            command(0, []),
+        ]
+        mentions = [
+            command(401, ["Got a Herb!"], "薬草を手に入れた！"),
+            command(401, ["A Herb heals you."], "薬草で回復する。"),
             command(0, []),
         ]
         located = f"data/{NAME}"
@@ -795,14 +802,19 @@ class UnlocatedEditTests(unittest.TestCase):
                 "text": "The old shrine",
                 "location": {"file": located, "pointers": [f"{head}/8/parameters/4"]},
             },
-            "F": {"source": "ファイア", "text": "Fire"},
+            "F": {"file": "Skills", "source": "ファイア", "text": "Fire"},
             "I": {"source": "またね。", "text": "Farewell."},
+            "herb": {"source": "薬草", "text": "Herb"},
         }
         with TemporaryDirectory() as folder:
             game = Path(folder)
             write_json(
                 game / "data" / NAME,
                 {"events": [None, {"id": 1, "pages": [{"list": commands}]}]},
+            )
+            write_json(
+                game / "data" / "Map002.json",
+                {"events": [None, {"id": 1, "pages": [{"list": mentions}]}]},
             )
             records = build_manifest(game / "data", "release")["records"]
             skill = {
@@ -850,6 +862,7 @@ class UnlocatedEditTests(unittest.TestCase):
                 "Notice.show('Jewel'); Notice.log('Jewel');": "Jewel",
                 "The old\\nshrine": "The old shrine",
                 "Fire": "Fire",
+                "Notice.show('Herb');": "Herb",
             }
             linked = {**plan, "translation": {"workspace": folder, "project_id": "p"}}
             for found in [(units, {}), None]:
