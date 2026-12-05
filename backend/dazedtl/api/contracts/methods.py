@@ -1216,6 +1216,7 @@ METHODS: dict[str, Method] = {
     # The Checkpoints tab: its timeline, one checkpoint's changes, and go
     # back, undo and save a copy, which only the user starts.
     "project_checkpoints": Method(ProjectRequest, CheckpointTimeline, refresh=False),
+    "project_runs": Method(ProjectRequest, list[TranslationJob], refresh=False),
     "project_checkpoint_changes": Method(
         CheckpointChangesRequest, CheckpointChanges, refresh=False
     ),

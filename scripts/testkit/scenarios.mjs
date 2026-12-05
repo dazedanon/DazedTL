@@ -7164,6 +7164,44 @@ const linesEditedAssistant = [
         );
     },
   ],
+  [
+    "Checkpoints' Runs list holds every approved run of the project, though more than 30 of the assistant's later tasks and estimates are newer",
+    async ({ page, state }) => {
+      const runs = path.join(state.profile, "workspace/translation/runs");
+      const jobs = fs
+        .readdirSync(runs)
+        .filter((name) => fs.existsSync(path.join(runs, name, "job.json")));
+      const approved = jobs.filter((name) =>
+        fs.existsSync(path.join(runs, name, "authorization.json")),
+      ).length;
+      if (jobs.length <= 30 || !approved)
+        throw new Error(
+          `The project holds ${jobs.length} saved jobs, ${approved} approved; the check needs more than 30 and one approved.`,
+        );
+      await page.click("Project");
+      await page.click("Checkpoints");
+      await page.click("Runs");
+      const rows = () =>
+        page.evaluate(
+          `[...document.querySelectorAll(".runs-list [role=row]")].slice(1).map((row) => row.textContent)`,
+        );
+      const paid = async () =>
+        (await rows()).filter((row) => !row.includes("Waiting for approval"));
+      await until("the Runs list", () =>
+        page.evaluate(`!!document.querySelector(".runs-foot")`),
+      );
+      // The list reads the runs past the poll's newest after it opens.
+      await until(
+        "every approved run in the Runs list",
+        async () => (await paid()).length === approved,
+        5_000,
+      ).catch(async () => {
+        throw new Error(
+          `The Runs list holds ${(await paid()).length} of the ${approved} approved runs: ${JSON.stringify(await rows())}.`,
+        );
+      });
+    },
+  ],
 ];
 
 // The Manual fixture's lines the Manual scenario edits, each [group, source]

@@ -126,6 +126,38 @@ from .window_title import WindowTitle
 DELIVERY_FIELDS = ("path", "commit", "game_version", "updater_stamp", "files")
 
 
+# The newest saved runs a poll carries whatever their state (`polled`).
+POLLED_RUNS = 30
+# A request an API run may still send or settle: not yet answered, or
+# answered with a failure Resume sends again.
+OPEN_REQUESTS = frozenset({"pending", "sending", "queued", "failed", "uncertain"})
+
+
+def polled(jobs, authorized):
+    """The saved runs a poll carries, of *jobs* newest first: the newest
+    `POLLED_RUNS`, which pages read, and every older API run that can still
+    change, one with requests left to send or settle that the Runs list can
+    resume or settle, or the estimate waiting for approval, so the list's
+    copy of it stays current; *authorized* says whether a run was approved
+    (JobStore `authorized`). The Runs list reads the rest when it opens
+    (TranslationService `runs`)."""
+    quotes = [
+        job for job in jobs if job["kind"] == "translation" and job["quote"] is not None
+    ]
+    waiting = quotes[0]["id"] if quotes else None
+    return jobs[:POLLED_RUNS] + [
+        job
+        for job in jobs[POLLED_RUNS:]
+        if job["kind"] == "translation"
+        and job["status"] not in ("complete", "canceled")
+        and (
+            job["id"] == waiting
+            if job["quote"] is not None and not authorized(job)
+            else any(row["state"] in OPEN_REQUESTS for row in job["states"].values())
+        )
+    ]
+
+
 def lifecycle_view(state):
     value = {key: item for key, item in state.items() if key != "release"}
     if isinstance(state.get("delivery"), dict):
@@ -639,7 +671,7 @@ class Translation:
             warnings.append(refused)
         self.jobs.reconcile()
         listed = self.jobs.store.list(project_id)
-        saved_jobs = listed[:30]
+        saved_jobs = polled(listed, self.jobs.store.authorized)
         warnings.extend(self.jobs.store.warnings)
         status = project_path(project.root, WORK + "/status.md", exists=False)
         identification = (
@@ -835,6 +867,18 @@ class Translation:
             source=languages["source"],
             target=languages["target"],
             update=update,
+        )
+
+    def runs(self, project_id):
+        """Every saved run of the project as pages show them, newest first,
+        for Checkpoints' Runs list, read when it opens and when a run the
+        poll carries changes its status; a poll carries only those `polled` keeps."""
+        record, project = self.project(project_id)
+        return self.job_views(
+            self.jobs.store.list(project_id),
+            self.run_mode(project, record.get("method")),
+            project.root,
+            record.get("method"),
         )
 
     def job_views(self, jobs, mode, root, method=None):

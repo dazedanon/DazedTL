@@ -1,5 +1,5 @@
 {
-  "version": "7ee9fb81dd049e45",
+  "version": "307fa74296de2fd6",
   "methods": {
     "workspace_snapshot": {
       "refresh": false,
@@ -482,6 +482,10 @@
       "duringClose": false
     },
     "project_checkpoints": {
+      "refresh": false,
+      "duringClose": false
+    },
+    "project_runs": {
       "refresh": false,
       "duringClose": false
     },
