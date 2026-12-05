@@ -1203,6 +1203,35 @@ class GuidedLineTests(unittest.TestCase):
             [(line.label, line.source) for line in found], [("MobNameSet", "村長")]
         )
 
+    def test_a_plugin_commands_reply_reads_as_its_source_was_sent(self):
+        from dazedtl.translation import file_lines
+        from util.engine_options import engine_options
+
+        settings = {
+            field["key"]: field["default"]
+            for field in engine_options()["rpgmakermvmz"]["fields"]
+        }
+        settings.update(CODE356=True)
+        # The engine writes a built-in handler's reply with its spaces as
+        # underscores, and sends its source with a line break and its
+        # underscores as spaces: Lines reads the reply so too.
+        popup = "LL_InfoPopupWIndowMV showWindow"
+        document = _map(
+            [
+                _command(356, "D_TEXT See_you 24", _original="D_TEXT またね 24"),
+                _command(356, f"{popup} Old_map 3", _original=f"{popup} 古い\n地図 3"),
+                _command(0),
+            ]
+        )
+        found = file_lines.code("Map001.json", file_lines.Copy(document), settings)
+        self.assertEqual(
+            [(line.source, line.text, line.state) for line in found],
+            [
+                ("またね", "See you", "translated"),
+                ("古い 地図", "Old map", "translated"),
+            ],
+        )
+
     def test_lines_keeps_text_qas_corrections_and_a_translation_file_none(self):
         from dazedtl.translation import guided_lines
 

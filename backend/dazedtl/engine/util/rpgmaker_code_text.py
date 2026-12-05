@@ -851,10 +851,15 @@ def _command(commands, index, options) -> Iterator[Part]:
 
 
 def _handled(key, text, found) -> Part:
-    # A built-in handler's text, its underscores sent as spaces.
-    return Part(
-        "CODE356", key, ("parameters", 0), text, found.group(1).replace("_", " "), found.span(1)
-    )
+    # A built-in handler's text, read and sent as _spaced says.
+    return Part("CODE356", key, ("parameters", 0), text, _spaced(found.group(1)), found.span(1))
+
+
+def _spaced(text):
+    """A built-in 356 handler's text as it is sent and read: its
+    underscores, which stand for spaces in a plugin command's text, as
+    spaces."""
+    return text.replace("_", " ")
 
 
 _READERS = {
@@ -880,7 +885,8 @@ _FAMILY = {
 def held(command, part: Part) -> str:
     """The text at *part*'s place in *command* as the command holds it now,
     where *part* was read from the command's source and a translation may
-    have replaced it: the same piece of the value, else the whole value."""
+    have replaced it: the same piece of the value, else the whole value,
+    a built-in 356 handler's read as it is sent (_spaced)."""
     value = at(command, part.path)
     if part.family == "CODE122":
         return quoted(command) or (value if isinstance(value, str) else "")
@@ -901,8 +907,8 @@ def held(command, part: Part) -> str:
             and value.endswith(after)
             and len(value) >= len(before) + len(after)
         ):
-            return value[len(before) : len(value) - len(after)]
-        return value
+            value = value[len(before) : len(value) - len(after)]
+        return _spaced(value) if part.family == "CODE356" and not part.own else value
     if part.family == "CODE108":
         pattern = dict(PATTERNS_108).get(part.label)
         found = re.search(pattern, value) if pattern else None
