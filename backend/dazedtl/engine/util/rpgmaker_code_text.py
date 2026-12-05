@@ -276,6 +276,17 @@ class Sources:
             return None
         return self.recorded(command, "parameters", index)
 
+    def comment(self, command) -> str | None:
+        """The source of a comment's first row as the code-read handlers
+        read it: `param`'s, else from level 4 the original file's 108. Its
+        rows take none from the original file, but these handlers write a
+        comment's 108 in place, one for one, and the original file pairs a
+        comment's 108 even where its rows changed."""
+        source = self.param(command, 0)
+        if source is None and self.original_of is not None:
+            source = self.recorded(command, "parameters", 0)
+        return source
+
     def command(self, command, index: int, *path) -> str | None:
         """The source of the value at *path* in parameters[index], by path
         in the tree, else the original file's. A string a reader finds
@@ -769,13 +780,12 @@ def _comment(commands, index, options) -> Iterator[Part]:
     marked = next((each for each in PATTERNS_108 if each[0] in text), None)
     if marked is None and not options.values["CUSTOM_108"]:
         return
-    if options._skips(text, options.sources.param(command, 0)):
+    source = options.sources.comment(command)
+    if options._skips(text, source):
         return
     if text in options.values["KEEP_108"]:
         return
-    part = _captured(
-        "CODE108", options.values["CUSTOM_108"], text, "", options, options.sources.param(command, 0)
-    )
+    part = _captured("CODE108", options.values["CUSTOM_108"], text, "", options, source)
     if part is not None:
         yield part
         return

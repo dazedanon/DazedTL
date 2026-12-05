@@ -3763,11 +3763,6 @@ const codeLabels = [
   ["var text", "AddAddress", "$gameMessage.add"],
   ["MobNameSet", "Notice", "$gameMessage.add"],
 ].flat();
-// Why a line the engine sends again on every run is not translated
-// (left_reason RESENT): its code keeps Japanese around the reply.
-const resentReason =
-  "Translate sends this line again on every run: its game code still holds Japanese with the reply written in.";
-
 /** Game text as Translate sends it, each control code a placeholder. */
 const asSent = (text) => {
   let at = 0;
@@ -3852,11 +3847,10 @@ const commandOrder = (rows) =>
 /**
  * Checks Lines of the code map lists every line of game code after the
  * command before it, in play order, each from its source (codeLabels),
- * marked as game code and read as translated, the `resent` sources' with
- * the reason the engine resends them and every other line left with
- * `left`, and returns its rows of game code, with what Lines read.
+ * marked as game code and read as translated or left with `left`, and
+ * returns its rows of game code, with what Lines read.
  */
-async function codeLines(page, left, resent = []) {
+async function codeLines(page, left) {
   const read = await linesOf(page, codeMap);
   const code = read.rows.filter((row) => row.family);
   const wrong = [];
@@ -3873,11 +3867,8 @@ async function codeLines(page, left, resent = []) {
     if ((row.note === "Game code") !== !!row.family)
       wrong.push(`${row.source} is noted ${row.note}`);
     if (!row.family) continue;
-    const again = resent.some(
-      ([label, source]) => row.label === label && row.source === source,
-    );
-    const want = row.translated ? null : again ? resentReason : left;
-    if (row.reason !== want || (again && row.translation === null))
+    const want = row.translated ? null : left;
+    if (row.reason !== want)
       wrong.push(`${row.label} ${row.source} reads "${row.reason}"`);
   }
   const translated = code.filter((row) => row.translated).length;
@@ -3890,14 +3881,6 @@ async function codeLines(page, left, resent = []) {
     throw new Error(`Lines of ${codeMap}: ${wrong.join("; ")}.`);
   return { read, code };
 }
-
-/** The lines of the code map the engine resends on every run once
- * translated: source records off, the info: kaomoji, whose reply holds
- * kana. The Notice kaomoji reads against its source, whose kana it keeps.
- * The comment whose marker is Japanese the engine reads again too, but its
- * reply holds none, so it sends none. */
-const resentCode = (state) =>
-  state.variants.includes("records-off") ? [["info:", "またね(・ω・)ﾉ"]] : [];
 
 /** Translates Other event text live, then applies it unless the run saved
  * nothing new, and returns the game text it sent. A run that sends a
@@ -3980,10 +3963,12 @@ const linesCode = [
         left.map((row) => row.source),
         (row) => row.translation,
       );
-      const resent = resentCode(state);
-      const { code } = await codeLines(page, null, resent);
+      // A kaomoji a reply kept reads against its source, so no line of the
+      // map is sent again. The comment whose marker is Japanese the engine
+      // reads again, but its reply holds none, so it sends none.
+      const { code } = await codeLines(page, null);
       const still = code.filter((row) => !row.translated);
-      if (still.length !== resent.length)
+      if (still.length)
         throw new Error(
           `Lines leaves ${still.map((row) => `${row.label} ${row.source}`).join(", ")}.`,
         );
@@ -3996,7 +3981,7 @@ const linesCode = [
   [
     "Translate Other event text again: it sends only the lines Lines says it sends again",
     async ({ page, state }) => {
-      const { code } = await codeLines(page, null, resentCode(state));
+      const { code } = await codeLines(page, null);
       const left = code.filter((row) => !row.translated);
       const sent = await translateCode(page, state);
       sentLeft(
@@ -4005,14 +3990,14 @@ const linesCode = [
         left.map((row) => row.translation),
         (row) => row.translation,
       );
-      await codeLines(page, null, resentCode(state));
+      await codeLines(page, null);
     },
   ],
   [
     "Take the game's Notice pattern out and put it back: its lines go from Lines and come back as they were, and Maps & events reads the map the same throughout",
     async ({ page, state }) => {
       const counts = await mapCounts(page, state);
-      const { code } = await codeLines(page, null, resentCode(state));
+      const { code } = await codeLines(page, null);
       await saveEngineOptions(page, { CUSTOM_355655: [] });
       const read = await linesOf(page, codeMap);
       const listed = read.rows.filter((row) => row.family);
@@ -4032,7 +4017,7 @@ const linesCode = [
       await sameCounts(page, state, counts, "without the pattern");
       const { CUSTOM_355655 } = gameOptions(state.variants);
       await saveEngineOptions(page, { CUSTOM_355655 });
-      const back = await codeLines(page, null, resentCode(state));
+      const back = await codeLines(page, null);
       if (JSON.stringify(back.code) !== JSON.stringify(code))
         throw new Error("The Notice lines came back otherwise.");
       await sameCounts(page, state, counts, "with the pattern back");
@@ -4044,14 +4029,14 @@ const linesCode = [
       // Source records off, Maps & events counts no line of a translated
       // map, so Lines lists no message to edit (bug list).
       if (state.variants.includes("records-off")) return;
-      const { code } = await codeLines(page, null, resentCode(state));
+      const { code } = await codeLines(page, null);
       await editLine(page, codeMap, "コメントを読む。", {
         text: "I read the comments.",
       });
       const edited = await lineRow(page, codeMap, "コメントを読む。");
       if (!edited.edited || edited.translation !== "I read the comments.")
         throw new Error(`The edit reads ${JSON.stringify(edited)}.`);
-      const after = await codeLines(page, null, resentCode(state));
+      const after = await codeLines(page, null);
       if (JSON.stringify(after.code) !== JSON.stringify(code))
         throw new Error("The edit changed the map's game code on Lines.");
       const status = (await page.call("workspace_snapshot")).guided.sourceStatus
@@ -4105,7 +4090,7 @@ const linesCodeUpgraded = [
         throw new Error(
           `The earlier version read ${state.counts}, and this one ${now}.`,
         );
-      await codeLines(page, null, resentCode(state));
+      await codeLines(page, null);
     },
   ],
   [
@@ -4158,7 +4143,7 @@ const linesCodeBatch = [
         5 * 60_000,
       );
       await page.idle();
-      const { code } = await codeLines(page, null, resentCode(state));
+      const { code } = await codeLines(page, null);
       // A command two built-in handlers read holds the last one's reply,
       // which the engine writes over the first's.
       const command = (row) => /#.*\/list\/\d+\//.exec(row.id)[0];
@@ -4180,7 +4165,7 @@ const linesCodeBatch = [
       await page.click(/^3Translate/);
       await page.click("Other event text");
       await applyTask(page, "Other event text");
-      await codeLines(page, null, resentCode(state));
+      await codeLines(page, null);
     },
   ],
 ];
