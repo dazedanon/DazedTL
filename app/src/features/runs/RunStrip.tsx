@@ -425,7 +425,7 @@ export function useRunControls({
     setDialog(null);
   });
   const job = snapshot?.translation?.jobs.find((item) => item.id === run);
-  const act =(item: (typeof actions)[number]) => {
+  const act = (item: (typeof actions)[number]) => {
     const go = (task: () => Promise<unknown>, message = "") =>
       void action.run(task, message, item.kind);
     switch (item.kind) {
