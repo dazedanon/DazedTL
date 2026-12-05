@@ -810,12 +810,34 @@ class UnlocatedEditTests(unittest.TestCase):
             "F": {"file": "Skills", "source": "ファイア", "text": "Fire"},
             "I": {"source": "またね。", "text": "Farewell."},
             "herb": {"source": "薬草", "text": "Herb"},
+            "closed": {
+                "source": "店は閉まっています。",
+                "text": "The shop is closed, sorry!",
+            },
         }
         with TemporaryDirectory() as folder:
             game = Path(folder)
             write_json(
                 game / "data" / NAME,
                 {"events": [None, {"id": 1, "pages": [{"list": commands}]}]},
+            )
+            # A common event its unit's group names by the map it plays in.
+            write_json(
+                game / "data" / "CommonEvents.json",
+                [
+                    None,
+                    {
+                        "id": 1,
+                        "list": [
+                            command(
+                                401,
+                                ["The shop is closed, sorry!"],
+                                "店は閉まっています。",
+                            ),
+                            command(0, []),
+                        ],
+                    },
+                ],
             )
             write_json(
                 game / "data" / "Map002.json",
@@ -877,6 +899,7 @@ class UnlocatedEditTests(unittest.TestCase):
                 "The old\\nshrine": "The old shrine",
                 "Fire": "Fire",
                 "Notice.show('Herb');": "Herb",
+                "The shop is closed, sorry!": "The shop is closed, sorry!",
             }
             linked = {**plan, "translation": {"workspace": folder, "project_id": "p"}}
             for found in [(units, {}), None]:

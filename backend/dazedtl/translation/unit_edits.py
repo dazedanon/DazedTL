@@ -973,24 +973,31 @@ def _lines(inventory, prefix):
 def _search(lines, edit):
     """Where the QA *lines* (`_lines`) hold an edit no location places, which
     its assistant's injection wrote in, among the lines of the file its
-    unit's group names, or every line when it names none of theirs: the
-    lines whose source is the edit's and whose text holds its text, when
-    any is; otherwise those whose source and text hold the edit's, such as
-    a message of which the edit is a row, or that the edit's hold, such as
+    unit's group names, or every line when none of that file's holds it (a
+    group may name the map a common event plays in): the lines whose
+    source is the edit's and whose text holds its text, when any is;
+    otherwise those whose source and text hold the edit's, such as a
+    message of which the edit is a row, or that the edit's hold, such as
     one unit's name row and speech, which QA reads as two lines."""
     source, text = _flat(edit["source"]), _flat(edit["text"])
     if not source or not text:
         return []
+
+    def holding(lines):
+        own = [
+            (file, at) for file, at, was, now in lines if was == source and text in now
+        ]
+        return own or [
+            (file, at)
+            for file, at, was, now in lines
+            if (source in was and text in now)
+            or (was and now and was in source and now in text)
+        ]
+
     name = Path(edit["file"]).stem.casefold()
-    mine = [line for line in lines if Path(line[0]).stem.casefold() == name]
-    lines = mine or lines
-    own = [(file, at) for file, at, was, now in lines if was == source and text in now]
-    return own or [
-        (file, at)
-        for file, at, was, now in lines
-        if (source in was and text in now)
-        or (was and now and was in source and now in text)
-    ]
+    return holding(
+        [line for line in lines if Path(line[0]).stem.casefold() == name]
+    ) or holding(lines)
 
 
 def replaced(root, method, translations):
