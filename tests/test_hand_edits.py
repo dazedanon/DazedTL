@@ -772,6 +772,11 @@ class UnlocatedEditTests(unittest.TestCase):
             command(122, [4, 4, 0, 4, '"The old\\nshrine"'], "森の奥の祠"),
             # F: a row holding a skill's name, not the skill's own line.
             command(401, ["Cast Fire!"], "ファイアを唱えた！"),
+            command(
+                355,
+                ["Notice.show('Cast Fire!');"],
+                "Notice.show('ファイアを唱えた！');",
+            ),
             # I: a line whose source changed since it was edited, as a game
             # update changes it.
             command(401, ["Farewell."], "さよなら。"),
