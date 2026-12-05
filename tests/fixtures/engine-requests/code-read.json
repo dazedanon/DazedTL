@@ -427,6 +427,132 @@
       "/events/9/pages/0/list/13",
       "/events/9/pages/0/list/28"
      ]
+    },
+    {
+     "text": "PushGab 店主",
+     "args": [
+      {
+       "ctx": "names.npc"
+      }
+     ],
+     "places": [
+      "/events/10/pages/0/list/7"
+     ]
+    },
+    {
+     "text": [
+      "何か 聞こえる",
+      "手紙を書いた",
+      "手紙を書いた",
+      "二つの空白",
+      "二つの空白",
+      "雨の音",
+      "LL InfoPopupWIndowMV showWindow 金貨 3",
+      "金貨",
+      "古い 地図",
+      "洞窟"
+     ],
+     "args": [
+      []
+     ],
+     "places": [
+      "/events/10/pages/0/list/0",
+      "/events/10/pages/0/list/1",
+      "/events/10/pages/0/list/2",
+      "/events/10/pages/0/list/3",
+      "/events/10/pages/0/list/4",
+      "/events/10/pages/0/list/5",
+      "/events/10/pages/0/list/8",
+      "/events/10/pages/0/list/8",
+      "/events/10/pages/0/list/9",
+      "/events/10/pages/0/list/10"
+     ]
+    },
+    {
+     "text": [
+      "森の地図を手に入れた",
+      "\"冒険の始まり",
+      "宿屋へようこそ",
+      "戦闘に勝った",
+      "森の守り手",
+      "感度=高い",
+      "お店は閉まっている",
+      "const text=\"旅に出よう\";",
+      "見習い騎士",
+      "伝説の盾",
+      "秘密の合言葉",
+      "敵の反撃！",
+      "森で会いましょう",
+      "やあ、元気？",
+      "宝の地図",
+      "旅立ち",
+      "炎の剣",
+      "盗賊団の頭",
+      "王都の北門",
+      "裏口",
+      "港",
+      "星"
+     ],
+     "args": [
+      []
+     ],
+     "places": [
+      "/events/11/pages/0/list/0",
+      "/events/11/pages/0/list/1",
+      "/events/11/pages/0/list/2",
+      "/events/11/pages/0/list/3",
+      "/events/11/pages/0/list/4",
+      "/events/11/pages/0/list/5",
+      "/events/11/pages/0/list/6",
+      "/events/11/pages/0/list/7",
+      "/events/11/pages/0/list/8",
+      "/events/11/pages/0/list/9",
+      "/events/11/pages/0/list/10",
+      "/events/11/pages/0/list/11",
+      "/events/11/pages/0/list/12",
+      "/events/11/pages/0/list/13",
+      "/events/11/pages/0/list/14",
+      "/events/11/pages/0/list/15",
+      "/events/11/pages/0/list/16",
+      "/events/11/pages/0/list/17",
+      "/events/11/pages/0/list/18",
+      "/events/11/pages/0/list/19",
+      "/events/11/pages/0/list/20",
+      "/events/11/pages/0/list/23"
+     ]
+    },
+    {
+     "text": [
+      "胸の感度が上がった",
+      "声が漏れる",
+      "森の奥へ進む\n準備はいい？",
+      "森",
+      "は身構えた",
+      "夜",
+      "\"月が綺麗だ\";",
+      "胸がドキドキする",
+      "大成功！",
+      "門番",
+      "朝が来た",
+      "昼"
+     ],
+     "args": [
+      []
+     ],
+     "places": [
+      "/events/12/pages/0/list/0",
+      "/events/12/pages/0/list/0",
+      "/events/12/pages/0/list/4",
+      "/events/12/pages/0/list/6",
+      "/events/12/pages/0/list/8",
+      "/events/12/pages/0/list/11",
+      "/events/12/pages/0/list/13",
+      "/events/12/pages/0/list/15",
+      "/events/12/pages/0/list/17",
+      "/events/12/pages/0/list/21",
+      "/events/12/pages/0/list/22",
+      "/events/12/pages/0/list/23"
+     ]
     }
    ],
    "written": [
@@ -1117,6 +1243,358 @@
     [
      "/events/9/pages/0/list/28/_original",
      "info:宝箱の鍵,2"
+    ],
+    [
+     "/events/10/pages/0/list/0/parameters/0",
+     "PushGab Tested_7"
+    ],
+    [
+     "/events/10/pages/0/list/0/_original",
+     "PushGab 何か\n聞こえる"
+    ],
+    [
+     "/events/10/pages/0/list/1/parameters/0",
+     "addLog I_wrote_\"a_letter\"."
+    ],
+    [
+     "/events/10/pages/0/list/1/_original",
+     "addLog 手紙を書いた"
+    ],
+    [
+     "/events/10/pages/0/list/2/parameters/0",
+     "PushGab I_wrote_a_letter"
+    ],
+    [
+     "/events/10/pages/0/list/2/_original",
+     "PushGab 手紙を書いた"
+    ],
+    [
+     "/events/10/pages/0/list/3/parameters/0",
+     "D_TEXT Two__spaces 24"
+    ],
+    [
+     "/events/10/pages/0/list/3/_original",
+     "D_TEXT 二つの空白 24"
+    ],
+    [
+     "/events/10/pages/0/list/4/parameters/0",
+     "DW_SET 2 Two_spaces"
+    ],
+    [
+     "/events/10/pages/0/list/4/_original",
+     "DW_SET 2 二つの空白"
+    ],
+    [
+     "/events/10/pages/0/list/5/parameters/0",
+     "PushGab ShowInfo Tested 3"
+    ],
+    [
+     "/events/10/pages/0/list/5/_original",
+     "PushGab ShowInfo 雨の音"
+    ],
+    [
+     "/events/10/pages/0/list/7/parameters/0",
+     "Tachie showName Tested 10 PushGab"
+    ],
+    [
+     "/events/10/pages/0/list/7/_original",
+     "Tachie showName PushGab 店主"
+    ],
+    [
+     "/events/10/pages/0/list/8/parameters/0",
+     "PushGab LL_InfoPopupWIndowMV showWindow Tested_2 3"
+    ],
+    [
+     "/events/10/pages/0/list/8/_original",
+     "PushGab LL_InfoPopupWIndowMV showWindow 金貨 3"
+    ],
+    [
+     "/events/10/pages/0/list/9/parameters/0",
+     "LL_InfoPopupWIndowMV showWindow Tested_5 3"
+    ],
+    [
+     "/events/10/pages/0/list/9/_original",
+     "LL_InfoPopupWIndowMV showWindow 古い_地図 3"
+    ],
+    [
+     "/events/10/pages/0/list/10/parameters/0",
+     "MapCaption show Tested_2 ShowInfo Gate"
+    ],
+    [
+     "/events/10/pages/0/list/10/_original",
+     "MapCaption show 洞窟 ShowInfo Gate"
+    ],
+    [
+     "/events/11/pages/0/list/0/parameters/0",
+     "テキスト-Tested 10"
+    ],
+    [
+     "/events/11/pages/0/list/0/_original",
+     "テキスト-森の地図を手に入れた"
+    ],
+    [
+     "/events/11/pages/0/list/1/parameters/0",
+     "const label = Tested 7 \"\", size = 1;"
+    ],
+    [
+     "/events/11/pages/0/list/1/_original",
+     "const label = \"冒険の始まり\", size = 1;"
+    ],
+    [
+     "/events/11/pages/0/list/2/parameters/0",
+     "f(\"=\",); var text1 = \"Tested 7\""
+    ],
+    [
+     "/events/11/pages/0/list/2/_original",
+     "f(\"=\",); var text1 = \"宿屋へようこそ\""
+    ],
+    [
+     "/events/11/pages/0/list/3/parameters/0",
+     "f(\"=\",); logtxt = 'Tested 6'"
+    ],
+    [
+     "/events/11/pages/0/list/3/_original",
+     "f(\"=\",); logtxt = '戦闘に勝った'"
+    ],
+    [
+     "/events/11/pages/0/list/4/parameters/0",
+     "$gameActors.actor(1).setNickname(\"Tested 5\")"
+    ],
+    [
+     "/events/11/pages/0/list/4/_original",
+     "$gameActors.actor(1).setNickname(\"森の守り手\")"
+    ],
+    [
+     "/events/11/pages/0/list/5/parameters/0",
+     "f(\"=\",); $gameSystem.CBR(\"_subject=Sensitivity @= high@_ish\");"
+    ],
+    [
+     "/events/11/pages/0/list/5/_original",
+     "f(\"=\",); $gameSystem.CBR(\"_subject=感度@=高い\");"
+    ],
+    [
+     "/events/11/pages/0/list/6/parameters/0",
+     "f(\"=\",); text = 'Tested 9'"
+    ],
+    [
+     "/events/11/pages/0/list/6/_original",
+     "f(\"=\",); text = 'お店は閉まっている'"
+    ],
+    [
+     "/events/11/pages/0/list/7/parameters/0",
+     "f(\"=\",); Tested 19 const text=\" \";"
+    ],
+    [
+     "/events/11/pages/0/list/7/_original",
+     "f(\"=\",); const text=\"旅に出よう\";"
+    ],
+    [
+     "/events/11/pages/0/list/8/parameters/0",
+     "ex_a_name(3,\"Tested 5\")"
+    ],
+    [
+     "/events/11/pages/0/list/8/_original",
+     "ex_a_name(3,\"見習い騎士\")"
+    ],
+    [
+     "/events/11/pages/0/list/9/parameters/0",
+     "$gameVariables.setValue(8, \"The 'legend' shield\");"
+    ],
+    [
+     "/events/11/pages/0/list/9/_original",
+     "$gameVariables.setValue(8, \"伝説の盾\");"
+    ],
+    [
+     "/events/11/pages/0/list/10/parameters/0",
+     "f(\"=\",); $gameVariables._data[7] = 'It\\'s the \"password\"';"
+    ],
+    [
+     "/events/11/pages/0/list/10/_original",
+     "f(\"=\",); $gameVariables._data[7] = '秘密の合言葉';"
+    ],
+    [
+     "/events/11/pages/0/list/11/parameters/0",
+     "BattleManager._logWindow.push('addText', 'The foe\\'s counter!');"
+    ],
+    [
+     "/events/11/pages/0/list/11/_original",
+     "BattleManager._logWindow.push('addText', '敵の反撃！');"
+    ],
+    [
+     "/events/11/pages/0/list/12/parameters/0",
+     "$gameScreen.OriginalMessage('mika', 'Let\\'s meet\\nin the forest', 2);"
+    ],
+    [
+     "/events/11/pages/0/list/12/_original",
+     "$gameScreen.OriginalMessage('mika', '森で会いましょう', 2);"
+    ],
+    [
+     "/events/11/pages/0/list/13/parameters/0",
+     "Fuki_Set(1, 2, \"Tested 6 、 ？\", 3);"
+    ],
+    [
+     "/events/11/pages/0/list/13/_original",
+     "Fuki_Set(1, 2, \"やあ、元気？\", 3);"
+    ],
+    [
+     "/events/11/pages/0/list/14/parameters/0",
+     "$gameTemp._EventSetting(2, \"Tested 4\";"
+    ],
+    [
+     "/events/11/pages/0/list/14/_original",
+     "$gameTemp._EventSetting(2, \"宝の地図\";"
+    ],
+    [
+     "/events/11/pages/0/list/15/parameters/0",
+     "this._章切り替えStart(\"第一章\", \"Tested 3\", \"朝の村\");"
+    ],
+    [
+     "/events/11/pages/0/list/15/_original",
+     "this._章切り替えStart(\"第一章\", \"旅立ち\", \"朝の村\");"
+    ],
+    [
+     "/events/11/pages/0/list/16/parameters/0",
+     "SkillLogAdd(\"\\\\C[2]Tested 3\");"
+    ],
+    [
+     "/events/11/pages/0/list/16/_original",
+     "SkillLogAdd(\"\\\\C[2]炎の剣\");"
+    ],
+    [
+     "/events/11/pages/0/list/17/parameters/0",
+     "MobNameSet(\"Tested 5\")"
+    ],
+    [
+     "/events/11/pages/0/list/17/_original",
+     "MobNameSet(\"盗賊団の頭\")"
+    ],
+    [
+     "/events/11/pages/0/list/18/parameters/0",
+     "AddAddress(4, \"Tested 5\")"
+    ],
+    [
+     "/events/11/pages/0/list/18/_original",
+     "AddAddress(4, \"王都の北門\")"
+    ],
+    [
+     "/events/11/pages/0/list/19/parameters/0",
+     "f(\"=Hello\",); var text2 = \"Tested 2\""
+    ],
+    [
+     "/events/11/pages/0/list/19/_original",
+     "f(\"=Hello\",); var text2 = \"裏口\""
+    ],
+    [
+     "/events/11/pages/0/list/20/parameters/0",
+     "MobNameSet(\"〆\"); AddAddress(1, \"Tested 1\")"
+    ],
+    [
+     "/events/11/pages/0/list/20/_original",
+     "MobNameSet(\"〆\"); AddAddress(1, \"港\")"
+    ],
+    [
+     "/events/11/pages/0/list/23/parameters/0",
+     "$gameMessage.add(1)Tested 1が見える"
+    ],
+    [
+     "/events/11/pages/0/list/23/_original",
+     "$gameMessage.add(1)星が見える"
+    ],
+    [
+     "/events/12/pages/0/list/1/parameters/0",
+     "テキスト-Sensitivity = high_ish"
+    ],
+    [
+     "/events/12/pages/0/list/1/_original",
+     "テキスト-胸の感度が上がった"
+    ],
+    [
+     "/events/12/pages/0/list/3/parameters/0",
+     "テキスト-Tested 5"
+    ],
+    [
+     "/events/12/pages/0/list/3/_original",
+     "テキスト-声が漏れる"
+    ],
+    [
+     "/events/12/pages/0/list/5/parameters/0",
+     "'Tested 13 ？');"
+    ],
+    [
+     "/events/12/pages/0/list/5/_original",
+     "'森の奥へ進む\\n準備はいい？');"
+    ],
+    [
+     "/events/12/pages/0/list/7/parameters/0",
+     "$gameMessage.add(名前)Tested 1の声が聞こえる"
+    ],
+    [
+     "/events/12/pages/0/list/7/_original",
+     "$gameMessage.add(名前)森の声が聞こえる"
+    ],
+    [
+     "/events/12/pages/0/list/9/parameters/0",
+     "BattleManager._logWindow.addText(actor.name() + 'Tested 5');"
+    ],
+    [
+     "/events/12/pages/0/list/9/_original",
+     "BattleManager._logWindow.addText(actor.name() + 'は身構えた');"
+    ],
+    [
+     "/events/12/pages/0/list/12/parameters/0",
+     "let out2 = (x)Tested 1"
+    ],
+    [
+     "/events/12/pages/0/list/12/_original",
+     "let out2 = (x)夜"
+    ],
+    [
+     "/events/12/pages/0/list/14/parameters/0",
+     "moji += Tested 8 ' ';"
+    ],
+    [
+     "/events/12/pages/0/list/14/_original",
+     "moji += \"月が綺麗だ\";"
+    ],
+    [
+     "/events/12/pages/0/list/16/parameters/0",
+     "\"Tested 8\""
+    ],
+    [
+     "/events/12/pages/0/list/16/_original",
+     "\"胸がドキドキする\""
+    ],
+    [
+     "/events/12/pages/0/list/18/parameters/0",
+     "\"Tested 4 ！\","
+    ],
+    [
+     "/events/12/pages/0/list/18/_original",
+     "\"大成功！\","
+    ],
+    [
+     "/events/12/pages/0/list/21/parameters/0",
+     "MobNameSet(\"Tested 2\")"
+    ],
+    [
+     "/events/12/pages/0/list/21/_original",
+     "MobNameSet(\"門番\")"
+    ],
+    [
+     "/events/12/pages/0/list/22/parameters/0",
+     "Notice.show('Tested 4'); $gameMessage.add(1)朝"
+    ],
+    [
+     "/events/12/pages/0/list/22/_original",
+     "Notice.show('朝が来た'); $gameMessage.add(1)朝"
+    ],
+    [
+     "/events/12/pages/0/list/23/parameters/0",
+     "$gameMessage.add(1)Tested 1の鐘"
+    ],
+    [
+     "/events/12/pages/0/list/23/_original",
+     "$gameMessage.add(1)昼の鐘"
     ]
    ],
    "again": [
@@ -1732,6 +2210,132 @@
      "places": [
       "/events/9/pages/0/list/17/parameters/0",
       "/events/9/pages/0/list/21/parameters/0"
+     ]
+    },
+    {
+     "text": "PushGab 店主",
+     "args": [
+      {
+       "ctx": "names.npc"
+      }
+     ],
+     "places": [
+      "/events/10/pages/0/list/7"
+     ]
+    },
+    {
+     "text": [
+      "何か 聞こえる",
+      "手紙を書いた",
+      "手紙を書いた",
+      "二つの空白",
+      "二つの空白",
+      "雨の音",
+      "LL InfoPopupWIndowMV showWindow 金貨 3",
+      "金貨",
+      "古い 地図",
+      "洞窟"
+     ],
+     "args": [
+      []
+     ],
+     "places": [
+      "/events/10/pages/0/list/0",
+      "/events/10/pages/0/list/1",
+      "/events/10/pages/0/list/2",
+      "/events/10/pages/0/list/3",
+      "/events/10/pages/0/list/4",
+      "/events/10/pages/0/list/5",
+      "/events/10/pages/0/list/8",
+      "/events/10/pages/0/list/8",
+      "/events/10/pages/0/list/9",
+      "/events/10/pages/0/list/10"
+     ]
+    },
+    {
+     "text": [
+      "森の地図を手に入れた",
+      "\"冒険の始まり",
+      "宿屋へようこそ",
+      "戦闘に勝った",
+      "森の守り手",
+      "感度=高い",
+      "お店は閉まっている",
+      "const text=\"旅に出よう\";",
+      "見習い騎士",
+      "伝説の盾",
+      "秘密の合言葉",
+      "敵の反撃！",
+      "森で会いましょう",
+      "やあ、元気？",
+      "宝の地図",
+      "旅立ち",
+      "炎の剣",
+      "盗賊団の頭",
+      "王都の北門",
+      "裏口",
+      "港",
+      "星"
+     ],
+     "args": [
+      []
+     ],
+     "places": [
+      "/events/11/pages/0/list/0",
+      "/events/11/pages/0/list/1",
+      "/events/11/pages/0/list/2",
+      "/events/11/pages/0/list/3",
+      "/events/11/pages/0/list/4",
+      "/events/11/pages/0/list/5",
+      "/events/11/pages/0/list/6",
+      "/events/11/pages/0/list/7",
+      "/events/11/pages/0/list/8",
+      "/events/11/pages/0/list/9",
+      "/events/11/pages/0/list/10",
+      "/events/11/pages/0/list/11",
+      "/events/11/pages/0/list/12",
+      "/events/11/pages/0/list/13",
+      "/events/11/pages/0/list/14",
+      "/events/11/pages/0/list/15",
+      "/events/11/pages/0/list/16",
+      "/events/11/pages/0/list/17",
+      "/events/11/pages/0/list/18",
+      "/events/11/pages/0/list/19",
+      "/events/11/pages/0/list/20",
+      "/events/11/pages/0/list/23"
+     ]
+    },
+    {
+     "text": [
+      "胸の感度が上がった",
+      "声が漏れる",
+      "森の奥へ進む\n準備はいい？",
+      "森",
+      "は身構えた",
+      "夜",
+      "\"月が綺麗だ\";",
+      "胸がドキドキする",
+      "大成功！",
+      "門番",
+      "朝が来た",
+      "昼"
+     ],
+     "args": [
+      []
+     ],
+     "places": [
+      "/events/12/pages/0/list/0",
+      "/events/12/pages/0/list/0",
+      "/events/12/pages/0/list/4",
+      "/events/12/pages/0/list/6",
+      "/events/12/pages/0/list/8",
+      "/events/12/pages/0/list/11",
+      "/events/12/pages/0/list/13",
+      "/events/12/pages/0/list/15",
+      "/events/12/pages/0/list/17",
+      "/events/12/pages/0/list/21",
+      "/events/12/pages/0/list/22",
+      "/events/12/pages/0/list/23"
      ]
     },
     {
@@ -2619,6 +3223,358 @@
     [
      "/events/9/pages/0/list/28/_original",
      "info:宝箱の鍵,2"
+    ],
+    [
+     "/events/10/pages/0/list/0/parameters/0",
+     "PushGab Tested_7"
+    ],
+    [
+     "/events/10/pages/0/list/0/_original",
+     "PushGab 何か\n聞こえる"
+    ],
+    [
+     "/events/10/pages/0/list/1/parameters/0",
+     "addLog I_wrote_\"a_letter\"."
+    ],
+    [
+     "/events/10/pages/0/list/1/_original",
+     "addLog 手紙を書いた"
+    ],
+    [
+     "/events/10/pages/0/list/2/parameters/0",
+     "PushGab I_wrote_a_letter"
+    ],
+    [
+     "/events/10/pages/0/list/2/_original",
+     "PushGab 手紙を書いた"
+    ],
+    [
+     "/events/10/pages/0/list/3/parameters/0",
+     "D_TEXT Two__spaces 24"
+    ],
+    [
+     "/events/10/pages/0/list/3/_original",
+     "D_TEXT 二つの空白 24"
+    ],
+    [
+     "/events/10/pages/0/list/4/parameters/0",
+     "DW_SET 2 Two_spaces"
+    ],
+    [
+     "/events/10/pages/0/list/4/_original",
+     "DW_SET 2 二つの空白"
+    ],
+    [
+     "/events/10/pages/0/list/5/parameters/0",
+     "PushGab ShowInfo Tested 3"
+    ],
+    [
+     "/events/10/pages/0/list/5/_original",
+     "PushGab ShowInfo 雨の音"
+    ],
+    [
+     "/events/10/pages/0/list/7/parameters/0",
+     "Tachie showName Tested 10 PushGab"
+    ],
+    [
+     "/events/10/pages/0/list/7/_original",
+     "Tachie showName PushGab 店主"
+    ],
+    [
+     "/events/10/pages/0/list/8/parameters/0",
+     "PushGab LL_InfoPopupWIndowMV showWindow Tested_2 3"
+    ],
+    [
+     "/events/10/pages/0/list/8/_original",
+     "PushGab LL_InfoPopupWIndowMV showWindow 金貨 3"
+    ],
+    [
+     "/events/10/pages/0/list/9/parameters/0",
+     "LL_InfoPopupWIndowMV showWindow Tested_5 3"
+    ],
+    [
+     "/events/10/pages/0/list/9/_original",
+     "LL_InfoPopupWIndowMV showWindow 古い_地図 3"
+    ],
+    [
+     "/events/10/pages/0/list/10/parameters/0",
+     "MapCaption show Tested_2 ShowInfo Gate"
+    ],
+    [
+     "/events/10/pages/0/list/10/_original",
+     "MapCaption show 洞窟 ShowInfo Gate"
+    ],
+    [
+     "/events/11/pages/0/list/0/parameters/0",
+     "テキスト-Tested 10"
+    ],
+    [
+     "/events/11/pages/0/list/0/_original",
+     "テキスト-森の地図を手に入れた"
+    ],
+    [
+     "/events/11/pages/0/list/1/parameters/0",
+     "const label = Tested 7 \"\", size = 1;"
+    ],
+    [
+     "/events/11/pages/0/list/1/_original",
+     "const label = \"冒険の始まり\", size = 1;"
+    ],
+    [
+     "/events/11/pages/0/list/2/parameters/0",
+     "f(\"=\",); var text1 = \"Tested 7\""
+    ],
+    [
+     "/events/11/pages/0/list/2/_original",
+     "f(\"=\",); var text1 = \"宿屋へようこそ\""
+    ],
+    [
+     "/events/11/pages/0/list/3/parameters/0",
+     "f(\"=\",); logtxt = 'Tested 6'"
+    ],
+    [
+     "/events/11/pages/0/list/3/_original",
+     "f(\"=\",); logtxt = '戦闘に勝った'"
+    ],
+    [
+     "/events/11/pages/0/list/4/parameters/0",
+     "$gameActors.actor(1).setNickname(\"Tested 5\")"
+    ],
+    [
+     "/events/11/pages/0/list/4/_original",
+     "$gameActors.actor(1).setNickname(\"森の守り手\")"
+    ],
+    [
+     "/events/11/pages/0/list/5/parameters/0",
+     "f(\"=\",); $gameSystem.CBR(\"_subject=Sensitivity @= high@_ish\");"
+    ],
+    [
+     "/events/11/pages/0/list/5/_original",
+     "f(\"=\",); $gameSystem.CBR(\"_subject=感度@=高い\");"
+    ],
+    [
+     "/events/11/pages/0/list/6/parameters/0",
+     "f(\"=\",); text = 'Tested 9'"
+    ],
+    [
+     "/events/11/pages/0/list/6/_original",
+     "f(\"=\",); text = 'お店は閉まっている'"
+    ],
+    [
+     "/events/11/pages/0/list/7/parameters/0",
+     "f(\"=\",); Tested 19 const text=\" \";"
+    ],
+    [
+     "/events/11/pages/0/list/7/_original",
+     "f(\"=\",); const text=\"旅に出よう\";"
+    ],
+    [
+     "/events/11/pages/0/list/8/parameters/0",
+     "ex_a_name(3,\"Tested 5\")"
+    ],
+    [
+     "/events/11/pages/0/list/8/_original",
+     "ex_a_name(3,\"見習い騎士\")"
+    ],
+    [
+     "/events/11/pages/0/list/9/parameters/0",
+     "$gameVariables.setValue(8, \"The 'legend' shield\");"
+    ],
+    [
+     "/events/11/pages/0/list/9/_original",
+     "$gameVariables.setValue(8, \"伝説の盾\");"
+    ],
+    [
+     "/events/11/pages/0/list/10/parameters/0",
+     "f(\"=\",); $gameVariables._data[7] = 'It\\'s the \"password\"';"
+    ],
+    [
+     "/events/11/pages/0/list/10/_original",
+     "f(\"=\",); $gameVariables._data[7] = '秘密の合言葉';"
+    ],
+    [
+     "/events/11/pages/0/list/11/parameters/0",
+     "BattleManager._logWindow.push('addText', 'The foe\\'s counter!');"
+    ],
+    [
+     "/events/11/pages/0/list/11/_original",
+     "BattleManager._logWindow.push('addText', '敵の反撃！');"
+    ],
+    [
+     "/events/11/pages/0/list/12/parameters/0",
+     "$gameScreen.OriginalMessage('mika', 'Let\\'s meet\\nin the forest', 2);"
+    ],
+    [
+     "/events/11/pages/0/list/12/_original",
+     "$gameScreen.OriginalMessage('mika', '森で会いましょう', 2);"
+    ],
+    [
+     "/events/11/pages/0/list/13/parameters/0",
+     "Fuki_Set(1, 2, \"Tested 6 、 ？\", 3);"
+    ],
+    [
+     "/events/11/pages/0/list/13/_original",
+     "Fuki_Set(1, 2, \"やあ、元気？\", 3);"
+    ],
+    [
+     "/events/11/pages/0/list/14/parameters/0",
+     "$gameTemp._EventSetting(2, \"Tested 4\";"
+    ],
+    [
+     "/events/11/pages/0/list/14/_original",
+     "$gameTemp._EventSetting(2, \"宝の地図\";"
+    ],
+    [
+     "/events/11/pages/0/list/15/parameters/0",
+     "this._章切り替えStart(\"第一章\", \"Tested 3\", \"朝の村\");"
+    ],
+    [
+     "/events/11/pages/0/list/15/_original",
+     "this._章切り替えStart(\"第一章\", \"旅立ち\", \"朝の村\");"
+    ],
+    [
+     "/events/11/pages/0/list/16/parameters/0",
+     "SkillLogAdd(\"\\\\C[2]Tested 3\");"
+    ],
+    [
+     "/events/11/pages/0/list/16/_original",
+     "SkillLogAdd(\"\\\\C[2]炎の剣\");"
+    ],
+    [
+     "/events/11/pages/0/list/17/parameters/0",
+     "MobNameSet(\"Tested 5\")"
+    ],
+    [
+     "/events/11/pages/0/list/17/_original",
+     "MobNameSet(\"盗賊団の頭\")"
+    ],
+    [
+     "/events/11/pages/0/list/18/parameters/0",
+     "AddAddress(4, \"Tested 5\")"
+    ],
+    [
+     "/events/11/pages/0/list/18/_original",
+     "AddAddress(4, \"王都の北門\")"
+    ],
+    [
+     "/events/11/pages/0/list/19/parameters/0",
+     "f(\"=Hello\",); var text2 = \"Tested 2\""
+    ],
+    [
+     "/events/11/pages/0/list/19/_original",
+     "f(\"=Hello\",); var text2 = \"裏口\""
+    ],
+    [
+     "/events/11/pages/0/list/20/parameters/0",
+     "MobNameSet(\"〆\"); AddAddress(1, \"Tested 1\")"
+    ],
+    [
+     "/events/11/pages/0/list/20/_original",
+     "MobNameSet(\"〆\"); AddAddress(1, \"港\")"
+    ],
+    [
+     "/events/11/pages/0/list/23/parameters/0",
+     "$gameMessage.add(1)Tested 1が見える"
+    ],
+    [
+     "/events/11/pages/0/list/23/_original",
+     "$gameMessage.add(1)星が見える"
+    ],
+    [
+     "/events/12/pages/0/list/1/parameters/0",
+     "テキスト-Sensitivity = high_ish"
+    ],
+    [
+     "/events/12/pages/0/list/1/_original",
+     "テキスト-胸の感度が上がった"
+    ],
+    [
+     "/events/12/pages/0/list/3/parameters/0",
+     "テキスト-Tested 5"
+    ],
+    [
+     "/events/12/pages/0/list/3/_original",
+     "テキスト-声が漏れる"
+    ],
+    [
+     "/events/12/pages/0/list/5/parameters/0",
+     "'Tested 13 ？');"
+    ],
+    [
+     "/events/12/pages/0/list/5/_original",
+     "'森の奥へ進む\\n準備はいい？');"
+    ],
+    [
+     "/events/12/pages/0/list/7/parameters/0",
+     "$gameMessage.add(名前)Tested 1の声が聞こえる"
+    ],
+    [
+     "/events/12/pages/0/list/7/_original",
+     "$gameMessage.add(名前)森の声が聞こえる"
+    ],
+    [
+     "/events/12/pages/0/list/9/parameters/0",
+     "BattleManager._logWindow.addText(actor.name() + 'Tested 5');"
+    ],
+    [
+     "/events/12/pages/0/list/9/_original",
+     "BattleManager._logWindow.addText(actor.name() + 'は身構えた');"
+    ],
+    [
+     "/events/12/pages/0/list/12/parameters/0",
+     "let out2 = (x)Tested 1"
+    ],
+    [
+     "/events/12/pages/0/list/12/_original",
+     "let out2 = (x)夜"
+    ],
+    [
+     "/events/12/pages/0/list/14/parameters/0",
+     "moji += Tested 8 ' ';"
+    ],
+    [
+     "/events/12/pages/0/list/14/_original",
+     "moji += \"月が綺麗だ\";"
+    ],
+    [
+     "/events/12/pages/0/list/16/parameters/0",
+     "\"Tested 8\""
+    ],
+    [
+     "/events/12/pages/0/list/16/_original",
+     "\"胸がドキドキする\""
+    ],
+    [
+     "/events/12/pages/0/list/18/parameters/0",
+     "\"Tested 4 ！\","
+    ],
+    [
+     "/events/12/pages/0/list/18/_original",
+     "\"大成功！\","
+    ],
+    [
+     "/events/12/pages/0/list/21/parameters/0",
+     "MobNameSet(\"Tested 2\")"
+    ],
+    [
+     "/events/12/pages/0/list/21/_original",
+     "MobNameSet(\"門番\")"
+    ],
+    [
+     "/events/12/pages/0/list/22/parameters/0",
+     "Notice.show('Tested 4'); $gameMessage.add(1)朝"
+    ],
+    [
+     "/events/12/pages/0/list/22/_original",
+     "Notice.show('朝が来た'); $gameMessage.add(1)朝"
+    ],
+    [
+     "/events/12/pages/0/list/23/parameters/0",
+     "$gameMessage.add(1)Tested 1の鐘"
+    ],
+    [
+     "/events/12/pages/0/list/23/_original",
+     "$gameMessage.add(1)昼の鐘"
     ]
    ],
    "again": [
@@ -3213,6 +4169,132 @@
       "/events/9/pages/0/list/10",
       "/events/9/pages/0/list/13",
       "/events/9/pages/0/list/28"
+     ]
+    },
+    {
+     "text": "PushGab 店主",
+     "args": [
+      {
+       "ctx": "names.npc"
+      }
+     ],
+     "places": [
+      "/events/10/pages/0/list/7"
+     ]
+    },
+    {
+     "text": [
+      "何か 聞こえる",
+      "手紙を書いた",
+      "手紙を書いた",
+      "二つの空白",
+      "二つの空白",
+      "雨の音",
+      "LL InfoPopupWIndowMV showWindow 金貨 3",
+      "金貨",
+      "古い 地図",
+      "洞窟"
+     ],
+     "args": [
+      []
+     ],
+     "places": [
+      "/events/10/pages/0/list/0",
+      "/events/10/pages/0/list/1",
+      "/events/10/pages/0/list/2",
+      "/events/10/pages/0/list/3",
+      "/events/10/pages/0/list/4",
+      "/events/10/pages/0/list/5",
+      "/events/10/pages/0/list/8",
+      "/events/10/pages/0/list/8",
+      "/events/10/pages/0/list/9",
+      "/events/10/pages/0/list/10"
+     ]
+    },
+    {
+     "text": [
+      "森の地図を手に入れた",
+      "\"冒険の始まり",
+      "宿屋へようこそ",
+      "戦闘に勝った",
+      "森の守り手",
+      "感度=高い",
+      "お店は閉まっている",
+      "const text=\"旅に出よう\";",
+      "見習い騎士",
+      "伝説の盾",
+      "秘密の合言葉",
+      "敵の反撃！",
+      "森で会いましょう",
+      "やあ、元気？",
+      "宝の地図",
+      "旅立ち",
+      "炎の剣",
+      "盗賊団の頭",
+      "王都の北門",
+      "裏口",
+      "港",
+      "星"
+     ],
+     "args": [
+      []
+     ],
+     "places": [
+      "/events/11/pages/0/list/0",
+      "/events/11/pages/0/list/1",
+      "/events/11/pages/0/list/2",
+      "/events/11/pages/0/list/3",
+      "/events/11/pages/0/list/4",
+      "/events/11/pages/0/list/5",
+      "/events/11/pages/0/list/6",
+      "/events/11/pages/0/list/7",
+      "/events/11/pages/0/list/8",
+      "/events/11/pages/0/list/9",
+      "/events/11/pages/0/list/10",
+      "/events/11/pages/0/list/11",
+      "/events/11/pages/0/list/12",
+      "/events/11/pages/0/list/13",
+      "/events/11/pages/0/list/14",
+      "/events/11/pages/0/list/15",
+      "/events/11/pages/0/list/16",
+      "/events/11/pages/0/list/17",
+      "/events/11/pages/0/list/18",
+      "/events/11/pages/0/list/19",
+      "/events/11/pages/0/list/20",
+      "/events/11/pages/0/list/23"
+     ]
+    },
+    {
+     "text": [
+      "胸の感度が上がった",
+      "声が漏れる",
+      "森の奥へ進む\n準備はいい？",
+      "森",
+      "は身構えた",
+      "夜",
+      "\"月が綺麗だ\";",
+      "胸がドキドキする",
+      "大成功！",
+      "門番",
+      "朝が来た",
+      "昼"
+     ],
+     "args": [
+      []
+     ],
+     "places": [
+      "/events/12/pages/0/list/0",
+      "/events/12/pages/0/list/0",
+      "/events/12/pages/0/list/4",
+      "/events/12/pages/0/list/6",
+      "/events/12/pages/0/list/8",
+      "/events/12/pages/0/list/11",
+      "/events/12/pages/0/list/13",
+      "/events/12/pages/0/list/15",
+      "/events/12/pages/0/list/17",
+      "/events/12/pages/0/list/21",
+      "/events/12/pages/0/list/22",
+      "/events/12/pages/0/list/23"
      ]
     }
    ],
@@ -3904,6 +4986,358 @@
     [
      "/events/9/pages/0/list/28/_original",
      "info:宝箱の鍵,2"
+    ],
+    [
+     "/events/10/pages/0/list/0/parameters/0",
+     "PushGab Tested_7"
+    ],
+    [
+     "/events/10/pages/0/list/0/_original",
+     "PushGab 何か\n聞こえる"
+    ],
+    [
+     "/events/10/pages/0/list/1/parameters/0",
+     "addLog I_wrote_\"a_letter\"."
+    ],
+    [
+     "/events/10/pages/0/list/1/_original",
+     "addLog 手紙を書いた"
+    ],
+    [
+     "/events/10/pages/0/list/2/parameters/0",
+     "PushGab I_wrote_a_letter"
+    ],
+    [
+     "/events/10/pages/0/list/2/_original",
+     "PushGab 手紙を書いた"
+    ],
+    [
+     "/events/10/pages/0/list/3/parameters/0",
+     "D_TEXT Two__spaces 24"
+    ],
+    [
+     "/events/10/pages/0/list/3/_original",
+     "D_TEXT 二つの空白 24"
+    ],
+    [
+     "/events/10/pages/0/list/4/parameters/0",
+     "DW_SET 2 Two_spaces"
+    ],
+    [
+     "/events/10/pages/0/list/4/_original",
+     "DW_SET 2 二つの空白"
+    ],
+    [
+     "/events/10/pages/0/list/5/parameters/0",
+     "PushGab ShowInfo Tested 3"
+    ],
+    [
+     "/events/10/pages/0/list/5/_original",
+     "PushGab ShowInfo 雨の音"
+    ],
+    [
+     "/events/10/pages/0/list/7/parameters/0",
+     "Tachie showName Tested 10 PushGab"
+    ],
+    [
+     "/events/10/pages/0/list/7/_original",
+     "Tachie showName PushGab 店主"
+    ],
+    [
+     "/events/10/pages/0/list/8/parameters/0",
+     "PushGab LL_InfoPopupWIndowMV showWindow Tested_2 3"
+    ],
+    [
+     "/events/10/pages/0/list/8/_original",
+     "PushGab LL_InfoPopupWIndowMV showWindow 金貨 3"
+    ],
+    [
+     "/events/10/pages/0/list/9/parameters/0",
+     "LL_InfoPopupWIndowMV showWindow Tested_5 3"
+    ],
+    [
+     "/events/10/pages/0/list/9/_original",
+     "LL_InfoPopupWIndowMV showWindow 古い_地図 3"
+    ],
+    [
+     "/events/10/pages/0/list/10/parameters/0",
+     "MapCaption show Tested_2 ShowInfo Gate"
+    ],
+    [
+     "/events/10/pages/0/list/10/_original",
+     "MapCaption show 洞窟 ShowInfo Gate"
+    ],
+    [
+     "/events/11/pages/0/list/0/parameters/0",
+     "テキスト-Tested 10"
+    ],
+    [
+     "/events/11/pages/0/list/0/_original",
+     "テキスト-森の地図を手に入れた"
+    ],
+    [
+     "/events/11/pages/0/list/1/parameters/0",
+     "const label = Tested 7 \"\", size = 1;"
+    ],
+    [
+     "/events/11/pages/0/list/1/_original",
+     "const label = \"冒険の始まり\", size = 1;"
+    ],
+    [
+     "/events/11/pages/0/list/2/parameters/0",
+     "f(\"=\",); var text1 = \"Tested 7\""
+    ],
+    [
+     "/events/11/pages/0/list/2/_original",
+     "f(\"=\",); var text1 = \"宿屋へようこそ\""
+    ],
+    [
+     "/events/11/pages/0/list/3/parameters/0",
+     "f(\"=\",); logtxt = 'Tested 6'"
+    ],
+    [
+     "/events/11/pages/0/list/3/_original",
+     "f(\"=\",); logtxt = '戦闘に勝った'"
+    ],
+    [
+     "/events/11/pages/0/list/4/parameters/0",
+     "$gameActors.actor(1).setNickname(\"Tested 5\")"
+    ],
+    [
+     "/events/11/pages/0/list/4/_original",
+     "$gameActors.actor(1).setNickname(\"森の守り手\")"
+    ],
+    [
+     "/events/11/pages/0/list/5/parameters/0",
+     "f(\"=\",); $gameSystem.CBR(\"_subject=Sensitivity @= high@_ish\");"
+    ],
+    [
+     "/events/11/pages/0/list/5/_original",
+     "f(\"=\",); $gameSystem.CBR(\"_subject=感度@=高い\");"
+    ],
+    [
+     "/events/11/pages/0/list/6/parameters/0",
+     "f(\"=\",); text = 'Tested 9'"
+    ],
+    [
+     "/events/11/pages/0/list/6/_original",
+     "f(\"=\",); text = 'お店は閉まっている'"
+    ],
+    [
+     "/events/11/pages/0/list/7/parameters/0",
+     "f(\"=\",); Tested 19 const text=\" \";"
+    ],
+    [
+     "/events/11/pages/0/list/7/_original",
+     "f(\"=\",); const text=\"旅に出よう\";"
+    ],
+    [
+     "/events/11/pages/0/list/8/parameters/0",
+     "ex_a_name(3,\"Tested 5\")"
+    ],
+    [
+     "/events/11/pages/0/list/8/_original",
+     "ex_a_name(3,\"見習い騎士\")"
+    ],
+    [
+     "/events/11/pages/0/list/9/parameters/0",
+     "$gameVariables.setValue(8, \"The 'legend' shield\");"
+    ],
+    [
+     "/events/11/pages/0/list/9/_original",
+     "$gameVariables.setValue(8, \"伝説の盾\");"
+    ],
+    [
+     "/events/11/pages/0/list/10/parameters/0",
+     "f(\"=\",); $gameVariables._data[7] = 'It\\'s the \"password\"';"
+    ],
+    [
+     "/events/11/pages/0/list/10/_original",
+     "f(\"=\",); $gameVariables._data[7] = '秘密の合言葉';"
+    ],
+    [
+     "/events/11/pages/0/list/11/parameters/0",
+     "BattleManager._logWindow.push('addText', 'The foe\\'s counter!');"
+    ],
+    [
+     "/events/11/pages/0/list/11/_original",
+     "BattleManager._logWindow.push('addText', '敵の反撃！');"
+    ],
+    [
+     "/events/11/pages/0/list/12/parameters/0",
+     "$gameScreen.OriginalMessage('mika', 'Let\\'s meet\\nin the forest', 2);"
+    ],
+    [
+     "/events/11/pages/0/list/12/_original",
+     "$gameScreen.OriginalMessage('mika', '森で会いましょう', 2);"
+    ],
+    [
+     "/events/11/pages/0/list/13/parameters/0",
+     "Fuki_Set(1, 2, \"Tested 6 、 ？\", 3);"
+    ],
+    [
+     "/events/11/pages/0/list/13/_original",
+     "Fuki_Set(1, 2, \"やあ、元気？\", 3);"
+    ],
+    [
+     "/events/11/pages/0/list/14/parameters/0",
+     "$gameTemp._EventSetting(2, \"Tested 4\";"
+    ],
+    [
+     "/events/11/pages/0/list/14/_original",
+     "$gameTemp._EventSetting(2, \"宝の地図\";"
+    ],
+    [
+     "/events/11/pages/0/list/15/parameters/0",
+     "this._章切り替えStart(\"第一章\", \"Tested 3\", \"朝の村\");"
+    ],
+    [
+     "/events/11/pages/0/list/15/_original",
+     "this._章切り替えStart(\"第一章\", \"旅立ち\", \"朝の村\");"
+    ],
+    [
+     "/events/11/pages/0/list/16/parameters/0",
+     "SkillLogAdd(\"\\\\C[2]Tested 3\");"
+    ],
+    [
+     "/events/11/pages/0/list/16/_original",
+     "SkillLogAdd(\"\\\\C[2]炎の剣\");"
+    ],
+    [
+     "/events/11/pages/0/list/17/parameters/0",
+     "MobNameSet(\"Tested 5\")"
+    ],
+    [
+     "/events/11/pages/0/list/17/_original",
+     "MobNameSet(\"盗賊団の頭\")"
+    ],
+    [
+     "/events/11/pages/0/list/18/parameters/0",
+     "AddAddress(4, \"Tested 5\")"
+    ],
+    [
+     "/events/11/pages/0/list/18/_original",
+     "AddAddress(4, \"王都の北門\")"
+    ],
+    [
+     "/events/11/pages/0/list/19/parameters/0",
+     "f(\"=Hello\",); var text2 = \"Tested 2\""
+    ],
+    [
+     "/events/11/pages/0/list/19/_original",
+     "f(\"=Hello\",); var text2 = \"裏口\""
+    ],
+    [
+     "/events/11/pages/0/list/20/parameters/0",
+     "MobNameSet(\"〆\"); AddAddress(1, \"Tested 1\")"
+    ],
+    [
+     "/events/11/pages/0/list/20/_original",
+     "MobNameSet(\"〆\"); AddAddress(1, \"港\")"
+    ],
+    [
+     "/events/11/pages/0/list/23/parameters/0",
+     "$gameMessage.add(1)Tested 1が見える"
+    ],
+    [
+     "/events/11/pages/0/list/23/_original",
+     "$gameMessage.add(1)星が見える"
+    ],
+    [
+     "/events/12/pages/0/list/1/parameters/0",
+     "テキスト-Sensitivity = high_ish"
+    ],
+    [
+     "/events/12/pages/0/list/1/_original",
+     "テキスト-胸の感度が上がった"
+    ],
+    [
+     "/events/12/pages/0/list/3/parameters/0",
+     "テキスト-Tested 5"
+    ],
+    [
+     "/events/12/pages/0/list/3/_original",
+     "テキスト-声が漏れる"
+    ],
+    [
+     "/events/12/pages/0/list/5/parameters/0",
+     "'Tested 13 ？');"
+    ],
+    [
+     "/events/12/pages/0/list/5/_original",
+     "'森の奥へ進む\\n準備はいい？');"
+    ],
+    [
+     "/events/12/pages/0/list/7/parameters/0",
+     "$gameMessage.add(名前)Tested 1の声が聞こえる"
+    ],
+    [
+     "/events/12/pages/0/list/7/_original",
+     "$gameMessage.add(名前)森の声が聞こえる"
+    ],
+    [
+     "/events/12/pages/0/list/9/parameters/0",
+     "BattleManager._logWindow.addText(actor.name() + 'Tested 5');"
+    ],
+    [
+     "/events/12/pages/0/list/9/_original",
+     "BattleManager._logWindow.addText(actor.name() + 'は身構えた');"
+    ],
+    [
+     "/events/12/pages/0/list/12/parameters/0",
+     "let out2 = (x)Tested 1"
+    ],
+    [
+     "/events/12/pages/0/list/12/_original",
+     "let out2 = (x)夜"
+    ],
+    [
+     "/events/12/pages/0/list/14/parameters/0",
+     "moji += Tested 8 ' ';"
+    ],
+    [
+     "/events/12/pages/0/list/14/_original",
+     "moji += \"月が綺麗だ\";"
+    ],
+    [
+     "/events/12/pages/0/list/16/parameters/0",
+     "\"Tested 8\""
+    ],
+    [
+     "/events/12/pages/0/list/16/_original",
+     "\"胸がドキドキする\""
+    ],
+    [
+     "/events/12/pages/0/list/18/parameters/0",
+     "\"Tested 4 ！\","
+    ],
+    [
+     "/events/12/pages/0/list/18/_original",
+     "\"大成功！\","
+    ],
+    [
+     "/events/12/pages/0/list/21/parameters/0",
+     "MobNameSet(\"Tested 2\")"
+    ],
+    [
+     "/events/12/pages/0/list/21/_original",
+     "MobNameSet(\"門番\")"
+    ],
+    [
+     "/events/12/pages/0/list/22/parameters/0",
+     "Notice.show('Tested 4'); $gameMessage.add(1)朝"
+    ],
+    [
+     "/events/12/pages/0/list/22/_original",
+     "Notice.show('朝が来た'); $gameMessage.add(1)朝"
+    ],
+    [
+     "/events/12/pages/0/list/23/parameters/0",
+     "$gameMessage.add(1)Tested 1の鐘"
+    ],
+    [
+     "/events/12/pages/0/list/23/_original",
+     "$gameMessage.add(1)昼の鐘"
     ]
    ],
    "again": [
@@ -4499,6 +5933,132 @@
       "/events/9/pages/0/list/13",
       "/events/9/pages/0/list/28"
      ]
+    },
+    {
+     "text": "PushGab 店主",
+     "args": [
+      {
+       "ctx": "names.npc"
+      }
+     ],
+     "places": [
+      "/events/10/pages/0/list/7"
+     ]
+    },
+    {
+     "text": [
+      "何か 聞こえる",
+      "手紙を書いた",
+      "手紙を書いた",
+      "二つの空白",
+      "二つの空白",
+      "雨の音",
+      "LL InfoPopupWIndowMV showWindow 金貨 3",
+      "金貨",
+      "古い 地図",
+      "洞窟"
+     ],
+     "args": [
+      []
+     ],
+     "places": [
+      "/events/10/pages/0/list/0",
+      "/events/10/pages/0/list/1",
+      "/events/10/pages/0/list/2",
+      "/events/10/pages/0/list/3",
+      "/events/10/pages/0/list/4",
+      "/events/10/pages/0/list/5",
+      "/events/10/pages/0/list/8",
+      "/events/10/pages/0/list/8",
+      "/events/10/pages/0/list/9",
+      "/events/10/pages/0/list/10"
+     ]
+    },
+    {
+     "text": [
+      "森の地図を手に入れた",
+      "\"冒険の始まり",
+      "宿屋へようこそ",
+      "戦闘に勝った",
+      "森の守り手",
+      "感度=高い",
+      "お店は閉まっている",
+      "const text=\"旅に出よう\";",
+      "見習い騎士",
+      "伝説の盾",
+      "秘密の合言葉",
+      "敵の反撃！",
+      "森で会いましょう",
+      "やあ、元気？",
+      "宝の地図",
+      "旅立ち",
+      "炎の剣",
+      "盗賊団の頭",
+      "王都の北門",
+      "裏口",
+      "港",
+      "星"
+     ],
+     "args": [
+      []
+     ],
+     "places": [
+      "/events/11/pages/0/list/0",
+      "/events/11/pages/0/list/1",
+      "/events/11/pages/0/list/2",
+      "/events/11/pages/0/list/3",
+      "/events/11/pages/0/list/4",
+      "/events/11/pages/0/list/5",
+      "/events/11/pages/0/list/6",
+      "/events/11/pages/0/list/7",
+      "/events/11/pages/0/list/8",
+      "/events/11/pages/0/list/9",
+      "/events/11/pages/0/list/10",
+      "/events/11/pages/0/list/11",
+      "/events/11/pages/0/list/12",
+      "/events/11/pages/0/list/13",
+      "/events/11/pages/0/list/14",
+      "/events/11/pages/0/list/15",
+      "/events/11/pages/0/list/16",
+      "/events/11/pages/0/list/17",
+      "/events/11/pages/0/list/18",
+      "/events/11/pages/0/list/19",
+      "/events/11/pages/0/list/20",
+      "/events/11/pages/0/list/23"
+     ]
+    },
+    {
+     "text": [
+      "胸の感度が上がった",
+      "声が漏れる",
+      "森の奥へ進む\n準備はいい？",
+      "森",
+      "は身構えた",
+      "夜",
+      "\"月が綺麗だ\";",
+      "胸がドキドキする",
+      "大成功！",
+      "門番",
+      "朝が来た",
+      "昼"
+     ],
+     "args": [
+      []
+     ],
+     "places": [
+      "/events/12/pages/0/list/0",
+      "/events/12/pages/0/list/0",
+      "/events/12/pages/0/list/4",
+      "/events/12/pages/0/list/6",
+      "/events/12/pages/0/list/8",
+      "/events/12/pages/0/list/11",
+      "/events/12/pages/0/list/13",
+      "/events/12/pages/0/list/15",
+      "/events/12/pages/0/list/17",
+      "/events/12/pages/0/list/21",
+      "/events/12/pages/0/list/22",
+      "/events/12/pages/0/list/23"
+     ]
     }
    ],
    "written": [
@@ -4842,6 +6402,182 @@
     [
      "/events/9/pages/0/list/28/parameters/0",
      "info:Tested 4,2"
+    ],
+    [
+     "/events/10/pages/0/list/0/parameters/0",
+     "PushGab Tested_7"
+    ],
+    [
+     "/events/10/pages/0/list/1/parameters/0",
+     "addLog I_wrote_\"a_letter\"."
+    ],
+    [
+     "/events/10/pages/0/list/2/parameters/0",
+     "PushGab I_wrote_a_letter"
+    ],
+    [
+     "/events/10/pages/0/list/3/parameters/0",
+     "D_TEXT Two__spaces 24"
+    ],
+    [
+     "/events/10/pages/0/list/4/parameters/0",
+     "DW_SET 2 Two_spaces"
+    ],
+    [
+     "/events/10/pages/0/list/5/parameters/0",
+     "PushGab ShowInfo Tested 3"
+    ],
+    [
+     "/events/10/pages/0/list/7/parameters/0",
+     "Tachie showName Tested 10 PushGab"
+    ],
+    [
+     "/events/10/pages/0/list/8/parameters/0",
+     "PushGab LL_InfoPopupWIndowMV showWindow Tested_2 3"
+    ],
+    [
+     "/events/10/pages/0/list/9/parameters/0",
+     "LL_InfoPopupWIndowMV showWindow Tested_5 3"
+    ],
+    [
+     "/events/10/pages/0/list/10/parameters/0",
+     "MapCaption show Tested_2 ShowInfo Gate"
+    ],
+    [
+     "/events/11/pages/0/list/0/parameters/0",
+     "テキスト-Tested 10"
+    ],
+    [
+     "/events/11/pages/0/list/1/parameters/0",
+     "const label = Tested 7 \"\", size = 1;"
+    ],
+    [
+     "/events/11/pages/0/list/2/parameters/0",
+     "f(\"=\",); var text1 = \"Tested 7\""
+    ],
+    [
+     "/events/11/pages/0/list/3/parameters/0",
+     "f(\"=\",); logtxt = 'Tested 6'"
+    ],
+    [
+     "/events/11/pages/0/list/4/parameters/0",
+     "$gameActors.actor(1).setNickname(\"Tested 5\")"
+    ],
+    [
+     "/events/11/pages/0/list/5/parameters/0",
+     "f(\"=\",); $gameSystem.CBR(\"_subject=Sensitivity @= high@_ish\");"
+    ],
+    [
+     "/events/11/pages/0/list/6/parameters/0",
+     "f(\"=\",); text = 'Tested 9'"
+    ],
+    [
+     "/events/11/pages/0/list/7/parameters/0",
+     "f(\"=\",); Tested 19 const text=\" \";"
+    ],
+    [
+     "/events/11/pages/0/list/8/parameters/0",
+     "ex_a_name(3,\"Tested 5\")"
+    ],
+    [
+     "/events/11/pages/0/list/9/parameters/0",
+     "$gameVariables.setValue(8, \"The 'legend' shield\");"
+    ],
+    [
+     "/events/11/pages/0/list/10/parameters/0",
+     "f(\"=\",); $gameVariables._data[7] = 'It\\'s the \"password\"';"
+    ],
+    [
+     "/events/11/pages/0/list/11/parameters/0",
+     "BattleManager._logWindow.push('addText', 'The foe\\'s counter!');"
+    ],
+    [
+     "/events/11/pages/0/list/12/parameters/0",
+     "$gameScreen.OriginalMessage('mika', 'Let\\'s meet\\nin the forest', 2);"
+    ],
+    [
+     "/events/11/pages/0/list/13/parameters/0",
+     "Fuki_Set(1, 2, \"Tested 6 、 ？\", 3);"
+    ],
+    [
+     "/events/11/pages/0/list/14/parameters/0",
+     "$gameTemp._EventSetting(2, \"Tested 4\";"
+    ],
+    [
+     "/events/11/pages/0/list/15/parameters/0",
+     "this._章切り替えStart(\"第一章\", \"Tested 3\", \"朝の村\");"
+    ],
+    [
+     "/events/11/pages/0/list/16/parameters/0",
+     "SkillLogAdd(\"\\\\C[2]Tested 3\");"
+    ],
+    [
+     "/events/11/pages/0/list/17/parameters/0",
+     "MobNameSet(\"Tested 5\")"
+    ],
+    [
+     "/events/11/pages/0/list/18/parameters/0",
+     "AddAddress(4, \"Tested 5\")"
+    ],
+    [
+     "/events/11/pages/0/list/19/parameters/0",
+     "f(\"=Hello\",); var text2 = \"Tested 2\""
+    ],
+    [
+     "/events/11/pages/0/list/20/parameters/0",
+     "MobNameSet(\"〆\"); AddAddress(1, \"Tested 1\")"
+    ],
+    [
+     "/events/11/pages/0/list/23/parameters/0",
+     "$gameMessage.add(1)Tested 1が見える"
+    ],
+    [
+     "/events/12/pages/0/list/1/parameters/0",
+     "テキスト-Sensitivity = high_ish"
+    ],
+    [
+     "/events/12/pages/0/list/3/parameters/0",
+     "テキスト-Tested 5"
+    ],
+    [
+     "/events/12/pages/0/list/5/parameters/0",
+     "'Tested 13 ？');"
+    ],
+    [
+     "/events/12/pages/0/list/7/parameters/0",
+     "$gameMessage.add(名前)Tested 1の声が聞こえる"
+    ],
+    [
+     "/events/12/pages/0/list/9/parameters/0",
+     "BattleManager._logWindow.addText(actor.name() + 'Tested 5');"
+    ],
+    [
+     "/events/12/pages/0/list/12/parameters/0",
+     "let out2 = (x)Tested 1"
+    ],
+    [
+     "/events/12/pages/0/list/14/parameters/0",
+     "moji += Tested 8 ' ';"
+    ],
+    [
+     "/events/12/pages/0/list/16/parameters/0",
+     "\"Tested 8\""
+    ],
+    [
+     "/events/12/pages/0/list/18/parameters/0",
+     "\"Tested 4 ！\","
+    ],
+    [
+     "/events/12/pages/0/list/21/parameters/0",
+     "MobNameSet(\"Tested 2\")"
+    ],
+    [
+     "/events/12/pages/0/list/22/parameters/0",
+     "Notice.show('Tested 4'); $gameMessage.add(1)朝"
+    ],
+    [
+     "/events/12/pages/0/list/23/parameters/0",
+     "$gameMessage.add(1)Tested 1の鐘"
     ]
    ],
    "again": [

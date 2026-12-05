@@ -3019,6 +3019,609 @@
    ],
    "x": 9,
    "y": 2
+  },
+  {
+   "id": 10,
+   "name": "プラグインの行",
+   "note": "",
+   "pages": [
+    {
+     "conditions": {
+      "actorId": 1,
+      "actorValid": false,
+      "itemId": 1,
+      "itemValid": false,
+      "selfSwitchCh": "A",
+      "selfSwitchValid": false,
+      "switch1Id": 1,
+      "switch1Valid": false,
+      "switch2Id": 1,
+      "switch2Valid": false,
+      "variableId": 1,
+      "variableValid": false,
+      "variableValue": 0
+     },
+     "directionFix": false,
+     "image": {
+      "characterIndex": 0,
+      "characterName": "",
+      "direction": 2,
+      "pattern": 0,
+      "tileId": 0
+     },
+     "list": [
+      {
+       "code": 356,
+       "indent": 0,
+       "parameters": [
+        "PushGab 何か\n聞こえる"
+       ]
+      },
+      {
+       "code": 356,
+       "indent": 0,
+       "parameters": [
+        "addLog 手紙を書いた"
+       ]
+      },
+      {
+       "code": 356,
+       "indent": 0,
+       "parameters": [
+        "PushGab 手紙を書いた"
+       ]
+      },
+      {
+       "code": 356,
+       "indent": 0,
+       "parameters": [
+        "D_TEXT 二つの空白 24"
+       ]
+      },
+      {
+       "code": 356,
+       "indent": 0,
+       "parameters": [
+        "DW_SET 2 二つの空白"
+       ]
+      },
+      {
+       "code": 356,
+       "indent": 0,
+       "parameters": [
+        "PushGab ShowInfo 雨の音"
+       ]
+      },
+      {
+       "code": 356,
+       "indent": 0,
+       "parameters": [
+        "CommonPopup show AddCustomChoice 2 洞窟へ 0"
+       ]
+      },
+      {
+       "code": 356,
+       "indent": 0,
+       "parameters": [
+        "Tachie showName PushGab 店主"
+       ]
+      },
+      {
+       "code": 356,
+       "indent": 0,
+       "parameters": [
+        "PushGab LL_InfoPopupWIndowMV showWindow 金貨 3"
+       ]
+      },
+      {
+       "code": 356,
+       "indent": 0,
+       "parameters": [
+        "LL_InfoPopupWIndowMV showWindow 古い_地図 3"
+       ]
+      },
+      {
+       "code": 356,
+       "indent": 0,
+       "parameters": [
+        "MapCaption show 洞窟 ShowInfo Gate"
+       ]
+      },
+      {
+       "code": 356,
+       "indent": 0,
+       "parameters": [
+        "PushGab 店 Tachie showName"
+       ]
+      },
+      {
+       "code": 0,
+       "indent": 0,
+       "parameters": []
+      }
+     ],
+     "moveFrequency": 3,
+     "moveRoute": {
+      "list": [
+       {
+        "code": 0,
+        "indent": 0,
+        "parameters": []
+       }
+      ],
+      "repeat": true,
+      "skippable": false,
+      "wait": false
+     },
+     "moveSpeed": 3,
+     "moveType": 0,
+     "priorityType": 1,
+     "stepAnime": false,
+     "through": false,
+     "trigger": 0,
+     "walkAnime": true
+    }
+   ],
+   "x": 10,
+   "y": 2
+  },
+  {
+   "id": 11,
+   "name": "台本の行",
+   "note": "",
+   "pages": [
+    {
+     "conditions": {
+      "actorId": 1,
+      "actorValid": false,
+      "itemId": 1,
+      "itemValid": false,
+      "selfSwitchCh": "A",
+      "selfSwitchValid": false,
+      "switch1Id": 1,
+      "switch1Valid": false,
+      "switch2Id": 1,
+      "switch2Valid": false,
+      "variableId": 1,
+      "variableValid": false,
+      "variableValue": 0
+     },
+     "directionFix": false,
+     "image": {
+      "characterIndex": 0,
+      "characterName": "",
+      "direction": 2,
+      "pattern": 0,
+      "tileId": 0
+     },
+     "list": [
+      {
+       "code": 355,
+       "indent": 0,
+       "parameters": [
+        "テキスト-森の地図を手に入れた"
+       ]
+      },
+      {
+       "code": 355,
+       "indent": 0,
+       "parameters": [
+        "const label = \"冒険の始まり\", size = 1;"
+       ]
+      },
+      {
+       "code": 355,
+       "indent": 0,
+       "parameters": [
+        "f(\"=\",); var text1 = \"宿屋へようこそ\""
+       ]
+      },
+      {
+       "code": 355,
+       "indent": 0,
+       "parameters": [
+        "f(\"=\",); logtxt = '戦闘に勝った'"
+       ]
+      },
+      {
+       "code": 355,
+       "indent": 0,
+       "parameters": [
+        "$gameActors.actor(1).setNickname(\"森の守り手\")"
+       ]
+      },
+      {
+       "code": 355,
+       "indent": 0,
+       "parameters": [
+        "f(\"=\",); $gameSystem.CBR(\"_subject=感度@=高い\");"
+       ]
+      },
+      {
+       "code": 355,
+       "indent": 0,
+       "parameters": [
+        "f(\"=\",); text = 'お店は閉まっている'"
+       ]
+      },
+      {
+       "code": 355,
+       "indent": 0,
+       "parameters": [
+        "f(\"=\",); const text=\"旅に出よう\";"
+       ]
+      },
+      {
+       "code": 355,
+       "indent": 0,
+       "parameters": [
+        "ex_a_name(3,\"見習い騎士\")"
+       ]
+      },
+      {
+       "code": 355,
+       "indent": 0,
+       "parameters": [
+        "$gameVariables.setValue(8, \"伝説の盾\");"
+       ]
+      },
+      {
+       "code": 355,
+       "indent": 0,
+       "parameters": [
+        "f(\"=\",); $gameVariables._data[7] = '秘密の合言葉';"
+       ]
+      },
+      {
+       "code": 355,
+       "indent": 0,
+       "parameters": [
+        "BattleManager._logWindow.push('addText', '敵の反撃！');"
+       ]
+      },
+      {
+       "code": 355,
+       "indent": 0,
+       "parameters": [
+        "$gameScreen.OriginalMessage('mika', '森で会いましょう', 2);"
+       ]
+      },
+      {
+       "code": 355,
+       "indent": 0,
+       "parameters": [
+        "Fuki_Set(1, 2, \"やあ、元気？\", 3);"
+       ]
+      },
+      {
+       "code": 355,
+       "indent": 0,
+       "parameters": [
+        "$gameTemp._EventSetting(2, \"宝の地図\";"
+       ]
+      },
+      {
+       "code": 355,
+       "indent": 0,
+       "parameters": [
+        "this._章切り替えStart(\"第一章\", \"旅立ち\", \"朝の村\");"
+       ]
+      },
+      {
+       "code": 355,
+       "indent": 0,
+       "parameters": [
+        "SkillLogAdd(\"\\\\C[2]炎の剣\");"
+       ]
+      },
+      {
+       "code": 355,
+       "indent": 0,
+       "parameters": [
+        "MobNameSet(\"盗賊団の頭\")"
+       ]
+      },
+      {
+       "code": 355,
+       "indent": 0,
+       "parameters": [
+        "AddAddress(4, \"王都の北門\")"
+       ]
+      },
+      {
+       "code": 355,
+       "indent": 0,
+       "parameters": [
+        "f(\"=Hello\",); var text2 = \"裏口\""
+       ]
+      },
+      {
+       "code": 355,
+       "indent": 0,
+       "parameters": [
+        "MobNameSet(\"〆\"); AddAddress(1, \"港\")"
+       ]
+      },
+      {
+       "code": 355,
+       "indent": 0,
+       "parameters": [
+        "MobNameSet(\"山賊\"); x = 1"
+       ]
+      },
+      {
+       "code": 355,
+       "indent": 0,
+       "parameters": [
+        "// 次のメッセージ"
+       ]
+      },
+      {
+       "code": 655,
+       "indent": 0,
+       "parameters": [
+        "$gameMessage.add(1)星が見える"
+       ]
+      },
+      {
+       "code": 0,
+       "indent": 0,
+       "parameters": []
+      }
+     ],
+     "moveFrequency": 3,
+     "moveRoute": {
+      "list": [
+       {
+        "code": 0,
+        "indent": 0,
+        "parameters": []
+       }
+      ],
+      "repeat": true,
+      "skippable": false,
+      "wait": false
+     },
+     "moveSpeed": 3,
+     "moveType": 0,
+     "priorityType": 1,
+     "stepAnime": false,
+     "through": false,
+     "trigger": 0,
+     "walkAnime": true
+    }
+   ],
+   "x": 11,
+   "y": 2
+  },
+  {
+   "id": 12,
+   "name": "台本の塊",
+   "note": "",
+   "pages": [
+    {
+     "conditions": {
+      "actorId": 1,
+      "actorValid": false,
+      "itemId": 1,
+      "itemValid": false,
+      "selfSwitchCh": "A",
+      "selfSwitchValid": false,
+      "switch1Id": 1,
+      "switch1Valid": false,
+      "switch2Id": 1,
+      "switch2Valid": false,
+      "variableId": 1,
+      "variableValid": false,
+      "variableValue": 0
+     },
+     "directionFix": false,
+     "image": {
+      "characterIndex": 0,
+      "characterName": "",
+      "direction": 2,
+      "pattern": 0,
+      "tileId": 0
+     },
+     "list": [
+      {
+       "code": 355,
+       "indent": 0,
+       "parameters": [
+        "// CBR-エロステータス"
+       ]
+      },
+      {
+       "code": 655,
+       "indent": 0,
+       "parameters": [
+        "テキスト-胸の感度が上がった"
+       ]
+      },
+      {
+       "code": 655,
+       "indent": 0,
+       "parameters": [
+        "テキスト-Hello"
+       ]
+      },
+      {
+       "code": 655,
+       "indent": 0,
+       "parameters": [
+        "テキスト-声が漏れる"
+       ]
+      },
+      {
+       "code": 355,
+       "indent": 0,
+       "parameters": [
+        "$gameMessage.show(this,"
+       ]
+      },
+      {
+       "code": 655,
+       "indent": 0,
+       "parameters": [
+        "'森の奥へ進む\\n準備はいい？');"
+       ]
+      },
+      {
+       "code": 355,
+       "indent": 0,
+       "parameters": [
+        "$gameMessage.add(0)"
+       ]
+      },
+      {
+       "code": 655,
+       "indent": 0,
+       "parameters": [
+        "$gameMessage.add(名前)森の声が聞こえる"
+       ]
+      },
+      {
+       "code": 355,
+       "indent": 0,
+       "parameters": [
+        "if (true) { BattleManager._logWindow.addText('始まり');"
+       ]
+      },
+      {
+       "code": 655,
+       "indent": 0,
+       "parameters": [
+        "BattleManager._logWindow.addText(actor.name() + 'は身構えた');"
+       ]
+      },
+      {
+       "code": 655,
+       "indent": 0,
+       "parameters": [
+        "}"
+       ]
+      },
+      {
+       "code": 355,
+       "indent": 0,
+       "parameters": [
+        "f(\"=\",); let out1 = (a)"
+       ]
+      },
+      {
+       "code": 655,
+       "indent": 0,
+       "parameters": [
+        "let out2 = (x)夜"
+       ]
+      },
+      {
+       "code": 355,
+       "indent": 0,
+       "parameters": [
+        "f(\"=\",); let moji = \"\";"
+       ]
+      },
+      {
+       "code": 655,
+       "indent": 0,
+       "parameters": [
+        "moji += \"月が綺麗だ\";"
+       ]
+      },
+      {
+       "code": 355,
+       "indent": 0,
+       "parameters": [
+        "this.Menu_SexTxtSet("
+       ]
+      },
+      {
+       "code": 655,
+       "indent": 0,
+       "parameters": [
+        "\"胸がドキドキする\""
+       ]
+      },
+      {
+       "code": 355,
+       "indent": 0,
+       "parameters": [
+        "f(\"=\",); Rn_RsltTxtArr = ["
+       ]
+      },
+      {
+       "code": 655,
+       "indent": 0,
+       "parameters": [
+        "\"大成功！\","
+       ]
+      },
+      {
+       "code": 655,
+       "indent": 0,
+       "parameters": [
+        "];"
+       ]
+      },
+      {
+       "code": 355,
+       "indent": 0,
+       "parameters": [
+        "$gameMessage.show(this,"
+       ]
+      },
+      {
+       "code": 655,
+       "indent": 0,
+       "parameters": [
+        "MobNameSet(\"門番\")"
+       ]
+      },
+      {
+       "code": 355,
+       "indent": 0,
+       "parameters": [
+        "Notice.show('朝が来た'); $gameMessage.add(1)朝"
+       ]
+      },
+      {
+       "code": 655,
+       "indent": 0,
+       "parameters": [
+        "$gameMessage.add(1)昼の鐘"
+       ]
+      },
+      {
+       "code": 0,
+       "indent": 0,
+       "parameters": []
+      }
+     ],
+     "moveFrequency": 3,
+     "moveRoute": {
+      "list": [
+       {
+        "code": 0,
+        "indent": 0,
+        "parameters": []
+       }
+      ],
+      "repeat": true,
+      "skippable": false,
+      "wait": false
+     },
+     "moveSpeed": 3,
+     "moveType": 0,
+     "priorityType": 1,
+     "stepAnime": false,
+     "through": false,
+     "trigger": 0,
+     "walkAnime": true
+    }
+   ],
+   "x": 12,
+   "y": 2
   }
  ]
 }

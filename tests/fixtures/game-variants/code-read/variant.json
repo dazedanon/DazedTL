@@ -1,12 +1,19 @@
 {
-  "description": "Map010 holds text the game's code reads, an event for each kind: variable scripts (122), MZ plugin commands (357, 657), scripts (355/655), MV plugin commands (356) and comments (108, 408), with text already translated, text twice and a kaomoji kept; eventText holds the game's own event-text settings, which the engine probe applies and test scenarios do not yet.",
+  "description": "Map010 holds text the game's code reads, an event for each kind: variable scripts (122), MZ plugin commands (357, 657), scripts (355/655), MV plugin commands (356) and comments (108, 408), with text already translated, text twice and a kaomoji kept, then an event each for the built-in 356 handlers, the single-line script patterns and the script blocks, with a line for each rule that holds one back; eventText holds the game's own event-text settings, which the engine probe and test scenarios apply.",
   "maps": {
     "10": "コード読みの部屋"
   },
   "provider": {
     "reply": {
       "(・ω・)ﾉ": "See you (・ω・)ﾉ",
-      "薬草を集めて": "Today I will gather medicinal herbs in the forest and hand them out to everyone in the village, one by one, so that nobody has to go without medicine this winter."
+      "薬草を集めて": "Today I will gather medicinal herbs in the forest and hand them out to everyone in the village, one by one, so that nobody has to go without medicine this winter.",
+      "手紙を書いた": "I wrote \"a letter\".",
+      "二つの空白": "Two  spaces",
+      "感度": "Sensitivity = high_ish",
+      "合言葉": "It's the \"password\"",
+      "伝説の盾": "The \"legend\" shield",
+      "敵の反撃": "The foe's counter!",
+      "森で会いましょう": "Let's meet\nin the forest"
     }
   },
   "eventText": {
