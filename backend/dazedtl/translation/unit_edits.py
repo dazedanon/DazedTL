@@ -986,11 +986,11 @@ def _search(lines, edit, located=None):
     if not source or not text:
         return []
 
-    def holding(lines):
+    def holding(lines, own_first=True):
         own = [
             (file, at) for file, at, was, now in lines if was == source and text in now
         ]
-        return own or [
+        return (own if own_first else []) or [
             (file, at)
             for file, at, was, now in lines
             if (source in was and text in now)
@@ -1003,7 +1003,13 @@ def _search(lines, edit, located=None):
             [line for line in lines if Path(line[0]).stem.casefold() == name]
         )
 
-    return within(located) if located else within(edit["file"]) or holding(lines)
+    # Across files, a line reading the edit's words whole, such as an item's
+    # name, is no sign the edit is there rather than in a script.
+    return (
+        within(located)
+        if located
+        else within(edit["file"]) or holding(lines, own_first=False)
+    )
 
 
 def replaced(root, method, translations):

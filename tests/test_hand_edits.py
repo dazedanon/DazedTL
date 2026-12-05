@@ -827,6 +827,8 @@ class UnlocatedEditTests(unittest.TestCase):
                 "source": "店は閉まっています。",
                 "text": "The shop is closed, sorry!",
             },
+            # Its script too, while an item's name reads the edit's words.
+            "sign": {"source": "閉店！", "text": "Closed!"},
         }
         with TemporaryDirectory() as folder:
             game = Path(folder)
@@ -846,6 +848,11 @@ class UnlocatedEditTests(unittest.TestCase):
                                 401,
                                 ["The shop is closed, sorry!"],
                                 "店は閉まっています。",
+                            ),
+                            command(
+                                355,
+                                ["Notice.show('Closed!');"],
+                                "Notice.show('閉店！');",
                             ),
                             command(0, []),
                         ],
@@ -873,7 +880,16 @@ class UnlocatedEditTests(unittest.TestCase):
                 "source": "薬草",
                 "live": "Herb",
             }
-            write_json(game / "inventory.json", {"records": [*records, skill, item]})
+            sign = {
+                **item,
+                "identity": "Items.json#/2/name@x",
+                "live_pointers": ["/2/name"],
+                "source": "閉店！",
+                "live": "Closed!",
+            }
+            write_json(
+                game / "inventory.json", {"records": [*records, skill, item, sign]}
+            )
             record.write(
                 game,
                 {key: {"file": "Map001", **edit} for key, edit in edits.items()},
@@ -881,7 +897,7 @@ class UnlocatedEditTests(unittest.TestCase):
             )
             operations = [
                 {"finding_id": line["live"], "expected": line["live"], **line}
-                for line in [*records, skill, item]
+                for line in [*records, skill, item, sign]
                 if line["live"] != "Hello."
             ] + [
                 {
@@ -913,6 +929,8 @@ class UnlocatedEditTests(unittest.TestCase):
                 "Fire": "Fire",
                 "Notice.show('Herb');": "Herb",
                 "The shop is closed, sorry!": "The shop is closed, sorry!",
+                "Notice.show('Closed!');": "Closed!",
+                "Closed!": "Closed!",
             }
             linked = {**plan, "translation": {"workspace": folder, "project_id": "p"}}
             for found in [(units, {}), None]:
