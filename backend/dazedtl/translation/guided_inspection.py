@@ -288,8 +288,10 @@ class RunInspection:
     @contextmanager
     def reading(self):
         """One look at saved runs, giving `reads` for each, so a look that
-        goes over every run reads an ended run's folder only in turn."""
-        with self.guided.observations.read():
+        goes over every run reads an ended run's folder only in turn. A look
+        outside Guided's poll, such as the status snapshot's collection, is
+        not a poll of its own, so it does not hasten the rechecks."""
+        with self.guided.observations.read(poll=False):
             yield self.reads
 
     def reads(self, identity):

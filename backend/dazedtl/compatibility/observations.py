@@ -143,10 +143,17 @@ class RunObservations:
         self.local.session = value
 
     @contextmanager
-    def read(self):
+    def read(self, *, poll=True):
+        """One observation, reusing the one already open on this thread. A
+        new one counts as a poll, which paces run_reads' rechecks, unless
+        *poll* is False, as for a read between polls that a poll repeats:
+        that one leaves the rechecks to the polls."""
         previous = self.session
-        self.session = {} if previous is None else previous
-        if previous is None:
+        if previous is not None:
+            self.session = previous
+        else:
+            self.session = {} if poll else {("run rechecks",): [RECHECKS]}
+        if previous is None and poll:
             self.polls += 1
         try:
             yield

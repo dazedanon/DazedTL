@@ -429,6 +429,18 @@ class GuidedTests(unittest.TestCase):
             self.backend, self.projects, self.settings, self.translation
         )
 
+    def test_collection_outside_a_poll_is_not_a_poll_of_its_own(self):
+        # The snapshot's collections outside Guided's poll each counted as a
+        # poll, so run rechecks ran three times as often and a 200-run poll
+        # with whole-game runs got slower than before.
+        polls = self.guided.observations.polls
+        with self.guided.inspection.reading():
+            pass
+        self.assertEqual(self.guided.observations.polls, polls)
+        with self.guided.observations.read(), self.guided.inspection.reading():
+            pass
+        self.assertEqual(self.guided.observations.polls, polls + 1)
+
     def test_matching_estimates_survive_reopening_and_reject_each_changed_input(self):
         with self.assertRaisesRegex(ValueError, "current estimate"):
             self.guided.preview(self.identity, "start", options={"mode": "batch"})
