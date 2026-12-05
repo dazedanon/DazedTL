@@ -3892,15 +3892,12 @@ async function codeLines(page, left, resent = []) {
 }
 
 /** The lines of the code map the engine resends on every run once
- * translated: the Notice kaomoji, whose reply holds kana; source records
- * off, the info: kaomoji too. The comment whose marker is Japanese the
- * engine reads again too, but its reply holds none, so it sends none. */
-const resentCode = (state) => [
-  ["Notice", "またね(・ω・)ﾉ"],
-  ...(state.variants.includes("records-off")
-    ? [["info:", "またね(・ω・)ﾉ"]]
-    : []),
-];
+ * translated: source records off, the info: kaomoji, whose reply holds
+ * kana. The Notice kaomoji reads against its source, whose kana it keeps.
+ * The comment whose marker is Japanese the engine reads again too, but its
+ * reply holds none, so it sends none. */
+const resentCode = (state) =>
+  state.variants.includes("records-off") ? [["info:", "またね(・ω・)ﾉ"]] : [];
 
 /** Translates Other event text live, then applies it unless the run saved
  * nothing new, and returns the game text it sent. A run that sends a

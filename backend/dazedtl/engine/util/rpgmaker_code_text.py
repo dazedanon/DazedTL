@@ -609,10 +609,14 @@ def _picture(commands, index, options) -> Iterator[Part]:
     )
 
 
-def _captured(family, entries, text, header, options, spacing=True):
+def _captured(family, entries, text, header, options, source, spacing=True):
     """A Part of the first of *entries*, the game's own patterns, that
-    captures Japanese in *text*, or None."""
-    found = custom_patterns.capture(entries, text, header, options.japanese)
+    captures Japanese in *text*, or None: Japanese left, read against
+    *source*, the command's, so a kaomoji a reply kept from it, such as the
+    ﾉ of (・ω・)ﾉ, is no text left to send again."""
+    found = custom_patterns.capture(
+        entries, text, header, lambda value: options.japanese(value, source)
+    )
     if not found:
         return None
     entry, start, end = found
@@ -698,7 +702,13 @@ def _line(command, text, header, options) -> Part | str | None:
     PATTERNS_355655), with a part, the key of a block pattern deciding a
     355, or None."""
     part = _captured(
-        "CODE355655", options.values["CUSTOM_355655"], text, header, options, False
+        "CODE355655",
+        options.values["CUSTOM_355655"],
+        text,
+        header,
+        options,
+        options.sources.command(command, 0),
+        False,
     )
     if part is not None:
         return part
@@ -763,7 +773,9 @@ def _comment(commands, index, options) -> Iterator[Part]:
         return
     if text in options.values["KEEP_108"]:
         return
-    part = _captured("CODE108", options.values["CUSTOM_108"], text, "", options)
+    part = _captured(
+        "CODE108", options.values["CUSTOM_108"], text, "", options, options.sources.param(command, 0)
+    )
     if part is not None:
         yield part
         return
@@ -834,7 +846,7 @@ def _command(commands, index, options) -> Iterator[Part]:
         return
     if left_alone(command, options):
         return
-    part = _captured("CODE356", own, raw, "", options)
+    part = _captured("CODE356", own, raw, "", options, options.sources.param(command, 0))
     if part is not None:
         yield part
         return

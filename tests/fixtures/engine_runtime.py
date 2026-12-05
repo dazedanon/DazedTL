@@ -5838,17 +5838,13 @@ try:
                         recorded = None
 
                 # Only these handlers send their text again, as they read no
-                # translation; and gaps the bug list holds: a script line a
-                # game's own pattern captures is read without its source, so
-                # a kaomoji its reply kept reads left; a comment whose marker
-                # is Japanese always reads left; and a comment of a game
-                # translated without source records is read without the
-                # original.
+                # translation; and gaps the bug list holds: a comment whose
+                # marker is Japanese always reads left; and a comment of a
+                # game translated without source records is read without the
+                # original. A kaomoji a reply kept in a script line a game's
+                # own pattern captures reads as the source's.
                 resenders = {"AdvExtentionllk", "LL_GalgeChoiceWindow"}
-                gaps = {
-                    (355, "Notice.show('See you (・ω・)ﾉ');"),
-                    (108, "NW名前指定 Tested_2"),
-                }
+                gaps = {(108, "NW名前指定 Tested_2")}
                 gaps_off = {*gaps, (108, "info:See you (・ω・)ﾉ")}
 
                 def resent(document, place, off):
