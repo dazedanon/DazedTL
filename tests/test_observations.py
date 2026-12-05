@@ -115,6 +115,38 @@ class ObservationTests(unittest.TestCase):
                 )
                 self.assertEqual(len(read), count + 21)
 
+    def test_a_watched_run_is_compared_on_every_look_between_polls(self):
+        # Looks between polls, such as an Apply's collection, leave rechecks
+        # to the polls, and one stopped comparing a run the Batch monitor
+        # writes into, so it applied without the output that just landed.
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            write_json(root / "log/answer.json", {"text": "first"})
+            job = {"id": "run", "status": "complete"}
+            cache = RunObservations()
+
+            def look(poll=False):
+                with cache.read(poll=poll):
+                    return [
+                        cache.run_reads(root, job, ended=True, watched=True).read(
+                            "answer",
+                            lambda: (root / "log/answer.json").read_text("utf-8"),
+                        )
+                        for _ in range(2)
+                    ]
+
+            look(poll=True)
+            look(poll=True)
+            write_json(root / "log/answer.json", {"text": "second, collected"})
+            with patch.object(
+                observations, "process_stamp", wraps=observations.process_stamp
+            ) as stamped:
+                self.assertIn("second", look()[0])
+                # Once in each look, not on every read within it.
+                before = stamped.call_count
+                look()
+                self.assertEqual(stamped.call_count - before, 1)
+
     def test_kept_run_reads_drop_a_file_changed_mid_read_a_failed_read_and_new_inputs(
         self,
     ):

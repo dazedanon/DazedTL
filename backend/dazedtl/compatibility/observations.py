@@ -238,10 +238,16 @@ class RunObservations:
             due = checked is None or self.polls - checked >= max(
                 1, -(-len(self.ended) // RECHECKS)
             )
-            if checked == self.polls or not (
+            # A watched run is compared once in every look, polls and the
+            # looks between them alike.
+            compared = self.session.setdefault(("watched runs compared",), set())
+            watched = watched and root not in compared
+            if (checked == self.polls and not watched) or not (
                 watched or checked is None or (due and checks[0] < RECHECKS)
             ):
                 return RunReads(kept)
+            if watched:
+                compared.add(root)
             if checked is not None and not watched:
                 checks[0] += 1
             try:
