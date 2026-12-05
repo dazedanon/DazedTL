@@ -356,6 +356,15 @@ class TranslationTests(unittest.TestCase):
             # for, which a model leaves out as often as not.
             "stray": "\\F[k5]\\AA[F]\\カナデさん……。",
             "stray_first": "\\ヘレン\\C[1]の体力は高い。",
+            # A system term's or MZ message's placeholders, which the game
+            # fills with a value or a battler's name.
+            "term": "%1を手に入れた！",
+            "stat": "%1の%2が上がった！",
+            # MV writes the name before such a message; a fix may add the %1
+            # MZ fills, as Text QA allows.
+            "fell": "は倒れた！",
+            # A percentage before a number is no placeholder.
+            "rate": "攻撃力が10%2回上がる。",
         }
         row = logical_request({"id": "scene", "sources": sources}, {"user": ""})
         checked = partial(result_files.translated, row, codes=True)
@@ -373,6 +382,10 @@ class TranslationTests(unittest.TestCase):
             # slash.
             "stray": "\\F[k5]\\AA[F]Kanade-san...",
             "stray_first": "Helen's \\C[1]stamina is high.",
+            "term": "Obtained %1!",
+            "stat": "%1's %2 rose!",
+            "fell": "%1 fell!",
+            "rate": "Attack rises 10% twice.",
         }
         for identity, reply in [
             ("colour", "\\C[2]Name is here."),
@@ -389,6 +402,8 @@ class TranslationTests(unittest.TestCase):
             ("stray", "\\F[k5]\\AA[F]\\Kanade-\\San..."),
             ("stray", "\\F[k5]\\AA[F]Kanade-san\\."),
             ("stray", "\\F[k5]\\AA[F]Kanade-san...\\I[5]"),
+            ("term", "Obtained!"),
+            ("stat", "%1's stat rose!"),
         ]:
             with (
                 self.subTest(identity=identity, reply=reply),
@@ -401,6 +416,11 @@ class TranslationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "formatting scope order changed"):
             checked({**good, "colour": "\\C[0]Name\\C[2] is here."})
         self.assertEqual(checked(good), good)
+        # The one save check, which imports and hand edits on Lines pass too.
+        self.assertIn(
+            "term",
+            result_files.line_problems(row, {"term": "Obtained!"}, codes=True),
+        )
         self.assertEqual(
             checked({**good, "ruby": "Can you read this kanji?"})["ruby"],
             "Can you read this kanji?",

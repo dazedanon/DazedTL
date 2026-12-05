@@ -464,15 +464,15 @@ def phased_workflows(workspace, lock, operations, manual, locate):
                         # started from, its output, and what it saved before,
                         # which a later run's start takes as the working copy.
                         own = {before.get(name), expected, collected.get(marker)}
+                        # A hand-edited copy is the run's as itself, when the
+                        # run started from it, or as the copy under its edits.
+                        copies = [working]
+                        if destination.exists():
+                            copies.append(destination)
                         # A Live run's worker may still replace its output.
-                        if (
-                            digest(system.read_bytes(output)) != expected
-                            or under(name, digest(working.read_bytes())) not in own
-                        ):
-                            continue
-                        if (
-                            destination.exists()
-                            and under(name, digest(destination.read_bytes())) not in own
+                        if digest(system.read_bytes(output)) != expected or any(
+                            own.isdisjoint({value, under(name, value)})
+                            for value in (digest(copy.read_bytes()) for copy in copies)
                         ):
                             continue
                         destination.parent.mkdir(parents=True, exist_ok=True)

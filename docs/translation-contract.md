@@ -113,7 +113,7 @@ A plan written by hand compiles the same way with `compile --input`, `plan-forma
 
 - `request --run ID --index N`, or `--request-sha256`, shows a request, its fingerprint and any accepted result.
 - An agent's receipt holds `request_sha256` and `translations`, an object with exactly the requested IDs and string values; save it in the game workspace and pass its path to `accept`.
-- accept rejects missing, duplicate, unexpected or empty lines, a line that fails Guided's content check ([validate_translation_content](../backend/dazedtl/engine/util/translation.py)), and one that changes its source's control codes or the scopes they open and close (`validate_unmasked_control_codes` in [runtime_text](../backend/dazedtl/engine/util/runtime_text.py)); only a ruby may be translated or left out, and in RPG Maker a stray backslash left out.
+- accept rejects missing, duplicate, unexpected or empty lines, a line that fails Guided's content check ([validate_translation_content](../backend/dazedtl/engine/util/translation.py)), and one that changes its source's control codes or their scopes, or drops a `%1` (`validate_unmasked_control_codes` in [runtime_text](../backend/dazedtl/engine/util/runtime_text.py)); only a ruby may be translated or left out, and in RPG Maker a stray backslash left out.
   Where a request shows a name code as the actor's name, writing the name is accepted.
 - An API run keeps a rejected line in its source text and accepts the rest of its request ([results](../backend/dazedtl/translation/results.py) `kept`); a request with no passing line fails, and nothing is sent again by itself.
 - A correction supplies `replaces_sha256` equal to the current `result_sha256`: the previous result is archived, and review, injection and QA of the changed lines become pending.
@@ -149,7 +149,7 @@ Progress then offers the user an API estimate or another assistant for only thos
 
 ## Translation files
 
-A translation file carries a project's lines out of DazedTL and back in every method: the Project page's Export and Import, and Manual's input.
+A translation file carries a project's lines out and back in: the Project page's Export and Import, and Manual's input.
 [translation_file](../backend/dazedtl/translation/translation_file.py) holds the reader, the writer and the import rule, and [exchange](../backend/dazedtl/translation/exchange.py) each method's lines.
 
 - JSON: `format` `"dazedtl-translation"`, `version` 1, `languages` with `source` and `target`, `lines`, and optionally `glossary` entries of `section`, `source`, `translation` and `note`; `game` and `exported` only describe it.
@@ -159,14 +159,14 @@ A translation file carries a project's lines out of DazedTL and back in every me
 - A plain units file reads as a translation file without translations.
 
 IDs are the units' own in Assistant-led and Manual.
-Guided names a line `<file>#<JSON pointer>` into the original game file, as [guided_lines](../backend/dazedtl/translation/guided_lines.py) says, so copies of one game version and speaker settings share IDs.
+Guided names a line `<file>#<JSON pointer>` into the original game file ([guided_lines](../backend/dazedtl/translation/guided_lines.py)), so copies of one game version and speaker settings share IDs.
 
-An import writes a line only where the project's source at its ID is the file's exactly and its translation passes the checks `accept` applies; a file naming another language pair is refused, and the import must read the bytes its preview read.
+An import writes a line only where the project's source at its ID is the file's and its translation passes the checks `accept` applies; a file naming another language pair is refused, and the import must read the bytes its preview read.
 
 - Assistant-led and Manual save each import as a receipt and request of its own (`save_import` in [unit_results](../backend/dazedtl/translation/unit_results.py)), read as a run's.
 - Guided writes them into its working copies like a reply's lines (`game_line`), each text's source in `_original` on its first row, and Apply fits them; choice help and note labels aren't imported yet.
 - A spreadsheet error value, such as `#NAME?`, is skipped.
-- It ends API runs that would send its lines again, refused while a provider may still answer one (`retire` in [jobs](../backend/dazedtl/translation/jobs.py)).
+- It ends API runs that would send its lines again, refused while a provider may still answer one (`retire` in [jobs](../backend/dazedtl/translation/jobs.py)), in Guided one writing its files ([at_provider](../backend/dazedtl/translation/guided_lines.py)).
 - The glossary gains, through the game-write gateway, terms no row covers.
 
 A Manual project's loaded file becomes its units ([manual](../backend/dazedtl/translation/manual.py)), and its estimate organizes the lines without a translation in Batch or Live.

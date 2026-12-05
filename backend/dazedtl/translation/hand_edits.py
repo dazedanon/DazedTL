@@ -315,10 +315,7 @@ def _at_provider(lines, name, identity):
     rows = lines.rows(name)
     for row, reason in zip(rows, lines.reasons(name), strict=True):
         if row["id"] == identity:
-            return reason is not None and reason.kind in {
-                left_reason.WORKING,
-                left_reason.UNSURE,
-            }
+            return left_reason.at_provider(reason)
     return False
 
 

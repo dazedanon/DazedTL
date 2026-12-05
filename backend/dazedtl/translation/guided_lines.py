@@ -909,9 +909,29 @@ class GuidedLines(LineReader):
         )
         return problems
 
-    def idle(self):
-        """Refuses while a run or tool operation is working on the game."""
+    def idle(self, translations=()):
+        """Refuses while a run or tool operation is working on the game, or
+        while the provider may still answer a run that writes a file the
+        *translations*, by ID, go into (at_provider): collecting that run
+        would replace them, or they its paid replies."""
         self.guided.idle()
+        units = self._units()
+        for name in sorted({units[identity]["file"] for identity in translations}):
+            if self.at_provider(name):
+                raise ValueError(
+                    f"{name} is with the provider in a run that hasn't answered "
+                    "yet, so its lines can't be imported now. Import once the "
+                    "run ends."
+                )
+
+    def at_provider(self, name):
+        """Whether the provider may still answer a run that writes the file
+        *name*: a run of any task holding the file still at work or watched
+        at the provider (FileRuns `writing`), or a request of uncertain
+        outcome holding one of its lines (left_reason `at_provider`)."""
+        return self._runs.writing(name) or any(
+            left_reason.at_provider(reason) for reason in self.reasons(name)
+        )
 
     def save(self, translations, _name):
         """Writes *translations* into their files' working copies, each file

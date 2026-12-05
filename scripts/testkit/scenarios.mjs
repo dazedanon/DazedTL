@@ -3763,11 +3763,6 @@ const codeLabels = [
   ["var text", "AddAddress", "$gameMessage.add"],
   ["MobNameSet", "Notice", "$gameMessage.add"],
 ].flat();
-// Why a line the engine sends again on every run is not translated
-// (left_reason RESENT): its code keeps Japanese around the reply.
-const resentReason =
-  "Translate sends this line again on every run: its game code still holds Japanese with the reply written in.";
-
 /** Game text as Translate sends it, each control code a placeholder. */
 const asSent = (text) => {
   let at = 0;
@@ -3852,11 +3847,10 @@ const commandOrder = (rows) =>
 /**
  * Checks Lines of the code map lists every line of game code after the
  * command before it, in play order, each from its source (codeLabels),
- * marked as game code and read as translated, the `resent` sources' with
- * the reason the engine resends them and every other line left with
- * `left`, and returns its rows of game code, with what Lines read.
+ * marked as game code and read as translated or left with `left`, and
+ * returns its rows of game code, with what Lines read.
  */
-async function codeLines(page, left, resent = []) {
+async function codeLines(page, left) {
   const read = await linesOf(page, codeMap);
   const code = read.rows.filter((row) => row.family);
   const wrong = [];
@@ -3873,11 +3867,8 @@ async function codeLines(page, left, resent = []) {
     if ((row.note === "Game code") !== !!row.family)
       wrong.push(`${row.source} is noted ${row.note}`);
     if (!row.family) continue;
-    const again = resent.some(
-      ([label, source]) => row.label === label && row.source === source,
-    );
-    const want = row.translated ? null : again ? resentReason : left;
-    if (row.reason !== want || (again && row.translation === null))
+    const want = row.translated ? null : left;
+    if (row.reason !== want)
       wrong.push(`${row.label} ${row.source} reads "${row.reason}"`);
   }
   const translated = code.filter((row) => row.translated).length;
@@ -3890,17 +3881,6 @@ async function codeLines(page, left, resent = []) {
     throw new Error(`Lines of ${codeMap}: ${wrong.join("; ")}.`);
   return { read, code };
 }
-
-/** The lines of the code map the engine resends on every run once
- * translated: the Notice kaomoji, whose reply holds kana; source records
- * off, the info: kaomoji too. The comment whose marker is Japanese the
- * engine reads again too, but its reply holds none, so it sends none. */
-const resentCode = (state) => [
-  ["Notice", "またね(・ω・)ﾉ"],
-  ...(state.variants.includes("records-off")
-    ? [["info:", "またね(・ω・)ﾉ"]]
-    : []),
-];
 
 /** Translates Other event text live, then applies it unless the run saved
  * nothing new, and returns the game text it sent. A run that sends a
@@ -3983,10 +3963,12 @@ const linesCode = [
         left.map((row) => row.source),
         (row) => row.translation,
       );
-      const resent = resentCode(state);
-      const { code } = await codeLines(page, null, resent);
+      // A kaomoji a reply kept reads against its source, so no line of the
+      // map is sent again. The comment whose marker is Japanese the engine
+      // reads again, but its reply holds none, so it sends none.
+      const { code } = await codeLines(page, null);
       const still = code.filter((row) => !row.translated);
-      if (still.length !== resent.length)
+      if (still.length)
         throw new Error(
           `Lines leaves ${still.map((row) => `${row.label} ${row.source}`).join(", ")}.`,
         );
@@ -3999,7 +3981,7 @@ const linesCode = [
   [
     "Translate Other event text again: it sends only the lines Lines says it sends again",
     async ({ page, state }) => {
-      const { code } = await codeLines(page, null, resentCode(state));
+      const { code } = await codeLines(page, null);
       const left = code.filter((row) => !row.translated);
       const sent = await translateCode(page, state);
       sentLeft(
@@ -4008,14 +3990,14 @@ const linesCode = [
         left.map((row) => row.translation),
         (row) => row.translation,
       );
-      await codeLines(page, null, resentCode(state));
+      await codeLines(page, null);
     },
   ],
   [
     "Take the game's Notice pattern out and put it back: its lines go from Lines and come back as they were, and Maps & events reads the map the same throughout",
     async ({ page, state }) => {
       const counts = await mapCounts(page, state);
-      const { code } = await codeLines(page, null, resentCode(state));
+      const { code } = await codeLines(page, null);
       await saveEngineOptions(page, { CUSTOM_355655: [] });
       const read = await linesOf(page, codeMap);
       const listed = read.rows.filter((row) => row.family);
@@ -4035,7 +4017,7 @@ const linesCode = [
       await sameCounts(page, state, counts, "without the pattern");
       const { CUSTOM_355655 } = gameOptions(state.variants);
       await saveEngineOptions(page, { CUSTOM_355655 });
-      const back = await codeLines(page, null, resentCode(state));
+      const back = await codeLines(page, null);
       if (JSON.stringify(back.code) !== JSON.stringify(code))
         throw new Error("The Notice lines came back otherwise.");
       await sameCounts(page, state, counts, "with the pattern back");
@@ -4047,14 +4029,14 @@ const linesCode = [
       // Source records off, Maps & events counts no line of a translated
       // map, so Lines lists no message to edit (bug list).
       if (state.variants.includes("records-off")) return;
-      const { code } = await codeLines(page, null, resentCode(state));
+      const { code } = await codeLines(page, null);
       await editLine(page, codeMap, "コメントを読む。", {
         text: "I read the comments.",
       });
       const edited = await lineRow(page, codeMap, "コメントを読む。");
       if (!edited.edited || edited.translation !== "I read the comments.")
         throw new Error(`The edit reads ${JSON.stringify(edited)}.`);
-      const after = await codeLines(page, null, resentCode(state));
+      const after = await codeLines(page, null);
       if (JSON.stringify(after.code) !== JSON.stringify(code))
         throw new Error("The edit changed the map's game code on Lines.");
       const status = (await page.call("workspace_snapshot")).guided.sourceStatus
@@ -4108,7 +4090,7 @@ const linesCodeUpgraded = [
         throw new Error(
           `The earlier version read ${state.counts}, and this one ${now}.`,
         );
-      await codeLines(page, null, resentCode(state));
+      await codeLines(page, null);
     },
   ],
   [
@@ -4161,7 +4143,7 @@ const linesCodeBatch = [
         5 * 60_000,
       );
       await page.idle();
-      const { code } = await codeLines(page, null, resentCode(state));
+      const { code } = await codeLines(page, null);
       // A command two built-in handlers read holds the last one's reply,
       // which the engine writes over the first's.
       const command = (row) => /#.*\/list\/\d+\//.exec(row.id)[0];
@@ -4183,7 +4165,7 @@ const linesCodeBatch = [
       await page.click(/^3Translate/);
       await page.click("Other event text");
       await applyTask(page, "Other event text");
-      await codeLines(page, null, resentCode(state));
+      await codeLines(page, null);
     },
   ],
 ];
@@ -5784,6 +5766,90 @@ const linesEditedRuns = [
   ],
 ];
 
+/** Imports the translation file holding the project's lines exported now,
+ * each line of `given` ([file, source, translation]) translated, as the
+ * Project page's Import does: the import's summary, or its refusal. */
+async function importLines(page, state, given) {
+  const project_id = await openProject(page);
+  const file = path.join(state.work, "import.json");
+  await page.call("project_translation_export", { project_id, path: file });
+  const document = JSON.parse(fs.readFileSync(file, "utf8"));
+  for (const [group, source, translation] of given) {
+    const line = document.lines.find(
+      (item) => item.group === group && item.source === source,
+    );
+    if (!line) throw new Error(`The export holds no ${source} in ${group}.`);
+    line.translation = translation;
+  }
+  fs.writeFileSync(file, JSON.stringify(document));
+  const { sha256 } = await page.call("project_translation_preview", {
+    project_id,
+    path: file,
+  });
+  try {
+    return await page.call("project_translation_import", {
+      project_id,
+      path: file,
+      sha256,
+    });
+  } catch (error) {
+    return { problem: String(error.message) };
+  }
+}
+
+// A database line the held Batch asks for, and a map's line it doesn't.
+const heldItem = ["Items.json", "ポーション", "Potion (imported)"];
+const mapLine = ["Map001.json", "はい", "Yes (imported)"];
+
+const importBatch = [
+  [
+    "While the provider holds the Batch, and again once DazedTL is closed and opened with it not collected, an import of a line in a file the Batch writes is refused and changes nothing, and one of a map's line goes in",
+    async ({ page, state, restart }) => {
+      // While the Batch's worker waits, DazedTL refuses any change to the
+      // game; once it is closed and opened, the file's run refuses it.
+      const refused = async (reason) => {
+        const before = editedFiles(state);
+        const result = await importLines(page, state, [heldItem, mapLine]);
+        if (!result.problem?.includes(reason))
+          throw new Error(
+            `An import beside the held Batch was not refused: ${JSON.stringify(result)}.`,
+          );
+        const changed = filesChanged(before, editedFiles(state));
+        if (changed.length)
+          throw new Error(`The refused import changed ${changed.join(", ")}.`);
+      };
+      await refused("project_translation_import: ");
+      page = await restart(() => {});
+      await refused("Items.json is with the provider");
+      const result = await importLines(page, state, [mapLine]);
+      if (result.problem || result.added !== 1)
+        throw new Error(`The map's import read ${JSON.stringify(result)}.`);
+    },
+  ],
+  [
+    "The provider answers: the collected Batch translates every line it held, and the imported map line holds",
+    async ({ page, state }) => {
+      standIn(state, { hold: false });
+      await until(
+        "the Batch to end",
+        async () => {
+          const run = await lastRun(page);
+          return run.status !== "running" && run.process?.resultsCollected;
+        },
+        5 * 60_000,
+      );
+      await page.idle();
+      await leftLines(page, "Items.json", null);
+      const item = await lineRow(page, heldItem[0], heldItem[1]);
+      if (item.translation === heldItem[2])
+        throw new Error("The Batch's item reads the refused import.");
+      const line = await lineRow(page, mapLine[0], mapLine[1]);
+      if (line.translation !== mapLine[2])
+        throw new Error(`The imported map line reads ${line.translation}.`);
+    },
+  ],
+];
+
 // The scene the provider fails in failedLive, whose two maps each send it.
 const failedScene = ["この先は森の小道だ。", "森でも提供元の失敗が起きた。"];
 
@@ -5847,6 +5913,38 @@ const linesResumed = [
       if (again.length)
         throw new Error(
           `The next Translate sent the resumed run's ${JSON.stringify(again)} again.`,
+        );
+    },
+  ],
+];
+
+// A failed run saves what it paid for of the scene's maps even where the
+// user's hand edit was in the copy it started from.
+const linesEditedFailed = [
+  [
+    "Edit the scene's first line in both of its maps by hand before any run",
+    async ({ page }) => {
+      for (const file of ["Map002.json", "Map003.json"])
+        await editLine(page, file, failedScene[0], {
+          text: "The forest path lies ahead.",
+        });
+    },
+  ],
+  [
+    "Translate maps and events live while the provider fails the scene: the map that paid for something first reads it translated, and only the scene's other line and the other map's name are left",
+    async (context) => {
+      await failedLive(context);
+      const left = {};
+      for (const file of ["Map002.json", "Map003.json"])
+        left[file] = (await linesOf(context.page, file)).rows
+          .filter((row) => row.reason !== null)
+          .map((row) => row.source);
+      const saved = Object.values(left).filter(
+        (rows) => rows.length === 1 && rows[0] === failedScene[1],
+      );
+      if (saved.length !== 1)
+        throw new Error(
+          `Lines leaves ${JSON.stringify(left)}: no one map kept what the failed run paid for.`,
         );
     },
   ],
@@ -8960,6 +9058,12 @@ export const scenarios = {
     game: "line-fates",
     steps: () => [open, ...setup, ...linesResumed],
   },
+  "lines-edited-failed": {
+    description:
+      "The line-fates game's scene line edited by hand in both of its maps, then maps and events translated live while the provider fails the scene: the run started from the edited copies, and what it paid for before failing is collected, so Lines reads it translated.",
+    game: "line-fates",
+    steps: () => [open, ...setup, ...linesEditedFailed],
+  },
   "lines-edited-older": {
     description:
       "The line-fates game's maps and events translated live by the previous release, whose run failed with lines left, then opened in this version: two of those lines are edited by hand, each keeping Japanese, and the earlier version's run, resumed, sends what it was approved to send and saves the user's text.",
@@ -9097,6 +9201,11 @@ export const scenarios = {
     description:
       "The database submitted as a Batch the stand-in holds at the provider; provider '{\"hold\":false}' releases it.",
     steps: () => [open, ...setup, ...batch],
+  },
+  "batch-import": {
+    description:
+      "batch-waiting, then a translation file imported beside the held Batch, before and after DazedTL is closed and opened: an import of a line in a file the Batch writes is refused and changes nothing, one of a map's line goes in, and the collected Batch keeps both.",
+    steps: () => [open, ...setup, ...batch, ...importBatch],
   },
   "batch-queued": {
     description:

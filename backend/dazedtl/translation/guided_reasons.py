@@ -102,6 +102,21 @@ class FileRuns:
                 return identity, job, plan
         return None
 
+    def writing(self, name):
+        """Whether a run that writes the file *name* still works (`active`):
+        the last run of any task that holds the file, as each run writes
+        every file it holds, such as an Update comparisons run the maps."""
+        phases = {
+            (plan.get("workflow") or {}).get("phase")
+            for _identity, job, plan in self._translating()
+            if name in job.get("files", [])
+        }
+        for phase in phases - {None}:
+            run = self.last(name, phase)
+            if run is not None and self.active(run[0], run[1]):
+                return True
+        return False
+
     def active(self, identity, job):
         """Whether the run still works: its worker, or the monitor of the
         Batch it left at the provider."""

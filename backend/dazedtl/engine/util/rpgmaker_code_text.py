@@ -118,7 +118,7 @@ PATTERNS_355655 = {
     "gameVariables.setValue": (r'\$gameVariables\.setValue\(\d+,\s*"([^"]*)"\)', False),
     "$gameVariables._data": (r"\$gameVariables\._data(?:\[[^\]]+\])+\s*=\s*['\"]((?:\\.|[^'\"\\])*)['\"]", False),
     "$gameMessage.show(this,": (r"'((?:\\.|[^'\\])*)'\s*\)", True),
-    "$gameMessage.add": (r"\$gameMessage\.add\(.+?\)(.+?)", True),
+    "$gameMessage.add": (r"\$gameMessage\.add\(.+?\)(.+)", True),
     "if (BattleManager.canEscape())": (
         r'\$gameMessage\.add\(\s*"((?:\\.|[^"\\])*)"\s*\)',
         True,
@@ -129,7 +129,7 @@ PATTERNS_355655 = {
         r"BattleManager\._logWindow\.addText\(\s*(?:(?:[^()]|\([^)]*\))*\+\s*)?(['\"])((?:\\.|(?!\1).)*)\1\s*\)",
         True,
     ),
-    "let out": (r"let\s+out\d+\s*=\s*\(.+?\)(.+?)", True),
+    "let out": (r"let\s+out\d+\s*=\s*\(.+?\)(.+)", True),
     "moji": (r"(?:let\s+)?moji\s*\+?=\s*(['\"`])((?:\\.|(?!\1)[^\\])*)\1", True),
     "this.BLogAdd": (r'this\.BLogAdd\(.*?\\?"(.+?)\\?"\)', False),
     "Fuki_Set": (r'Fuki_Set\([\s,\d\w\W]+?"(.+?)",', False),
@@ -275,6 +275,17 @@ class Sources:
         if command.get("code") in rpgmaker_blocks.ROW_CODES:
             return None
         return self.recorded(command, "parameters", index)
+
+    def comment(self, command) -> str | None:
+        """The source of a comment's first row as the code-read handlers
+        read it: `param`'s, else from level 4 the original file's 108. Its
+        rows take none from the original file, but these handlers write a
+        comment's 108 in place, one for one, and the original file pairs a
+        comment's 108 even where its rows changed."""
+        source = self.param(command, 0)
+        if source is None and self.original_of is not None:
+            source = self.recorded(command, "parameters", 0)
+        return source
 
     def command(self, command, index: int, *path) -> str | None:
         """The source of the value at *path* in parameters[index], by path
@@ -609,10 +620,14 @@ def _picture(commands, index, options) -> Iterator[Part]:
     )
 
 
-def _captured(family, entries, text, header, options, spacing=True):
+def _captured(family, entries, text, header, options, source, spacing=True):
     """A Part of the first of *entries*, the game's own patterns, that
-    captures Japanese in *text*, or None."""
-    found = custom_patterns.capture(entries, text, header, options.japanese)
+    captures Japanese in *text*, or None: Japanese left, read against
+    *source*, the command's, so a kaomoji a reply kept from it, such as the
+    ﾉ of (・ω・)ﾉ, is no text left to send again."""
+    found = custom_patterns.capture(
+        entries, text, header, lambda value: options.japanese(value, source)
+    )
     if not found:
         return None
     entry, start, end = found
@@ -698,7 +713,13 @@ def _line(command, text, header, options) -> Part | str | None:
     PATTERNS_355655), with a part, the key of a block pattern deciding a
     355, or None."""
     part = _captured(
-        "CODE355655", options.values["CUSTOM_355655"], text, header, options, False
+        "CODE355655",
+        options.values["CUSTOM_355655"],
+        text,
+        header,
+        options,
+        options.sources.command(command, 0),
+        False,
     )
     if part is not None:
         return part
@@ -759,11 +780,12 @@ def _comment(commands, index, options) -> Iterator[Part]:
     marked = next((each for each in PATTERNS_108 if each[0] in text), None)
     if marked is None and not options.values["CUSTOM_108"]:
         return
-    if options._skips(text, options.sources.param(command, 0)):
+    source = options.sources.comment(command)
+    if options._skips(text, source):
         return
     if text in options.values["KEEP_108"]:
         return
-    part = _captured("CODE108", options.values["CUSTOM_108"], text, "", options)
+    part = _captured("CODE108", options.values["CUSTOM_108"], text, "", options, source)
     if part is not None:
         yield part
         return
@@ -834,7 +856,7 @@ def _command(commands, index, options) -> Iterator[Part]:
         return
     if left_alone(command, options):
         return
-    part = _captured("CODE356", own, raw, "", options)
+    part = _captured("CODE356", own, raw, "", options, options.sources.param(command, 0))
     if part is not None:
         yield part
         return
