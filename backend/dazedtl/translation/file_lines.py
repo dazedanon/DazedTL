@@ -596,17 +596,24 @@ class Copy:
                 return tuple(path)
         return tuple(found)
 
-    def originals(self, commands: list, theirs: Any) -> Callable[[Any], Any]:
-        """The original game file's command of each of *commands*, a command
-        list of the copy whose place in that file holds *theirs*: paired as
-        place() pairs them, else None."""
+    def originals(
+        self, commands: list, theirs: Any, positions: list[int]
+    ) -> Callable[[Any], Any]:
+        """The original game file's command of each of *commands* at
+        *positions*, a command list of the copy whose place in that file
+        holds *theirs*: paired as place() pairs them, else None."""
         if not isinstance(theirs, list):
             return lambda _node: None
-        pairs = {
-            id(commands[mine]): (commands[mine], theirs[other])
-            for mine, other in self._paired(commands, theirs).items()
-            if isinstance(commands[mine], dict) and isinstance(theirs[other], dict)
-        }
+        paired = self._paired(commands, theirs)
+        pairs: dict[int, tuple[Any, Any]] = {}
+        for mine in positions:
+            other = paired.get(mine)
+            if (
+                other is not None
+                and isinstance(commands[mine], dict)
+                and isinstance(theirs[other], dict)
+            ):
+                pairs[id(commands[mine])] = (commands[mine], theirs[other])
 
         def of(node: Any) -> Any:
             pair = pairs.get(id(node))
@@ -791,8 +798,9 @@ def code(name: str, copy: Copy, settings: dict) -> list[CodeLine]:
     found: list[CodeLine] = []
     for listed, commands, read in lists:
         # Read as the engine reads from its source-text level 4: a value
-        # keeping no source of its own takes the original file's.
-        sources = code_text.Sources(copy.originals(commands, at(theirs, listed)))
+        # keeping no source of its own takes the original file's. Only the
+        # commands read ask for theirs.
+        sources = code_text.Sources(copy.originals(commands, at(theirs, listed), read))
         # A command the reader skips stands for itself restored, whose code
         # it keeps: all a 655 reads of the commands before it.
         restored = list(commands)
