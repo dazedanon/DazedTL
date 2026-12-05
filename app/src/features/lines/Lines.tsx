@@ -241,6 +241,20 @@ export default function Lines({
   const status = open && shownFile(open, guided, languages.source);
   const found = rows?.rows.length ?? 0;
 
+  // It scrolls with the page body, so in a short window the panes below it
+  // keep their height.
+  const waiting = !!listing?.waiting?.lines && (
+    <WaitingEdits
+      projectId={project.id}
+      waiting={listing.waiting}
+      busy={operating(
+        snapshot?.translation?.projectId === project.id
+          ? snapshot.translation.jobs
+          : [],
+      )}
+    />
+  );
+
   return (
     <PageLayout variant="editor" className="lines-page" aria-label="Lines">
       <PageHeader
@@ -256,19 +270,6 @@ export default function Lines({
           )
         }
       />
-      {!missing && !!listing?.waiting?.lines && (
-        <PageMessages>
-          <WaitingEdits
-            projectId={project.id}
-            waiting={listing.waiting}
-            busy={operating(
-              snapshot?.translation?.projectId === project.id
-                ? snapshot.translation.jobs
-                : [],
-            )}
-          />
-        </PageMessages>
-      )}
       {missing ? (
         // As the other pages say it; Find game folder is on the Project page.
         <PageMessages>
@@ -289,6 +290,7 @@ export default function Lines({
         </PageBody>
       ) : !open ? (
         <PageBody>
+          {waiting}
           <Notice>
             <span>
               {listing.lacks === "file"
@@ -306,239 +308,246 @@ export default function Lines({
         </PageBody>
       ) : (
         <PageBody className="lines-body">
-          {pickerOpen && (
-            <div
-              className="lines-files-backdrop"
-              onClick={() => setPickerOpen(false)}
-            />
-          )}
-          <aside
-            className="lines-files"
-            aria-label="Files"
-            data-open={pickerOpen}
-            onKeyDown={(event) => {
-              if (event.key === "Escape") setPickerOpen(false);
-            }}
-          >
-            <input
-              type="search"
-              ref={search}
-              aria-label="Find a file"
-              placeholder="Find a file…"
-              value={fileQuery}
-              onChange={(event) => setFileQuery(event.target.value)}
-            />
-            {listing.more && (
-              <p className="muted lines-counting" role="status">
-                Counting translated lines…
-              </p>
+          {waiting}
+          <div className="lines-panes">
+            {pickerOpen && (
+              <div
+                className="lines-files-backdrop"
+                onClick={() => setPickerOpen(false)}
+              />
             )}
-            <VirtualList
-              items={listed}
-              itemKey={fileKey}
-              label="Files"
-              focusKey={reveal.file}
-              onFocusReady={fileRevealed}
-              empty={
-                <p className="muted lines-empty">No file has that name.</p>
-              }
+            <aside
+              className="lines-files"
+              aria-label="Files"
+              data-open={pickerOpen}
+              onKeyDown={(event) => {
+                if (event.key === "Escape") setPickerOpen(false);
+              }}
             >
-              {(item) =>
-                item.kind === "section" ? (
-                  <div className="lines-section">{item.text}</div>
-                ) : (
-                  <FileRow
-                    file={item.file}
-                    shown={shownFile(item.file, guided, languages.source)}
-                    open={!across && item.file.name === open.name}
-                    onOpen={() => openFile(item.file.name)}
-                  />
-                )
-              }
-            </VirtualList>
-          </aside>
-          <section className="lines-view" aria-label="Lines">
-            <div className="lines-head">
-              {across ? (
-                <h2>All files</h2>
-              ) : (
-                <>
-                  <h2 className="lines-title">
-                    <FileName name={open.name} />
-                    {open.title && <span className="muted">{open.title}</span>}
-                  </h2>
-                  <Button
-                    className="lines-picker"
-                    aria-haspopup="true"
-                    aria-expanded={pickerOpen}
-                    title="Choose a file"
-                    onClick={() => {
-                      setPickerOpen(!pickerOpen);
-                      requestAnimationFrame(() => search.current?.focus());
-                    }}
-                  >
-                    <FileName name={open.name} />
-                    {open.title && <span className="muted">{open.title}</span>}
-                    <ChevronDown size={16} aria-hidden="true" />
-                  </Button>
-                </>
+              <input
+                type="search"
+                ref={search}
+                aria-label="Find a file"
+                placeholder="Find a file…"
+                value={fileQuery}
+                onChange={(event) => setFileQuery(event.target.value)}
+              />
+              {listing.more && (
+                <p className="muted lines-counting" role="status">
+                  Counting translated lines…
+                </p>
               )}
-              {across ? (
-                <span className="muted" role="status">
-                  {!rows
-                    ? ""
-                    : rows.more
-                      ? `First ${found.toLocaleString()} lines found. Narrow the search to see the rest.`
-                      : `${found.toLocaleString()} ${found === 1 ? "line" : "lines"} found${rows.next === null ? "" : ` so far. Searched ${((files?.length ?? 0) - rows.left).toLocaleString()} of ${(files?.length ?? 0).toLocaleString()} files…`}`}
-                </span>
-              ) : (
-                status && (
+              <VirtualList
+                items={listed}
+                itemKey={fileKey}
+                label="Files"
+                focusKey={reveal.file}
+                onFocusReady={fileRevealed}
+                empty={
+                  <p className="muted lines-empty">No file has that name.</p>
+                }
+              >
+                {(item) =>
+                  item.kind === "section" ? (
+                    <div className="lines-section">{item.text}</div>
+                  ) : (
+                    <FileRow
+                      file={item.file}
+                      shown={shownFile(item.file, guided, languages.source)}
+                      open={!across && item.file.name === open.name}
+                      onOpen={() => openFile(item.file.name)}
+                    />
+                  )
+                }
+              </VirtualList>
+            </aside>
+            <section className="lines-view" aria-label="Lines">
+              <div className="lines-head">
+                {across ? (
+                  <h2>All files</h2>
+                ) : (
                   <>
-                    {status.state && (
-                      <span title={status.detail || undefined}>
-                        <StatusMark state={status.state} size={14} />
+                    <h2 className="lines-title">
+                      <FileName name={open.name} />
+                      {open.title && (
+                        <span className="muted">{open.title}</span>
+                      )}
+                    </h2>
+                    <Button
+                      className="lines-picker"
+                      aria-haspopup="true"
+                      aria-expanded={pickerOpen}
+                      title="Choose a file"
+                      onClick={() => {
+                        setPickerOpen(!pickerOpen);
+                        requestAnimationFrame(() => search.current?.focus());
+                      }}
+                    >
+                      <FileName name={open.name} />
+                      {open.title && (
+                        <span className="muted">{open.title}</span>
+                      )}
+                      <ChevronDown size={16} aria-hidden="true" />
+                    </Button>
+                  </>
+                )}
+                {across ? (
+                  <span className="muted" role="status">
+                    {!rows
+                      ? ""
+                      : rows.more
+                        ? `First ${found.toLocaleString()} lines found. Narrow the search to see the rest.`
+                        : `${found.toLocaleString()} ${found === 1 ? "line" : "lines"} found${rows.next === null ? "" : ` so far. Searched ${((files?.length ?? 0) - rows.left).toLocaleString()} of ${(files?.length ?? 0).toLocaleString()} files…`}`}
+                  </span>
+                ) : (
+                  status && (
+                    <>
+                      {status.state && (
+                        <span title={status.detail || undefined}>
+                          <StatusMark state={status.state} size={14} />
+                        </span>
+                      )}
+                      <span
+                        className="muted"
+                        title={
+                          rows?.code
+                            ? `Lines of game code that Other event text translates: ${rows.code.translated.toLocaleString()} of ${rows.code.lines.toLocaleString()} translated`
+                            : undefined
+                        }
+                      >
+                        {status.summary}
+                        {rows?.code &&
+                          ` · ${rows.code.translated.toLocaleString()} of ${rows.code.lines.toLocaleString()} code lines`}
                       </span>
-                    )}
-                    <span
-                      className="muted"
+                    </>
+                  )
+                )}
+              </div>
+              {!across && rows?.reasons && (
+                <p className="muted lines-left">{rows.reasons}</p>
+              )}
+              <div className="lines-toolbar">
+                <input
+                  type="search"
+                  aria-label="Search lines"
+                  placeholder="Search lines…"
+                  value={query}
+                  onChange={(event) => {
+                    setQuery(event.target.value);
+                    setMarked(null);
+                  }}
+                />
+                <SegmentedControl
+                  label="Search in"
+                  value={scope}
+                  options={[
+                    { value: "file", label: "This file" },
+                    { value: "all", label: "All files" },
+                  ]}
+                  onChange={setScope}
+                />
+                <SegmentedControl
+                  label="Lines shown"
+                  value={filter}
+                  options={[
+                    { value: "all", label: "All" },
+                    { value: "untranslated", label: "Not translated" },
+                    ...(listing.editable
+                      ? [{ value: "edited" as const, label: "Edited by you" }]
+                      : []),
+                  ]}
+                  onChange={setFilter}
+                />
+              </div>
+              {rowsFailure && (
+                <Notice tone="warning">
+                  <span>These lines couldn’t be read. {rowsFailure}</span>
+                  <Button onClick={rowsRead.retry}>Try again</Button>
+                </Notice>
+              )}
+              <div className="lines-columns" aria-hidden="true">
+                <span />
+                <span>{languages.source}</span>
+                <span>{languages.target}</span>
+              </div>
+              <VirtualList
+                // Another file or search starts at its top; the same one read
+                // again keeps its place.
+                key={request}
+                items={lines}
+                itemKey={lineKey}
+                label={across ? "Lines found" : `Lines of ${open.name}`}
+                focusKey={reveal.line}
+                onFocusReady={lineRevealed}
+                empty={
+                  <p className="muted lines-empty" role="status">
+                    {!wanted
+                      ? "Type a word to search every file."
+                      : !rows || rows.next !== null
+                        ? rowsFailure
+                          ? ""
+                          : across
+                            ? "Searching…"
+                            : "Reading lines…"
+                        : asked
+                          ? `No ${untranslated ? "untranslated " : ""}line ${edited ? "you edited " : ""}holds “${asked}”.`
+                          : untranslated
+                            ? across
+                              ? "Every line is translated."
+                              : "Every line in this file is translated."
+                            : edited
+                              ? across
+                                ? "You haven’t edited a line of this game."
+                                : "You haven’t edited a line in this file."
+                              : "Nothing to translate in this file."}
+                  </p>
+                }
+              >
+                {(item) =>
+                  item.kind === "file" ? (
+                    <FoundFile
+                      file={files?.find((file) => file.name === item.file)}
+                      name={item.file}
+                      onOpen={() => openFile(item.file, item.first)}
+                    />
+                  ) : item.kind === "scene" ? (
+                    <div className="lines-scene">{item.text}</div>
+                  ) : across ? (
+                    <button
+                      type="button"
+                      className="lines-line"
+                      title="Open this line in its file"
+                      onClick={() => openFile(item.row.file, item.row.id)}
+                    >
+                      <LineCells item={item} sourceTag={languages.sourceTag} />
+                    </button>
+                  ) : (
+                    <div
+                      className="lines-line"
+                      data-marked={item.row.id === marked || undefined}
                       title={
-                        rows?.code
-                          ? `Lines of game code that Other event text translates: ${rows.code.translated.toLocaleString()} of ${rows.code.lines.toLocaleString()} translated`
+                        item.row.family
+                          ? "Other event text translates this line."
                           : undefined
                       }
                     >
-                      {status.summary}
-                      {rows?.code &&
-                        ` · ${rows.code.translated.toLocaleString()} of ${rows.code.lines.toLocaleString()} code lines`}
-                    </span>
-                  </>
-                )
-              )}
-            </div>
-            {!across && rows?.reasons && (
-              <p className="muted lines-left">{rows.reasons}</p>
-            )}
-            <div className="lines-toolbar">
-              <input
-                type="search"
-                aria-label="Search lines"
-                placeholder="Search lines…"
-                value={query}
-                onChange={(event) => {
-                  setQuery(event.target.value);
-                  setMarked(null);
-                }}
-              />
-              <SegmentedControl
-                label="Search in"
-                value={scope}
-                options={[
-                  { value: "file", label: "This file" },
-                  { value: "all", label: "All files" },
-                ]}
-                onChange={setScope}
-              />
-              <SegmentedControl
-                label="Lines shown"
-                value={filter}
-                options={[
-                  { value: "all", label: "All" },
-                  { value: "untranslated", label: "Not translated" },
-                  ...(listing.editable
-                    ? [{ value: "edited" as const, label: "Edited by you" }]
-                    : []),
-                ]}
-                onChange={setFilter}
-              />
-            </div>
-            {rowsFailure && (
-              <Notice tone="warning">
-                <span>These lines couldn’t be read. {rowsFailure}</span>
-                <Button onClick={rowsRead.retry}>Try again</Button>
-              </Notice>
-            )}
-            <div className="lines-columns" aria-hidden="true">
-              <span />
-              <span>{languages.source}</span>
-              <span>{languages.target}</span>
-            </div>
-            <VirtualList
-              // Another file or search starts at its top; the same one read
-              // again keeps its place.
-              key={request}
-              items={lines}
-              itemKey={lineKey}
-              label={across ? "Lines found" : `Lines of ${open.name}`}
-              focusKey={reveal.line}
-              onFocusReady={lineRevealed}
-              empty={
-                <p className="muted lines-empty" role="status">
-                  {!wanted
-                    ? "Type a word to search every file."
-                    : !rows || rows.next !== null
-                      ? rowsFailure
-                        ? ""
-                        : across
-                          ? "Searching…"
-                          : "Reading lines…"
-                      : asked
-                        ? `No ${untranslated ? "untranslated " : ""}line ${edited ? "you edited " : ""}holds “${asked}”.`
-                        : untranslated
-                          ? across
-                            ? "Every line is translated."
-                            : "Every line in this file is translated."
-                          : edited
-                            ? across
-                              ? "You haven’t edited a line of this game."
-                              : "You haven’t edited a line in this file."
-                            : "Nothing to translate in this file."}
-                </p>
-              }
-            >
-              {(item) =>
-                item.kind === "file" ? (
-                  <FoundFile
-                    file={files?.find((file) => file.name === item.file)}
-                    name={item.file}
-                    onOpen={() => openFile(item.file, item.first)}
-                  />
-                ) : item.kind === "scene" ? (
-                  <div className="lines-scene">{item.text}</div>
-                ) : across ? (
-                  <button
-                    type="button"
-                    className="lines-line"
-                    title="Open this line in its file"
-                    onClick={() => openFile(item.row.file, item.row.id)}
-                  >
-                    <LineCells item={item} sourceTag={languages.sourceTag} />
-                  </button>
-                ) : (
-                  <div
-                    className="lines-line"
-                    data-marked={item.row.id === marked || undefined}
-                    title={
-                      item.row.family
-                        ? "Other event text translates this line."
-                        : undefined
-                    }
-                  >
-                    <LineCells
-                      item={item}
-                      sourceTag={languages.sourceTag}
-                      editIn={
-                        // Game code reads its own lines; they stay as
-                        // Other event text writes them.
-                        listing.editable && !item.row.family
-                          ? project.id
-                          : undefined
-                      }
-                    />
-                  </div>
-                )
-              }
-            </VirtualList>
-          </section>
+                      <LineCells
+                        item={item}
+                        sourceTag={languages.sourceTag}
+                        editIn={
+                          // Game code reads its own lines; they stay as
+                          // Other event text writes them.
+                          listing.editable && !item.row.family
+                            ? project.id
+                            : undefined
+                        }
+                      />
+                    </div>
+                  )
+                }
+              </VirtualList>
+            </section>
+          </div>
         </PageBody>
       )}
     </PageLayout>

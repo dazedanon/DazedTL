@@ -1,11 +1,17 @@
 /* Lines: the file list beside the open file's lines. Both panes scroll on
-   their own, so the page body only frames them. */
+   their own, so the page body only frames them, and scrolls only when a
+   short window can't give them their height under the edits waiting. */
 .page-layout--editor .lines-body {
+  display: flex;
+  flex-direction: column;
+  padding-block: 0;
+}
+.lines-panes {
   position: relative;
+  flex: 1;
   display: flex;
   gap: var(--space-5);
-  overflow: hidden;
-  padding-block: 0;
+  min-height: 18rem;
 }
 /* Every state of the page starts on the line the panes do. */
 .page-layout--editor.lines-page .page-body {
@@ -15,8 +21,9 @@
   margin-top: 0;
 }
 /* Edits an assistant writes in stand over the panes, the page's width. */
-.lines-page .page-messages > .lines-waiting {
-  margin-bottom: var(--space-5);
+.lines-page .page-body > .lines-waiting {
+  flex: none;
+  margin: 0 0 var(--space-5);
 }
 .lines-files {
   flex: none;
@@ -367,9 +374,9 @@ button.lines-chip {
     position: absolute;
     z-index: 2;
     inset-block: calc(var(--control-height) + var(--space-1)) var(--space-4);
-    inset-inline-start: var(--frame-inline);
+    inset-inline-start: 0;
     display: flex;
-    inline-size: min(340px, calc(100% - 2 * var(--frame-inline)));
+    inline-size: min(340px, 100%);
     padding: var(--space-3);
     border: 1px solid var(--color-dialog-border);
     border-radius: var(--panel-radius);
