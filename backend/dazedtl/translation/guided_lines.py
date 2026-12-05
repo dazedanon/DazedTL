@@ -46,7 +46,7 @@ source dropped is said on the line it was made on (`dropped`).
 import copy
 import json
 import re
-from collections import defaultdict
+from collections import Counter, defaultdict
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -768,7 +768,8 @@ class GuidedLines(LineReader):
         carried as *file_copy*'s document (file_lines `code`), as rows in
         file order, each with where it sits in play order, its value's path
         and what its reason asks (reasons()). Its ID names its value as a
-        line's does: by its place in the game's original file (_copy())."""
+        line's does: by its place in the game's original file (_copy()),
+        numbered after the first where more lines read the value."""
         settings = self._code_settings()[0]
         sourced = file_copy
         if b'"_original"' not in raw:
@@ -794,15 +795,22 @@ class GuidedLines(LineReader):
             else "Skip already translated text is off",
         )
         found = []
+        # Two handlers may read one value, such as an MV plugin command's
+        # text and the popup in it: its next lines' IDs add #2, #3 and on.
+        seen = Counter()
         for line in lines:
             scene, _role = _where(name, document, _Shown((line.path,), "code"))
             translated = line.state == "translated"
+            identity = f"{name}#{_pointer(file_copy.place(line.path))}"
+            seen[identity] += 1
+            if seen[identity] > 1:
+                identity += f"#{seen[identity]}"
             found.append(
                 (
                     _order(line.command),
                     line.path,
                     {
-                        "id": f"{name}#{_pointer(file_copy.place(line.path))}",
+                        "id": identity,
                         "file": name,
                         "scene": scene,
                         "label": line.label,

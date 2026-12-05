@@ -1074,7 +1074,9 @@ class GuidedLineTests(unittest.TestCase):
         # Between two messages, text Other event text reads: a variable
         # translated, one whose reply kept a kanji, so every run sends it
         # again, one not sent yet, and a comment the engine reads again for
-        # its Japanese marker but sends no provider, its reply holding none.
+        # its Japanese marker but sends no provider, its reply holding none,
+        # and a plugin command two handlers read, each line its own.
+        popup = _command(356, "PushGab LL_InfoPopupWIndowMV showWindow 金貨 3")
         original = _map(
             [
                 _command(401, "変数を見てみよう。"),
@@ -1082,6 +1084,7 @@ class GuidedLineTests(unittest.TestCase):
                 script(12, "祠"),
                 script(13, "洞窟"),
                 _command(108, "NW名前指定 村長"),
+                popup,
                 _command(401, "さようなら。"),
                 _command(0),
             ]
@@ -1093,11 +1096,17 @@ class GuidedLineTests(unittest.TestCase):
                 script(12, "The 祠"),
                 script(13, "洞窟"),
                 _command(108, "NW名前指定 Elder"),
+                popup,
                 _command(401, "Goodbye.", _original="さようなら。"),
                 _command(0),
             ]
         )
-        on = {"CODE122": True, "CODE122_VAR_RANGES": "11-13", "CODE108": True}
+        on = {
+            "CODE122": True,
+            "CODE122_VAR_RANGES": "11-13",
+            "CODE108": True,
+            "CODE356": True,
+        }
 
         def read(options):
             lines = GuidedLines(
@@ -1112,6 +1121,7 @@ class GuidedLineTests(unittest.TestCase):
                 ),
             )
             rows = lines.rows("Map001.json")
+            self.assertEqual(len({row["id"] for row in rows}), len(rows))
             reasons = [
                 reason and left_reason.sentence(reason)
                 for reason in lines.reasons("Map001.json")
@@ -1127,6 +1137,7 @@ class GuidedLineTests(unittest.TestCase):
 
         rows, reasons, code = read(on)
         family = "Variable assignments (122)"
+        plugins = "MV plugin commands (356)"
         self.assertEqual(
             rows,
             [
@@ -1135,6 +1146,8 @@ class GuidedLineTests(unittest.TestCase):
                 ("Variable 12", family, "祠", "The 祠"),
                 ("Variable 13", family, "洞窟", None),
                 ("NW名前指定", "Comment labels (108)", "村長", "Elder"),
+                ("PushGab", plugins, "LL InfoPopupWIndowMV showWindow 金貨 3", None),
+                ("LL_InfoPopupWIndowMV", plugins, "金貨", None),
                 ("", None, "さようなら。", "Goodbye."),
             ],
         )
@@ -1149,12 +1162,15 @@ class GuidedLineTests(unittest.TestCase):
                 ),
                 "The run is still working on it.",
                 None,
+                "The run is still working on it.",
+                "The run is still working on it.",
                 None,
             ],
         )
-        self.assertEqual(code, {"lines": 4, "translated": 2})
+        self.assertEqual(code, {"lines": 6, "translated": 2})
         # Off, the file lists its own lines alone, as Translate counts them.
-        rows, reasons, code = read({**on, "CODE122": False, "CODE108": False})
+        off = {"CODE122": False, "CODE108": False, "CODE356": False}
+        rows, reasons, code = read({**on, **off})
         self.assertEqual(
             [row[2] for row in rows], ["変数を見てみよう。", "さようなら。"]
         )
