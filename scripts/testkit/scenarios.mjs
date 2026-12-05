@@ -6477,6 +6477,45 @@ const linesEditedAssistant = [
       await page.shot(
         path.join(state.work, "logs", "lines-edited-waiting.png"),
       );
+      // In the smallest window the panel scrolls with the page, so a row's
+      // editor opened under it shows whole, its buttons with it.
+      const size = await page.evaluate(
+        "({ width: outerWidth, height: outerHeight })",
+      );
+      const app = { root: state.root, inspect: state.app.inspect };
+      await page.resize(900, 520, app);
+      await clickAt(
+        page,
+        await until("the line's Edit", () =>
+          inLine(page, source, ".lines-edit"),
+        ),
+      );
+      await until("the editor to open", () =>
+        page.evaluate(
+          `!!document.querySelector(".lines-view .lines-edit-box")`,
+        ),
+      );
+      // Once it has scrolled itself into view.
+      await pause(300);
+      const cut = await page.evaluate(`(() => {
+        const row = document.querySelector(".lines-view .lines-edit-box")
+          .closest(".lines-line").getBoundingClientRect();
+        const list = document.querySelector(".lines-view .virtual-list").getBoundingClientRect();
+        const bottom = Math.min(list.bottom, innerHeight);
+        return row.top >= list.top && row.bottom <= bottom + 1
+          ? "" : \`its row spans \${row.top}-\${row.bottom} in \${list.top}-\${bottom}\`;
+      })()`);
+      await page.shot(
+        path.join(state.work, "logs", "lines-edited-waiting-small.png"),
+      );
+      if (cut) throw new Error(`The open editor is cut off: ${cut}.`);
+      await clickAt(
+        page,
+        await until("the editor's Cancel", () =>
+          inLine(page, source, ".lines-edit-actions button", "Cancel"),
+        ),
+      );
+      await page.resize(size.width, size.height, app);
       const handoff = await page.call("translation_prepare", { project_id });
       if (!handoff.handoff)
         throw new Error("The prompt to resume holds nothing.");
