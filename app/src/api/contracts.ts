@@ -4734,6 +4734,7 @@ export type RpcContract = {
     request: ProjectRequest;
     response: CheckpointTimeline;
   };
+  project_runs: { request: ProjectRequest; response: TranslationJob[] };
   project_checkpoint_changes: {
     request: CheckpointChangesRequest;
     response: CheckpointChanges;

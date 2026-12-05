@@ -1,14 +1,18 @@
 /** Checkpoints' Runs list: every paid run with what it cost and how it
  * ended, and the actions left on each. */
 import { useMemo, useState } from "react";
-import type { Project } from "../../api/contracts";
+import { api } from "../../api/client";
+import type { Project, TranslationJob } from "../../api/contracts";
+import { messageOf } from "../../api/errors";
 import { useApplication } from "../../app/ApplicationProvider";
 import { Button } from "../../ui/Button";
 import { Message } from "../../ui/Feedback";
+import { Notice } from "../../ui/Notice";
 import { StatusIcon } from "../../ui/StatusIcon";
 import { historyDate, historyTime } from "../guided/historyView";
 import { useRunControls, type RunReview } from "./RunStrip";
-import { runRows, type RunRow } from "./runsView";
+import { useRead } from "../../state/useRead";
+import { runRows, runsRead, type RunRow } from "./runsView";
 
 const PAGE = 30;
 
@@ -82,10 +86,34 @@ export function RunsList({
 }) {
   const { snapshot } = useApplication();
   const [shown, setShown] = useState(PAGE);
-  const rows = runRows(project, snapshot);
-  if (!rows.length) return <p className="runs-foot">No paid runs yet.</p>;
+  // The poll carries only the newest runs; the rest are read here.
+  const read = useRead(runsRead(project, snapshot), () =>
+    api.translation.runs(project.id),
+  );
+  // The last read stays in the list while a newer one is read.
+  const [kept, setKept] = useState<{
+    project: string;
+    runs: TranslationJob[];
+  } | null>(null);
+  if (read.value && kept?.runs !== read.value)
+    setKept({ project: project.id, runs: read.value });
+  const rows = runRows(
+    project,
+    snapshot,
+    read.value ?? (kept?.project === project.id ? kept.runs : []),
+  );
+  const failed = read.error === undefined ? "" : messageOf(read.error);
+  const unread = failed && (
+    <Notice tone="warning">
+      <span>Older runs couldn’t be read. {failed}</span>
+      <Button onClick={read.retry}>Try again</Button>
+    </Notice>
+  );
+  if (!rows.length)
+    return unread || <p className="runs-foot">No paid runs yet.</p>;
   return (
     <>
+      {unread}
       <div className="runs-list" role="table" aria-label="Paid runs">
         <div className="runs-head" role="row">
           <span role="columnheader">Date</span>

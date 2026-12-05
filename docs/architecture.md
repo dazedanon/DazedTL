@@ -120,7 +120,7 @@ A later run reuses it line by line, never as a whole-file skip, while the source
 
 ### Run strip and Runs list
 
-- A [run strip](../app/src/features/runs/runsView.ts) beside a screen's title shows a run's status and actions, from cancelling a Batch to reapplying output, and Checkpoints' [Runs list](../app/src/features/runs/RunsList.tsx) offers them for every approved run, failed and cancelled ones included, through the same handlers, none polling on its own.
+- A [run strip](../app/src/features/runs/runsView.ts) beside a title shows a run's status and actions, and Checkpoints' [Runs list](../app/src/features/runs/RunsList.tsx) offers them for every approved run through the same handlers, reading those past an API poll's newest 30 (`project_runs`); the poll adds older runs that can change ([polled](../backend/dazedtl/translation/service.py)).
 - Saved run status never vetoes a new translation: overlapping submitted or uncertain requests get a duplicate-charge advisory in the cost review, and automatic recovery never resends them.
 - Request rows, payloads and logs stay out of observations and browser preferences; [Save diagnostics](../backend/dazedtl/translation/run_diagnostics.py) writes them outside the game folder without credentials (`redacted` in [provider_responses](../backend/dazedtl/compatibility/provider_responses.py)).
 - A status poll's time doesn't grow with the history ([RunReads](../backend/dazedtl/compatibility/observations.py)): an ended run's folder reads are cached while its record is unchanged, rechecked each poll while the Batch monitor watches it, then a few per poll.

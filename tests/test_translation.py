@@ -3831,3 +3831,48 @@ class ClarifyOnceTests(unittest.TestCase):
                     self.assertEqual(first.choices[0].message.refusal, MESSAGE)
                 self.assertEqual(again.choices[0].message, first.choices[0].message)
                 self.assertEqual(again.usage.prompt_tokens, 0)
+
+
+class PolledRunsTests(unittest.TestCase):
+    """What a status poll carries of a project's saved runs (service
+    `polled`), so the Runs list's read of the rest stays current."""
+
+    def test_a_poll_keeps_the_newest_runs_and_every_older_one_that_can_change(self):
+        from dazedtl.translation.service import POLLED_RUNS, polled
+
+        def run(
+            identity,
+            status="complete",
+            quote=None,
+            rows=("accepted",),
+            kind="translation",
+        ):
+            return {
+                "id": identity,
+                "kind": kind,
+                "status": status,
+                "quote": quote,
+                "states": {
+                    str(index): {"state": state} for index, state in enumerate(rows)
+                },
+            }
+
+        newest = [run(f"new{index}") for index in range(POLLED_RUNS)]
+        older = [
+            run("waiting", "ready", quote={"cost": 1}, rows=("pending",)),
+            run("replaced", "ready", quote={"cost": 1}, rows=("pending",)),
+            run("stopped", "stopped", quote={"cost": 1}, rows=("accepted", "pending")),
+            run("unsure", "failed", quote={"cost": 1}, rows=("uncertain",)),
+            run("failed", "failed", quote={"cost": 1}, rows=("failed",)),
+            run("ended", "failed", quote={"cost": 1}, rows=("accepted", "declined")),
+            run("done", "complete", quote={"cost": 1}),
+            run("dropped", "canceled", quote={"cost": 1}, rows=("pending",)),
+            run("release", "failed", kind="operation", rows=()),
+        ]
+        approved = {"stopped", "unsure", "failed", "ended", "done", "dropped"}
+        kept = polled(newest + older, lambda job: job["id"] in approved)
+        self.assertEqual(kept[:POLLED_RUNS], newest)
+        self.assertEqual(
+            [job["id"] for job in kept[POLLED_RUNS:]],
+            ["waiting", "stopped", "unsure", "failed", "ended"],
+        )
