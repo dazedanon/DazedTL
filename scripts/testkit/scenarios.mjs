@@ -5766,6 +5766,90 @@ const linesEditedRuns = [
   ],
 ];
 
+/** Imports the translation file holding the project's lines exported now,
+ * each line of `given` ([file, source, translation]) translated, as the
+ * Project page's Import does: the import's summary, or its refusal. */
+async function importLines(page, state, given) {
+  const project_id = await openProject(page);
+  const file = path.join(state.work, "import.json");
+  await page.call("project_translation_export", { project_id, path: file });
+  const document = JSON.parse(fs.readFileSync(file, "utf8"));
+  for (const [group, source, translation] of given) {
+    const line = document.lines.find(
+      (item) => item.group === group && item.source === source,
+    );
+    if (!line) throw new Error(`The export holds no ${source} in ${group}.`);
+    line.translation = translation;
+  }
+  fs.writeFileSync(file, JSON.stringify(document));
+  const { sha256 } = await page.call("project_translation_preview", {
+    project_id,
+    path: file,
+  });
+  try {
+    return await page.call("project_translation_import", {
+      project_id,
+      path: file,
+      sha256,
+    });
+  } catch (error) {
+    return { problem: String(error.message) };
+  }
+}
+
+// A database line the held Batch asks for, and a map's line it doesn't.
+const heldItem = ["Items.json", "ポーション", "Potion (imported)"];
+const mapLine = ["Map001.json", "はい", "Yes (imported)"];
+
+const importBatch = [
+  [
+    "While the provider holds the Batch, and again once DazedTL is closed and opened with it not collected, an import of a line in a file the Batch writes is refused and changes nothing, and one of a map's line goes in",
+    async ({ page, state, restart }) => {
+      // While the Batch's worker waits, DazedTL refuses any change to the
+      // game; once it is closed and opened, the file's run refuses it.
+      const refused = async (reason) => {
+        const before = editedFiles(state);
+        const result = await importLines(page, state, [heldItem, mapLine]);
+        if (!result.problem?.includes(reason))
+          throw new Error(
+            `An import beside the held Batch was not refused: ${JSON.stringify(result)}.`,
+          );
+        const changed = filesChanged(before, editedFiles(state));
+        if (changed.length)
+          throw new Error(`The refused import changed ${changed.join(", ")}.`);
+      };
+      await refused("project_translation_import: ");
+      page = await restart(() => {});
+      await refused("Items.json is with the provider");
+      const result = await importLines(page, state, [mapLine]);
+      if (result.problem || result.added !== 1)
+        throw new Error(`The map's import read ${JSON.stringify(result)}.`);
+    },
+  ],
+  [
+    "The provider answers: the collected Batch translates every line it held, and the imported map line holds",
+    async ({ page, state }) => {
+      standIn(state, { hold: false });
+      await until(
+        "the Batch to end",
+        async () => {
+          const run = await lastRun(page);
+          return run.status !== "running" && run.process?.resultsCollected;
+        },
+        5 * 60_000,
+      );
+      await page.idle();
+      await leftLines(page, "Items.json", null);
+      const item = await lineRow(page, heldItem[0], heldItem[1]);
+      if (item.translation === heldItem[2])
+        throw new Error("The Batch's item reads the refused import.");
+      const line = await lineRow(page, mapLine[0], mapLine[1]);
+      if (line.translation !== mapLine[2])
+        throw new Error(`The imported map line reads ${line.translation}.`);
+    },
+  ],
+];
+
 // The scene the provider fails in failedLive, whose two maps each send it.
 const failedScene = ["この先は森の小道だ。", "森でも提供元の失敗が起きた。"];
 
@@ -9041,6 +9125,11 @@ export const scenarios = {
     description:
       "The database submitted as a Batch the stand-in holds at the provider; provider '{\"hold\":false}' releases it.",
     steps: () => [open, ...setup, ...batch],
+  },
+  "batch-import": {
+    description:
+      "batch-waiting, then a translation file imported beside the held Batch, before and after DazedTL is closed and opened: an import of a line in a file the Batch writes is refused and changes nothing, one of a map's line goes in, and the collected Batch keeps both.",
+    steps: () => [open, ...setup, ...batch, ...importBatch],
   },
   "batch-queued": {
     description:

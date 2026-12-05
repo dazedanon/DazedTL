@@ -62,6 +62,15 @@ class Reason(NamedTuple):
 
 NOT_SENT = Reason(UNSENT)
 
+
+def at_provider(reason: Reason | None) -> bool:
+    """Whether a line whose reason is *reason* is held by a request the
+    provider may still answer, whose reply would replace any translation
+    the line is given meanwhile: one of a run still at work, or of uncertain
+    outcome."""
+    return reason is not None and reason.kind in {WORKING, UNSURE}
+
+
 # Each kind's sentence, then the one for a reason known only of the file,
 # and the words the opened file's summary counts each by.
 _SENTENCES = {
