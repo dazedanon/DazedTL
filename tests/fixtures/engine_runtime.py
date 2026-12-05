@@ -2462,8 +2462,10 @@ try:
                         command(
                             355,
                             [
-                                '$gameVariables.setValue(5, "剣"); '
-                                'this.AddMaill("M_IcoMail","liliy","リリィ","お得なクーポン",_MTxt)'
+                                (
+                                    '$gameVariables.setValue(5, "剣"); '
+                                    'this.AddMaill("M_IcoMail","liliy","リリィ","お得なクーポン",_MTxt)'
+                                )
                             ],
                         ),
                     ]
@@ -2472,8 +2474,10 @@ try:
                 '$gameVariables.setValue(5, "Sword"); this.AddCmnt(["Today too"], 0);',
                 'let moji = ""; this.AddCmnt(["Today too"], 0);',
                 'moji += "The stars shine";',
-                '$gameVariables.setValue(5, "Sword"); '
-                'this.AddMaill("M_IcoMail","liliy","Lily","A coupon",_MTxt)',
+                (
+                    '$gameVariables.setValue(5, "Sword"); '
+                    'this.AddMaill("M_IcoMail","liliy","Lily","A coupon",_MTxt)'
+                ),
             ], result
             # Each handler of an MV plugin command writes onto the command
             # as written so far: the popup's write, made from the command's
@@ -2505,8 +2509,10 @@ try:
                         command(
                             356,
                             [
-                                "CommonPopup add text:こんにちは count:3 "
-                                "LL_InfoPopupWIndowMV showWindow 金貨 3"
+                                (
+                                    "CommonPopup add text:こんにちは count:3 "
+                                    "LL_InfoPopupWIndowMV showWindow 金貨 3"
+                                )
                             ],
                         ),
                         command(
@@ -2519,8 +2525,10 @@ try:
                     ]
                 )
             assert [row["parameters"][0] for row in result[:3]] == [
-                "CommonPopup add text:Hello count:3 "
-                "LL_InfoPopupWIndowMV showWindow Gold_coins 3",
+                (
+                    "CommonPopup add text:Hello count:3 "
+                    "LL_InfoPopupWIndowMV showWindow Gold_coins 3"
+                ),
                 "<namePop: Shopkeeper> LL_InfoPopupWIndowMV showWindow Gold_coins 3",
                 # The popup sits in the text PushGab shows, whose reply holds
                 # it.
