@@ -5260,8 +5260,11 @@ def _searchCodes(page, pbar, jobList, filename):
                 # AddMaill handler - translate sender name (3rd quoted arg) and title (4th quoted arg)
                 # Example: this.AddMaill("M_IcoMail","liliy","リリィ","お得なクーポン配布",_MTxt,[24],193,true,504,1)
                 if "AddMaill(" in jaString:
-                    # Extract all quoted strings in order
-                    allQuoted = re.findall(r'\\?"([^"]*?)\\?"', jaString)
+                    # Extract the call's quoted strings in order, not
+                    # those of script before it on the line
+                    allQuoted = re.findall(
+                        r'\\?"([^"]*?)\\?"', jaString[jaString.index("AddMaill("):]
+                    )
                     # args: [0]=icon, [1]=id, [2]=sender, [3]=title, ...
                     translatable = []
                     translatableIndices = []

@@ -2430,12 +2430,16 @@ try:
             # A script line two readers take writes both replies: the inline
             # AddCmnt handler wrote back the text it read over a built-in
             # pattern's reply, and after a block pattern into the block's
-            # last 655 rather than its own 355.
+            # last 655 rather than its own 355. AddMaill counted its sender
+            # and title among every quoted string of the line, so a string
+            # before the call sent its mail id and left its title.
             english.update(
                 {
                     "剣": "Sword",
                     "今日も": "Today too",
                     "星が光る": "The stars shine",
+                    "リリィ": "Lily",
+                    "お得なクーポン": "A coupon",
                 }
             )
             with patch.multiple(
@@ -2453,12 +2457,21 @@ try:
                         ),
                         command(355, ['let moji = ""; this.AddCmnt(["今日も"], 0);']),
                         command(655, ['moji += "星が光る";']),
+                        command(
+                            355,
+                            [
+                                '$gameVariables.setValue(5, "剣"); '
+                                'this.AddMaill("M_IcoMail","liliy","リリィ","お得なクーポン",_MTxt)'
+                            ],
+                        ),
                     ]
                 )
-            assert [row["parameters"][0] for row in result[:3]] == [
+            assert [row["parameters"][0] for row in result[:4]] == [
                 "$gameVariables.setValue(5, \"Sword\"); this.AddCmnt([\"Today too\"], 0);",
                 'let moji = ""; this.AddCmnt(["Today too"], 0);',
                 'moji += "The stars shine";',
+                '$gameVariables.setValue(5, "Sword"); '
+                'this.AddMaill("M_IcoMail","liliy","Lily","A coupon",_MTxt)',
             ], result
             # VX Ace evaluates a text variable's script with Ruby, where the
             # template literal MV/MZ reads ran a shell command. An Ace
