@@ -190,6 +190,13 @@ export const stripNeeded = (strip: Strip | null): strip is Strip =>
  */
 function apiRunControls(run: TranslationJob) {
   const own = run.mode !== "agent" && !run.superseded;
+  const attach = run.batches.flatMap((batch, index) =>
+    unconfirmedBatch(batch) ? [index] : [],
+  );
+  const uncertain =
+    run.mode === "live"
+      ? run.issues.filter((issue) => issue.state === "uncertain")
+      : [];
   return {
     /** Approve its waiting estimate and start it. */
     approve:
@@ -216,14 +223,11 @@ function apiRunControls(run: TranslationJob) {
         ? "Cancel provider batch"
         : null,
     /** Its submissions the provider never confirmed, by their index. */
-    attach: run.batches.flatMap((batch, index) =>
-      unconfirmedBatch(batch) ? [index] : [],
-    ),
+    attach,
     /** Its Live requests that may have been billed. */
-    uncertain:
-      run.mode === "live"
-        ? run.issues.filter((issue) => issue.state === "uncertain")
-        : [],
+    uncertain,
+    /** Whether it may have been billed for work it holds no result of. */
+    unsure: !!uncertain.length || run.status === "uncertain" || !!attach.length,
   };
 }
 
@@ -499,9 +503,14 @@ function apiRow(
   const batch = run.mode === "batch";
   const quote = awaitingQuote(run);
   const charged = run.usage.openrouter_cost ?? run.usage_cost;
-  const [status, outcome] = quote
-    ? (["review", "Waiting for approval"] as const)
-    : apiOutcomes[run.status] || (["idle", run.status] as const);
+  const strip = assistantStrip(run, state);
+  // A run that may have been billed says so as its strip does.
+  const unsure = strip && apiRunControls(run).unsure ? strip : null;
+  const [status, outcome] = unsure
+    ? [unsure.status, unsure.title]
+    : quote
+      ? (["review", "Waiting for approval"] as const)
+      : apiOutcomes[run.status] || (["idle", run.status] as const);
   return {
     run: run.id,
     created: run.created,
@@ -519,8 +528,8 @@ function apiRow(
         : "",
     status,
     outcome,
-    detail: quote ? "" : run.message || "",
-    actions: (current && assistantStrip(run, state)?.actions) || [],
+    detail: unsure?.detail || (quote ? "" : run.message || ""),
+    actions: (current && strip?.actions) || [],
   };
 }
 
