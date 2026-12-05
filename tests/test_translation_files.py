@@ -1486,13 +1486,21 @@ class GuidedLineTests(unittest.TestCase):
         self.assertEqual(rows(self.game("run", translated, original, on)), expected)
         # Lines heads the speech with its nameplate and the nameplate's
         # translation, which it had left out.
-        shown = GuidedLines(self.game("run", translated, original, on), "game", PAIR, True)
+        shown = GuidedLines(
+            self.game("run", translated, original, on), "game", PAIR, True
+        )
         self.assertEqual(
             [
                 (row["name"], row["source"], row["translation"])
                 for row in shown.rows("Map001.json")
             ],
-            [({"source": name, "translation": "Rookie Police Officer"}, speech, english)],
+            [
+                (
+                    {"source": name, "translation": "Rookie Police Officer"},
+                    speech,
+                    english,
+                )
+            ],
         )
         self.assertEqual(
             rows(self.game("joined", joined, original, on)),
