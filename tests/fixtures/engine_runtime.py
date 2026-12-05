@@ -2427,6 +2427,39 @@ try:
                 "moji += 'It\\'s a lie';",
                 "<ActiveMessage:Come_\\C[2]talk\\C[0]>",
             ], result
+            # A script line two readers take writes both replies: the inline
+            # AddCmnt handler wrote back the text it read over a built-in
+            # pattern's reply, and after a block pattern into the block's
+            # last 655 rather than its own 355.
+            english.update(
+                {
+                    "剣": "Sword",
+                    "今日も": "Today too",
+                    "星が光る": "The stars shine",
+                }
+            )
+            with patch.multiple(
+                parser,
+                CODE355655=True,
+                ENABLED_PATTERNS_355655={"gameVariables.setValue", "moji"},
+                CUSTOM_355655=[],
+                translateAI=extensions.point(built_in_reply),
+            ):
+                result = parse(
+                    [
+                        command(
+                            355,
+                            ['$gameVariables.setValue(5, "剣"); this.AddCmnt(["今日も"], 0);'],
+                        ),
+                        command(355, ['let moji = ""; this.AddCmnt(["今日も"], 0);']),
+                        command(655, ['moji += "星が光る";']),
+                    ]
+                )
+            assert [row["parameters"][0] for row in result[:3]] == [
+                "$gameVariables.setValue(5, \"Sword\"); this.AddCmnt([\"Today too\"], 0);",
+                'let moji = ""; this.AddCmnt(["Today too"], 0);',
+                'moji += "The stars shine";',
+            ], result
             # VX Ace evaluates a text variable's script with Ruby, where the
             # template literal MV/MZ reads ran a shell command. An Ace
             # project's runs, Batch's saved profile included, say it is Ace.

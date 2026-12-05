@@ -5152,6 +5152,10 @@ def _searchCodes(page, pbar, jobList, filename):
             ## Event Code: 355 or 655 Scripts [Optional]
             if "code" in codeList[i] and (codeList[i]["code"] == 355 or codeList[i]["code"] == 655) and CODE355655 is True:
                 jaString = codeList[i]["parameters"][0]
+                # The 355 or 655 itself: a block pattern below moves i to the
+                # block's last line, and the inline handlers after it write
+                # into the line they read.
+                script = codeList[i]
                 # The game's own patterns take a line first, then the first
                 # script pattern deciding it (util/rpgmaker_code_text).
                 own = False
@@ -5206,7 +5210,7 @@ def _searchCodes(page, pbar, jobList, filename):
                             if not re.search(r'[a-zA-Z一-龠ぁ-ゔァ-ヴーａ-ｚＡ-Ｚ０-９\uFF61-\uFF9F]', s):
                                 continue
                             if IGNORETLTEXT and not _has_japanese_text(
-                                s, _command_source(codeList[i], 0)
+                                s, _command_source(script, 0)
                             ):
                                 continue
                             translatable.append(s)
@@ -5218,7 +5222,7 @@ def _searchCodes(page, pbar, jobList, filename):
                             n = nameMatch.group(1)
                             if re.search(r'[a-zA-Z一-龠ぁ-ゔァ-ヴーａ-ｚＡ-Ｚ０-９\uFF61-\uFF9F]', n):
                                 if not (IGNORETLTEXT and not _has_japanese_text(
-                                    n, _command_source(codeList[i], 0)
+                                    n, _command_source(script, 0)
                                 )):
                                     nameStr = n
                                     response = getSpeaker(n)
@@ -5233,8 +5237,11 @@ def _searchCodes(page, pbar, jobList, filename):
                             if setData:
                                 romashaCommentContext = True
                                 for s in translatable:
-                                    list355655.append(to_prefixed(speakerPrefix, s), _place(codeList[i]))
+                                    list355655.append(to_prefixed(speakerPrefix, s), _place(script))
                             else:
+                                # Onto the line as written so far, which
+                                # holds a script pattern's reply.
+                                jaString = script["parameters"][0]
                                 for s in translatable:
                                     if (translatedText := _next_reply(list355655)) is not None:
                                         # Strip the speaker label it was sent with
@@ -5248,7 +5255,7 @@ def _searchCodes(page, pbar, jobList, filename):
                                     translatedName = translatedName.replace('\\"', "'")
                                     translatedName = translatedName.replace('"', "'")
                                     jaString = jaString.replace(nameStr, translatedName, 1)
-                                codeList[i]["parameters"][0] = jaString
+                                script["parameters"][0] = jaString
 
                 # AddMaill handler - translate sender name (3rd quoted arg) and title (4th quoted arg)
                 # Example: this.AddMaill("M_IcoMail","liliy","リリィ","お得なクーポン配布",_MTxt,[24],193,true,504,1)
@@ -5266,7 +5273,7 @@ def _searchCodes(page, pbar, jobList, filename):
                             if not re.search(r'[a-zA-Z一-龠ぁ-ゔァ-ヴーａ-ｚＡ-Ｚ０-９\uFF61-\uFF9F]', s):
                                 continue
                             if IGNORETLTEXT and not _has_japanese_text(
-                                s, _command_source(codeList[i], 0)
+                                s, _command_source(script, 0)
                             ):
                                 continue
                             translatable.append(s)
@@ -5275,14 +5282,15 @@ def _searchCodes(page, pbar, jobList, filename):
                     if translatable:
                         if setData:
                             for s in translatable:
-                                list355655.append(s, _place(codeList[i]))
+                                list355655.append(s, _place(script))
                         else:
+                            jaString = script["parameters"][0]
                             for s in translatable:
                                 if (translatedText := _next_reply(list355655)) is not None:
                                     translatedText = translatedText.replace('\\"', "'")
                                     translatedText = translatedText.replace('"', "'")
                                     jaString = jaString.replace(s, translatedText, 1)
-                            codeList[i]["parameters"][0] = jaString
+                            script["parameters"][0] = jaString
 
                 # # AddBbs handler - translate arrays of posts/replies, username, and location
                 # # Example: AddBbs(["この開発したパッチを..."], "コンピューターおじいちゃん","場所:猪鹿蝶",["良きパッチが..."],"patch_npc")
