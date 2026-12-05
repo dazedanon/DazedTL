@@ -3738,29 +3738,30 @@ const codeSources = [
   "CODE108",
 ];
 // The source of each line of game code engine/util/rpgmaker_code_text reads
-// in the map with every source on, in play order; the game's English text,
-// such as the old shrine, is no line.
+// in the map with every source on and every script pattern selected, in play
+// order; the game's English text, such as the old shrine, is no line.
 const codeLabels = [
   ...[11, 12, 13, 15, 16, 18].map((variable) => `Variable ${variable}`),
-  "TextPicture",
-  "DTextPicture",
-  "TextPicture",
-  "TorigoyaMZ_NotifyMessage",
-  "MyCaption show",
-  ...Array(4).fill("Notice"),
-  "MapCaption",
+  ...["TextPicture", "DTextPicture", "TextPicture"],
+  ...["TorigoyaMZ_NotifyMessage", "MyCaption show"],
+  ...["gameVariables.setValue", "BattleManager._logWindow.push('addText'"],
+  ...["BattleManager._logWindow.push('addText'", "gameVariables.setValue"],
+  ...["$gameScreen.OriginalMessage", ...Array(4).fill("Notice")],
+  ...["D_TEXT ", "D_TEXT ", "ShowInfo", "PushGab", "addLog", "DW_"],
+  ...["CommonPopup", "AddCustomChoice", "LL_InfoPopupWIndowMV"],
+  ...["MapCaption", "D_TEXT "],
   ...Array(4).fill("Picture text"),
-  "info:",
-  "info:",
-  "ActiveMessage:",
-  "event_text",
-  "Menu Name",
-  "text_indicator",
-  "NW名前指定",
-  "<namePop:",
-  "Label",
-  "info:",
-  "info:",
+  ...["info:", "info:", "ActiveMessage:", "event_text", "Menu Name"],
+  ...["text_indicator", "NW名前指定", "<namePop:", "Label", "info:", "info:"],
+  ...["PushGab", "addLog", "PushGab", "D_TEXT ", "DW_", "ShowInfo", "PushGab"],
+  ...["LL_InfoPopupWIndowMV", "LL_InfoPopupWIndowMV", "MapCaption"],
+  ...["テキスト-", "=", "var text", "logtxt = ", ".setNickname", "_subject="],
+  ...["text =", "const text", "ex_a_name", "gameVariables.setValue"],
+  ...["$gameVariables._data", "BattleManager._logWindow.push('addText'"],
+  ...["$gameScreen.OriginalMessage", "Fuki_Set", "_EventSetting"],
+  ...["_章切り替えStart", "SkillLogAdd", "MobNameSet", "AddAddress"],
+  ...["var text", "AddAddress", "$gameMessage.add"],
+  ...["MobNameSet", "Notice", "$gameMessage.add"],
 ];
 // Why a line the engine sends again on every run is not translated
 // (left_reason RESENT): its code keeps Japanese around the reply.
@@ -3790,18 +3791,25 @@ function standInWord(state, source) {
   return reply ? reply[1] : translate(sent).split(" ")[1];
 }
 
-/** Saves Other event text's sources `on` or off, on with the plugins and
- * script patterns the registry offers by default selected. */
+/** The words of `text`, as a reply reads once the engine has written it in
+ * game code: its runs of letters and digits, apart from the escapes,
+ * quotes, underscores and other marks a write may add or drop. */
+const words = (text) =>
+  String(text ?? "")
+    .replace(/\\./g, " ")
+    .match(/[\p{L}\p{N}]+/gu)
+    ?.join(" ") ?? "";
+
+/** Saves Other event text's sources `on` or off, on with the plugins the
+ * registry offers by default and every script pattern selected. */
 async function codeSourcesOn(page, on) {
   const { engineSchema } = (await page.call("workspace_snapshot")).guided;
-  const defaults = Object.fromEntries(
-    engineSchema.map((field) => [field.key, field.default]),
-  );
+  const field = (key) => engineSchema.find((item) => item.key === key);
   await saveEngineOptions(page, {
     ...Object.fromEntries(codeSources.map((key) => [key, on])),
     ...(on && {
-      ENABLED_PLUGINS_357: defaults.ENABLED_PLUGINS_357,
-      ENABLED_PATTERNS_355655: defaults.ENABLED_PATTERNS_355655,
+      ENABLED_PLUGINS_357: field("ENABLED_PLUGINS_357").default,
+      ENABLED_PATTERNS_355655: field("ENABLED_PATTERNS_355655").choices,
     }),
   });
 }
@@ -4011,10 +4019,15 @@ const linesCode = [
       await saveEngineOptions(page, { CUSTOM_355655: [] });
       const read = await linesOf(page, codeMap);
       const listed = read.rows.filter((row) => row.family);
-      const notices = code.filter((row) => row.label === "Notice");
+      // Without it, the script that showed the morning's Notice starts the
+      // $gameMessage.add block, which takes the line after it.
+      const taken = "#/events/12/pages/0/list/23/";
+      const kept = code.filter(
+        (row) => row.label !== "Notice" && !row.id.includes(taken),
+      );
       if (
-        listed.some((row) => row.label === "Notice") ||
-        listed.length !== code.length - notices.length
+        JSON.stringify(listed.map((row) => row.id)) !==
+        JSON.stringify(kept.map((row) => row.id))
       )
         throw new Error(
           `Without the pattern Lines lists ${listed.map((row) => row.label).join(", ")}.`,
@@ -4149,8 +4162,18 @@ const linesCodeBatch = [
       );
       await page.idle();
       const { code } = await codeLines(page, null, resentCode(state));
+      // A command two built-in handlers read holds the last one's reply,
+      // which the engine writes over the first's.
+      const command = (row) => /#.*\/list\/\d+\//.exec(row.id)[0];
       const wrong = code.filter(
-        (row) => !row.translation?.includes(standInWord(state, row.source)),
+        (row) =>
+          !code.some(
+            (other) =>
+              command(other) === command(row) &&
+              ` ${words(row.translation)} `.includes(
+                ` ${words(standInWord(state, other.source))} `,
+              ),
+          ),
       );
       if (wrong.length)
         throw new Error(
