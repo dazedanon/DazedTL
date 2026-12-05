@@ -4180,7 +4180,7 @@ def parse(codeList, i, headerString, jaString):
 
         self.assertEqual(
             catalog(ENGINE_ROOT)["fingerprint"],
-            "a0cee46a4bbabc576a096279bc68a8ff27f2125a4a0e0cc53b11219689639d0a",
+            "803681c0f64d49e9c794d37918ae2b269bcbe82e34bba581c09005177c8136d7",
         )
         # The investigation's sources are the reader's families, which
         # Other event text's run and its Lines rows read.
@@ -4188,6 +4188,72 @@ def parse(codeList, i, headerString, jaString):
         from util.rpgmaker_code_text import FAMILIES
 
         self.assertEqual(set(CODES), set(FAMILIES))
+
+    def test_every_code_text_pattern_compiles_and_captures_its_text_alone(self):
+        # A pattern that did not compile failed every page holding its key,
+        # and a group around the text group sent the whole statement, since
+        # the text is the group that closes last.
+        import re
+        from re import _parser
+
+        from dazedtl.compatibility.runtime import ENGINE_ROOT  # noqa: F401
+        from util import rpgmaker_code_text as code_text
+
+        def nests(tree, inside=False):
+            for op, value in tree:
+                if op is _parser.SUBPATTERN:
+                    group, *_flags, body = value
+                    if group is not None and inside:
+                        return True
+                    if nests(body, inside or group is not None):
+                        return True
+                elif op is _parser.BRANCH:
+                    if any(nests(branch, inside) for branch in value[1]):
+                        return True
+                elif op in (_parser.MAX_REPEAT, _parser.MIN_REPEAT):
+                    if nests(value[2], inside):
+                        return True
+                elif op in (_parser.ASSERT, _parser.ASSERT_NOT):
+                    if nests(value[1], inside):
+                        return True
+            return False
+
+        patterns = [
+            *(
+                (key, pattern)
+                for key, (pattern, _block) in code_text.PATTERNS_355655.items()
+            ),
+            *code_text.PATTERNS_108,
+            *code_text.PATTERNS_356,
+            code_text.POPUP_356,
+            code_text.NAME_356,
+        ]
+        for key, pattern in patterns:
+            with self.subTest(key=key):
+                re.compile(pattern)
+                self.assertFalse(nests(_parser.parse(pattern)), pattern)
+        # The battle log line reads its text, as before the pattern broke.
+        options = code_text.Options(
+            {
+                **dict.fromkeys(code_text.SETTINGS, False),
+                "CODE355655": True,
+                "ENABLED_PLUGINS_357": set(),
+                "ENABLED_PATTERNS_355655": {"this.BLogAdd"},
+                "CUSTOM_355655": [],
+            }
+        )
+        commands = [
+            {"code": 355, "parameters": [r"this.BLogAdd(1, \"敵が現れた\")"]},
+            {"code": 355, "parameters": ['this.BLogAdd("勝利！")']},
+        ]
+        self.assertEqual(
+            [
+                part.sent
+                for index in range(len(commands))
+                for part in code_text.parts(commands, index, options)
+            ],
+            ["敵が現れた", "勝利！"],
+        )
 
     def test_preparation_preview_keeps_native_guards_and_public_configuration(self):
         from dazedtl.compatibility.dazedmtl import ExistingBackend

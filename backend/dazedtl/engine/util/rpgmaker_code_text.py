@@ -131,7 +131,7 @@ PATTERNS_355655 = {
     ),
     "let out": (r"let\s+out\d+\s*=\s*\(.+?\)(.+?)", True),
     "moji": (r"(?:let\s+)?moji\s*\+?=\s*(['\"`])((?:\\.|(?!\1)[^\\])*)\1", True),
-    "this.BLogAdd": (r'this\.BLogAdd\?(.+?\\?"(.+?)\\?"\)', False),
+    "this.BLogAdd": (r'this\.BLogAdd\(.*?\\?"(.+?)\\?"\)', False),
     "Fuki_Set": (r'Fuki_Set\([\s,\d\w\W]+?"(.+?)",', False),
     "_EventSetting": (r'_EventSetting[\s,\d\w\W]+?"(.+?)";', False),
     "this.Menu_SexTxtSet(": (r'"(.+)"', True),
