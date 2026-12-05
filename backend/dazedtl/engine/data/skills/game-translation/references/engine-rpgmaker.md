@@ -377,7 +377,7 @@ original game has.
 | **108 / 408** | `parameters[0]` | Comment and comment continuation. Marker whitelist only - see below. |
 | **320 / 324 / 325** | `parameters[1]` | Change Actor Name / Nickname / Profile. Player-visible when used. Check they are not being used to stash an internal id. 320 is persisted into save data, so strip `.` `"` `'` and literal `\n` from the translation or a quote breaks script evaluation on load. |
 | **355 / 655** | `parameters[0]` | Script. 355 opens the block, 655 continues it, so a block spans both. See the pattern table below. |
-| **356** | `parameters[0]` | MV plugin command, a single **space-delimited string** like `D_TEXT テキスト 24`. Parse by leading keyword. Known text-bearing keywords: `D_TEXT`, `ShowInfo`, `PushGab`, `addLog`, `DW_*`, `CommonPopup`, `AddCustomChoice`. Arguments are space-delimited - see the word spacing rule. |
+| **356** | `parameters[0]` | MV plugin command, a single **space-delimited string** like `D_TEXT テキスト 24`. Parse by leading keyword. Known text-bearing keywords (DazedTL's `PATTERNS_356` in `util/rpgmaker_code_text.py`): `D_TEXT`, `ShowInfo`, `PushGab`, `addLog`, `DW_*`, `CommonPopup`, `AddCustomChoice`. Arguments are space-delimited - see the word spacing rule. |
 | **357** | `parameters[3]` | MZ plugin command. Per-plugin argument whitelist - see below. |
 | **657** | `parameters[0]` | **Context dependent, rule per game.** |
 | **122** | literals inside `parameters[4]` | Control Variables. Operand type `parameters[3] == 4` is evaluated JavaScript, which may contain display strings or only arithmetic. See below. |
@@ -591,7 +591,7 @@ Other per-arg rules: strip `"` and newlines from any 357 value because it lives 
 
 ### Codes 355/655: script patterns
 
-Display text hides inside inline JS. Extract with a per-idiom regex whose last capture group is the visible substring, and record whether the block spans 655s. Registry entry shape is `"<keyword>": (r"<regex>", <spans_655: bool>)`. DazedTL's table (`modules/rpgmakermvmz.py:318`, `PATTERNS_355655`) covers the common idioms:
+Display text hides inside inline JS. Extract with a per-idiom regex whose last capture group is the visible substring, and record whether the block spans 655s. Registry entry shape is `"<keyword>": (r"<regex>", <spans_655: bool>)`. DazedTL's table (`util/rpgmaker_code_text.py`, `PATTERNS_355655`) covers the common idioms:
 
 ```python
 "$gameVariables.setValue": r'\$gameVariables\.setValue\(\d+,\s*"([^"]*)"\)'
@@ -615,7 +615,7 @@ value[:m.start(idx)] + replacement + value[m.end(idx):]
 
 **Re-escape the quote character of the host literal.** Inside a `'...'` continuation, `I can't` must be written back as `'I can\'t believe I fainted...\nIt\'s exactly...'` with the literal two-character `\n` preserved and every 655 row's `indent` untouched. Escape by walking the string and counting preceding backslashes so only unescaped apostrophes get one. One unescaped apostrophe in a 655 line is a JavaScript syntax error that crashes that event, and English `don't` produces it where Japanese never could.
 
-Expose JavaScript `\n` escapes as real line breaks before handing a script string to the model, and re-escape on inject (`_decode_game_message_show_text`, `rpgmakermvmz.py:383`).
+Expose JavaScript `\n` escapes as real line breaks before handing a script string to the model, and re-escape on inject (`_decode_game_message_show_text`, `rpgmakermvmz.py:405`).
 
 ### Notetags: index the raw `note`, not `o.meta`
 
