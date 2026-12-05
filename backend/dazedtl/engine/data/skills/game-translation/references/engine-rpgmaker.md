@@ -468,7 +468,7 @@ Comments are invisible to the player by default, but plugins parse comment block
 
 ```python
 "info:"           -> r"info:([^,]+)"
-"<ActiveMessage:" -> r"<ActiveMessage:(.*)>?"
+"<ActiveMessage:" -> r"<ActiveMessage:([^>]*)"
 "event_text"      -> r"event_text\s*:\s*(.*)"
 "Menu Name"       -> r"Menu\sName\s*:\s*(.*)>"
 "text_indicator"  -> r"text_indicator\s?:\s?(.+)"
@@ -599,7 +599,7 @@ Display text hides inside inline JS. Extract with a per-idiom regex whose last c
 "BattleManager._logWindow.addText":
     r"BattleManager\._logWindow\.addText\(\s*(?:(?:[^()]|\([^)]*\))*\+\s*)?(['\"])((?:\\.|(?!\1).)*)\1\s*\)"
 ".setNickname":            r'.setNickname\(\\?"(.+?)\\?"\)'
-"const text":              r'(const\stext\s?=\s?"(.+)";?)'
+"const text":              r'const\stext\s?=\s?"((?:\\.|[^"\\])*)"'
 "logtxt = ":               r"logtxt\s=\s'(.+)'"
 "テキスト-":                r"テキスト-(.+)"
 "Fuki_Set":                r"Fuki_Set\(.*?\)"
@@ -607,7 +607,7 @@ Display text hides inside inline JS. Extract with a per-idiom regex whose last c
 
 Default the enabled set to a single pattern and make every other one opt-in per game.
 
-**Take the text from `match.group(match.lastindex)` and splice it back by `match.span(match.lastindex)`, never with `re.sub`.** The last-group convention lets a regex wrap outer context in group 1 and still target only the display substring. Naive substitution clobbers an identical substring elsewhere in the plugin syntax and crashes the game on load:
+**Take the text from `match.group(match.lastindex)` and splice it back by `match.span(match.lastindex)`, never with `re.sub`.** The last group is the one that closes last, so an outer group around the text names the whole statement: capture the text alone, inside its quotes, never a quote, semicolon or bracket a reply could drop. Naive substitution clobbers an identical substring elsewhere in the plugin syntax and crashes the game on load:
 
 ```python
 value[:m.start(idx)] + replacement + value[m.end(idx):]

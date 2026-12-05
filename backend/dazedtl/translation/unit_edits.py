@@ -965,16 +965,16 @@ def _covers(line, live, edit):
     same place. A piece of text the game shows as it is is a run of its
     rows, such as a whole message or one of its rows; one of text it reads
     as code is the words inside it (util/code_text `span`), such as a
-    plugin command's or a script's."""
+    plugin command's or a script's, anywhere it is, since a record of
+    several rows, such as a script's, may hold them more than once."""
     if line is None:
         return False
     source, how = line
     if how == code_text.PLAIN:
         rows = f"\n{edit['source']}\n" in f"\n{source}\n"
         return rows and _words(edit["text"]) in _words(live)
-    return (
-        code_text.span(source, [edit["source"]], how) is not None
-        and code_text.span(live, [edit["text"]], how) is not None
+    return code_text.holds(source, edit["source"], how) and code_text.holds(
+        live, edit["text"], how
     )
 
 

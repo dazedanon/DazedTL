@@ -2372,6 +2372,61 @@ try:
                 '"3_t=16_subject=",',
                 "]);",
             ], result
+            # A built-in script pattern or comment marker sends its text alone,
+            # never the code around it, and writes the reply inside the
+            # string the text sat in: a reply that dropped a quote, a
+            # semicolon or a closing bracket broke the game's script or tag.
+            english.update(
+                {
+                    "旅に出よう": 'Let\'s "go"',
+                    "冒険の始まり": "The adventure begins",
+                    "月が綺麗だ": 'The "moon" is\nlovely',
+                    "うそだ": "It's a lie",
+                    "近づくと\\C[2]話す\\C[0]": "Come \\C[2]talk\\C[0]",
+                }
+            )
+            built_in_sent = []
+
+            def built_in_reply(text, *_, **_places):
+                built_in_sent.extend(text)
+                return [[english[value] for value in text], [0, 0]]
+
+            with patch.multiple(
+                parser,
+                CODE355655=True,
+                CODE108=True,
+                ENABLED_PATTERNS_355655={"=", "const text", "moji"},
+                CUSTOM_355655=[],
+                CUSTOM_108=[],
+                translateAI=extensions.point(built_in_reply),
+            ):
+                result = parse(
+                    [
+                        command(355, ['f("=",); const text="旅に出よう";']),
+                        command(355, ['const label = "冒険の始まり", size = 1;']),
+                        command(355, ['f("=",); let moji = "";']),
+                        command(655, ['moji += "月が綺麗だ";']),
+                        command(655, ["moji += 'うそだ';"]),
+                        command(108, ["<ActiveMessage:近づくと\\C[2]話す\\C[0]>"]),
+                    ]
+                )
+            assert sorted(built_in_sent) == sorted(
+                [
+                    "旅に出よう",
+                    "冒険の始まり",
+                    "月が綺麗だ",
+                    "うそだ",
+                    "近づくと\\C[2]話す\\C[0]",
+                ]
+            ), built_in_sent
+            assert [row["parameters"][0] for row in result[:6]] == [
+                'f("=",); const text="Let\'s \\"go\\"";',
+                'const label = "The adventure begins", size = 1;',
+                'f("=",); let moji = "";',
+                "moji += \"The 'moon' is\\nlovely\";",
+                "moji += 'It\\'s a lie';",
+                "<ActiveMessage:Come_\\C[2]talk\\C[0]>",
+            ], result
             # VX Ace evaluates a text variable's script with Ruby, where the
             # template literal MV/MZ reads ran a shell command. An Ace
             # project's runs, Batch's saved profile included, say it is Ace.
