@@ -5918,6 +5918,38 @@ const linesResumed = [
   ],
 ];
 
+// A failed run saves what it paid for of the scene's maps even where the
+// user's hand edit was in the copy it started from.
+const linesEditedFailed = [
+  [
+    "Edit the scene's first line in both of its maps by hand before any run",
+    async ({ page }) => {
+      for (const file of ["Map002.json", "Map003.json"])
+        await editLine(page, file, failedScene[0], {
+          text: "The forest path lies ahead.",
+        });
+    },
+  ],
+  [
+    "Translate maps and events live while the provider fails the scene: the map that paid for something first reads it translated, and only the scene's other line and the other map's name are left",
+    async (context) => {
+      await failedLive(context);
+      const left = {};
+      for (const file of ["Map002.json", "Map003.json"])
+        left[file] = (await linesOf(context.page, file)).rows
+          .filter((row) => row.reason !== null)
+          .map((row) => row.source);
+      const saved = Object.values(left).filter(
+        (rows) => rows.length === 1 && rows[0] === failedScene[1],
+      );
+      if (saved.length !== 1)
+        throw new Error(
+          `Lines leaves ${JSON.stringify(left)}: no one map kept what the failed run paid for.`,
+        );
+    },
+  ],
+];
+
 /** The game text of each line the Batches submitted so far asked for. */
 function batchedLines(state) {
   const store = path.join(state.work, "provider/batches");
@@ -8987,6 +9019,12 @@ export const scenarios = {
       "The line-fates game's maps and events translated live while the provider fails a scene, then the database translated live, then the failed run resumed once the provider answers: what the resumed run saves of the scene's maps is collected, Lines reads them translated and the next Translate sends none of their lines again.",
     game: "line-fates",
     steps: () => [open, ...setup, ...linesResumed],
+  },
+  "lines-edited-failed": {
+    description:
+      "The line-fates game's scene line edited by hand in both of its maps, then maps and events translated live while the provider fails the scene: the run started from the edited copies, and what it paid for before failing is collected, so Lines reads it translated.",
+    game: "line-fates",
+    steps: () => [open, ...setup, ...linesEditedFailed],
   },
   "lines-edited-older": {
     description:

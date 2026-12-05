@@ -5071,8 +5071,53 @@ class ManualJobs:
         # synced that output into the map's working copy, then the first run
         # was resumed: what it saves of the map must still be collected, or
         # the lines it paid for read as never sent and are sent again.
-        import os
         import shutil
+
+        def resumed(owner, name, saved, job, collect):
+            saved({"translated": "the name"})
+            collect()
+            # The database run's start (workflow `phase`, sync).
+            shutil.copyfile(owner / "translated" / name, owner / "files" / name)
+            saved({"translated": "the name and the scene"})
+            job["status"] = "complete"
+            collect()
+            return {"translated": "the name and the scene"}
+
+        self._collected_map_run(resumed)
+
+    def test_a_failed_run_is_collected_over_the_hand_edited_copy_it_started_from(
+        self,
+    ):
+        # A hand edit wrote the map's translated copy, a Live run's start
+        # synced it into the working copy, then the run failed with part of
+        # the map saved: that part is collected, or the lines it paid for read
+        # as never sent and are sent again.
+        from dazedtl.translation import hand_edits
+
+        def edited(owner, name, saved, _job, collect):
+            source = digest((owner / "files" / name).read_bytes())
+            write_json(owner / "translated" / name, {"edited": "by hand"})
+            edit = digest((owner / "translated" / name).read_bytes())
+            write_json(
+                owner / hand_edits._COPIES,
+                {name: {"digest": edit, "base": source}},
+            )
+            # The run's start (workflow `phase`, sync).
+            write_json(owner / "files" / name, {"edited": "by hand"})
+            saved({"translated": "the name"})
+            collect()
+            return {"translated": "the name"}
+
+        self._collected_map_run(edited, start={"edited": "by hand"})
+
+    def _collected_map_run(self, steps, start=None):
+        """Runs *steps* over one Live run of a map in a Guided workspace,
+        given the workspace's folder, the map's name, a function that saves
+        the run's output and its checkpoint, the run's record and a function
+        that collects; the map's translated copy must end as *steps* returns.
+        *start* is the working copy the run's plan starts from, the map's
+        source by default."""
+        import os
         import time
 
         workflow = ModuleType("desktop.backend.workflow")
@@ -5104,7 +5149,7 @@ class ManualJobs:
             owner = phases.folder("owner")
             name = "Map002.json"
             write_json(owner / "files" / name, {"source": name})
-            write_json(run / "files" / name, {"source": name})
+            write_json(run / "files" / name, start or {"source": name})
             write_json(
                 run / "plan.json",
                 {
@@ -5143,16 +5188,16 @@ class ManualJobs:
                 "plan_hash": plan_hash,
             }
             project = {"id": "owner", "source": str(root / "game")}
-            saved({"translated": "the name"})
-            phases._collect(project)
-            # The database run's start (workflow `phase`, sync).
-            shutil.copyfile(owner / "translated" / name, owner / "files" / name)
-            saved({"translated": "the name and the scene"})
-            manual.jobs["maps"]["status"] = "complete"
-            phases._collect(project)
+            expected = steps(
+                owner,
+                name,
+                saved,
+                manual.jobs["maps"],
+                lambda: phases._collect(project),
+            )
             self.assertEqual(
                 json.loads((owner / "translated" / name).read_text("utf-8")),
-                {"translated": "the name and the scene"},
+                expected,
             )
 
     def test_full_overwrite_ignores_game_edits_but_binds_the_reviewed_working_output(
