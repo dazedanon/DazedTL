@@ -678,7 +678,15 @@ def code(
     ]
     if not lists:
         return []
-    notes = note_pointers(document, original) if look_for_notes else frozenset()
+    # A file's notes are looked for once it gives a line: most give none.
+    notes: frozenset[str] | None = None
+
+    def noted(path: tuple) -> bool:
+        nonlocal notes
+        if notes is None:
+            notes = note_pointers(document, original) if look_for_notes else frozenset()
+        return bool(notes) and _pointer(path) in notes
+
     theirs = original()
     theirs = _events(name, theirs) if theirs is not None else None
     found: list[CodeLine] = []
@@ -715,7 +723,7 @@ def code(
             for key, part in was.items():
                 path = (*place, *part.path)
                 text = code_text.held(command, part)
-                if notes and _pointer(path) in notes:
+                if noted(path):
                     state = "note"
                 elif key not in current:
                     state = "translated"
@@ -732,7 +740,7 @@ def code(
                 if key in was:
                     continue
                 path = (*place, *part.path)
-                state = "note" if notes and _pointer(path) in notes else "untranslated"
+                state = "note" if noted(path) else "untranslated"
                 found.append(
                     CodeLine(
                         part.family,
