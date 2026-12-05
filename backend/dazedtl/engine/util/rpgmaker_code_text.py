@@ -298,6 +298,8 @@ class Options:
         self.plugins = {
             key: value for key, value in HEADER_MAPPINGS_357.items() if key in enabled
         }
+        # The codes of the commands the walk reads: those of a family on.
+        self.codes = frozenset(code for code in _READERS if self.on(_FAMILY[code]))
         # The text of each 355 the walk read, by the command's identity.
         self._scripts: dict[int, tuple[Any, str]] = {}
 
@@ -332,7 +334,29 @@ def reads(command: Any, options: Options) -> bool:
     they turn on. Of any other command parts() reads nothing, and a 655
     looks back only for a 355, which it reads too."""
     code = command.get("code") if isinstance(command, dict) else None
-    return code in _READERS and options.on(_FAMILY[code])
+    return code in options.codes
+
+
+def read_positions(commands: list, options: Options) -> list[int]:
+    """The positions in *commands*, an event command list, of the commands
+    parts() reads under *options* (`reads`), but for one whose code no
+    reader can be looked up by, such as a list, which parts() fails on."""
+    codes = options.codes
+    try:
+        return [
+            index
+            for index, command in enumerate(commands)
+            if isinstance(command, dict) and command.get("code") in codes
+        ]
+    except TypeError:
+        found = []
+        for index, command in enumerate(commands):
+            try:
+                if reads(command, options):
+                    found.append(index)
+            except TypeError:
+                continue
+        return found
 
 
 def parts(commands: list, index: int, options: Options) -> Iterator[Part]:

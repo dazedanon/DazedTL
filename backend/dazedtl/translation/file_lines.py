@@ -776,7 +776,7 @@ def code(name: str, copy: Copy, settings: dict) -> list[CodeLine]:
     lists = [
         (listed, commands, read)
         for listed, commands in blocks.command_lists(readable)
-        if (read := _code_read(commands, probe))
+        if (read := code_text.read_positions(commands, probe))
     ]
     if not lists:
         return []
@@ -851,23 +851,6 @@ def code(name: str, copy: Copy, settings: dict) -> list[CodeLine]:
                         state,
                     )
                 )
-    return found
-
-
-def _code_read(commands: list, options: Any) -> list[int]:
-    """The positions in *commands* of the commands the code-text reader
-    reads under *options* (util/rpgmaker_code_text `reads`)."""
-    from util import rpgmaker_code_text as code_text
-
-    found = []
-    for index, command in enumerate(commands):
-        try:
-            if code_text.reads(command, options):
-                found.append(index)
-        except TypeError:
-            # A code no reader can be looked up by, such as a list, which
-            # parts() fails on too: data shaped unlike RPG Maker's.
-            continue
     return found
 
 
