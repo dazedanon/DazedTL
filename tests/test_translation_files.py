@@ -988,6 +988,42 @@ class GuidedLineTests(unittest.TestCase):
             },
         )
 
+    def test_an_import_waits_for_a_batch_of_any_task_that_writes_its_file(self):
+        # An Update comparisons Batch held at the provider writes the maps
+        # too: an import into one is refused until the Batch is collected, or
+        # collecting it writes over the imported lines.
+        from contextlib import nullcontext
+        from types import SimpleNamespace
+
+        from dazedtl.translation.guided_lines import GuidedLines
+
+        guided = self.game("held", ORIGINAL)
+        guided.observations = SimpleNamespace(read=nullcontext)
+        guided.owned_runs = lambda _native: ["comparisons"]
+        guided.run_configuration = lambda _identity: {
+            "workflow": {"phase": "variables"}
+        }
+        guided.backend.manual = SimpleNamespace(
+            jobs={
+                "comparisons": {
+                    "mode": "batch",
+                    "files": ["Map001.json"],
+                    "status": "complete",
+                }
+            }
+        )
+        guided.inspection = SimpleNamespace(working=lambda _identity: False)
+        watched = {"state": "monitoring"}
+        guided.batch_monitor = SimpleNamespace(view=lambda _identity: watched)
+        guided.working.record = dict
+        line = next(
+            row["id"] for row in GuidedLines(guided, "held", PAIR, True).lines()
+        )
+        with self.assertRaisesRegex(ValueError, "Map001.json is with the provider"):
+            GuidedLines(guided, "held", PAIR, True).idle([line])
+        watched["state"] = "collected"
+        GuidedLines(guided, "held", PAIR, True).idle([line])
+
     def test_lines_shows_a_file_as_translate_counts_its_lines(self):
         from dazedtl.translation import file_lines
         from dazedtl.translation.guided_lines import GuidedLines

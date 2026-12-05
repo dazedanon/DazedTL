@@ -926,14 +926,12 @@ class GuidedLines(LineReader):
 
     def at_provider(self, name):
         """Whether the provider may still answer a run that writes the file
-        *name*: a run of the file still at work or watched at the provider,
-        which writes every file it holds, or a request of uncertain outcome
-        holding one of its lines (left_reason `at_provider`)."""
-        for phase in {self.files[name], "advanced"}:
-            run = self._runs.last(name, phase)
-            if run is not None and self._runs.active(run[0], run[1]):
-                return True
-        return any(left_reason.at_provider(reason) for reason in self.reasons(name))
+        *name*: a run of any task holding the file still at work or watched
+        at the provider (FileRuns `writing`), or a request of uncertain
+        outcome holding one of its lines (left_reason `at_provider`)."""
+        return self._runs.writing(name) or any(
+            left_reason.at_provider(reason) for reason in self.reasons(name)
+        )
 
     def save(self, translations, _name):
         """Writes *translations* into their files' working copies, each file
