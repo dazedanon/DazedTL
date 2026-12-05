@@ -2427,6 +2427,113 @@ try:
                 "moji += 'It\\'s a lie';",
                 "<ActiveMessage:Come_\\C[2]talk\\C[0]>",
             ], result
+            # A script line two readers take writes both replies: the inline
+            # AddCmnt handler wrote back the text it read over a built-in
+            # pattern's reply, and after a block pattern into the block's
+            # last 655 rather than its own 355. AddMaill counted its sender
+            # and title among every quoted string of the line, so a string
+            # before the call sent its mail id and left its title.
+            english.update(
+                {
+                    "剣": "Sword",
+                    "今日も": "Today too",
+                    "星が光る": "The stars shine",
+                    "リリィ": "Lily",
+                    "お得なクーポン": "A coupon",
+                }
+            )
+            with patch.multiple(
+                parser,
+                CODE355655=True,
+                ENABLED_PATTERNS_355655={"gameVariables.setValue", "moji"},
+                CUSTOM_355655=[],
+                translateAI=extensions.point(built_in_reply),
+            ):
+                result = parse(
+                    [
+                        command(
+                            355,
+                            [
+                                '$gameVariables.setValue(5, "剣"); this.AddCmnt(["今日も"], 0);'
+                            ],
+                        ),
+                        command(355, ['let moji = ""; this.AddCmnt(["今日も"], 0);']),
+                        command(655, ['moji += "星が光る";']),
+                        command(
+                            355,
+                            [
+                                (
+                                    '$gameVariables.setValue(5, "剣"); '
+                                    'this.AddMaill("M_IcoMail","liliy","リリィ","お得なクーポン",_MTxt)'
+                                )
+                            ],
+                        ),
+                    ]
+                )
+            assert [row["parameters"][0] for row in result[:4]] == [
+                '$gameVariables.setValue(5, "Sword"); this.AddCmnt(["Today too"], 0);',
+                'let moji = ""; this.AddCmnt(["Today too"], 0);',
+                'moji += "The stars shine";',
+                (
+                    '$gameVariables.setValue(5, "Sword"); '
+                    'this.AddMaill("M_IcoMail","liliy","Lily","A coupon",_MTxt)'
+                ),
+            ], result
+            # Each handler of an MV plugin command writes onto the command
+            # as written so far: the popup's write, made from the command's
+            # source, replaced the reply written before it.
+            english.update(
+                {
+                    "こんにちは": "Hello",
+                    "金貨": "Gold coins",
+                    "店主": "Shopkeeper",
+                    "LL InfoPopupWIndowMV showWindow 金貨 3": "Popup Gold 3",
+                }
+            )
+
+            def plugin_reply(text, *_, **_places):
+                # namePop sends its name alone, as a string, on both
+                # passes: the second its first reply.
+                if isinstance(text, str):
+                    return [english.get(text, text), [0, 0]]
+                return [[english[value] for value in text], [0, 0]]
+
+            with patch.multiple(
+                parser,
+                CODE356=True,
+                CUSTOM_356=[],
+                translateAI=extensions.point(plugin_reply),
+            ):
+                result = parse(
+                    [
+                        command(
+                            356,
+                            [
+                                (
+                                    "CommonPopup add text:こんにちは count:3 "
+                                    "LL_InfoPopupWIndowMV showWindow 金貨 3"
+                                )
+                            ],
+                        ),
+                        command(
+                            356,
+                            ["<namePop: 店主> LL_InfoPopupWIndowMV showWindow 金貨 3"],
+                        ),
+                        command(
+                            356, ["PushGab LL_InfoPopupWIndowMV showWindow 金貨 3"]
+                        ),
+                    ]
+                )
+            assert [row["parameters"][0] for row in result[:3]] == [
+                (
+                    "CommonPopup add text:Hello count:3 "
+                    "LL_InfoPopupWIndowMV showWindow Gold_coins 3"
+                ),
+                "<namePop: Shopkeeper> LL_InfoPopupWIndowMV showWindow Gold_coins 3",
+                # The popup sits in the text PushGab shows, whose reply holds
+                # it.
+                "PushGab Popup_Gold_3",
+            ], result
             # VX Ace evaluates a text variable's script with Ruby, where the
             # template literal MV/MZ reads ran a shell command. An Ace
             # project's runs, Batch's saved profile included, say it is Ace.
@@ -5014,6 +5121,26 @@ try:
         assert "Lines kept in Japanese: Map002.json" in (
             live_root / "log/mismatchHistory.txt"
         ).read_text(encoding="utf-8")
+        # Map names a Batch groups into one request are checked as a Live
+        # run checks one name: a mark or a name left in Japanese keeps the
+        # source, where only an empty reply was refused.
+        bodies.append('{"translations":[".","神殿の地下 Temple","Harbor Town"]}')
+        config.batchSize, config.validationRetries = 3, 0
+        with (
+            patch.dict(os.environ, {"BATCH_PHASE": "", "API_PROVIDER": "openai"}),
+            patch.object(
+                translation.openai,
+                "chat",
+                SimpleNamespace(completions=SimpleNamespace(create=completion)),
+            ),
+        ):
+            output, _ = translation.translateAI(
+                ["王都の北門前", "神殿の地下", "港町"],
+                parser.ctx("names.location"),
+                config,
+                filename="Map004.json",
+            )
+        assert output == ["王都の北門前", "神殿の地下", "Harbor Town"], output
         # A request a gateway timed out was sent again with the whole call,
         # five times, though it may have been billed. Under the resend policy
         # a request is sent again, alone, only while it fails unprocessed
