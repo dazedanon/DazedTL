@@ -220,8 +220,9 @@ class UnitLines:
             self.pair["target"],
         )
 
-    def idle(self):
-        """Nothing beyond the Translation service's own check (idle)."""
+    def idle(self, _translations=()):
+        """Nothing beyond the Translation service's own checks (idle,
+        check_settled)."""
 
     def save(self, translations, name):
         unit_results.save_import(
@@ -691,7 +692,7 @@ class Exchange:
             raise ValueError(
                 "The file changed after it was checked. Check it again before importing."
             )
-        lines.idle()
+        lines.idle(write)
         if not (write or added):
             return summary
         # What can refuse goes first, so a refusal writes nothing: a run the
