@@ -1196,6 +1196,7 @@ class GuidedLineTests(unittest.TestCase):
 
     def test_a_script_pattern_that_does_not_compile_reads_no_line(self):
         from dazedtl.translation import file_lines
+        from util import rpgmaker_code_text as code_text
         from util.engine_options import engine_options
 
         settings = {
@@ -1203,18 +1204,20 @@ class GuidedLineTests(unittest.TestCase):
             for field in engine_options()["rpgmakermvmz"]["fields"]
         }
         settings.update(
-            CODE355655=True, ENABLED_PATTERNS_355655=["this.BLogAdd", "MobNameSet"]
+            CODE355655=True, ENABLED_PATTERNS_355655=["BrokenLog", "MobNameSet"]
         )
-        # this.BLogAdd's pattern fails to compile: its line reads as none,
-        # and the file's other lines are listed still.
+        # A pattern that fails to compile, as this.BLogAdd's once did: its
+        # line reads as none, and the file's other lines are listed still.
         document = _map(
             [
-                _command(355, 'this.BLogAdd("村に着いた")'),
+                _command(355, 'BrokenLog("村に着いた")'),
                 _command(355, 'MobNameSet("村長")'),
                 _command(0),
             ]
         )
-        found = file_lines.code("Map001.json", file_lines.Copy(document), settings)
+        broken = {"BrokenLog": (r'BrokenLog\?(.+?"(.+?)"\)', False)}
+        with patch.dict(code_text.PATTERNS_355655, broken):
+            found = file_lines.code("Map001.json", file_lines.Copy(document), settings)
         self.assertEqual(
             [(line.label, line.source) for line in found], [("MobNameSet", "村長")]
         )
