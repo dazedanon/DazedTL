@@ -399,7 +399,7 @@
      "text": [
       "宝箱の中身",
       "宝箱の中身",
-      "近づくと\\C[2]話す\\C[0]>",
+      "近づくと\\C[2]話す\\C[0]",
       "古い看板",
       "旅の記録",
       "世界地図の端",
@@ -471,13 +471,13 @@
     {
      "text": [
       "森の地図を手に入れた",
-      "\"冒険の始まり",
+      "冒険の始まり",
       "宿屋へようこそ",
       "戦闘に勝った",
       "森の守り手",
       "感度=高い",
       "お店は閉まっている",
-      "const text=\"旅に出よう\";",
+      "旅に出よう",
       "見習い騎士",
       "伝説の盾",
       "秘密の合言葉",
@@ -529,7 +529,7 @@
       "森",
       "は身構えた",
       "夜",
-      "\"月が綺麗だ\";",
+      "月が綺麗だ",
       "胸がドキドキする",
       "大成功！",
       "門番",
@@ -1174,7 +1174,7 @@
     ],
     [
      "/events/9/pages/0/list/4/parameters/0",
-     "<ActiveMessage:Tested_17_\\C[2]_\\C[0]>"
+     "<ActiveMessage:Tested_16_\\C[2]_\\C[0]>"
     ],
     [
      "/events/9/pages/0/list/4/_original",
@@ -1334,7 +1334,7 @@
     ],
     [
      "/events/11/pages/0/list/1/parameters/0",
-     "const label = Tested 7 \"\", size = 1;"
+     "const label = \"Tested 6\", size = 1;"
     ],
     [
      "/events/11/pages/0/list/1/_original",
@@ -1382,7 +1382,7 @@
     ],
     [
      "/events/11/pages/0/list/7/parameters/0",
-     "f(\"=\",); Tested 19 const text=\" \";"
+     "f(\"=\",); const text=\"Tested 5\";"
     ],
     [
      "/events/11/pages/0/list/7/_original",
@@ -1550,7 +1550,7 @@
     ],
     [
      "/events/12/pages/0/list/14/parameters/0",
-     "moji += Tested 8 ' ';"
+     "moji += \"Tested 5\";"
     ],
     [
      "/events/12/pages/0/list/14/_original",
@@ -2170,7 +2170,7 @@
      "text": [
       "宝箱の中身",
       "宝箱の中身",
-      "近づくと\\C[2]話す\\C[0]>",
+      "近づくと\\C[2]話す\\C[0]",
       "古い看板",
       "旅の記録",
       "世界地図の端",
@@ -2255,13 +2255,13 @@
     {
      "text": [
       "森の地図を手に入れた",
-      "\"冒険の始まり",
+      "冒険の始まり",
       "宿屋へようこそ",
       "戦闘に勝った",
       "森の守り手",
       "感度=高い",
       "お店は閉まっている",
-      "const text=\"旅に出よう\";",
+      "旅に出よう",
       "見習い騎士",
       "伝説の盾",
       "秘密の合言葉",
@@ -2313,7 +2313,7 @@
       "森",
       "は身構えた",
       "夜",
-      "\"月が綺麗だ\";",
+      "月が綺麗だ",
       "胸がドキドキする",
       "大成功！",
       "門番",
@@ -3110,7 +3110,7 @@
     ],
     [
      "/events/9/pages/0/list/4/parameters/0",
-     "<ActiveMessage:Tested_17_\\C[2]_\\C[0]>"
+     "<ActiveMessage:Tested_16_\\C[2]_\\C[0]>"
     ],
     [
      "/events/9/pages/0/list/4/_original",
@@ -3314,7 +3314,7 @@
     ],
     [
      "/events/11/pages/0/list/1/parameters/0",
-     "const label = Tested 7 \"\", size = 1;"
+     "const label = \"Tested 6\", size = 1;"
     ],
     [
      "/events/11/pages/0/list/1/_original",
@@ -3362,7 +3362,7 @@
     ],
     [
      "/events/11/pages/0/list/7/parameters/0",
-     "f(\"=\",); Tested 19 const text=\" \";"
+     "f(\"=\",); const text=\"Tested 5\";"
     ],
     [
      "/events/11/pages/0/list/7/_original",
@@ -3530,7 +3530,7 @@
     ],
     [
      "/events/12/pages/0/list/14/parameters/0",
-     "moji += Tested 8 ' ';"
+     "moji += \"Tested 5\";"
     ],
     [
      "/events/12/pages/0/list/14/_original",
@@ -4142,7 +4142,7 @@
      "text": [
       "宝箱の中身",
       "宝箱の中身",
-      "近づくと\\C[2]話す\\C[0]>",
+      "近づくと\\C[2]話す\\C[0]",
       "古い看板",
       "旅の記録",
       "世界地図の端",
@@ -4214,13 +4214,13 @@
     {
      "text": [
       "森の地図を手に入れた",
-      "\"冒険の始まり",
+      "冒険の始まり",
       "宿屋へようこそ",
       "戦闘に勝った",
       "森の守り手",
       "感度=高い",
       "お店は閉まっている",
-      "const text=\"旅に出よう\";",
+      "旅に出よう",
       "見習い騎士",
       "伝説の盾",
       "秘密の合言葉",
@@ -4272,7 +4272,7 @@
       "森",
       "は身構えた",
       "夜",
-      "\"月が綺麗だ\";",
+      "月が綺麗だ",
       "胸がドキドキする",
       "大成功！",
       "門番",
@@ -4917,7 +4917,7 @@
     ],
     [
      "/events/9/pages/0/list/4/parameters/0",
-     "<ActiveMessage:Tested_17_\\C[2]_\\C[0]>"
+     "<ActiveMessage:Tested_16_\\C[2]_\\C[0]>"
     ],
     [
      "/events/9/pages/0/list/4/_original",
@@ -5077,7 +5077,7 @@
     ],
     [
      "/events/11/pages/0/list/1/parameters/0",
-     "const label = Tested 7 \"\", size = 1;"
+     "const label = \"Tested 6\", size = 1;"
     ],
     [
      "/events/11/pages/0/list/1/_original",
@@ -5125,7 +5125,7 @@
     ],
     [
      "/events/11/pages/0/list/7/parameters/0",
-     "f(\"=\",); Tested 19 const text=\" \";"
+     "f(\"=\",); const text=\"Tested 5\";"
     ],
     [
      "/events/11/pages/0/list/7/_original",
@@ -5293,7 +5293,7 @@
     ],
     [
      "/events/12/pages/0/list/14/parameters/0",
-     "moji += Tested 8 ' ';"
+     "moji += \"Tested 5\";"
     ],
     [
      "/events/12/pages/0/list/14/_original",
@@ -5905,7 +5905,7 @@
      "text": [
       "宝箱の中身",
       "宝箱の中身",
-      "近づくと\\C[2]話す\\C[0]>",
+      "近づくと\\C[2]話す\\C[0]",
       "古い看板",
       "旅の記録",
       "世界地図の端",
@@ -5977,13 +5977,13 @@
     {
      "text": [
       "森の地図を手に入れた",
-      "\"冒険の始まり",
+      "冒険の始まり",
       "宿屋へようこそ",
       "戦闘に勝った",
       "森の守り手",
       "感度=高い",
       "お店は閉まっている",
-      "const text=\"旅に出よう\";",
+      "旅に出よう",
       "見習い騎士",
       "伝説の盾",
       "秘密の合言葉",
@@ -6035,7 +6035,7 @@
       "森",
       "は身構えた",
       "夜",
-      "\"月が綺麗だ\";",
+      "月が綺麗だ",
       "胸がドキドキする",
       "大成功！",
       "門番",
@@ -6369,7 +6369,7 @@
     ],
     [
      "/events/9/pages/0/list/4/parameters/0",
-     "<ActiveMessage:Tested_17_\\C[2]_\\C[0]>"
+     "<ActiveMessage:Tested_16_\\C[2]_\\C[0]>"
     ],
     [
      "/events/9/pages/0/list/5/parameters/0",
@@ -6449,7 +6449,7 @@
     ],
     [
      "/events/11/pages/0/list/1/parameters/0",
-     "const label = Tested 7 \"\", size = 1;"
+     "const label = \"Tested 6\", size = 1;"
     ],
     [
      "/events/11/pages/0/list/2/parameters/0",
@@ -6473,7 +6473,7 @@
     ],
     [
      "/events/11/pages/0/list/7/parameters/0",
-     "f(\"=\",); Tested 19 const text=\" \";"
+     "f(\"=\",); const text=\"Tested 5\";"
     ],
     [
      "/events/11/pages/0/list/8/parameters/0",
@@ -6557,7 +6557,7 @@
     ],
     [
      "/events/12/pages/0/list/14/parameters/0",
-     "moji += Tested 8 ' ';"
+     "moji += \"Tested 5\";"
     ],
     [
      "/events/12/pages/0/list/16/parameters/0",

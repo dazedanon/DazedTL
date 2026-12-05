@@ -4173,13 +4173,14 @@ def parse(codeList, i, headerString, jaString):
         # Saved investigation findings are keyed on this fingerprint; moving
         # the plugin registry and comment markers into the code-text reader
         # must leave the installed engine's catalog, and so the findings,
-        # current.
+        # current. It changes only with the registry, the script patterns
+        # or the markers themselves, as when a pattern stopped sending code.
         from dazedtl.compatibility.event_text import catalog
         from dazedtl.compatibility.runtime import ENGINE_ROOT
 
         self.assertEqual(
             catalog(ENGINE_ROOT)["fingerprint"],
-            "52746873667b3a25cf44a2c7be698b481223ae53b497a58aadd7a916bd26c9c2",
+            "a0cee46a4bbabc576a096279bc68a8ff27f2125a4a0e0cc53b11219689639d0a",
         )
         # The investigation's sources are the reader's families, which
         # Other event text's run and its Lines rows read.
