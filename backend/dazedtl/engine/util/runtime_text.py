@@ -144,6 +144,19 @@ def without_control_codes(text):
 # codes without a backslash, such as ``_pum[...]``.
 _CHECKED_CODE_RE = re.compile('|'.join([_GENERAL_CONTROL_PATTERN, *ASSET_PATTERNS]))
 
+# RPG Maker's numbered placeholders, as in a system term's "%1を手に入れた！"
+# or MZ's "%1の%2が上がった！", which the game fills with a value or a
+# battler's name. A percent sign after a number is a percentage, as in
+# "10%2回", so the number and its sign are read first and left out.
+_FORMAT_PLACEHOLDER_RE = re.compile(r"\d+%|(%\d+)")
+
+
+def _format_placeholders(text):
+    """The numbered placeholders *text* holds, counted."""
+    return Counter(
+        found for found in _FORMAT_PLACEHOLDER_RE.findall(str(text)) if found
+    )
+
 
 def _orphan_forms(code, codes):
     """The spellings an orphan slash run *code* may have in a translation,
@@ -319,10 +332,12 @@ def validate_control_codes(
     adjacent English letters as part of an unparameterized code name. Token
     spelling, parameters, and counts remain strict, while standalone tokens may
     move with translated grammar. Known formatting scopes must retain their
-    open/close structure. *codes* says whether the game's text reads
-    backslash codes, which decides whether an orphan slash run's silent last
-    slash may be left out (_orphan_forms); Guided translates RPG Maker games
-    only, whose text does.
+    open/close structure, and every numbered placeholder the source holds,
+    such as a system term's ``%1``, is kept (_format_placeholders). *codes*
+    says whether the game's text reads backslash codes, which decides
+    whether an orphan slash run's silent last slash may be left out
+    (_orphan_forms); Guided translates RPG Maker games only, whose text
+    does.
     """
     originals = original_items if isinstance(original_items, list) else [original_items]
     translations = translated_items if isinstance(translated_items, list) else [translated_items]
@@ -368,6 +383,14 @@ def validate_control_codes(
             if extra:
                 details.append(f"extra/altered {extra}")
             errors.append(f"Line{index}: " + "; ".join(details))
+            continue
+
+        # A placeholder the translation drops leaves the game's message
+        # without its value. One it adds is let be: a fix may give an MZ
+        # message the %1 MV left out (util/qa/fitting _adds_only_battler_name).
+        dropped = _format_placeholders(original) - _format_placeholders(translated)
+        if dropped:
+            errors.append(f"Line{index}: missing {list(dropped.elements())}")
             continue
 
         source_scopes = _format_scope_signature(original)
