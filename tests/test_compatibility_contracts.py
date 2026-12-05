@@ -5064,6 +5064,97 @@ class ManualJobs:
                 phases._collect(project)
                 self.assertEqual(len(reads), 9)
 
+    def test_a_resumed_run_is_collected_over_its_own_output_a_later_start_synced(
+        self,
+    ):
+        # A Live run failed with part of a map saved, a database run's start
+        # synced that output into the map's working copy, then the first run
+        # was resumed: what it saves of the map must still be collected, or
+        # the lines it paid for read as never sent and are sent again.
+        import os
+        import shutil
+        import time
+
+        workflow = ModuleType("desktop.backend.workflow")
+
+        class Workflows:
+            def __init__(self, workspace, lock, operations, manual, _locate):
+                self.root, self.operations, self.manual = workspace, operations, manual
+
+            def folder(self, identity):
+                return self.root / identity
+
+            def _collect(self, project):
+                pass
+
+            def save(self, project):
+                pass
+
+        workflow.Workflows = Workflows
+        with (
+            TemporaryDirectory() as temporary,
+            replaced_modules({workflow.__name__: workflow}),
+        ):
+            root = Path(temporary)
+            run = root / "runs/maps"
+            manual = SimpleNamespace(jobs={}, folder=lambda identity: run)
+            phases = phased_workflows(
+                root / "phases", None, SimpleNamespace(jobs={}), manual, {}.get
+            )
+            owner = phases.folder("owner")
+            name = "Map002.json"
+            write_json(owner / "files" / name, {"source": name})
+            write_json(run / "files" / name, {"source": name})
+            write_json(
+                run / "plan.json",
+                {
+                    "workflow": {"id": "owner"},
+                    "files": [
+                        {
+                            "name": name,
+                            "sha256": digest((run / "files" / name).read_bytes()),
+                        }
+                    ],
+                },
+            )
+            plan_hash = digest((run / "plan.json").read_bytes())
+
+            def saved(value):
+                write_json(run / "translated" / name, value)
+                write_json(
+                    run / "log/dazedtl-checkpoints.json",
+                    {
+                        "version": 1,
+                        "plan_hash": plan_hash,
+                        "files": {
+                            name: digest((run / "translated" / name).read_bytes())
+                        },
+                    },
+                )
+                past = time.time() - 60
+                for path in [run, *run.rglob("*")]:
+                    os.utime(path, (past, past))
+
+            manual.jobs["maps"] = {
+                "id": "maps",
+                "files": [name],
+                "mode": "translate",
+                "status": "failed",
+                "plan_hash": plan_hash,
+            }
+            project = {"id": "owner", "source": str(root / "game")}
+            saved({"translated": "the name"})
+            phases._collect(project)
+            # The database run's start (workflow `phase`, sync).
+            shutil.copyfile(owner / "translated" / name, owner / "files" / name)
+            saved({"translated": "the name and the scene"})
+            manual.jobs["maps"]["status"] = "complete"
+            phases._collect(project)
+            self.assertEqual(
+                json.loads((owner / "translated" / name).read_text("utf-8")),
+                {"translated": "the name and the scene"},
+            )
+
     def test_full_overwrite_ignores_game_edits_but_binds_the_reviewed_working_output(
         self,
     ):

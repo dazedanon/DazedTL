@@ -660,6 +660,16 @@ class UnlocatedEditTests(unittest.TestCase):
             ),
             command(122, [4, 4, 0, 4, '"The old shrine"'], "森の奥の祠"),
             command(356, ["D_TEXT Now 24"], "D_TEXT 現在の時刻 24"),
+            # Commands whose rows hold the edited words twice, their source
+            # on their first row.
+            command(
+                355,
+                ["Notice.show('Gem');"],
+                "Notice.show('宝石');\nNotice.show('宝石');",
+            ),
+            {"code": 655, "indent": 0, "parameters": ["Notice.show('Jewel');"]},
+            command(108, ["text_indicator : Altar"], "text_indicator : 祭壇\n祭壇"),
+            {"code": 408, "indent": 0, "parameters": ["Shrine"]},
             {"code": 0, "indent": 0, "parameters": []},
         ]
         edits = {
@@ -669,6 +679,8 @@ class UnlocatedEditTests(unittest.TestCase):
             "宝箱を見つけた": "A chest",
             "宝箱を開けた": "Opened a chest",
             "森の奥の祠": "The old shrine",
+            "宝石": "Jewel",
+            "祭壇": "Altar",
         }
         with TemporaryDirectory() as folder:
             game = Path(folder)
@@ -708,6 +720,8 @@ class UnlocatedEditTests(unittest.TestCase):
                     "Notice.show('A chest');": "A chest",
                     "Gold +5: Opened a chest": "Opened a chest",
                     "The old shrine": "The old shrine",
+                    "Notice.show('Gem');\nNotice.show('Jewel');": "Jewel",
+                    "text_indicator : Altar\nShrine": "Altar",
                 },
             )
 

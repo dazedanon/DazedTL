@@ -109,18 +109,28 @@ def span(value: str, texts, how: str) -> tuple[int, int, str] | None:
     tried for WORDS only, `_DEFAULT_JOINER` for text of one word); None
     where none is found once."""
     for text in texts:
-        if not text:
-            continue
-        for joiner in _JOINERS if how == WORDS else (" ",):
-            if joiner != " " and " " not in text:
-                continue
-            shown = text.replace(" ", joiner)
+        for joiner, shown in _shown(text, how):
             if value.count(shown) == 1:
                 start = value.index(shown)
                 if how == WORDS and " " not in text:
                     joiner = _DEFAULT_JOINER
                 return start, start + len(shown), joiner
     return None
+
+
+def holds(value: str, text: str, how: str) -> bool:
+    """Whether *value* holds *text* as `span` finds it, there once or more."""
+    return any(shown in value for _joiner, shown in _shown(text, how))
+
+
+def _shown(text: str, how: str):
+    """Each joiner *text*'s words may be kept together with in a value read
+    as *how* (`_JOINERS`, for WORDS only), with the text as it reads so."""
+    if not text:
+        return
+    for joiner in _JOINERS if how == WORDS else (" ",):
+        if joiner == " " or " " in text:
+            yield joiner, text.replace(" ", joiner)
 
 
 def written(value: str, start: int, end: int, text: str, how: str, joiner: str = " ") -> str:
