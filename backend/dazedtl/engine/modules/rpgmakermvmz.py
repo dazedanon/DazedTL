@@ -1586,8 +1586,8 @@ def _write_script(part, translatedText) -> str:
     the script still valid: in the quotes the capture sits in, or as the
     script pattern that read it needs."""
     start, end = part.span
+    quote = custom_patterns.quote(part.value, start, end)
     if part.own:
-        quote = custom_patterns.quote(part.value, start, end)
         translatedText = (
             _escape_quoted_script_text(translatedText, quote)
             if quote
@@ -1596,17 +1596,14 @@ def _write_script(part, translatedText) -> str:
         return part.value[:start] + translatedText + part.value[end:]
     if part.label == "_subject=":
         translatedText = _cbr_subject_write(translatedText, part.value, part.span)
-    if part.label == "$gameScreen.OriginalMessage":
-        # The string's quote is the character before its text.
-        translatedText = _escape_quoted_script_text(
-            translatedText, part.value[start - 1]
-        )
     if "gameVariables.setValue" in part.value:
         translatedText = translatedText.replace('"', "'")
     if "$gameVariables._data" in part.value:
         translatedText = re.sub(r"(?<!\\)'", r"\\'", translatedText)
     if "BattleManager" in part.value:
         translatedText = re.sub(r"(?<!\\)'", r"\\'", translatedText)
+    if quote:
+        translatedText = _escape_quoted_script_text(translatedText, quote)
     return part.value[:start] + translatedText + part.value[end:]
 
 
@@ -5184,9 +5181,10 @@ def _searchCodes(page, pbar, jobList, filename):
                             # Replace quotes with apostrophes to avoid breaking plugin
                             translatedText = translatedText.replace('\\"', "'")
                             translatedText = translatedText.replace('"', "'")
-                            if show:
+                            # Valid inside the string the text sits in.
+                            if quote := custom_patterns.quote(line, start, end):
                                 translatedText = _escape_quoted_script_text(
-                                    translatedText, "'"
+                                    translatedText, quote
                                 )
                             codeList[j]["parameters"][0] = (
                                 line[:start] + translatedText + line[end:]
