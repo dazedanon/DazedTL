@@ -20,6 +20,7 @@ has.
 from __future__ import annotations
 
 import hashlib
+import shutil
 import stat
 import uuid
 from contextlib import contextmanager
@@ -83,9 +84,14 @@ class Original:
 
 
 class _Recorded(Original):
-    def __init__(self, root, commit):
+    """A Git record. A file it keeps only the fingerprint of is read from a
+    copy whose bytes match, in one of `folders` or the game
+    (`original_files.copies`)."""
+
+    def __init__(self, root, commit, folders=()):
         self.root = Path(root)
         self.id = commit
+        self.folders = tuple(folders)
 
     # Its files are listed by Git once read, so a reader of its `id` alone
     # launches no Git.
@@ -100,20 +106,45 @@ class _Recorded(Original):
     def peek(self, name, size):
         return original_files.peek(self.root, self.entries[name][1], size)
 
+    def _copies(self, names, stopped, keep=False):
+        listed = original_files.fingerprinted(self.root, self.id)
+        wanted = {}
+        for name in names:
+            if name in listed:
+                wanted.setdefault(listed[name][1], []).append(name)
+        return original_files.copies(
+            self.root, wanted, self.folders, keep=keep, stopped=stopped
+        )
+
     def blobs(self, root, names, stopped=lambda: False):
-        # The record's blobs are the game's own Git objects already.
-        return {name: self.entries[name][:2] for name in names if name in self.entries}
+        names = [name for name in names if name in self.entries]
+        # The record's blobs are the game's own Git objects already, but
+        # those it keeps only the fingerprint of, which Git keeps now.
+        self._copies(names, stopped, keep=True)
+        return {name: self.entries[name][:2] for name in names}
 
     def extract(self, names, target, stopped=lambda: False):
+        found = self._copies(names, stopped)
         original_files.write(
             self.root,
-            [(self.entries[n][1], n, self.entries[n][2]) for n in names],
+            [
+                (self.entries[n][1], n, self.entries[n][2])
+                for n in names
+                if self.entries[n][1] not in found
+            ],
             target,
             stopped,
         )
         for name in names:
+            path = Path(target) / name
+            if (blob := self.entries[name][1]) in found:
+                if stopped():
+                    raise InterruptedError(
+                        "Stopped before every original file was written."
+                    )
+                path.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(found[blob], path)
             if self.entries[name][0] == "100755":
-                path = Path(target) / name
                 path.chmod(path.stat().st_mode | 0o111)
 
     def identify(self, root, names, stopped=lambda: False):
@@ -454,6 +485,12 @@ def available(workspace, project_id, root, state=None):
     return original_files.recorded(root) or bool(state.get("source_backup"))
 
 
+def release(root, commit, folder):
+    """The record a game update made of the official release in `folder`,
+    which reads the files it keeps only the fingerprint of from there."""
+    return _Recorded(root, commit, [folder])
+
+
 def by_id(workspace, project_id, root, identity, state=None):
     """The saved state an assistant named: a Git record's commit or an old
     backup's ID."""
@@ -502,9 +539,10 @@ def reset(
 
     Only files that differ are written. Files the original lacks move into
     `archive` instead of being deleted, and `keep` names files left as they
-    are, such as save games. Each file is written beside its target before
-    it replaces it, so an interruption leaves whole files, and running it
-    again finishes the job.
+    are, such as save games. Every file to put back is read first, so an
+    original that can't be read changes nothing, and each is written beside
+    its target before it replaces it, so an interruption leaves whole files,
+    and running it again finishes the job.
     """
     root = Path(root).resolve(strict=True)
     current = original_files.inventory(root, stopped)
@@ -512,33 +550,35 @@ def reset(
     candidates = [n for n in original.files if not keep(n)]
     present = original.identify(root, [n for n in candidates if n in current], stopped)
     changed = [n for n in candidates if present.get(n) != original.files[n]]
-    count = 0
-    emptied = set()
-    for name in extras:
-        if stopped():
-            raise InterruptedError("Stopped before every original file was put back.")
-        target = Path(archive) / name
-        target.parent.mkdir(parents=True, exist_ok=True)
-        try:
-            system.rename(root / name, target)
-        except FileNotFoundError:
-            continue
-        emptied.update(
-            parent.as_posix() for parent in PurePosixPath(name).parents if parent.parts
-        )
-        count += 1
-        progress(count, name)
-    # Folders left empty by files set aside go; other folders stay.
-    for name in sorted(emptied, key=lambda item: item.count("/"), reverse=True):
-        path = root / name
-        if path.is_dir() and not any(path.iterdir()):
-            system.rmdir(path)
-    if not changed:
-        return {"restored": 0, "set_aside": len(extras)}
     with system.staging_folder(
         root, ".dazedtl-restore-" + uuid.uuid4().hex[:8]
     ) as staged:
         original.extract(changed, staged, stopped)
+        count = 0
+        emptied = set()
+        for name in extras:
+            if stopped():
+                raise InterruptedError(
+                    "Stopped before every original file was put back."
+                )
+            target = Path(archive) / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            try:
+                system.rename(root / name, target)
+            except FileNotFoundError:
+                continue
+            emptied.update(
+                parent.as_posix()
+                for parent in PurePosixPath(name).parents
+                if parent.parts
+            )
+            count += 1
+            progress(count, name)
+        # Folders left empty by files set aside go; other folders stay.
+        for name in sorted(emptied, key=lambda item: item.count("/"), reverse=True):
+            path = root / name
+            if path.is_dir() and not any(path.iterdir()):
+                system.rmdir(path)
         for name in changed:
             if stopped():
                 raise InterruptedError(

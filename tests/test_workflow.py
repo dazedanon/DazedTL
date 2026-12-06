@@ -4356,6 +4356,235 @@ class WorkflowTests(unittest.TestCase):
             blob = hashlib.sha1(b"blob %d\0" % len(raw) + raw).hexdigest()
             self.assertEqual(game.wanted(name, {}), ("100644", blob))
 
+    def test_a_game_update_keeps_only_the_fingerprint_of_files_no_translation_changes(
+        self,
+    ):
+        # A game's Git grew to 29 GiB: each update recorded every changed
+        # voice and movie archive in full, though no translation changes
+        # them. An update's records keep only their fingerprint now, and
+        # readers take them from a copy that matches it or refuse, naming
+        # them, before they change anything.
+        import hashlib
+        from dataclasses import asdict
+
+        from dazedtl.compatibility import checkpoint_history
+        from dazedtl.compatibility.checkpoint_commits import _git, for_action, running
+        from dazedtl.compatibility.game_write import write_game
+        from dazedtl.translation import originals
+        from util import version_update
+        from util.len_git import setup_git
+        from util.len_patch_scope import scope_ignore
+        from util.len_translation import LenProject
+
+        def blob(raw):
+            return hashlib.sha1(b"blob %d\0" % len(raw) + raw).hexdigest()
+
+        def kept(raw):
+            found = _git(self.game, "cat-file", "-e", blob(raw), check=False)
+            return found.returncode == 0
+
+        def lay(folder, files):
+            for name, raw in files.items():
+                (folder / name).parent.mkdir(parents=True, exist_ok=True)
+                (folder / name).write_bytes(raw)
+
+        def operation(action, **arguments):
+            return execute(
+                self.engine,
+                self.profile,
+                {"project_id": self.identity, "id": action.ljust(32, "0")},
+                {
+                    "source": str(self.game),
+                    "options": DEFAULTS,
+                    "action": action,
+                    "arguments": arguments,
+                },
+                lambda: False,
+            )
+
+        # Files at least 64 bytes are big here.
+        big = b"x" * 64
+        floor = patch.object(original_files, "_FINGERPRINT_SIZE", 64)
+        floor.start()
+        self.addCleanup(floor.stop)
+        lay(
+            self.game,
+            {
+                "audio/se/click.ogg": b"click",
+                "audio/bgm/theme.ogg": b"theme 1.0",
+                "img/title.png": b"png 1.0",
+                "GameData/text.bin": big + b"text 1.0",
+            },
+        )
+        # The patch holds the text and one big file, which a translation
+        # changes however big it is.
+        (self.game / ".gitignore").write_text(
+            scope_ignore("", {"source.json", "GameData/text.bin"}), encoding="utf-8"
+        )
+        found = original_files.record(self.game, original_files.FOUND)
+        setup_git(LenProject(self.game), version="1.0", current_is_untranslated=True)
+        # The game as found stays whole.
+        self.assertEqual(original_files.fingerprinted(self.game, found), {})
+        self.assertTrue(kept(b"theme 1.0"))
+        write_json(self.game / "source.json", {"line": "Yes."})
+        _git(self.game, "add", "source.json")
+        _git(
+            self.game,
+            "-c",
+            "user.name=T",
+            "-c",
+            "user.email=t@t",
+            "commit",
+            "-qm",
+            "Apply",
+        )
+        release = {
+            "source.json": b'{"line": "\xe3\x81\x84\xe3\x81\x84\xe3\x81\x88"}',
+            "audio/se/click.ogg": b"click",
+            "audio/bgm/theme.ogg": b"theme 1.1",
+            "movies/op.webm": b"op 1.1",
+            "img/title.png": b"png 1.1",
+            "GameData/text.bin": big + b"text 1.1",
+            "GameData/voice.arc": big + b"voice 1.1",
+            "GameData/small.arc": b"small 1.1",
+        }
+        official = self.root / "release"
+        lay(official, release)
+        self.engine.rpgmaker_prepare_release = lambda *_args, **_options: None
+        staged = operation("stage_update", official=str(official), version="1.1")
+        # Staging copies the release exactly, the files its record keeps only
+        # the fingerprint of from the release's folder.
+        incoming = Path(staged["official"])
+        for name, raw in release.items():
+            self.assertEqual((incoming / name).read_bytes(), raw, name)
+        lean = {"audio/bgm/theme.ogg", "movies/op.webm", "GameData/voice.arc"}
+        for record in (staged["original"],):
+            self.assertEqual(set(original_files.fingerprinted(self.game, record)), lean)
+            self.assertEqual(set(original_files.files(self.game, record)), set(release))
+        # Bytes Git kept already, images, text, a small archive and a big
+        # file the patch holds stay whole; new media and big archives don't.
+        for name in lean:
+            self.assertFalse(kept(release[name]), name)
+        for name in set(release) - lean:
+            self.assertTrue(kept(release[name]), name)
+        self.engine.version = TranslationEngine(self.profile).version
+        preview = asdict(
+            version_update.preview_official_update(self.game, incoming, "1.1")
+        )
+        applied = operation(
+            "version_apply", official=str(incoming), version="1.1", preview=preview
+        )
+        self.assertTrue(applied["complete"], applied)
+        prepared = originals.prepared(self.profile, self.identity, self.game)
+        self.assertEqual(
+            set(original_files.fingerprinted(self.game, prepared.id)), lean
+        )
+        for name in lean:
+            self.assertFalse(kept(release[name]), name)
+        self.assertEqual((self.game / "audio/bgm/theme.ogg").read_bytes(), b"theme 1.1")
+        # Readers take such a file from the game's copy while it matches.
+        with prepared.materialized(["GameData/voice.arc"]) as folder:
+            self.assertEqual(
+                (folder / "GameData/voice.arc").read_bytes(), big + b"voice 1.1"
+            )
+        self.assertTrue(
+            lean <= originals.game_names(self.profile, self.identity, self.game)
+        )
+        # Putting the game back refuses, changing nothing, once a copy no
+        # longer matches, and works once the release's copy is back.
+        (self.game / "audio/bgm/theme.ogg").write_bytes(b"remixed")
+        (self.game / "notes.txt").write_text("extra", encoding="utf-8")
+        (self.game / "img/title.png").write_bytes(b"png edited")
+        archive = self.root / "set-aside"
+        # As Start over does, past the files the patch holds.
+        tracked = checkpoint_history.tracked(self.game)
+        with self.assertRaisesRegex(
+            original_files.Unkept, r"fingerprint of audio/bgm/theme\.ogg from a game"
+        ):
+            originals.reset(prepared, self.game, archive)
+        self.assertTrue((self.game / "notes.txt").exists())
+        self.assertEqual((self.game / "img/title.png").read_bytes(), b"png edited")
+        (self.game / "audio/bgm/theme.ogg").write_bytes(b"theme 1.1")
+        self.assertEqual(
+            originals.reset(
+                prepared,
+                self.game,
+                archive,
+                keep=lambda name: (
+                    name != "notes.txt" and (name in tracked or name.startswith(".git"))
+                ),
+            ),
+            {"restored": 1, "set_aside": 1},
+        )
+        self.assertEqual((self.game / "img/title.png").read_bytes(), b"png 1.1")
+        self.assertTrue((archive / "notes.txt").exists())
+        # A translation that later takes such a file into the patch, as an
+        # assistant replacing a song, can't be undone while the original is
+        # gone from the game: the undo refuses and a copy leaves it out.
+        before = _git(self.game, "rev-parse", "HEAD").stdout.strip()
+        with (
+            running(for_action("export_selected")),
+            write_game(
+                self.game, paths=[".gitignore", "audio/bgm/theme.ogg"]
+            ) as written,
+        ):
+            written.put(
+                ".gitignore",
+                scope_ignore(
+                    "", {"source.json", "GameData/text.bin", "audio/bgm/theme.ogg"}
+                ).encode(),
+            )
+            written.put("audio/bgm/theme.ogg", b"english")
+        sung = _git(self.game, "rev-parse", "HEAD").stdout.strip()
+        self.assertNotEqual(sung, before)
+        with self.assertRaisesRegex(original_files.Unkept, "audio/bgm/theme.ogg"):
+            checkpoint_history.undo(self.game, sung)
+        self.assertEqual(_git(self.game, "rev-parse", "HEAD").stdout.strip(), sung)
+        self.assertEqual((self.game / "audio/bgm/theme.ogg").read_bytes(), b"english")
+        copies = self.root / "copies"
+        copies.mkdir()
+        copy = checkpoint_history.save_copy(self.game, before, copies)
+        self.assertEqual(copy["left_out"], ["audio/bgm/theme.ogg"])
+        self.assertFalse((Path(copy["folder"]) / "audio/bgm/theme.ogg").exists())
+        self.assertEqual(
+            (Path(copy["folder"]) / "movies/op.webm").read_bytes(), b"op 1.1"
+        )
+        # The release's copy back, going back puts the file as it was.
+        (self.game / "audio/bgm/theme.ogg").write_bytes(b"theme 1.1")
+        checkpoint_history.go_back(self.game, before)
+        self.assertEqual((self.game / "audio/bgm/theme.ogg").read_bytes(), b"theme 1.1")
+        # A patch for the next version keeps listing the files it leaves as
+        # they were, lists its own new ones, and keeps whole the bytes Git
+        # holds already.
+        patch_folder = self.root / "patch"
+        lay(
+            patch_folder,
+            {
+                "GameData/voice.arc": big + b"voice 1.2",
+                "audio/bgm/theme.ogg": b"theme 1.0",
+            },
+        )
+        laid = original_files.record(
+            self.game,
+            original_files.PREPARED,
+            "1.2",
+            folder=patch_folder,
+            over=prepared.id,
+            named=True,
+        )
+        self.assertEqual(
+            original_files.fingerprinted(self.game, laid),
+            {
+                "movies/op.webm": ("100644", blob(b"op 1.1"), 6),
+                "GameData/voice.arc": ("100644", blob(big + b"voice 1.2"), 73),
+            },
+        )
+        files = original_files.files(self.game, laid)
+        self.assertEqual(files["audio/bgm/theme.ogg"][1], blob(b"theme 1.0"))
+        self.assertEqual(set(files), set(release))
+        self.assertFalse(kept(big + b"voice 1.2"))
+        _git(self.game, "fsck", "--no-dangling", "--connectivity-only")
+
     def test_an_update_that_never_moved_the_original_branch_leaves_its_originals(
         self,
     ):
