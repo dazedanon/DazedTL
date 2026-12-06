@@ -220,16 +220,40 @@ function dazedForgeBootstrap(toggleKey) {
         }
       }
     } catch (e) {}
+    // The installed panel key and the hidden launcher are where a game starts
+    // from; what the player then sets in Forge's own settings stays. The key
+    // last installed is kept beside Forge's settings, so a key the translator
+    // changes later replaces that one and never a key the player chose.
+    var forgeInstalled = forgeSettingObject(forgeInitialConfig.dazedtl);
+    var forgeFirstStart = typeof forgeInstalled.toggleKey !== "string";
     var forgeShortcuts = forgeSettingObject(forgeInitialConfig.shortcuts);
-    forgeShortcuts.toggle_ui = Object.assign(
-      {},
-      forgeShortcuts.toggle_ui,
-      { keyStr: toggleKey, enabled: true }
-    );
-    forgeInitialConfig.shortcuts = forgeShortcuts;
+    var forgeToggle = forgeSettingObject(forgeShortcuts.toggle_ui);
     var forgeSettings = forgeSettingObject(forgeInitialConfig.config);
-    forgeSettings.showLauncher = false;
+    if (forgeFirstStart) {
+      forgeToggle.enabled = true;
+      forgeSettings.showLauncher = false;
+    }
+    if (
+      forgeFirstStart ||
+      typeof forgeToggle.keyStr !== "string" ||
+      forgeToggle.keyStr === forgeInstalled.toggleKey
+    ) {
+      forgeToggle.keyStr = toggleKey;
+    }
+    // Without the launcher the key is the only way to the panel, so one the
+    // player turned off or cleared is put back.
+    if (
+      forgeSettings.showLauncher !== true &&
+      (forgeToggle.enabled === false || !forgeToggle.keyStr)
+    ) {
+      forgeToggle.keyStr = forgeToggle.keyStr || toggleKey;
+      forgeToggle.enabled = true;
+    }
+    forgeShortcuts.toggle_ui = forgeToggle;
+    forgeInitialConfig.shortcuts = forgeShortcuts;
     forgeInitialConfig.config = forgeSettings;
+    forgeInstalled.toggleKey = toggleKey;
+    forgeInitialConfig.dazedtl = forgeInstalled;
     window.__dazedForgeFs.writeFileSync(
       window.__dazedForgeConfigPath,
       JSON.stringify(forgeInitialConfig, null, 2),
