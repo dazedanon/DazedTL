@@ -10,7 +10,7 @@ from collections.abc import Iterable
 from contextlib import contextmanager
 from contextvars import ContextVar
 from functools import lru_cache
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from util import system
 from util.languages import JAPANESE, active_source
@@ -496,6 +496,56 @@ def is_project_file(relative: str) -> bool:
     (checkpoint_commits `_saving`)."""
     first = relative.partition("/")[0]
     return first == GAME_METADATA_RELATIVE.as_posix() or is_game_notes(first)
+
+
+# Folders where games and tools keep what they write while running: players'
+# saves, logs, caches and crash reports. They count as such only where engines
+# write them, in the game's folder or its content folder (MV's www, Ren'Py's
+# game), since a game's own assets can use the same names, as MZ's
+# img/newUi/save does.
+LOCAL_STATE_FOLDERS = frozenset(
+    {
+        "save",
+        "saves",
+        "savedata",
+        "save_data",
+        "log",
+        "logs",
+        "cache",
+        "caches",
+        "crash",
+        "crashes",
+        "screenshots",
+        "temp",
+        "tmp",
+    }
+)
+_CONTENT_FOLDERS = ("www", "game")
+
+
+def local_state(relative: str) -> bool:
+    """Whether a game-relative file or folder is something the game or a tool
+    wrote while running, such as a player's save, rather than the game's own:
+    a LOCAL_STATE_FOLDERS folder of the game's folder or content folder, or
+    inside one, or a save file directly in the game's folder, as VX Ace keeps
+    Save01.rvdata2."""
+    parts = [part.casefold() for part in PurePosixPath(relative).parts]
+    start = 1 if len(parts) > 1 and parts[0] in _CONTENT_FOLDERS else 0
+    if len(parts) > start and parts[start] in LOCAL_STATE_FOLDERS:
+        return True
+    return len(parts) == 1 and parts[0].startswith("save")
+
+
+def _any_case(name: str) -> str:
+    return "".join(f"[{char}{char.upper()}]" if char.isalpha() else char for char in name)
+
+
+# The same folders as .gitignore rules, in any case as local_state reads them.
+LOCAL_STATE_GITIGNORE = tuple(
+    f"/{_any_case(root)}{_any_case(folder)}/"
+    for root in ("", *(folder + "/" for folder in _CONTENT_FOLDERS))
+    for folder in sorted(LOCAL_STATE_FOLDERS)
+)
 
 
 def is_game_tool_file(relative: str) -> bool:

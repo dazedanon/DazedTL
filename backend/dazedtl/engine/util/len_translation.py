@@ -12,6 +12,7 @@ from types import SimpleNamespace
 from util import system
 from util.paths import (
     DATA_DIR, GAME_TOOL_GITIGNORE_BEGIN, GLOSSARY_BASE_SEPARATOR, LEN_PATCH_GITIGNORE_BEGIN, LEN_WORK_GITIGNORE_BEGIN,
+    LOCAL_STATE_GITIGNORE,
     LEN_WORK_GITIGNORE_END, SKILLS_DIR, game_git_set_up, game_glossary_path, glossary_base_text,
     runtime_data_files_pinned,
     prepare_game_translation_context, read_game_glossary, split_glossary, without_gitignore_section,
@@ -42,10 +43,7 @@ api_keys.json
 venv/
 __pycache__/
 node_modules/
-saves/
-save/
-logs/
-cache/
+{chr(10).join(LOCAL_STATE_GITIGNORE)}
 {_WORK_IGNORE_END}
 """
 MODES = {

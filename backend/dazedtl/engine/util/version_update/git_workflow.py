@@ -35,6 +35,7 @@ from util.paths import (
     game_tool_gitattributes_text,
     is_portable_game_file,
     is_project_file,
+    local_state,
     staging_folder,
 )
 from util.playtest import fixes
@@ -139,25 +140,6 @@ _TOOL_RESOURCE_DIRECTORIES = frozenset(
         "gameupdate",
         "prompts",
         "skills",
-    }
-)
-_LOCAL_ONLY_DIRECTORIES = frozenset(
-    {
-        ".dazedtl",
-        ".venv",
-        "venv",
-        "__pycache__",
-        "cache",
-        "caches",
-        "crash",
-        "crashes",
-        "log",
-        "logs",
-        "save",
-        "saves",
-        "screenshots",
-        "temp",
-        "tmp",
     }
 )
 _NON_GAME_RESOURCE_EXTENSIONS = frozenset(
@@ -1678,7 +1660,9 @@ def _is_local_only_asset(path: str) -> bool:
     lowered_parts = tuple(part.casefold() for part in pure.parts)
     if lowered_parts and lowered_parts[0] in _TOOL_RESOURCE_DIRECTORIES:
         return True
-    if any(part in _LOCAL_ONLY_DIRECTORIES for part in lowered_parts[:-1]):
+    if local_state(path) or any(
+        part in {".dazedtl", ".venv", "venv", "__pycache__"} for part in lowered_parts[:-1]
+    ):
         return True
     if lowered_parts[:2] == ("wolf_json", "originals"):
         return True
@@ -1688,7 +1672,6 @@ def _is_local_only_asset(path: str) -> bool:
         or name in {".env", ".api_key", "api_keys.json"}
         or name.startswith(".env.")
         or name.endswith(("_key.txt", "_keys.txt"))
-        or name.startswith("save")
         or name.startswith("bsxscript_")
         or Path(name).suffix in _NON_GAME_RESOURCE_EXTENSIONS | {".log", ".tmp"}
     )

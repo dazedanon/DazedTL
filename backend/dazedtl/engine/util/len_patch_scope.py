@@ -17,7 +17,7 @@ from util.len_git import git_status
 from util.len_translation import LenProject, _write_atomic
 from util.paths import (
     GAME_REPOSITORY_METADATA, LEN_PATCH_GITIGNORE_BEGIN, LEN_PATCH_GITIGNORE_END, PROJECT_ROOT,
-    game_tool_gitattributes_text, is_portable_game_file, normalize_game_tool_gitignore_text,
+    game_tool_gitattributes_text, is_portable_game_file, local_state, normalize_game_tool_gitignore_text,
     portable_game_files, without_gitignore_section,
 )
 from util.playtest.fixes import MAIN as FIXES_MAIN
@@ -51,7 +51,8 @@ def _path(value: str) -> str:
     parts = value.split("/")
     if (value.startswith("/") or any(p.casefold() in {".", "..", ".git", ".dazedtl", ".agents", ".codex"} for p in parts)
             or any(c in value for c in "\\\x00\r\n\t:")
-            or any(p.casefold() in {"save", "saves", "logs", "cache", "__pycache__", "node_modules", ".venv", "venv"} for p in parts[:-1])
+            or any(p.casefold() in {"__pycache__", "node_modules", ".venv", "venv"} for p in parts[:-1])
+            or local_state(value)
             or any(p == ".env" or p.startswith(".env.") for p in parts)
             or parts[-1] in {".api_key", "api_keys.json", "previous_patch_sha.txt"}
             or gameupdate_local(value)

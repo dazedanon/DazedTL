@@ -13,6 +13,7 @@ from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
 from stat import S_IFREG
 
+from util.paths import local_state
 from util.project_preparation import gameupdate_local
 
 from dazedtl import system
@@ -49,14 +50,6 @@ _PRIVATE_DIRS = {
     ".mypy_cache",
     ".ruff_cache",
     "node_modules",
-    "save",
-    "saves",
-    "savedata",
-    "save_data",
-    "log",
-    "logs",
-    "cache",
-    "caches",
 }
 _WORK_DIRS = {"ace_json", "wolf_json", "translated", "files", "skills"}
 _PRIVATE_FILES = {
@@ -121,7 +114,11 @@ def exclusion(relative, *, directory=False):
     lowered = [part.casefold() for part in parts]
     if any(_windows_unsafe(part) for part in parts):
         return "A name Windows can't use"
-    if any(part in _PRIVATE_DIRS for part in lowered) or gameupdate_local(relative):
+    if (
+        any(part in _PRIVATE_DIRS for part in lowered)
+        or gameupdate_local(relative)
+        or local_state(relative)
+    ):
         return "Private configuration, local state or tool cache"
     name = lowered[-1]
     if (

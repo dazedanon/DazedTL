@@ -69,6 +69,9 @@ class ReleaseTests(unittest.TestCase):
                 "LICENSE.txt",
                 # MV's layout, as Windows has one folder for data and Ace's Data.
                 "www/data/Items.json",
+                # A game's own folders can share a save folder's name.
+                "www/img/newUi/save/button.png",
+                "img/system/cache/frame.png",
             }
             private = {
                 ".api_key",
@@ -78,7 +81,9 @@ class ReleaseTests(unittest.TestCase):
                 "debug.log",
                 ".venv/bin/python",
                 "www/save/file.rpgsave",
-                "nested/logs/debug.txt",
+                "save/file1.rmmzsave",
+                "Save01.rvdata2",
+                "logs/debug.txt",
                 "www/data/Items.json.bak",
                 "cache/scan.json",
                 "AGENTS.md",
@@ -180,6 +185,53 @@ class ReleaseTests(unittest.TestCase):
             for name in ("\x1bq", "notes?.txt", "aux.json", "data/old./Map001.json"):
                 self.assertIsNotNone(exclusion(name))
             self.assertIsNone(exclusion("img/pictures/メニュー画面_ロゴ.png"))
+
+    def test_save_named_game_folders_ship_where_saves_never_live(self):
+        # An MZ game's img/newUi/save was left out of its clean ZIP, as was
+        # every folder named save, log or cache at any depth; patches and
+        # game updates read the same rule.
+        from util.len_patch_scope import _path
+        from util.len_translation import _WORK_IGNORE_BLOCK
+        from util.version_update.git_workflow import (
+            GitWorkflowError,
+            _is_local_only_asset,
+        )
+
+        game = (
+            "img/newUi/save/button.png",
+            "img/system/save_window.png",
+            "www/img/logs/a.png",
+        )
+        local = (
+            "save/file1.rmmzsave",
+            "www/save/file1.rpgsave",
+            "Save/SaveData01.sav",
+            "game/cache/bytecode.rpyb",
+            "logs/x.txt",
+        )
+        for name in game:
+            self.assertIsNone(exclusion(name), name)
+            self.assertEqual(_path(name), name)
+            self.assertFalse(_is_local_only_asset(name), name)
+        for name in local:
+            self.assertIsNotNone(exclusion(name), name)
+            with self.assertRaises(GitWorkflowError):
+                _path(name)
+            self.assertTrue(_is_local_only_asset(name), name)
+        self.assertTrue(_is_local_only_asset("Save01.rvdata2"))
+        # Git reads the Assistant-led work block the same way, so a patch's
+        # rule can include an image under a game's own save folder.
+        with TemporaryDirectory() as folder:
+            subprocess.run(["git", "init", "-q", folder], check=True)
+            Path(folder, ".gitignore").write_text(_WORK_IGNORE_BLOCK, encoding="utf-8")
+            checked = subprocess.run(
+                ["git", "-C", folder, "check-ignore", "--no-index", "--stdin"],
+                input="\n".join(game + local) + "\n",
+                capture_output=True,
+                encoding="utf-8",
+                check=True,
+            )
+            self.assertEqual(set(checked.stdout.split()), set(local))
 
     def test_a_big_file_says_how_much_is_written_and_a_stop_ends_it_midway(self):
         # A build named a big file once and then went quiet until it was
