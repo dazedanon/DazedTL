@@ -846,6 +846,30 @@ class PatchPs1Tests(unittest.TestCase):
         self.assertTrue(named["gitlab"], output)
         self.assertEqual(named["github"], "")
 
+    def test_patch_ps1_lets_windows_powershell_offer_tls_1_3(self):
+        # GitGud takes nothing below TLS 1.3, and the script allowed Windows
+        # PowerShell, GameUpdate.bat's fallback, only 1.2: no request got
+        # through, and GameUpdate stopped at "Could not reach gitgud.io".
+        game = self.game()
+        (game / "gameupdate/previous_patch_sha.txt").write_text(
+            SHA + "\n", encoding="utf-8"
+        )
+        output = self.update(
+            game,
+            "function Get-PatchLatestSha { Write-Host "
+            "('OFFERS ' + [Net.ServicePointManager]::SecurityProtocol + ' END'); "
+            f"'{SHA}' }}; ",
+            {},
+            WINDOWS_POWERSHELL,
+        )
+        self.assertIn("RESULT 10", output)
+        offered = re.search(r"OFFERS (.*) END", output)
+        self.assertTrue(offered, output)
+        self.assertEqual(
+            {name.strip() for name in offered.group(1).split(",")},
+            {"Tls12", "Tls13"},
+        )
+
     def test_patch_ps1_fetches_the_patch_with_git_when_the_forge_refuses_it(self):
         config, head = self.patch_repository()
         env = git_env(self.root, **config)

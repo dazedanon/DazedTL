@@ -1430,10 +1430,19 @@ function Invoke-PatchDownloadExtract {
     )
 
     if ($PSVersionTable.PSEdition -ne 'Core') {
+        # Windows PowerShell offers a server only the TLS versions named
+        # here, and GitGud takes nothing below 1.3. .NET Framework knows 1.3
+        # by name from 4.8 and Windows speaks it from Windows 11; elsewhere
+        # 1.2 stays the newest on offer.
         try {
-            [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+            [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]'Tls12, Tls13'
         }
-        catch {}
+        catch {
+            try {
+                [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+            }
+            catch {}
+        }
     }
 
     Set-Location -LiteralPath $Root
