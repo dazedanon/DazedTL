@@ -55,6 +55,8 @@ KINDS = (
     "image_editing",
     "qa",
     "walkthrough",
+    # Every method's: the lines the user hands over on Lines (line_tasks).
+    "lines",
 )
 # What the helper's replies call each kind, as its panel does.
 TITLES = {
@@ -66,6 +68,7 @@ TITLES = {
     "image_editing": "Image translation",
     "qa": "Text QA",
     "walkthrough": "Player walkthrough",
+    "lines": "Lines for your assistant",
 }
 # What a record keeps of who holds the task, across copies (phases).
 HOLDING = (
@@ -223,7 +226,9 @@ class AssistantTasks:
         worker = _named(state, kind, command)
         game = self.game(project_id)
         return (
-            f"This is one user-requested DazedTL Guided Workflow task, {TITLES[kind]}"
+            "This is one user-requested DazedTL"
+            + (" task" if kind == "lines" else " Guided Workflow task")
+            + f", {TITLES[kind]}"
             + (
                 f", for the game {json.dumps(str(game), ensure_ascii=False)}"
                 if game
@@ -400,6 +405,16 @@ class AssistantTasks:
             " orchestrator asks the user. When a reply tells you to stop, stop and"
             " end with one line.",
         }
+
+    def released(self, project_id, kind, worker):
+        """Whether the user's newer copy of the task *kind* released the
+        worker *worker*, which its next helper call is told to stop on."""
+        with self.lock:
+            record = self._load(project_id).get(kind, {})
+        return any(
+            row.get("worker") == worker and row.get("copied")
+            for row in record.get("released") or []
+        )
 
     def relocate(self, project_id, before):
         """A record from before then names files in a moved game by their

@@ -541,6 +541,16 @@ class LinesWaiting(TypedDict):
     files: list[str]
 
 
+class LinesHanded(TypedDict):
+    """The lines handed to the assistant from Lines while any waits
+    (translation/line_tasks `current`): the task's lines, how many are in,
+    and their files."""
+
+    lines: int
+    saved: int
+    files: list[str]
+
+
 class LinesFiles(TypedDict):
     # What the method still needs before it has lines: its text organized,
     # or its text file loaded.
@@ -560,6 +570,8 @@ class LinesFiles(TypedDict):
     # hold yet, which its assistant writes in (unit_edits `waiting`), and
     # the files they are in; None for another method's.
     waiting: LinesWaiting | None
+    # The lines handed to the assistant while any waits, None after.
+    handed: LinesHanded | None
 
 
 class LineName(TypedDict):
@@ -600,6 +612,10 @@ class LinesRow(TypedDict):
     edited: bool
     note: str
     reason: str | None
+    # Whether Lines can hand it to the assistant: not waiting for it
+    # already, nor game code, a line Lines can't edit or one a run holds
+    # at the provider (translation/line_tasks `handable`).
+    handable: bool
 
 
 class LinePart(TypedDict):

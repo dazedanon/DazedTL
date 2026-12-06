@@ -90,6 +90,7 @@ type AssistantTaskKind = Literal[
     "image_editing",
     "qa",
     "walkthrough",
+    "lines",
 ]
 
 

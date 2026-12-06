@@ -59,6 +59,7 @@ export default function ProjectPage({
   onCheckpointsView,
   openTask,
   openTranslation,
+  openLines,
   chooseMethod,
   settings,
   openGuided,
@@ -80,6 +81,8 @@ export default function ProjectPage({
   onCheckpointsView: (view: CheckpointsView) => void;
   openTask: (step: string, task: string) => void;
   openTranslation: (view?: "images") => void;
+  /** Opens Lines, where lines handed to the assistant wait. */
+  openLines: () => void;
   chooseMethod: () => void;
   /** Opens Settings, at a section when one is given. */
   settings: (section?: SettingsSection) => void;
@@ -176,6 +179,7 @@ export default function ProjectPage({
             amounts={amounts}
             openTask={openTask}
             openTranslation={openTranslation}
+            openLines={openLines}
             chooseMethod={chooseMethod}
             settings={settings}
           />
@@ -205,6 +209,7 @@ function ProjectStatus({
   amounts,
   openTask,
   openTranslation,
+  openLines,
   chooseMethod,
   settings,
 }: {
@@ -215,6 +220,7 @@ function ProjectStatus({
   amounts: Amounts | null;
   openTask: (step: string, task: string) => void;
   openTranslation: (view?: "images") => void;
+  openLines: () => void;
   chooseMethod: () => void;
   settings: (section?: SettingsSection) => void;
 }) {
@@ -235,9 +241,11 @@ function ProjectStatus({
       tasks={assistantTasks}
       busy={busy}
       open={(task) =>
-        project.method === "guided"
-          ? openTask(task.place.step, task.place.task)
-          : openTranslation("images")
+        "page" in task.place
+          ? openLines()
+          : project.method === "guided"
+            ? openTask(task.place.step, task.place.task)
+            : openTranslation("images")
       }
     />
   );

@@ -42,6 +42,7 @@ from dazedtl.translation.assistant_tasks import AssistantTasks
 from dazedtl.translation.exchange import Exchange
 from dazedtl.translation.files import read_json
 from dazedtl.translation.guided import Guided
+from dazedtl.translation.line_tasks import LineTasks
 from dazedtl.translation.manual import Manual
 from dazedtl.translation.playtest import Playtest
 from dazedtl.translation.service import Translation, assistant_request
@@ -118,6 +119,7 @@ class Application:
         self.assistant_tasks = AssistantTasks(
             self.workspace, lambda project_id: self.projects.get(project_id)["source"]
         )
+        self.line_tasks = LineTasks(self.exchange, self.assistant_tasks)
         self.image_editor = ImageEditor(self.images)
         self.image_native = ImageNativeTranslation(self.images, self.image_editor)
         self.translation.image_units = self.images.progress_units
@@ -1270,8 +1272,13 @@ def routes(app):
         ("lines", app.exchange.rows),
         ("line", app.exchange.line),
         ("line_save", app.exchange.edit),
+        ("lines_hand", app.line_tasks.hand),
+        ("lines_copy", app.line_tasks.copy),
+        ("lines_cancel", app.line_tasks.cancel),
     ):
         methods["project_" + name] = (function, lambda value, _params: value)
+    # The helper's `lines`, by which the assistant translates them.
+    methods["lines_task"] = (app.line_tasks.ask, lambda value, _params: value)
     methods["manual_load"] = (app.manual.load, lambda value, _params: value)
     methods["manual_example"] = (app.manual.example, lambda value, _params: value)
     methods["manual_estimate"] = (app.manual.estimate, lambda value, _params: value)

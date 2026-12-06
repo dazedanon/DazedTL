@@ -13,7 +13,8 @@ const amount = (lines: number) =>
 
 /**
  * What a game's observed state says changed its lines, as the key Lines
- * reads them again under: its method, a run or assistant job starting,
+ * reads them again under: its method, lines handed to the assistant and
+ * each save of them, a run or assistant job starting,
  * ending or saving a result, a Batch's results being collected, a newly loaded Manual file, Start over, and in
  * Guided steps the count of the `file` asked about, or every file's with
  * none. The page reads once more each time it shows, which covers edits
@@ -33,9 +34,12 @@ export function linesInputs(
       ? snapshot.translation
       : null;
   const status = guided?.sourceStatus;
+  // Lines handed to the assistant: a hand-over, and each save of its.
+  const handed = snapshot?.assistantTasks.find((task) => task.kind === "lines");
   return JSON.stringify([
     project.method,
     project.source,
+    handed && [handed.copiedAt, handed.resultAt, handed.finishedAt],
     guided && [
       guided.files.length,
       file === undefined ? null : file ? status?.lines?.[file] : status?.lines,

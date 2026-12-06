@@ -1,5 +1,5 @@
 {
-  "version": "99e1ebb0b5d898d6",
+  "version": "5b4806f5c8b0ec91",
   "methods": {
     "workspace_snapshot": {
       "refresh": false,
@@ -462,6 +462,22 @@
       "duringClose": false
     },
     "project_line_save": {
+      "refresh": true,
+      "duringClose": false
+    },
+    "project_lines_hand": {
+      "refresh": true,
+      "duringClose": false
+    },
+    "project_lines_copy": {
+      "refresh": true,
+      "duringClose": false
+    },
+    "project_lines_cancel": {
+      "refresh": true,
+      "duringClose": false
+    },
+    "lines_task": {
       "refresh": true,
       "duringClose": false
     },

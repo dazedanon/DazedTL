@@ -414,16 +414,15 @@ def _entry(pair, unit, text, current, edit, where):
     }
 
 
-def _written(where, entry, root, identity, removing=False, replaced=None):
-    """The bytes of the game file *where* reads with *entry*'s edit written
-    at its location over *replaced*, the line's translation now, or with
-    *removing* the values it held before the edit, its sources kept; raises
-    ValueError with why it can't be."""
-    from util.len_originals import _rendered_like, keep_sources
+def _apply(where, entry, document, root, identity, removing=False, replaced=None):
+    """Writes *entry*'s edit into *document*, a copy of the game file
+    *where* reads that other edits of a save may have written too, at the
+    unit's location over *replaced*, the line's translation now, or with
+    *removing* the values it held before the edit; raises ValueError with
+    why it can't be."""
     from util.rpgmaker_rewrap import Layout
 
     name = Path(where.relative).name
-    document = copy.deepcopy(where.document)
     try:
         values = (
             entry["before"]
@@ -436,11 +435,28 @@ def _written(where, entry, root, identity, removing=False, replaced=None):
         raise ValueError(STALE)
     for pointer, value in zip(where.pointers, values, strict=True):
         record._put(document, pointer, value)
+
+
+def _rendered(where, document):
+    """The bytes of the game file *where* reads as *document* holds it, its
+    sources kept; raises ValueError where the game's text can't keep them."""
+    from util.len_originals import _rendered_like, keep_sources
+
     try:
-        keep_sources(where.document, document, filename=name)
+        keep_sources(where.document, document, filename=Path(where.relative).name)
     except ValueError:
         raise ValueError(_UNKEPT) from None
     return _rendered_like(document, where.raw).encode("utf-8")
+
+
+def _written(where, entry, root, identity, removing=False, replaced=None):
+    """The bytes of the game file *where* reads with *entry*'s edit written
+    at its location over *replaced*, the line's translation now, or with
+    *removing* the values it held before the edit, its sources kept; raises
+    ValueError with why it can't be."""
+    document = copy.deepcopy(where.document)
+    _apply(where, entry, document, root, identity, removing, replaced)
+    return _rendered(where, document)
 
 
 def start(translation, guided, lines, project_id, name, identity, parts, remove=False):
@@ -516,9 +532,7 @@ def start(translation, guided, lines, project_id, name, identity, parts, remove=
                         native,
                         lines,
                         name,
-                        identity,
-                        text,
-                        current,
+                        [{"line": identity, "text": text, "loaded": current or ""}],
                     ),
                 }
     except ValueError as failure:
@@ -532,6 +546,85 @@ def start(translation, guided, lines, project_id, name, identity, parts, remove=
         **nothing,
         "saved": _save_now(translation, lines, project_id, unit, text, current, edit),
     }
+
+
+def start_lines(translation, guided, lines, project_id, name, edits):
+    """Starts saving several units of the group *name*, as `start` saves
+    one: *edits* gives each unit's text by its ID. Each is checked as
+    `start` checks it, and one refused leaves the others to save. Units
+    DazedTL writes into the game go in one tool operation and one
+    checkpoint; the others are saved at once. {"operation": its ID or None,
+    "saved": the units saved at once, "unchanged": those given as they
+    are, "refused": why each refused unit is, by unit ID}."""
+    outcome: dict[str, Any] = {
+        "operation": None,
+        "saved": [],
+        "unchanged": [],
+        "refused": {},
+    }
+    placed, later = [], []
+    for identity, text in edits.items():
+        try:
+            unit, current, edit, where = _opened(lines, name, identity)
+            text = typed(text)
+            if text == typed(current if current is not None else unit["source"]):
+                outcome["unchanged"].append(identity)
+                continue
+            found = hand_edits.refusal(
+                lines.root,
+                identity,
+                unit["source"],
+                text,
+                breaks=_breaks(lines.root, unit, where, [unit["source"], current]),
+                constraints=unit["constraints"],
+            )
+            if found is not None:
+                raise Refused(found[0], found[1], identity)
+            if lines.at_provider(identity):
+                raise ValueError(_AT_PROVIDER)
+            if where is not None:
+                # Refused now as the save would refuse it, before it starts.
+                _written(
+                    where,
+                    _entry(lines.pair, unit, text, current, edit, where),
+                    lines.root,
+                    identity,
+                    replaced=current,
+                )
+                placed.append((unit, text, current, edit))
+            else:
+                later.append((unit, text, current, edit))
+        except ValueError as failure:
+            outcome["refused"][identity] = hand_edits._refused(failure)
+    if placed:
+        native = None
+        try:
+            translation.idle(project_id, "operation")
+            native = _native(translation, guided, project_id)
+        except ValueError as failure:
+            for unit, *_rest in placed:
+                outcome["refused"][unit["id"]] = hand_edits._refused(failure)
+            placed = []
+        if native is None:
+            # The game can't take a checkpoint now: the edits wait for the
+            # assistant, as `start` saves one.
+            later += placed
+        elif placed:
+            outcome["operation"] = _operation(
+                translation,
+                guided,
+                native,
+                lines,
+                name,
+                [
+                    {"line": unit["id"], "text": text, "loaded": current or ""}
+                    for unit, text, current, _edit in placed
+                ],
+            )
+    for unit, text, current, edit in later:
+        _save_now(translation, lines, project_id, unit, text, current, edit)
+        outcome["saved"].append(unit["id"])
+    return outcome
 
 
 def _native(translation, guided, project_id):
@@ -548,20 +641,29 @@ def _native(translation, guided, project_id):
         return None
 
 
-def _operation(translation, guided, native, lines, name, identity, text, current):
-    """Starts the tool operation that writes an Assistant-led line into its
-    game (`save`), on the game's Guided workspace *native*; its ID."""
+def _operation(translation, guided, native, lines, name, saved):
+    """Starts the tool operation that writes Assistant-led lines into their
+    game (`save`), on the game's Guided workspace *native*: *saved* names
+    each line's unit ID, its text, None to take its edit back, and the
+    translation it replaces (`loaded`); its ID."""
     from . import phases
 
     backend = guided.backend
     folder = backend.workflows.folder(native["id"])
+    removing = saved[0]["text"] is None
     job = backend.operations.start(
         {
             "project_id": native["id"],
             "project": copy.deepcopy(native),
             "folder": str(folder),
             "action": ACTION,
-            "label": ("Remove an edit in " if text is None else "Edit a line in ")
+            "label": (
+                "Remove an edit in "
+                if removing
+                else f"Edit {len(saved)} lines in "
+                if len(saved) > 1
+                else "Edit a line in "
+            )
             + name,
             "guard": backend.guided_guard(native, folder),
             "options": {
@@ -569,10 +671,8 @@ def _operation(translation, guided, native, lines, name, identity, text, current
                 "workspace": str(translation.workspace),
                 "translation": lines.project_id,
                 "file": name,
-                "line": identity,
-                "text": text,
-                "loaded": current or "",
-                "remove": text is None,
+                "lines": saved,
+                "remove": removing,
                 "pair": dict(lines.pair),
                 "quotes": lines.quotes,
             },
@@ -651,77 +751,117 @@ def _save_now(translation, lines, project_id, unit, text, current, edit):
 
 
 def save(plan, log):
-    """Runs the save of an Assistant-led line DazedTL writes into its game,
-    or the taking back of its edit (`start`), checked again first: the
-    game's file with the edit written at the unit's location and its source
-    kept, published as one checkpoint, with the edit's receipt and record.
-    A publication that fails leaves the record and the results as they
-    were."""
+    """Runs the save of Assistant-led lines DazedTL writes into its game, or
+    the taking back of a line's edit (`start`, `start_lines`), each checked
+    again first: the game's files with each edit written at its unit's
+    location and their sources kept, published as one checkpoint, with each
+    edit's receipt and record. A publication that fails leaves the records
+    and the results as they were."""
     from . import publication
     from .exchange import assistant_run
     from .jobs import RunStore
 
     options, project = plan["options"], plan["project"]
-    root, folder, identity = project["source"], Path(plan["folder"]), options["line"]
+    root, folder = project["source"], Path(plan["folder"])
+    # Plans saved before several lines could be saved name one.
+    asked = options.get("lines") or [
+        {"line": options["line"], "text": options["text"], "loaded": options["loaded"]}
+    ]
+    removing = options["remove"]
     store, pair = RunStore(Path(options["workspace"])), options["pair"]
     found = assistant_run(store, options["translation"])
     if found is None:
         raise ValueError(STALE)
     units, places = units_of(root, found[1]["units"])
     by_id = {unit["id"]: unit for unit in units}
-    unit = by_id.get(identity)
-    if unit is None or unit["group"] != options["file"]:
-        raise ValueError(STALE)
+    chosen = []
+    for line in asked:
+        unit = by_id.get(line["line"])
+        if unit is None or unit["group"] != options["file"]:
+            raise ValueError(STALE)
+        chosen.append(unit)
     current = unit_results.translations(
         store,
         options["translation"],
         root,
-        [unit],
+        chosen,
         pair["source"],
         pair["target"],
         options["quotes"],
-    ).get(identity)
-    if (current or "") != options["loaded"]:
-        raise ValueError(STALE)
+    )
     held, _dropped = _in_force(record.read(root, LEN), _sources(by_id))
-    edit = held.get(identity)
-    texts = [current, edit and edit.get("prior"), unit["source"]]
-    where = _where(root, unit, places.get(identity), texts)
-    if where is None or (options["remove"] and not (edit or {}).get("before")):
-        raise ValueError(STALE)
-    if options["remove"]:
-        entry = None
-        data = _written(where, edit, root, identity, removing=True)
-    else:
-        entry = _entry(pair, unit, options["text"], current, edit, where)
-        data = _written(where, entry, root, identity, replaced=current)
-        entry["receipt"] = _receipt(root, entry, identity)
-    previous, undo = _swap(root, LEN, identity, entry)
+    # Each game file the save writes: where its first line found it, and
+    # the copy every line of the save is written into.
+    files: dict[str, tuple[_Where, Any]] = {}
+    saved = []
+    for line, unit in zip(asked, chosen, strict=True):
+        identity = unit["id"]
+        now = current.get(identity)
+        if (now or "") != line["loaded"]:
+            raise ValueError(STALE)
+        edit = held.get(identity)
+        texts = [now, edit and edit.get("prior"), unit["source"]]
+        where = _where(root, unit, places.get(identity), texts)
+        if where is None or (removing and not (edit or {}).get("before")):
+            raise ValueError(STALE)
+        if where.relative not in files:
+            files[where.relative] = (where, copy.deepcopy(where.document))
+        document = files[where.relative][1]
+        if removing:
+            entry = None
+            _apply(where, edit, document, root, identity, removing=True)
+        else:
+            entry = _entry(pair, unit, line["text"], now, edit, where)
+            _apply(where, entry, document, root, identity, replaced=now)
+        saved.append((identity, entry))
+    written = {
+        relative: data
+        for relative, (where, document) in files.items()
+        if (data := _rendered(where, document)) != where.raw
+    }
+    for _identity, entry in saved:
+        if entry is not None:
+            entry["receipt"] = _receipt(root, entry, _identity)
+    swapped = [
+        (identity, *_swap(root, LEN, identity, entry)) for identity, entry in saved
+    ]
     try:
-        if data != where.raw:
-            frozen = publication.freeze(folder, root, {where.relative: data}, ACTION)
+        if written:
+            frozen = publication.freeze(folder, root, written, ACTION)
             write_json(
                 folder / "text-publications" / frozen["id"] / EDITS_FILE,
                 {
                     "version": 1,
                     "method": LEN,
-                    "file": where.relative,
-                    "entries": {identity: [previous, entry]},
+                    "file": next(iter(written)),
+                    "entries": {
+                        identity: [previous, entry]
+                        for (identity, previous, _undo), (_same, entry) in zip(
+                            swapped, saved, strict=True
+                        )
+                    },
                 },
             )
             publication.publish(folder, root, frozen, log)
     except BaseException:
-        undo()
-        if entry is not None:
-            unit_results.drop_edit(root, entry["receipt"])
+        for _identity, _previous, undo in reversed(swapped):
+            undo()
+        for _identity, entry in saved:
+            if entry is not None:
+                unit_results.drop_edit(root, entry["receipt"])
         raise
-    if previous is not None:
-        unit_results.drop_edit(root, previous["receipt"])
+    for _identity, previous, _undo in swapped:
+        if previous is not None:
+            unit_results.drop_edit(root, previous["receipt"])
     return {
-        "message": _REMOVED if options["remove"] else "Saved your edit.",
+        "message": _REMOVED
+        if removing
+        else "Saved your edit."
+        if len(saved) == 1
+        else f"Saved {len(saved)} edits.",
         "saved": True,
         "file": options["file"],
-        "line": identity,
+        "line": saved[0][0],
     }
 
 

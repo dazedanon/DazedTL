@@ -12,9 +12,12 @@ import { messageOf } from "../../api/errors";
 import type {
   LinesFile,
   LinesFiles,
+  LinesHanded,
+  LinesRow,
   LinesRows,
   LinesWaiting,
   Project,
+  TranslationMethod,
 } from "../../api/contracts";
 import { useApplication } from "../../app/ApplicationProvider";
 import type { GuidedIntent } from "../guided/workspace/model";
@@ -278,19 +281,45 @@ export default function Lines({
     ? (listing?.types ?? []).map((type) => ({ type, lines: null }))
     : (rows?.types ?? []);
   const found = rows?.rows.length ?? 0;
+  // The lines the list shows that are not translated and can go to the
+  // assistant, once the list is whole.
+  const handable = useMemo(
+    () =>
+      listing?.editable && rows && rows.next === null
+        ? rows.rows.filter(
+            (row) =>
+              row.handable && (row.reason !== null || row.translation === null),
+          )
+        : [],
+    [listing?.editable, rows],
+  );
+  const handOver = handable.length > 0 && (
+    <HandLines projectId={project.id} lines={handable} />
+  );
 
   // It scrolls with the page body, so in a short window the panes below it
   // keep their height.
-  const waiting = !!listing?.waiting?.lines && (
-    <WaitingEdits
-      projectId={project.id}
-      waiting={listing.waiting}
-      busy={operating(
-        snapshot?.translation?.projectId === project.id
-          ? snapshot.translation.jobs
-          : [],
+  const waiting = (
+    <>
+      {listing?.handed && (
+        <HandedLines
+          projectId={project.id}
+          handed={listing.handed}
+          method={project.method}
+        />
       )}
-    />
+      {!!listing?.waiting?.lines && (
+        <WaitingEdits
+          projectId={project.id}
+          waiting={listing.waiting}
+          busy={operating(
+            snapshot?.translation?.projectId === project.id
+              ? snapshot.translation.jobs
+              : [],
+          )}
+        />
+      )}
+    </>
   );
 
   return (
@@ -430,13 +459,16 @@ export default function Lines({
                   </>
                 )}
                 {across ? (
-                  <span className="muted" role="status">
-                    {!rows
-                      ? ""
-                      : rows.more
-                        ? `First ${found.toLocaleString()} lines found. Narrow the search to see the rest.`
-                        : `${found.toLocaleString()} ${found === 1 ? "line" : "lines"} found${rows.next === null ? "" : ` so far. Searched ${((files?.length ?? 0) - rows.left).toLocaleString()} of ${(files?.length ?? 0).toLocaleString()} files…`}`}
-                  </span>
+                  <>
+                    <span className="muted" role="status">
+                      {!rows
+                        ? ""
+                        : rows.more
+                          ? `First ${found.toLocaleString()} lines found. Narrow the search to see the rest.`
+                          : `${found.toLocaleString()} ${found === 1 ? "line" : "lines"} found${rows.next === null ? "" : ` so far. Searched ${((files?.length ?? 0) - rows.left).toLocaleString()} of ${(files?.length ?? 0).toLocaleString()} files…`}`}
+                    </span>
+                    {handOver}
+                  </>
                 ) : (
                   status && (
                     <>
@@ -457,6 +489,7 @@ export default function Lines({
                         {rows?.code &&
                           ` · ${rows.code.translated.toLocaleString()} of ${rows.code.lines.toLocaleString()} code lines`}
                       </span>
+                      {handOver}
                     </>
                   )
                 )}
@@ -641,6 +674,112 @@ function TypeMenu({
         </MenuItem>
       ))}
     </Menu>
+  );
+}
+
+/** Hands the lines the list shows as not translated to the coding
+ * assistant and copies its task. */
+function HandLines({
+  projectId,
+  lines,
+}: {
+  projectId: string;
+  lines: readonly LinesRow[];
+}) {
+  const action = useAction();
+  const count = lines.length;
+  return (
+    <ActionControl
+      className="lines-hand"
+      inline
+      label={`Copy task for ${count.toLocaleString()} ${count === 1 ? "line" : "lines"}`}
+      pending={action.busy}
+      pendingText="Copying…"
+      error={action.error}
+      notice={action.notice}
+      onClick={() =>
+        void action.run(async () => {
+          const result = await api.lines.hand(
+            projectId,
+            lines.map((row) => ({ file: row.file, line: row.id })),
+          );
+          await window.dazedtl.copyText(result.text);
+          if (result.left)
+            action.succeed(`Task copied. Left out: ${result.left}`);
+        }, "Task copied.")
+      }
+    />
+  );
+}
+
+/** What a hand-over's assistant saves each line as, by the game's method. */
+const savedAs: Record<TranslationMethod, string> = {
+  guided: "DazedTL saves each one into the game",
+  len: "DazedTL saves each one as your edit",
+  manual: "DazedTL saves each one for your export",
+};
+
+/**
+ * The lines handed to the coding assistant from Lines while any waits for
+ * it: the task to copy again, and Cancel, which takes back the lines not
+ * saved yet.
+ */
+function HandedLines({
+  projectId,
+  handed,
+  method,
+}: {
+  projectId: string;
+  handed: LinesHanded;
+  method: TranslationMethod | null | undefined;
+}) {
+  const action = useAction();
+  const one = handed.lines === 1;
+  const count = `${handed.lines.toLocaleString()} ${one ? "line" : "lines"}`;
+  const feedback = (key: string) => ({
+    pending: action.busy && action.key === key,
+    error: action.key === key ? action.error : "",
+    notice: action.key === key ? action.notice : "",
+  });
+  return (
+    <StatusPanel
+      className="assistant-task lines-handed"
+      title="Lines for your assistant"
+      state="waiting"
+      progress={`${handed.saved.toLocaleString()} of ${handed.lines.toLocaleString()} saved`}
+      description={`Paste the copied task into your coding assistant. It translates ${one ? "this line" : "these lines"} with the game’s glossary, Style & quirks, Game context and skills, each line’s speaker and the lines before it, and ${savedAs[method ?? "guided"]}.`}
+    >
+      <ActionRow
+        title={`${count}, in ${fileList(handed.files)}`}
+        description="Your assistant’s own plan does the work; no API key is used."
+      >
+        <ActionControl
+          label="Copy task"
+          disabled={action.busy}
+          pendingText="Copying…"
+          {...feedback("copy")}
+          onClick={() =>
+            void action.run(
+              async () => {
+                const result = await api.lines.copy(projectId);
+                await window.dazedtl.copyText(result.text);
+              },
+              "Task copied.",
+              "copy",
+            )
+          }
+        />
+        <ActionControl
+          label="Cancel"
+          disabled={action.busy}
+          pendingText="Cancelling…"
+          {...feedback("cancel")}
+          onClick={() =>
+            void action.run(() => api.lines.cancel(projectId), "", "cancel")
+          }
+        />
+      </ActionRow>
+    </StatusPanel>
   );
 }
 

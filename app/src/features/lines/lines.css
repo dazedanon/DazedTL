@@ -11,7 +11,9 @@
   flex: 1;
   display: flex;
   gap: var(--space-5);
-  min-height: 18rem;
+  /* Room for a line's open editor, its buttons wrapped, in the smallest
+     window. */
+  min-height: 24rem;
 }
 /* Every state of the page starts on the line the panes do. */
 .page-layout--editor.lines-page .page-body {
@@ -20,8 +22,9 @@
 .lines-page .page-body > :is(p, .notice) {
   margin-top: 0;
 }
-/* Edits an assistant writes in stand over the panes, the page's width. */
-.lines-page .page-body > .lines-waiting {
+/* Lines with the assistant, and edits it writes in, stand over the panes,
+   the page's width. */
+.lines-page .page-body > :is(.lines-handed, .lines-waiting) {
   flex: none;
   margin: 0 0 var(--space-5);
 }
@@ -356,11 +359,17 @@ button.lines-chip {
   flex-wrap: wrap;
   white-space: normal;
 }
+/* In a narrow column the buttons wrap whole, never squeezing a label. */
 .lines-edit-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
   margin-top: var(--space-2);
+}
+.lines-edit-actions > button {
+  flex: none;
+  white-space: nowrap;
 }
 .lines-edit-actions > .lines-edit-remove {
   margin-inline-start: auto;
