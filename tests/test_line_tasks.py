@@ -309,6 +309,24 @@ class LineTaskTests(unittest.TestCase):
         # The line between them has no English yet.
         self.assertIn(line_tasks.NOT_YET, reply["requests"][1]["delivered"])
 
+    def test_a_line_saved_back_unchanged_no_longer_waits(self):
+        source = "こんにちは。\n元気？"
+        self.hand(source)
+        [request] = self.line_tasks.ask(PROJECT, "next", "lines-1")["requests"]
+        identity = next(iter(request["sources"]))
+        reply = self.line_tasks.ask(
+            PROJECT,
+            "save",
+            "lines-1",
+            translations={identity: self.rows()[source]["translation"]},
+        )
+        self.assertEqual(reply["saved"], 1)
+        self.assertIsNone(line_tasks.current(self.workspace, PROJECT, self.lines()))
+        row = self.rows()[source]
+        self.assertNotIn(line_tasks.WAITING_NOTE, row.get("note") or "")
+        self.assertIsNone(row["reason"])
+        self.assertTrue(row["handable"])
+
     def test_a_line_edited_by_hand_or_declined_no_longer_waits(self):
         self.hand("さようなら。", "おやすみ。")
         reply = self.line_tasks.ask(PROJECT, "next", "lines-1")

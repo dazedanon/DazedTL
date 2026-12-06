@@ -160,8 +160,9 @@ def _shown(row):
 def standing(entry, row):
     """Where the handed line *entry* stands against its row as read now
     (None for a line gone from its file): "waiting", "declined", or "done"
-    once its row reads otherwise than when it was handed."""
-    if row is None or _shown(row) != entry["shown"]:
+    once its row reads otherwise than when it was handed or its assistant
+    saved it back unchanged (`kept`)."""
+    if entry.get("kept") or row is None or _shown(row) != entry["shown"]:
         return "done"
     return "declined" if entry.get("declined") else "waiting"
 
@@ -243,7 +244,7 @@ def _row_states(lines, record):
             except ValueError:
                 rows[name] = {}
         row = rows[name].get(item["id"])
-        state = "done" if item.get("kept") else standing(item, row)
+        state = standing(item, row)
         found.append((item, state))
     return found
 
