@@ -57,6 +57,9 @@ from dazedtl.storage import exclusive, hold
 from .checkpoint_commits import _git
 
 REF = "refs/dazedtl/originals"
+# Where the original files `copies` kept outside any record stay reachable:
+# a commit whose tree names each blob by its ID.
+KEPT = "refs/dazedtl/kept"
 KIND_TRAILER = "DazedTL-Original"
 VERSION_TRAILER = "DazedTL-Version"
 # A record that counts only once an `original` commit names it.
@@ -725,8 +728,8 @@ def copies(root, wanted, folders=(), *, keep=False, stopped=lambda: False):
     """For each blob of `wanted`, a blob to the game paths it is at, that Git
     lacks, as a game update's record may (`fingerprinted`): the first file at
     one of those paths, in one of `folders` or else the game, whose bytes are
-    that blob, and with `keep`, Git keeps it. Raises Unkept naming the paths
-    of any that no file matches."""
+    that blob, and with `keep`, Git keeps it, reachable from `KEPT`. Raises
+    Unkept naming the paths of any that no file matches."""
     root = Path(root)
     present = _in_git(root, wanted)
     found, unmatched, kept = {}, [], {}
@@ -752,9 +755,50 @@ def copies(root, wanted, folders=(), *, keep=False, stopped=lambda: False):
     if keep:
         for folder, paths in kept.items():
             identities(root, folder, paths, stopped, keep=True)
+        _hold(root, found)
     if unmatched:
         raise Unkept(unmatched, found)
     return found
+
+
+def _hold(root, blobs):
+    """Names `blobs`, which `copies` kept outside any record, in the tree of
+    `KEPT`'s commit, so Git's garbage collection never prunes them."""
+    if not blobs:
+        return
+    from util.version_update.git_workflow import _TOOL_EMAIL, _TOOL_NAME
+
+    with exclusive(_folder(root) / "originals.lock"):
+        parent = _tip(root, KEPT)
+        listing = _git(root, "ls-tree", parent).stdout if parent else ""
+        held_blobs = {line.rsplit("\t", 1)[-1] for line in listing.splitlines()}
+        new = [blob for blob in blobs if blob not in held_blobs]
+        if not new:
+            return
+        tree = _git(
+            root,
+            "mktree",
+            input_text=listing + "".join(f"100644 blob {b}\t{b}\n" for b in new),
+        ).stdout.strip()
+        commit = _git(
+            root,
+            "-c",
+            f"user.name={_TOOL_NAME}",
+            "-c",
+            f"user.email={_TOOL_EMAIL}",
+            "commit-tree",
+            tree,
+            input_text="Original files kept before DazedTL changed them\n",
+        ).stdout.strip()
+        _git(
+            root,
+            "update-ref",
+            "-m",
+            "originals: kept",
+            KEPT,
+            commit,
+            parent or "0" * 40,
+        )
 
 
 def keep_before_change(root, paths):

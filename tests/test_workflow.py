@@ -4544,6 +4544,8 @@ class WorkflowTests(unittest.TestCase):
         before = head()
         sung = take("audio/bgm/theme.ogg", b"english")
         self.assertNotEqual(sung, before)
+        # Kept for good: Git's garbage collection leaves it.
+        _git(self.game, "gc", "--quiet", "--prune=now")
         self.assertTrue(kept(b"theme 1.1"))
         self.assertIsNotNone(
             originals.hold_in_original(self.profile, self.identity, self.game)
