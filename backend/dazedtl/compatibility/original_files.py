@@ -437,11 +437,27 @@ def inventory(folder, stopped=lambda: False):
 def _repository(root):
     """The game's own repository, made when the game has none; its Git
     baseline configures it later. Files are kept with `--no-filters`, so no
-    setting changes their bytes."""
+    setting changes their bytes. Git makes it in DazedTL's folder in the
+    game, from where it becomes `.git` whole, so another process never meets
+    one Git is still making; a `.git` folder without its HEAD, as a `git
+    init` stopped midway leaves, is made whole again."""
+    from util.paths import game_metadata_dir
     from util.version_update.git_workflow import TRANSLATION_BRANCH
 
-    if not (root / ".git").exists():
+    git = root / ".git"
+    if git.is_file() or (git / "HEAD").exists():
+        return
+    if git.is_dir():
         _git(root, "init", "-q", "-b", TRANSLATION_BRANCH)
+        return
+    with system.staging_folder(game_metadata_dir(root, create=True), "git-") as made:
+        _git(made, "init", "-q", "-b", TRANSLATION_BRANCH)
+        try:
+            system.rename(made / ".git", git)
+        except OSError:
+            # Another process made it first.
+            if not (git / "HEAD").exists():
+                raise
 
 
 def record(

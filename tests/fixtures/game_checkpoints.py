@@ -93,6 +93,12 @@ try:
         language_pair.choose(starting, DEFAULT_SOURCE, "English")
         engine.prepare(starting, DEFAULTS)
     assert not (starting / ".gitignore").exists()
+    # Left so by a `git init` stopped midway, it failed every record of the
+    # game with "not a git repository"; the record makes it whole, and Git
+    # makes a new one aside, so no other process meets it half made.
+    original_files.ensure_found(starting)
+    assert original_files.recorded(starting)
+    assert not list((starting / ".dazedtl").glob("git-*"))
     # Saving the game notes moves no legacy root file, so it names none and
     # records nothing; it once named every one and waited for the record.
     with engine.context():
