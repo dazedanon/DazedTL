@@ -829,9 +829,14 @@ def _rekey(root, adapter, row, key):
         and (reencoded or unreadable)
     ):
         return {}
-    frozen = project_path(root, row["frozen"]).read_bytes()
-    if hashlib.sha256(frozen).hexdigest() != row.get("originalPngHash"):
-        # A changed original is reported where originals are checked.
+    try:
+        frozen = project_path(root, row["frozen"]).read_bytes()
+    except OSError, ValueError:
+        frozen = None
+    if frozen is None or hashlib.sha256(frozen).hexdigest() != row.get(
+        "originalPngHash"
+    ):
+        # A missing or changed original is reported where originals are checked.
         return {}
     original = hashlib.sha256(adapter.encode(root, row, frozen, key)).hexdigest()
     moved = {
