@@ -3,6 +3,15 @@
 Every DazedTL release, newest first, in the [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) format.
 [release.mjs](scripts/release.mjs) writes each entry from [release/notes.md](release/notes.md).
 
+## [2.84.2] - 2026-12-06
+
+### Fixed
+
+- **Lines:** saving an edit no longer erases your earlier hand edits when their saved record is damaged; DazedTL now says so instead.
+- **Text QA:** applying or undoing a correction no longer fails with "source identity coverage changed after corrections" after the game was written again.
+- **GameUpdate:** players on Windows 11 without PowerShell 7 can update from GitGud again; recreate the game's GameUpdate files and push to pass it on.
+- **Checkpoints:** a game whose first save was stopped midway no longer fails every later save with "not a git repository".
+
 ## [2.84.1] - 2026-12-06
 
 ### Fixed
@@ -2020,6 +2029,7 @@ Every DazedTL release, newest first, in the [Keep a Changelog](https://keepachan
 - The first release of DazedTL as a desktop app, installed from a ZIP with a START launcher and updated from inside the app.
 - **Guided steps** for RPG Maker MV, MZ and VX Ace games, and **Assistant-led** for any game.
 
+[2.84.2]: https://github.com/dazedanon/DazedTL/compare/v2.84.1...v2.84.2
 [2.84.1]: https://github.com/dazedanon/DazedTL/compare/v2.84.0...v2.84.1
 [2.84.0]: https://github.com/dazedanon/DazedTL/compare/v2.83.1...v2.84.0
 [2.83.1]: https://github.com/dazedanon/DazedTL/compare/v2.83.0...v2.83.1
