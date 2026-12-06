@@ -1,0 +1,7 @@
+{
+  "description": "400 more maps, each a copy of Map001 named 洞窟 and its floor, as a big game's map list: the Maps & events file list and Lines' file list run many screens long, most rows with a map name under the file.",
+  "mapCopies": {
+    "count": 400,
+    "name": "洞窟 地下"
+  }
+}

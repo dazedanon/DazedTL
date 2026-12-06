@@ -3,7 +3,8 @@
 // bug needs. A variant is a folder in tests/fixtures/game-variants whose
 // files are copied over the game; its variant.json may add plugins to
 // js/plugins.js, values to System.json, fields to database entries or new
-// entries (`database`: file, entry ID, fields), maps to MapInfos.json, events to
+// entries (`database`: file, entry ID, fields), maps to MapInfos.json, copies of
+// Map001 as further maps (`mapCopies`), events to
 // Map001 and commands to the village chief's event there, add random
 // pictures, a few of them large, or PNG images, start an empty Git repository, and set the stand-in provider's
 // mode, such as lines it refuses; its `eventText` and `engineOptions` are
@@ -336,6 +337,22 @@ export function addVariant(game, name) {
       file,
       JSON.stringify(Array.from(infos, (info) => info ?? null)),
     );
+  }
+  if (variant.mapCopies) {
+    // Copies of Map001 after the game's own maps, each named and numbered,
+    // as a big game's map list.
+    const file = path.join(game, "data/MapInfos.json");
+    const infos = readJson(file);
+    const { count, name } = variant.mapCopies;
+    for (let number = 1; number <= count; number += 1) {
+      const id = infos.length;
+      infos.push({ ...infos[1], id, name: `${name}${number}`, order: id });
+      fs.copyFileSync(
+        path.join(game, "data/Map001.json"),
+        path.join(game, `data/Map${String(id).padStart(3, "0")}.json`),
+      );
+    }
+    fs.writeFileSync(file, JSON.stringify(infos));
   }
   if (variant.system) {
     const file = path.join(game, "data/System.json");

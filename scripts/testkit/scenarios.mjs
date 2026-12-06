@@ -7848,6 +7848,92 @@ const linesEditedAssistantAce = [
   ],
 ];
 
+/** The many-maps game's Maps & events file list, dragged by its scroll bar's
+ * thumb as it is first opened, when few of its rows have been drawn and
+ * measured: every move of the pointer must scroll it, to its last file. */
+const listDragged = [
+  "Drag the scroll bar of the Maps & events file list, opened anew, to its end",
+  async ({ page }) => {
+    await page.click("3Translate");
+    await page.click("Maps & events");
+    const read = () =>
+      page.evaluate(`(() => {
+        const list = document.querySelector(
+          '.virtual-list[aria-label="Files to include in this pass"]');
+        const rows = [...(list?.querySelectorAll("[data-virtual-key]") ?? [])];
+        if (rows.length < 2) return null;
+        const box = list.getBoundingClientRect();
+        const last = rows.at(-1).getBoundingClientRect();
+        return {
+          // The scroll bar, right of the rows, and its thumb under the
+          // arrow at its top.
+          x: (box.left + list.clientWidth + box.right) / 2,
+          y: box.top + 18,
+          height: list.clientHeight,
+          top: list.scrollTop,
+          length: list.scrollHeight,
+          files: Number(rows[0].getAttribute("aria-setsize")),
+          last: {
+            file: rows.at(-1).dataset.virtualKey,
+            place: rows.at(-1).getAttribute("aria-posinset"),
+            bottom: last.bottom - box.top,
+          },
+        };
+      })()`);
+    const opened = await until("the file list to draw its rows", read);
+    const mouse = (type, y, buttons) =>
+      page.send("Input.dispatchMouseEvent", {
+        type,
+        x: opened.x,
+        y,
+        button: "left",
+        buttons,
+        clickCount: 1,
+      });
+    await mouse("mouseMoved", opened.y, 0);
+    await mouse("mousePressed", opened.y, 1);
+    let before = opened;
+    // Past the end of the track, where the thumb stops.
+    for (let moved = 8; moved <= opened.height + 40; moved += 8) {
+      await mouse("mouseMoved", opened.y + moved, 1);
+      await pause(50);
+      const now = await read();
+      if (now.length !== opened.length)
+        throw new Error(
+          `The file list was ${opened.length}px long when its scroll bar was grabbed and ${now.length}px with the thumb ${moved}px down: a list that changes length under a held thumb loses the pointer's next move.`,
+        );
+      if (now.top <= before.top && now.top < now.length - now.height - 1)
+        throw new Error(
+          `Moving the thumb from ${moved - 8}px to ${moved}px down left the file list at ${now.top}px.`,
+        );
+      before = now;
+    }
+    const held = await read();
+    await mouse("mouseReleased", opened.y + opened.height + 40, 0);
+    await pause(300);
+    const released = await read();
+    for (const [when, list] of [
+      ["with the thumb held at the end of its track", held],
+      ["once the thumb was let go there", released],
+    ]) {
+      if (
+        Number(list.last.place) !== list.files ||
+        list.last.bottom > list.height + 1
+      )
+        throw new Error(
+          `The file list did not show its last file whole ${when}: its last row drawn, ${list.last.file}, is file ${list.last.place} of ${list.files} and ends ${list.last.bottom}px down a list ${list.height}px tall.`,
+        );
+    }
+    if (released.top < released.length - released.height - 1)
+      throw new Error(
+        `Let go at the end of its track, the file list was at ${released.top}px of ${released.length - released.height}px.`,
+      );
+    console.log(
+      `\n  Dragged ${opened.files} files: ${opened.length}px long while held, ${released.length}px once let go, ending on ${released.last.file}`,
+    );
+  },
+];
+
 export const scenarios = {
   fresh: {
     description: "An untouched game and an empty profile.",
@@ -7860,6 +7946,12 @@ export const scenarios = {
   "set-up": {
     description: "Set up in Guided steps, the stand-in provider connected.",
     steps: () => [open, ...setup],
+  },
+  "list-dragged": {
+    description:
+      "Set up on the many-maps game: the Maps & events file list, opened anew with few of its 403 rows drawn and measured, is dragged by its scroll bar's thumb to the end of its track. The list keeps its length while the thumb is held, every move of the pointer scrolls it, and it ends on its last file, with the thumb held there and once let go.",
+    game: "many-maps",
+    steps: () => [open, ...setup, listDragged],
   },
   translated: {
     description:

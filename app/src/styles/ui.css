@@ -863,6 +863,16 @@ pre {
   overflow-anchor: none;
   scrollbar-gutter: stable;
 }
+/* The list is as long as its rows are known or taken to be, whatever the
+   heights of the few drawn: a row taller than expected can't lengthen it. */
+.virtual-list-length {
+  position: relative;
+  overflow-y: clip;
+}
+.virtual-list-rows {
+  position: absolute;
+  inset-inline: 0;
+}
 .document-editor--focused {
   width: 100%;
 }
