@@ -615,29 +615,40 @@ class Translation:
         if status.get("configured") and (issue := checkout_issue(status)):
             raise ValueError(issue)
 
+    def _settle_relabel(self, project_id):
+        """Finishes or undoes a relabel of the game's version whose worker
+        ended midway, before anything reads or writes its commits or
+        records: an operation that adds to `original` first would leave
+        that branch on the reworded history once the relabel is undone.
+        Returns what to do when it could not be settled, else None. Never
+        under a worker still at it."""
+        record, project = self.project(project_id)
+        if not checkpoint_records.unsettled(project.root) or self.jobs.busy(
+            project_id, looks=True
+        ):
+            return None
+        try:
+            checkpoint_records.settle(
+                checkpoint_records.Records(
+                    project.root,
+                    self.workspace,
+                    project_id,
+                    checkpoint_records.publications(self.settings.adapter, record),
+                )
+            )
+        except Exception:  # noqa: BLE001
+            return (
+                "Correcting the game's recorded version did not finish. "
+                "Run operation relabel_version again."
+            )
+        return None
+
     def state(self, project_id):
         record, project = self.project(project_id)
         selected = self.options(project)
-        warnings = []
-        # A relabel of the game's version whose worker ended midway is
-        # finished or undone before anything reads its commits or records.
-        if checkpoint_records.unsettled(project.root) and not self.jobs.busy(
-            project_id, looks=True
-        ):
-            try:
-                checkpoint_records.settle(
-                    checkpoint_records.Records(
-                        project.root,
-                        self.workspace,
-                        project_id,
-                        checkpoint_records.publications(self.settings.adapter, record),
-                    )
-                )
-            except Exception:  # noqa: BLE001
-                warnings.append(
-                    "Correcting the game's recorded version did not finish. "
-                    "Run operation relabel_version again."
-                )
+        warnings = (
+            [unsettled] if (unsettled := self._settle_relabel(project_id)) else []
+        )
         try:
             progress = self.engine.progress(project.root, selected["options"])
         except ValueError, OSError, TypeError, KeyError:
@@ -2854,6 +2865,11 @@ If you won't translate a request, skip it and go on; it stays declined. Use the 
 
     def _operation(self, project_id, action, arguments, specification, extra=None):
         self.idle(project_id)
+        # A relabel settles one itself, and is how a failed settle is retried.
+        if action != "relabel_version" and (
+            unsettled := self._settle_relabel(project_id)
+        ):
+            raise ValueError(unsettled)
         # Finishing or cancelling a stopped game update reads no guidance or
         # options, and drafts can't be saved until it is done.
         if action not in {"version_continue", "version_abort"}:

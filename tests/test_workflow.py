@@ -349,6 +349,17 @@ class WorkflowTests(unittest.TestCase):
             settle.side_effect = RuntimeError("Git could not move the branch")
             [warning] = self.service.state(self.identity)["warnings"]
             self.assertIn("operation relabel_version", warning)
+            # An operation settles it too before it starts, since one that
+            # adds to `original` first, as a game update's preview does,
+            # leaves that branch on the reworded history once the relabel
+            # is undone; one that can't be settled starts nothing.
+            settle.reset_mock()
+            with self.assertRaisesRegex(ValueError, "operation relabel_version"):
+                self.service.operation(self.identity, "census", {})
+            settle.assert_called_once()
+            settle.side_effect = None
+            self.service.operation(self.identity, "census", {})
+            self.assertEqual(settle.call_count, 2)
 
     def sight(self, answer):
         """A look that answers *answer*, with a picture where it saw one."""
