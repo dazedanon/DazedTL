@@ -99,6 +99,24 @@ try:
     original_files.ensure_found(starting)
     assert original_files.recorded(starting)
     assert not list((starting / ".dazedtl").glob("git-*"))
+    # Two records making it whole at once collide in Git's template copies,
+    # which failed one of them.
+    collided = game("collided")
+    (collided / ".git").mkdir()
+    make, failed = original_files._git, []
+
+    def colliding(folder, *args, **options):
+        if args[:1] == ("init",) and not failed:
+            failed.append(args)
+            make(folder, *args, **options)
+            raise GitWorkflowError(
+                "fatal: cannot copy 'hooks/update.sample': File exists"
+            )
+        return make(folder, *args, **options)
+
+    with patch.object(original_files, "_git", colliding):
+        original_files.ensure_found(collided)
+    assert failed and original_files.recorded(collided)
     # Saving the game notes moves no legacy root file, so it names none and
     # records nothing; it once named every one and waited for the record.
     with engine.context():

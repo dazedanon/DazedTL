@@ -442,13 +442,21 @@ def _repository(root):
     one Git is still making; a `.git` folder without its HEAD, as a `git
     init` stopped midway leaves, is made whole again."""
     from util.paths import game_metadata_dir
-    from util.version_update.git_workflow import TRANSLATION_BRANCH
+    from util.version_update.git_workflow import (
+        TRANSLATION_BRANCH,
+        GitWorkflowError,
+    )
 
     git = root / ".git"
     if git.is_file() or (git / "HEAD").exists():
         return
     if git.is_dir():
-        _git(root, "init", "-q", "-b", TRANSLATION_BRANCH)
+        try:
+            _git(root, "init", "-q", "-b", TRANSLATION_BRANCH)
+        except GitWorkflowError:
+            # Another process makes it whole at once, and their copies of
+            # Git's templates collide; a second init keeps those it finds.
+            _git(root, "init", "-q", "-b", TRANSLATION_BRANCH)
         return
     with system.staging_folder(game_metadata_dir(root, create=True), "git-") as made:
         _git(made, "init", "-q", "-b", TRANSLATION_BRANCH)
