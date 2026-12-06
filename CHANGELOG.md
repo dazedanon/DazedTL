@@ -3,6 +3,12 @@
 Every DazedTL release, newest first, in the [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) format.
 [release.mjs](scripts/release.mjs) writes each entry from [release/notes.md](release/notes.md).
 
+## [2.83.1] - 2026-12-06
+
+### Fixed
+
+- **Game updates:** a game update no longer stores another copy of the game's audio, video and other large files the translation never changes.
+
 ## [2.83.0] - 2026-12-06
 
 ### Added
@@ -1998,6 +2004,7 @@ Every DazedTL release, newest first, in the [Keep a Changelog](https://keepachan
 - The first release of DazedTL as a desktop app, installed from a ZIP with a START launcher and updated from inside the app.
 - **Guided steps** for RPG Maker MV, MZ and VX Ace games, and **Assistant-led** for any game.
 
+[2.83.1]: https://github.com/dazedanon/DazedTL/compare/v2.83.0...v2.83.1
 [2.83.0]: https://github.com/dazedanon/DazedTL/compare/v2.82.0...v2.83.0
 [2.82.0]: https://github.com/dazedanon/DazedTL/compare/v2.81.0...v2.82.0
 [2.81.0]: https://github.com/dazedanon/DazedTL/compare/v2.80.0...v2.81.0
