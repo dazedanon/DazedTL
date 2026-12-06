@@ -788,6 +788,14 @@ def inspect_row(root, adapter, row, old, key):
     return row
 
 
+def rekeyed(row):
+    """The edit a new encryption key took out of the game, ready to apply
+    again on the approval that applied it (`_rekey`), or, once applied again,
+    the one that application replaced, whose file the game holds again when
+    that apply is undone (ImageService `_apply`)."""
+    return row.get("rekeyed") or (row.get("applied") or {}).get("replaced") or {}
+
+
 def _earlier_output(row, source_hash, key):
     """Whether the game file hashing to `source_hash`, which the game's key
     `key` does not read, is an image DazedTL applied under an earlier key."""
@@ -795,8 +803,7 @@ def _earlier_output(row, source_hash, key):
     return bool(
         row.get("encrypted")
         and key is not None
-        and source_hash
-        in {applied.get("runtimeHash"), (row.get("rekeyed") or {}).get("earlier")}
+        and source_hash in {applied.get("runtimeHash"), rekeyed(row).get("earlier")}
     )
 
 

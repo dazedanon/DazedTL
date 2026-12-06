@@ -34,6 +34,7 @@ from .inventory import (
     inspect_row,
     png_metadata,
     png_preview,
+    rekeyed,
     sha_file,
 )
 
@@ -163,11 +164,17 @@ def _remember(row, entry):
     row["revisions"] = ((row.get("revisions") or []) + [entry])[-REVISIONS_KEPT:]
 
 
-def _leave(row):
-    """An apply replaces what the game held before it: a restored
-    application, or one a new encryption key took out of the game."""
+def _apply(row, applied):
+    """Records `applied`, an apply that replaced what the game held before
+    it: a restored application, or an edit a new encryption key took out of
+    the game. While the file it replaced is that edit's, the application
+    keeps it, so undoing the apply leaves the edit ready again."""
+    earlier = rekeyed(row)
     row.pop("restored", None)
     row.pop("rekeyed", None)
+    if earlier.get("earlier") == applied["sourceHash"]:
+        applied = {**applied, "replaced": earlier}
+    row["applied"] = applied
 
 
 def _review(row):
@@ -176,7 +183,7 @@ def _review(row):
         return "ai"
     if row.get("userReviewed"):
         return "user"
-    return (row.get("rekeyed") or {}).get("review") or "user"
+    return rekeyed(row).get("review") or "user"
 
 
 def _set_aside(row):
@@ -605,7 +612,12 @@ class ImageService:
             "checks": deepcopy(row.get("checks", {})),
             "reviewEvidence": (row.get("aiReview") or {}).get("evidence", ""),
             "candidateMetadata": row.get("candidateMetadata"),
-            "applied": deepcopy(row.get("applied")),
+            # What an application replaced is the backend's own.
+            "applied": {
+                key: value for key, value in row["applied"].items() if key != "replaced"
+            }
+            if row.get("applied")
+            else None,
             "revisions": deepcopy(row.get("revisions") or []),
         }
 
@@ -856,14 +868,14 @@ class ImageService:
                 for key in ("dimensions", "mode", "transparency", "frames")
                 if not checks[key]
             ]
-        rekeyed = row.get("rekeyed") or {}
+        earlier = rekeyed(row)
         source_changed = bool(
             row.get("originalRuntimeHash")
             and row.get("sourceHash")
             not in {
                 row["originalRuntimeHash"],
                 (row.get("applied") or {}).get("runtimeHash"),
-                rekeyed.get("earlier"),
+                earlier.get("earlier"),
             }
         )
         if source_changed:
@@ -954,7 +966,7 @@ class ImageService:
         elif (
             row["aiReviewed"]
             or row["userReviewed"]
-            or rekeyed.get("candidateHash") == row.get("candidateHash")
+            or earlier.get("candidateHash") == row.get("candidateHash")
         ):
             row["state"], row["blockedReason"] = "ready", ""
         else:
@@ -1157,15 +1169,17 @@ class ImageService:
                     if actual == frozen["expectedRuntimeHash"]:
                         changed.append(frozen["id"])
                         if journal["action"] == "apply":
-                            _leave(row)
-                            row["applied"] = {
-                                "candidateHash": frozen["candidateHash"],
-                                "runtimeHash": actual,
-                                "sourceHash": frozen["sourceHash"],
-                                "saved": journal["saved"],
-                                "review": frozen["review"],
-                                "recovered": True,
-                            }
+                            _apply(
+                                row,
+                                {
+                                    "candidateHash": frozen["candidateHash"],
+                                    "runtimeHash": actual,
+                                    "sourceHash": frozen["sourceHash"],
+                                    "saved": journal["saved"],
+                                    "review": frozen["review"],
+                                    "recovered": True,
+                                },
+                            )
                         else:
                             _set_aside(row)
                             row.pop("aiReview", None)
@@ -3129,15 +3143,16 @@ class ImageService:
                     for row in current:
                         runtime_hash = sha_file(project_path(root, row["runtime"]))
                         if action == "apply":
-                            review = _review(row)
-                            _leave(row)
-                            row["applied"] = {
-                                "candidateHash": row["candidateHash"],
-                                "runtimeHash": runtime_hash,
-                                "sourceHash": row["sourceHash"],
-                                "saved": now(),
-                                "review": review,
-                            }
+                            _apply(
+                                row,
+                                {
+                                    "candidateHash": row["candidateHash"],
+                                    "runtimeHash": runtime_hash,
+                                    "sourceHash": row["sourceHash"],
+                                    "saved": now(),
+                                    "review": _review(row),
+                                },
+                            )
                         else:
                             _set_aside(row)
                             row.pop("aiReview", None)

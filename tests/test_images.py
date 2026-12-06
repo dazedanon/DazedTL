@@ -1709,6 +1709,50 @@ class ReencryptedImageTests(unittest.TestCase):
         self.service.recheck(self.identity)
         self.assertIn("runtime source changed", items()[door]["blockedReason"])
 
+    def test_undoing_an_apply_after_a_key_change_leaves_its_edit_ready_again(self):
+        # Undoing the apply that wrote an image again under a game update's
+        # new key put the old key's file back, which Images then blocked as
+        # "cannot identify image file", and Apply included nothing.
+        from dazedtl.compatibility.checkpoint_history import undo
+        from util.version_update import apply_official_update, preview_official_update
+
+        sign = "img/pictures/sign.png"
+
+        def apply():
+            self.choose([sign])
+            preview = self.service.action(self.identity, "preview_apply")["preview"]
+            self.service.action(self.identity, "apply", {"token": preview["token"]})
+
+        def item():
+            return next(
+                i for i in self.service.list(self.identity)["items"] if i["id"] == sign
+            )
+
+        self.edit(sign, (200, 10, 10))
+        apply()
+        release = self.game.parent / "release"
+        shutil.copytree(Path(__file__).parent / "fixtures/mz-game", release)
+        self.shape(release, self.KEYS[1])
+        update = preview_official_update(self.game, release, "1.01")
+        apply_official_update(
+            self.game,
+            release,
+            "1.01",
+            expected_tree=update.proposed_tree,
+            expected_original_commit=update.original_commit,
+            expected_translation_commit=update.translation_commit,
+            expected_asset_manifest=update.proposed_asset_manifest,
+            expected_baseline_asset_manifest=update.baseline_asset_manifest,
+        )
+        self.service.recheck(self.identity)
+        apply()
+        undo(self.game, self.git("log", "-1", "--format=%H").decode().strip())
+        self.service.recheck(self.identity)
+        self.assertEqual((item()["state"], item()["blockedReason"]), ("ready", ""))
+        apply()
+        self.assertEqual(item()["state"], "applied")
+        self.assertNotIn("replaced", item()["applied"])
+
     def test_a_missing_original_after_a_key_change_blocks_only_its_image(self):
         from util.version_update import apply_official_update, preview_official_update
 
