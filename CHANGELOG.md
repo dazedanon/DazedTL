@@ -3,6 +3,17 @@
 Every DazedTL release, newest first, in the [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) format.
 [release.mjs](scripts/release.mjs) writes each entry from [release/notes.md](release/notes.md).
 
+## [2.83.0] - 2026-12-06
+
+### Added
+
+- **Translate:** a Lines icon on each file row opens that file in Lines.
+
+### Fixed
+
+- **Release:** game folders named save, log or cache inside the game's images now ship in Clean game ZIPs and patches.
+- **Images:** after a game update changes the encryption key, translated images show Ready again and Apply and Restore use the new key.
+
 ## [2.82.0] - 2026-12-05
 
 ### Added
@@ -1987,6 +1998,7 @@ Every DazedTL release, newest first, in the [Keep a Changelog](https://keepachan
 - The first release of DazedTL as a desktop app, installed from a ZIP with a START launcher and updated from inside the app.
 - **Guided steps** for RPG Maker MV, MZ and VX Ace games, and **Assistant-led** for any game.
 
+[2.83.0]: https://github.com/dazedanon/DazedTL/compare/v2.82.0...v2.83.0
 [2.82.0]: https://github.com/dazedanon/DazedTL/compare/v2.81.0...v2.82.0
 [2.81.0]: https://github.com/dazedanon/DazedTL/compare/v2.80.0...v2.81.0
 [2.80.0]: https://github.com/dazedanon/DazedTL/compare/v2.79.2...v2.80.0
