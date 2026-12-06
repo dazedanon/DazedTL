@@ -435,10 +435,11 @@ The game folder's Git repository is the one record of a translation: every chang
 A game's original files are kept in its own repository under the private ref `refs/dazedtl/originals` ([original_files](../backend/dazedtl/compatibility/original_files.py), whose docstring holds the kinds of record).
 The `original` branch can't hold them: it holds only the files a patch can change and is published with the translation, while a private ref is never pushed.
 
-- The game is recorded before DazedTL first changes a file the record holds; recording a big game takes minutes, so it runs in a worker of its own ([original_record](../backend/dazedtl/compatibility/original_record.py)), and a write that would change a recorded file waits, or refuses with [Feedback](../app/src/ui/Feedback.tsx) showing the record's progress.
+- The game is recorded before DazedTL first changes a file the record holds; recording a big game takes minutes, so it runs in its own worker ([original_record](../backend/dazedtl/compatibility/original_record.py)), and a write that would change a recorded file waits, or refuses with [Feedback](../app/src/ui/Feedback.tsx) showing the record's progress.
 - Set up records the prepared game, and a game update records the release it stages; a record counts only once the update's commit names it in a `DazedTL-Prepared` trailer, so a cancelled update leaves the current record, and readers take the record the branch names ([prepared_record](../backend/dazedtl/compatibility/original_files.py)).
-- Nothing is removed from the ref, and a record is never rewritten.
-- [originals](../backend/dazedtl/translation/originals.py) is where every reader gets them, from plugin lookups and release file lists to Restore originals and Start over.
+- Nothing in the ref is ever removed or rewritten.
+- An update's record keeps big media no translation changes as a fingerprint, read from the game's matching copy.
+- [originals](../backend/dazedtl/translation/originals.py) is where every reader gets them.
 - DazedTL takes no backups now; a project set up before reads the backups in its game's `.dazedtl/backups/v2` store through [backups](../backend/dazedtl/translation/backups.py), and scripts/backups.py recovers from one without the app profile.
 
 ## Distribution and updates

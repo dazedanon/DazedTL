@@ -687,7 +687,7 @@ def _execute(engine, workspace, job, plan, stopped, progress, resources):
         progress("Creating an isolated working copy of the new original.")
         staged.parent.mkdir(parents=True, exist_ok=True)
         copy = staged.with_name(job["id"] + ".release")
-        recorded = originals.by_id(workspace, job["project_id"], source, pristine)
+        recorded = originals.release(source, pristine, official)
         copy.mkdir()
         try:
             recorded.extract(list(recorded.files), copy, stopped)

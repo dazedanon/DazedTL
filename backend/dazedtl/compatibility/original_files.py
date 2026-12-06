@@ -23,13 +23,22 @@ moved the branch leaves the record read as it was, even for a release given
 the current version's label (`prepared_record`).
 
 Nothing is ever removed from the ref, so a game's records keep every version
-DazedTL saw; identical files are one Git object. Saved backups from before
-these records stay readable through [originals](../translation/originals.py),
-which picks the record each reader needs.
+DazedTL saw; identical files are one Git object. The game as DazedTL found
+and set it up is kept whole, so every file a translation changes keeps its
+original bytes. A game update's records, its `update` and its named
+`prepared` record, keep only the fingerprint of a big file no translation
+can change whose bytes Git lacks (`_lean`): its name, size and Git ID, in
+the record's list at `FINGERPRINTS`, since a Git tree can't name a missing
+object. Readers take such a file from a copy at hand whose bytes match,
+the game's own or the release's (`copies`), and refuse when none does
+(`Unkept`). Saved backups from before these records stay readable through
+[originals](../translation/originals.py), which picks the record each
+reader needs.
 """
 
 from __future__ import annotations
 
+import hashlib
 import os
 import stat
 import subprocess
@@ -48,6 +57,9 @@ from dazedtl.storage import exclusive, hold
 from .checkpoint_commits import _git
 
 REF = "refs/dazedtl/originals"
+# Where the original files `copies` kept outside any record stay reachable:
+# a commit whose tree names each blob by its ID.
+KEPT = "refs/dazedtl/kept"
 KIND_TRAILER = "DazedTL-Original"
 VERSION_TRAILER = "DazedTL-Version"
 # A record that counts only once an `original` commit names it.
@@ -97,6 +109,99 @@ _COMPRESSED = frozenset(
 # Blobs at least this large are written by a Git process of their own rather
 # than read into memory with others.
 _LARGE = 32 * 1024 * 1024
+# A game update's records keep only the fingerprint of audio and video, and
+# of any other file this large but images, fonts, executables and the files
+# and archives games keep text in, such as those the Assistant-led tools
+# repack, when no translation can change it and Git lacks its bytes: a
+# game's updates once grew its Git by gigabytes each, from voice and movie
+# archives no translation touches.
+_FINGERPRINT_SIZE = 16 * 1024 * 1024
+_MEDIA = frozenset(
+    [
+        ".ogg",
+        ".m4a",
+        ".mp3",
+        ".wav",
+        ".wma",
+        ".flac",
+        ".opus",
+        ".mid",
+        ".midi",
+        ".mp4",
+        ".webm",
+        ".ogv",
+        ".avi",
+        ".wmv",
+        ".mpg",
+        ".mpeg",
+        ".mkv",
+        ".mov",
+        ".rpgmvo",
+        ".rpgmvm",
+        ".ogg_",
+        ".m4a_",
+    ]
+)
+_WHOLE = frozenset(
+    [
+        ".png",
+        ".jpg",
+        ".jpeg",
+        ".webp",
+        ".gif",
+        ".bmp",
+        ".tga",
+        ".dds",
+        ".ico",
+        ".png_",
+        ".rpgmvp",
+        ".ttf",
+        ".otf",
+        ".woff",
+        ".woff2",
+        ".json",
+        ".js",
+        ".txt",
+        ".csv",
+        ".xml",
+        ".ini",
+        ".html",
+        ".css",
+        ".ks",
+        ".tjs",
+        ".rb",
+        ".rpy",
+        ".rpyc",
+        ".lua",
+        ".dat",
+        ".rvdata2",
+        ".rvdata",
+        ".rxdata",
+        ".rgss3a",
+        ".rgss2a",
+        ".rgssad",
+        ".wolf",
+        ".pak",
+        ".assets",
+        ".bundle",
+        ".xp3",
+        ".ypf",
+        ".rpa",
+        ".pck",
+        ".asar",
+        ".win",
+        ".ucas",
+        ".utoc",
+        ".dxa",
+        ".pfs",
+        ".ybn",
+        ".exe",
+        ".dll",
+    ]
+)
+# Where a record lists the files it keeps only the fingerprint of, as
+# `ls-tree -l` lists the rest. No reader takes it for a game file (`held`).
+FINGERPRINTS = ".dazedtl/fingerprints"
 
 
 @dataclass(frozen=True)
@@ -354,7 +459,9 @@ def record(
     game's newest record of `kind`, and returns its commit; with `over`, a
     record the folder's files are laid over, as a patch is over the game, and
     with `named`, one that counts only once an `original` commit names it. A
-    folder that changes while it is read records nothing."""
+    game update's records, of kind `update` or `named`, keep only the
+    fingerprint of some files (`_lean`). A folder that changes while it is
+    read records nothing."""
     from util.version_update.git_workflow import _temporary_index
 
     root = Path(root).resolve(strict=True)
@@ -366,27 +473,65 @@ def record(
     if not before:
         raise ValueError("There are no game files to record.")
     names = sorted(before)
-    found = identities(
-        root,
-        folder,
-        names,
-        stopped,
-        done=lambda done: progress(
-            f"Recorded {done:,} of {len(names):,} original file"
+    lean = _lean(root, before) if kind == UPDATE or named else set()
+    whole = [name for name in names if name not in lean]
+
+    def done(count):
+        progress(
+            f"Recorded {count:,} of {len(names):,} original file"
             f"{'' if len(names) == 1 else 's'} in Git."
-        ),
-        keep=True,
-    )
-    blobs = [found[name] for name in names]
+        )
+
+    found = identities(root, folder, whole, stopped, done=done, keep=True)
+    fingerprints = {}
+    if lean:
+        hashed = identities(
+            root,
+            folder,
+            sorted(lean),
+            stopped,
+            done=lambda count: done(len(whole) + count),
+        )
+        # Bytes an older version brought are kept already, at no cost.
+        present = _in_git(root, hashed.values())
+        for name, blob in hashed.items():
+            if blob in present:
+                found[name] = blob
+            else:
+                fingerprints[name] = blob
     if inventory(folder, stopped) != before:
         raise ValueError(
             "The game's files changed while DazedTL recorded them. Try again"
             " once nothing else is changing them."
         )
-    lines = "".join(
-        f"{'100755' if before[name][2] else '100644'} {blob}\t{name}\0"
-        for name, blob in zip(names, blobs)
+
+    def mode(name):
+        return "100755" if before[name][2] else "100644"
+
+    lines = "".join(f"{mode(name)} {found[name]}\t{name}\0" for name in sorted(found))
+    # The record a patch is laid over keeps listing the files the patch
+    # leaves as they were.
+    listed = {
+        path: row
+        for path, row in (fingerprinted(root, over) if over else {}).items()
+        if path not in before
+    }
+    listed.update(
+        (name, (mode(name), blob, before[name][0]))
+        for name, blob in fingerprints.items()
     )
+    if over:
+        # Mode 0 takes out what the record laid over held at those paths.
+        lines += "".join(
+            f"0 {'0' * len(over)}\t{name}\0" for name in [*fingerprints, FINGERPRINTS]
+        )
+    if listed:
+        text = "".join(
+            f"{row[0]} {row[1]} {row[2]}\t{path}\n"
+            for path, row in sorted(listed.items())
+        )
+        manifest = _git(root, "hash-object", "-w", "--stdin", input_text=text)
+        lines += f"100644 {manifest.stdout.strip()}\t{FINGERPRINTS}\0"
     index, environment = _temporary_index()
     try:
         if over:
@@ -471,21 +616,223 @@ def ensure_found(root, log=lambda _message: None, stopped=lambda: False):
 
 
 def files(root, commit) -> dict[str, tuple[str, str, int]]:
-    """A record's files: path to (mode, blob, size)."""
-    return dict(_kept((str(root), "files", commit), lambda: _files(root, commit)))
+    """A record's files: path to (mode, blob, size), with those it keeps only
+    the fingerprint of (`fingerprinted`)."""
+    whole, listed = _read(root, commit)
+    return {**whole, **listed}
+
+
+def fingerprinted(root, commit) -> dict[str, tuple[str, str, int]]:
+    """The files of `files` a game update's record keeps only the fingerprint
+    of, whose blobs Git may lack (`copies`)."""
+    return dict(_read(root, commit)[1])
+
+
+def _read(root, commit):
+    return _kept((str(root), "files", commit), lambda: _files(root, commit))
 
 
 def _files(root, commit):
     listing = _git(root, "ls-tree", "-r", "-z", "-l", commit).stdout
-    result = {}
+    result, manifest = {}, None
     for entry in listing.split("\0"):
         if not entry:
             continue
         metadata, path = entry.split("\t", 1)
         mode, kind, blob, size = metadata.split()
-        if kind == "blob" and held(path):
+        if path == FINGERPRINTS:
+            manifest = blob
+        elif kind == "blob" and held(path):
             result[path] = (mode, blob, int(size))
-    return result
+    listed = {}
+    if manifest:
+        for line in _git(root, "cat-file", "blob", manifest).stdout.splitlines():
+            metadata, path = line.split("\t", 1)
+            mode, blob, size = metadata.split()
+            listed[path] = (mode, blob, int(size))
+    return result, listed
+
+
+def _lean(root, found):
+    """The files of `found`, an inventory of the game or a release, a game
+    update's record keeps only the fingerprint of when Git lacks their bytes:
+    audio and video, and other files at least `_FINGERPRINT_SIZE` large but
+    those `_WHOLE` names, that the game's ignore rules leave out of the
+    patch and the translation branch doesn't hold, so no translation changes
+    them. None where Git can't read the rules."""
+    from util.version_update.git_workflow import TRANSLATION_BRANCH
+
+    candidates = sorted(
+        name
+        for name, (size, _time, _executable) in found.items()
+        if (suffix := PurePosixPath(name).suffix.casefold()) in _MEDIA
+        or (size >= _FINGERPRINT_SIZE and suffix not in _WHOLE)
+    )
+    if not candidates:
+        return set()
+    ignored = _git(
+        root,
+        "check-ignore",
+        "--no-index",
+        "-z",
+        "--stdin",
+        check=False,
+        input_text="\0".join(candidates) + "\0",
+    )
+    if ignored.returncode not in {0, 1}:
+        return set()
+    lean = set(ignored.stdout.split("\0")) & set(candidates)
+    branch = "refs/heads/" + TRANSLATION_BRANCH
+    if lean and _tip(root, branch):
+        held_files = _git(root, "ls-tree", "-r", "-z", "--name-only", branch).stdout
+        lean -= set(held_files.split("\0"))
+    return lean
+
+
+def _in_git(root, blobs):
+    """The blobs of `blobs` Git holds."""
+    blobs = list(dict.fromkeys(blobs))
+    if not blobs:
+        return set()
+    listing = _git(
+        root, "cat-file", "--batch-check", input_text="".join(f"{b}\n" for b in blobs)
+    ).stdout
+    return {
+        line.split(" ", 1)[0]
+        for line in listing.splitlines()
+        if not line.endswith(" missing")
+    }
+
+
+class Unkept(ValueError):
+    """Files a game update's record keeps only the fingerprint of, which
+    neither Git nor any copy at hand holds; `found` has the copies at hand
+    for the rest, as `copies` returns them."""
+
+    def __init__(self, paths, found):
+        self.paths = sorted(set(paths))
+        self.found = found
+        shown = ", ".join(self.paths[:3])
+        if len(self.paths) > 3:
+            shown += f" and {len(self.paths) - 3:,} more"
+        one = len(self.paths) == 1
+        super().__init__(
+            f"DazedTL keeps only a fingerprint of {shown} from a game update,"
+            f" and the game's {'copy has' if one else 'copies have'} changed"
+            f" since. Put the official release's {'copy' if one else 'copies'}"
+            " back in the game folder, then try again."
+        )
+
+
+def copies(root, wanted, folders=(), *, keep=False, stopped=lambda: False):
+    """For each blob of `wanted`, a blob to the game paths it is at, that Git
+    lacks, as a game update's record may (`fingerprinted`): the first file at
+    one of those paths, in one of `folders` or else the game, whose bytes are
+    that blob, and with `keep`, Git keeps it, reachable from `KEPT`. Raises
+    Unkept naming the paths of any that no file matches."""
+    root = Path(root)
+    present = _in_git(root, wanted)
+    found, unmatched, kept = {}, [], {}
+    for blob, paths in wanted.items():
+        if blob in present:
+            continue
+        if stopped():
+            raise InterruptedError("Stopped before every original file was found.")
+        match = next(
+            (
+                (Path(folder), path)
+                for folder in (*folders, root)
+                for path in paths
+                if _identity(Path(folder) / path, len(blob)) == blob
+            ),
+            None,
+        )
+        if match is None:
+            unmatched.extend(paths)
+            continue
+        found[blob] = match[0] / match[1]
+        kept.setdefault(match[0], []).append(match[1])
+    if keep:
+        for folder, paths in kept.items():
+            identities(root, folder, paths, stopped, keep=True)
+        _hold(root, found)
+    if unmatched:
+        raise Unkept(unmatched, found)
+    return found
+
+
+def _hold(root, blobs):
+    """Names `blobs`, which `copies` kept outside any record, in the tree of
+    `KEPT`'s commit, so Git's garbage collection never prunes them."""
+    if not blobs:
+        return
+    from util.version_update.git_workflow import _TOOL_EMAIL, _TOOL_NAME
+
+    with exclusive(_folder(root) / "originals.lock"):
+        parent = _tip(root, KEPT)
+        listing = _git(root, "ls-tree", parent).stdout if parent else ""
+        held_blobs = {line.rsplit("\t", 1)[-1] for line in listing.splitlines()}
+        new = [blob for blob in blobs if blob not in held_blobs]
+        if not new:
+            return
+        tree = _git(
+            root,
+            "mktree",
+            input_text=listing + "".join(f"100644 blob {b}\t{b}\n" for b in new),
+        ).stdout.strip()
+        commit = _git(
+            root,
+            "-c",
+            f"user.name={_TOOL_NAME}",
+            "-c",
+            f"user.email={_TOOL_EMAIL}",
+            "commit-tree",
+            tree,
+            input_text="Original files kept before DazedTL changed them\n",
+        ).stdout.strip()
+        _git(
+            root,
+            "update-ref",
+            "-m",
+            "originals: kept",
+            KEPT,
+            commit,
+            parent or "0" * 40,
+        )
+
+
+def keep_before_change(root, paths):
+    """Keeps in Git, before a write of DazedTL's changes or removes `paths`,
+    game files, the bytes of those the game's current record keeps only the
+    fingerprint of while the game's copy is still that file, so undoing the
+    write and the next game update find the original there. A copy changed
+    since keeps nothing, as its original is gone already."""
+    row = prepared_record(root)
+    listed = fingerprinted(root, row.commit) if row else {}
+    wanted = {}
+    for path in paths:
+        name = PurePosixPath(str(path).replace("\\", "/")).as_posix()
+        if name in listed:
+            wanted.setdefault(listed[name][1], []).append(name)
+    if wanted:
+        try:
+            copies(root, wanted, keep=True)
+        except Unkept:
+            pass
+
+
+def _identity(path, length):
+    """The Git blob ID of the file at `path` in a repository whose IDs are
+    `length` hex digits long, read a part at a time; None without it."""
+    digest = hashlib.sha256() if length == 64 else hashlib.sha1()
+    try:
+        with path.open("rb") as handle:
+            digest.update(b"blob %d\0" % os.fstat(handle.fileno()).st_size)
+            for part in iter(lambda: handle.read(1024 * 1024), b""):
+                digest.update(part)
+    except OSError:
+        return None
+    return digest.hexdigest()
 
 
 def peek(root, blob, size):

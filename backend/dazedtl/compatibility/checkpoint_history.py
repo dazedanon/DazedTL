@@ -48,7 +48,7 @@ import re
 import shutil
 from dataclasses import dataclass, field
 from datetime import datetime
-from itertools import filterfalse
+from itertools import chain, filterfalse
 from pathlib import Path, PurePosixPath
 from typing import Any, Literal
 
@@ -493,6 +493,8 @@ class _Game:
         # The `original` commit of the target's version, "" without one.
         self.original_commit = ""
         self.original = self._original(target.version)
+        # The blobs of `recorded` its record keeps only the fingerprint of.
+        self.fingerprints = set()
         self.recorded = self._recorded(target.version)
         # The original branch made from the patch alone, as every baseline
         # is, can't say what a file outside it was; the record can.
@@ -536,12 +538,30 @@ class _Game:
             row = original_files.found_record(self.root)
         if row is None:
             return None
+        self.fingerprints = {
+            blob
+            for _mode, blob, _size in original_files.fingerprinted(
+                self.root, row.commit
+            ).values()
+        }
         return {
             path: (mode, blob)
             for path, (mode, blob, _size) in original_files.files(
                 self.root, row.commit
             ).items()
         }
+
+    def copies(self, writes):
+        """The files at hand for the blobs of `writes`, path to (mode, blob),
+        the record keeps only the fingerprint of: the game's own, while it is
+        as the record has it (`original_files.copies`)."""
+        from . import original_files
+
+        wanted = {}
+        for path, (_mode, blob) in writes.items():
+            if blob in self.fingerprints:
+                wanted.setdefault(blob, []).append(path)
+        return original_files.copies(self.root, wanted)
 
     def _original(self, version):
         """The original game's files at `version`: the branch's tip while it
@@ -644,6 +664,9 @@ def _apply(game, root, plan, stopped, state):
     }
     if any(mode == _LINK for mode, _blob in writes.values()):
         raise ValueError("That checkpoint holds a symbolic link DazedTL can't restore.")
+    # Before anything is written, so a file the game no longer has a copy
+    # of changes nothing.
+    found = state.copies(writes)
     if saved:
         with state.saved.materialized(saved, stopped) as folder:
             for path in saved:
@@ -651,7 +674,8 @@ def _apply(game, root, plan, stopped, state):
     by_blob = {}
     for path, (mode, blob) in writes.items():
         by_blob.setdefault(blob, []).append((path, mode))
-    for blob, raw in _blob_contents(root, by_blob):
+    read = ((blob, system.read_bytes(copy)) for blob, copy in found.items())
+    for blob, raw in chain(_blob_contents(root, set(by_blob) - set(found)), read):
         if stopped():
             raise InterruptedError("Stopped before every file was restored.")
         for path, mode in by_blob[blob]:
@@ -906,7 +930,10 @@ def save_copy(
     root, commit, parent, stopped=lambda: False, progress=lambda _message: None
 ):
     """Writes the game as of `commit`, the original game with the
-    translation, into a new folder in `parent`; the game stays as it is."""
+    translation, into a new folder in `parent`; the game stays as it is.
+    `left_out` names the files it could not write (`_Game.copies`)."""
+    from . import original_files
+
     root = Path(root).resolve()
     entries = _log(root)
     index = _index(entries, commit)
@@ -952,12 +979,32 @@ def save_copy(
                 count += 1
                 if count % 500 == 0:
                     progress(f"Copied {count:,} files · {path}")
-        writes = {path: value for path, value in plan.items() if value is not None}
+        writes = {
+            path: value
+            for path, value in plan.items()
+            if value is not None and value[0] != _LINK
+        }
         by_blob = {}
         for path, (mode, blob) in writes.items():
-            if mode != _LINK:
-                by_blob.setdefault(blob, []).append((path, mode))
-        for blob, raw in _blob_contents(root, by_blob):
+            by_blob.setdefault(blob, []).append((path, mode))
+        # A file whose record keeps only its fingerprint, and whose copy in
+        # the game is another version now, is left out and named.
+        try:
+            found, left_out = state.copies(writes), []
+        except original_files.Unkept as error:
+            found, left_out = error.found, error.paths
+        lacking = {writes[path][1] for path in left_out}
+        for blob, copy in found.items():
+            for path, mode in by_blob[blob]:
+                if stopped():
+                    raise InterruptedError("Stopped before the copy was finished.")
+                destination = folder / path
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(copy, destination)
+                if mode == "100755":
+                    destination.chmod(0o755)
+                count += 1
+        for blob, raw in _blob_contents(root, set(by_blob) - set(found) - lacking):
             if stopped():
                 raise InterruptedError("Stopped before the copy was finished.")
             for path, mode in by_blob[blob]:
@@ -970,4 +1017,4 @@ def save_copy(
     except BaseException:
         system.remove_tree(folder, ignore_errors=True)
         raise
-    return {"folder": str(folder), "files": count}
+    return {"folder": str(folder), "files": count, "left_out": left_out}

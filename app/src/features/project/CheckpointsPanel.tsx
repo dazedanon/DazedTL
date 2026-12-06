@@ -25,7 +25,7 @@ import { SegmentedControl } from "../../ui/SegmentedControl";
 import { StatusIcon } from "../../ui/StatusIcon";
 import type { RunReview } from "../runs/RunStrip";
 import { RunsList } from "../runs/RunsList";
-import { plural, sentence } from "../../ui/displayText";
+import { plural, selectionNames, sentence } from "../../ui/displayText";
 import { VersionChanges } from "../translation/VersionChanges";
 import {
   blockedBy,
@@ -326,7 +326,8 @@ function CheckpointRow({
   const job = reported;
   const running = !!job && ["ready", "running", "waiting"].includes(job.status);
   const result = job?.result as
-    { files?: number; folder?: string } | null | undefined;
+    { files?: number; folder?: string; left_out?: string[] } | null | undefined;
+  const leftOut = result?.left_out ?? [];
   const feedback = pending ? (
     <Feedback loading loadingText={pendingText[pending]} />
   ) : error ? (
@@ -340,7 +341,12 @@ function CheckpointRow({
     job.action === "checkpoint_copy" ? (
       <>
         <Feedback
-          notice={`Saved a copy: ${copyName(fileName(result?.folder || ""))}`}
+          // Files the copy lacks lead, so the excerpt beside the row shows them.
+          notice={`Saved a copy${
+            leftOut.length
+              ? ` without ${plural(leftOut.length, "file")} DazedTL kept only a fingerprint of (${selectionNames(leftOut)})`
+              : ""
+          }: ${copyName(fileName(result?.folder || ""))}`}
         />
         <ActionControl
           inline
