@@ -138,7 +138,7 @@ A line left says why by one rule ([left_reason](../backend/dazedtl/translation/l
 
 Lines saves a Guided line's edit through [hand_edits](../backend/dazedtl/translation/hand_edits.py): every writer of translated text keeps it (`hold`), and no reader counts its line left (`keeping` in source_text).
 Assistant-led and Manual save theirs through [unit_edits](../backend/dazedtl/translation/unit_edits.py), one record per method: a located unit is written into the game as one checkpoint, others wait as receipts that results give and the injection writes, and no run sends an edited unit.
-[line_tasks](../backend/dazedtl/translation/line_tasks.py) hands lines to the assistant, saving each as the user's edit.
+[line_tasks](../backend/dazedtl/translation/line_tasks.py) hands lines to the assistant, saving each as an edit.
 
 ### Apply and release
 
