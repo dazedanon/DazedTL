@@ -245,6 +245,9 @@ class LookTests(Games):
         self.assertFalse(self.running(folder))
 
     def test_a_drawn_window_is_read_and_the_game_closed(self):
+        # The close it asks for gets its time: on a busy runner the stand-in
+        # outlasted the quick wait and was ended by force.
+        self.enterContext(mock.patch.object(game_launch, "CLOSE_SECONDS", 30))
         folder, program = self.game(title="生贄聖女 Stand-in")
         if OWN:
             # Read on a desktop of its own, nothing of it on the real one.
@@ -310,7 +313,10 @@ class LookTests(Games):
         # Behind a locked screen every window came out black, and the check
         # called a working game's picture blank.
         folder, program = self.game(title="Hidden stand-in", hidden=True)
-        with mock.patch.object(game_launch, "HIDDEN_SECONDS", 0.3):
+        with (
+            mock.patch.object(game_launch, "HIDDEN_SECONDS", 0.3),
+            mock.patch.object(game_launch, "CLOSE_SECONDS", 30),
+        ):
             answer, capture = self.look(folder, program)
         self.assertEqual(answer["outcome"], "cannot-look", answer)
         self.assertEqual(answer["window"]["caption"], "Hidden stand-in")
