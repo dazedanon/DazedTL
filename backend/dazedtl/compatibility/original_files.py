@@ -757,6 +757,26 @@ def copies(root, wanted, folders=(), *, keep=False, stopped=lambda: False):
     return found
 
 
+def keep_before_change(root, paths):
+    """Keeps in Git, before a write of DazedTL's changes or removes `paths`,
+    game files, the bytes of those the game's current record keeps only the
+    fingerprint of while the game's copy is still that file, so undoing the
+    write and the next game update find the original there. A copy changed
+    since keeps nothing, as its original is gone already."""
+    row = prepared_record(root)
+    listed = fingerprinted(root, row.commit) if row else {}
+    wanted = {}
+    for path in paths:
+        name = PurePosixPath(str(path).replace("\\", "/")).as_posix()
+        if name in listed:
+            wanted.setdefault(listed[name][1], []).append(name)
+    if wanted:
+        try:
+            copies(root, wanted, keep=True)
+        except Unkept:
+            pass
+
+
 def _identity(path, length):
     """The Git blob ID of the file at `path` in a repository whose IDs are
     `length` hex digits long, read a part at a time; None without it."""

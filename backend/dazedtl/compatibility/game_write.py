@@ -26,6 +26,8 @@ skills), runs inside `write_game`, which holds the rules such writes share:
   records: it refuses until the [background record](original_record.py)
   is done, which it starts again after a stop or a failure. A write in an
   operation's worker records, waiting for a background record first.
+  A file a game update's record keeps only the fingerprint of has its bytes
+  kept in Git before a write that names it or `put`s it changes it.
 - The outermost write to a game whose Git is set up, but for a restore, also
   keeps an RPG Maker MV/MZ game's window title current
   ([window_title](../engine/util/window_title/__init__.py)), so its files
@@ -97,7 +99,10 @@ class GameWrite:
         """Writes one game file whole, with `mode` when given, or takes it
         out for None. A file the write creates is readable by everyone, as
         the game's own files are."""
+        from .original_files import keep_before_change
+
         target = project_path(self.root, relative, exists=False)
+        keep_before_change(self.root, [relative])
         if raw is None:
             unlink(target, missing_ok=True)
         else:
@@ -290,6 +295,9 @@ def write_game(
         original_files.ensure_found(root, log)
         # The repository may be new; it names its project from now on.
         location.adopt(root)
+    if paths is not None:
+        # A tool run inside the write may change them itself.
+        original_files.keep_before_change(root, paths)
     # A VX Ace game's text DazedTL writes is always its ace_json.
     native = {"source": str(root), "data": str(root / "ace_json"), "engine": "ACE"}
     ace = pack and (root / "ace_json").is_dir()

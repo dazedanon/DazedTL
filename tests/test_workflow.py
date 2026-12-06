@@ -4518,41 +4518,59 @@ class WorkflowTests(unittest.TestCase):
         )
         self.assertEqual((self.game / "img/title.png").read_bytes(), b"png 1.1")
         self.assertTrue((archive / "notes.txt").exists())
-        # A translation that later takes such a file into the patch, as an
-        # assistant replacing a song, can't be undone while the original is
-        # gone from the game: the undo refuses and a copy leaves it out.
-        before = _git(self.game, "rev-parse", "HEAD").stdout.strip()
-        with (
-            running(for_action("export_selected")),
-            write_game(
-                self.game, paths=[".gitignore", "audio/bgm/theme.ogg"]
-            ) as written,
-        ):
-            written.put(
-                ".gitignore",
-                scope_ignore(
-                    "", {"source.json", "GameData/text.bin", "audio/bgm/theme.ogg"}
-                ).encode(),
-            )
-            written.put("audio/bgm/theme.ogg", b"english")
-        sung = _git(self.game, "rev-parse", "HEAD").stdout.strip()
+
+        def head():
+            return _git(self.game, "rev-parse", "HEAD").stdout.strip()
+
+        def take(name, raw):
+            """Takes `name` into the patch as `raw`, as an assistant
+            replacing a song does."""
+            with (
+                running(for_action("export_selected")),
+                write_game(self.game, paths=[".gitignore", name]) as written,
+            ):
+                written.put(
+                    ".gitignore",
+                    scope_ignore(
+                        "", {"source.json", "GameData/text.bin", name}
+                    ).encode(),
+                )
+                written.put(name, raw)
+            return head()
+
+        # A translation that later takes such a file into the patch keeps
+        # its original in Git first, so the next update's merge and undoing
+        # it find it there.
+        before = head()
+        sung = take("audio/bgm/theme.ogg", b"english")
         self.assertNotEqual(sung, before)
-        with self.assertRaisesRegex(original_files.Unkept, "audio/bgm/theme.ogg"):
-            checkpoint_history.undo(self.game, sung)
-        self.assertEqual(_git(self.game, "rev-parse", "HEAD").stdout.strip(), sung)
-        self.assertEqual((self.game / "audio/bgm/theme.ogg").read_bytes(), b"english")
+        self.assertTrue(kept(b"theme 1.1"))
+        self.assertIsNotNone(
+            originals.hold_in_original(self.profile, self.identity, self.game)
+        )
+        checkpoint_history.undo(self.game, sung)
+        self.assertEqual((self.game / "audio/bgm/theme.ogg").read_bytes(), b"theme 1.1")
+        # One whose copy changed by hand before has no original left: the
+        # undo refuses and a copy leaves it out.
+        before = head()
+        (self.game / "movies/op.webm").write_bytes(b"op remixed")
+        dubbed = take("movies/op.webm", b"english op")
+        with self.assertRaisesRegex(original_files.Unkept, "movies/op.webm"):
+            checkpoint_history.undo(self.game, dubbed)
+        self.assertEqual(head(), dubbed)
+        self.assertEqual((self.game / "movies/op.webm").read_bytes(), b"english op")
         copies = self.root / "copies"
         copies.mkdir()
         copy = checkpoint_history.save_copy(self.game, before, copies)
-        self.assertEqual(copy["left_out"], ["audio/bgm/theme.ogg"])
-        self.assertFalse((Path(copy["folder"]) / "audio/bgm/theme.ogg").exists())
+        self.assertEqual(copy["left_out"], ["movies/op.webm"])
+        self.assertFalse((Path(copy["folder"]) / "movies/op.webm").exists())
         self.assertEqual(
-            (Path(copy["folder"]) / "movies/op.webm").read_bytes(), b"op 1.1"
+            (Path(copy["folder"]) / "audio/bgm/theme.ogg").read_bytes(), b"theme 1.1"
         )
         # The release's copy back, going back puts the file as it was.
-        (self.game / "audio/bgm/theme.ogg").write_bytes(b"theme 1.1")
+        (self.game / "movies/op.webm").write_bytes(b"op 1.1")
         checkpoint_history.go_back(self.game, before)
-        self.assertEqual((self.game / "audio/bgm/theme.ogg").read_bytes(), b"theme 1.1")
+        self.assertEqual((self.game / "movies/op.webm").read_bytes(), b"op 1.1")
         # A patch for the next version keeps listing the files it leaves as
         # they were, lists its own new ones, and keeps whole the bytes Git
         # holds already.
