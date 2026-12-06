@@ -629,6 +629,9 @@ def inspect_row(root, adapter, row, old, key):
         sourceIssue="",
     )
     runtime_changed = False
+    # Hashes of game files whose pixels the game now holds in other bytes:
+    # what was found or reviewed on them still holds.
+    moved = {}
     # Families compare untranslated originals, so a member already translated
     # in the game still matches its siblings. An original is decoded for its
     # tile signature only when its file changed, and one that is the runtime
@@ -682,18 +685,29 @@ def inspect_row(root, adapter, row, old, key):
             or redecode
         ):
             source_hash = sha_file(runtime)
-            raw = adapter.source_bytes(root, row, key)
-            png_hash = hashlib.sha256(raw).hexdigest()
-            if pending and pending[0] == row["runtime"]:
-                metadata, tiles = png_signature(raw)
-                _observe(row, pending, png_hash, metadata, tiles)
-                pending = None
-            else:
-                metadata = png_metadata(raw)
+            try:
+                raw = adapter.source_bytes(root, row, key)
+                png_hash = hashlib.sha256(raw).hexdigest()
+                if pending and pending[0] == row["runtime"]:
+                    metadata, tiles = png_signature(raw)
+                    _observe(row, pending, png_hash, metadata, tiles)
+                    pending = None
+                else:
+                    metadata = png_metadata(raw)
+            except OSError, ValueError:
+                if not _earlier_output(row, source_hash, key):
+                    raise
+                # An image DazedTL applied under the game's earlier key, which
+                # the current one no longer reads; Apply writes it again.
+                png_hash, metadata = "", {}
             row.update(metadata)
             runtime_changed = bool(
                 row.get("sourceHash") and row["sourceHash"] != source_hash
             )
+            if runtime_changed and png_hash and png_hash == row.get("sourcePngHash"):
+                # The same pixels in other bytes, as when the game's images
+                # are encrypted with another key.
+                moved[row["sourceHash"]] = source_hash
             row.update(
                 sourceHash=source_hash,
                 sourcePngHash=png_hash,
@@ -744,6 +758,11 @@ def inspect_row(root, adapter, row, old, key):
     except (OSError, ValueError) as exc:
         row["candidateHash"] = ""
         row["candidateIssue"] = str(exc)
+    if not row["sourceIssue"]:
+        moved.update(_rekey(root, adapter, row, key))
+    for name in ("finding", "aiReview", "userReview", "proof"):
+        if (record := row.get(name)) and record.get("sourceHash") in moved:
+            row[name] = {**record, "sourceHash": moved[record["sourceHash"]]}
     if runtime_changed:
         applied = row.get("applied") or {}
         finding = row.get("finding") or {}
@@ -759,7 +778,76 @@ def inspect_row(root, adapter, row, old, key):
             row["staleReason"] = (
                 "The source changed since discovery. Investigate this image again."
             )
-    if runtime_changed or row.get("candidateHash") != previous_candidate:
-        row.pop("aiReview", None)
-        row.pop("userReview", None)
+    for name in ("aiReview", "userReview"):
+        # A review holds for the source and edit it was made on.
+        if (runtime_changed or row.get("candidateHash") != previous_candidate) and (
+            row.get("candidateHash") != previous_candidate
+            or (row.get(name) or {}).get("sourceHash") != row.get("sourceHash")
+        ):
+            row.pop(name, None)
     return row
+
+
+def _earlier_output(row, source_hash, key):
+    """Whether the game file hashing to `source_hash`, which the game's key
+    `key` does not read, is an image DazedTL applied under an earlier key."""
+    applied = row.get("applied") or {}
+    return bool(
+        row.get("encrypted")
+        and key is not None
+        and source_hash
+        in {applied.get("runtimeHash"), (row.get("rekeyed") or {}).get("earlier")}
+    )
+
+
+def _rekey(root, adapter, row, key):
+    """Takes a prepared encrypted image over to the game's current key once
+    the game shows the key changed: it holds the image's original pixels in
+    other bytes, or an image DazedTL applied that the key no longer reads.
+
+    An encrypted file is the same bytes for the same pixels and key, so the
+    original's game file is the frozen original encrypted with the new key,
+    which Restore writes when no record holds it. The application left the
+    game with the old key; `rekeyed` keeps the approval that applied it, so
+    the same edit is ready to apply again (`ImageService._status`), and the
+    file it left, which Apply may replace. Returns the old hashes of the
+    original's file mapped to the new one."""
+    applied = row.get("applied") or {}
+    source = row.get("sourceHash")
+    reencoded = row.get("sourcePngHash") == row.get(
+        "originalPngHash"
+    ) and source != row.get("runtimeBackupHash")
+    unreadable = bool(applied) and (
+        source == applied.get("runtimeHash")
+        and row.get("sourcePngHash") != applied.get("candidateHash")
+    )
+    if not (
+        row.get("encrypted")
+        and key is not None
+        and row.get("frozen")
+        and row.get("runtimeBackupHash")
+        and (reencoded or unreadable)
+    ):
+        return {}
+    frozen = project_path(root, row["frozen"]).read_bytes()
+    if hashlib.sha256(frozen).hexdigest() != row.get("originalPngHash"):
+        # A changed original is reported where originals are checked.
+        return {}
+    original = hashlib.sha256(adapter.encode(root, row, frozen, key)).hexdigest()
+    moved = {
+        row[name]: original
+        for name in ("runtimeBackupHash", "originalRuntimeHash")
+        if row.get(name)
+    }
+    row.update(originalRuntimeHash=original, runtimeBackupHash=original)
+    # A copy kept before restores read Git holds the old key's bytes.
+    row.pop("runtimeBackup", None)
+    row.pop("restored", None)
+    if applied:
+        row.pop("applied")
+        row["rekeyed"] = {
+            "candidateHash": applied.get("candidateHash", ""),
+            "review": applied.get("review", ""),
+            "earlier": applied.get("runtimeHash", ""),
+        }
+    return moved

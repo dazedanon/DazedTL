@@ -1490,6 +1490,7 @@ class AppliedImagePatchTests(unittest.TestCase):
         root = Path(temporary.name)
         self.game = root / "game"
         shutil.copytree(Path(__file__).parent / "fixtures/mz-game", self.game)
+        self.shape(self.game)
         TranslationEngine(root / "engine").audit_scope(
             self.game, {"files": {"data/Map001.json": {}}}
         )
@@ -1518,6 +1519,9 @@ class AppliedImagePatchTests(unittest.TestCase):
             adapter=ImageCompatibility(backend),
         )
         self.scan()
+
+    def shape(self, game):
+        """Changes the fixture game before its Git is set up."""
 
     def git(self, *arguments):
         return subprocess.run(
@@ -1549,6 +1553,161 @@ class AppliedImagePatchTests(unittest.TestCase):
             LenProject(self.game), ["data/Map001.json"], dry_run=True
         )
         self.assertNotIn(picture, scoped["untrack"])
+
+
+class ReencryptedImageTests(unittest.TestCase):
+    """An MZ game with encrypted images, updated by DazedTL to an official
+    release built with another encryption key."""
+
+    scan, choose, request, report, recipe, reviewed_candidate = (
+        ImageTests.scan,
+        ImageTests.choose,
+        ImageTests.request,
+        ImageTests.report,
+        ImageTests.recipe,
+        ImageTests.reviewed_candidate,
+    )
+    setUp, git = AppliedImagePatchTests.setUp, AppliedImagePatchTests.git
+    KEYS = ("00112233445566778899aabbccddeeff", "ffeeddccbbaa99887766554433221100")
+
+    def shape(self, game, key=KEYS[0]):
+        """Encrypts the fixture's images with `key`, as three pictures of
+        their own pixels."""
+        from util.rpgmaker_images import encrypt_image_bytes
+
+        system = game / "data/System.json"
+        data = read_json(system)
+        write_json(system, {**data, "hasEncryptedImages": True, "encryptionKey": key})
+        sign = game / "img/pictures/sign.png"
+        for index, name in enumerate(("sign", "door", "note")):
+            image = Image.open(sign).convert("RGBA")
+            image.paste((0, 0, 255 - index, 255), (0, 8, 4, 12))
+            write_bytes(
+                sign.with_name(name + ".png_"),
+                encrypt_image_bytes(self.encoded(image), bytes.fromhex(key)),
+            )
+        sign.unlink()
+
+    @staticmethod
+    def encoded(image):
+        stream = BytesIO()
+        image.save(stream, format="PNG")
+        return stream.getvalue()
+
+    def edit(self, picture, color):
+        """A reviewed edit of `picture` with its lettering painted over."""
+        from util.rpgmaker_images import decrypt_image_bytes
+
+        raw = (self.game / picture).with_suffix(".png_").read_bytes()
+        image = Image.open(
+            BytesIO(decrypt_image_bytes(raw, bytes.fromhex(self.KEYS[0])))
+        )
+        image.paste(color, (0, 0, 8, 8))
+        return self.reviewed_candidate(picture, candidate=self.encoded(image))
+
+    def test_images_encrypted_with_a_new_key_by_a_game_update_apply_again(self):
+        # A game update whose release encrypted the images with another key
+        # left each image Images had applied blocked as a changed source, or
+        # unreadable where the update kept the old key's translated file;
+        # Apply and Restore refused them and its discovery finding was lost.
+        from util.rpgmaker_images import decrypt_image_bytes, encrypt_image_bytes
+        from util.version_update import apply_official_update, preview_official_update
+
+        sign, door, note = (
+            f"img/pictures/{name}.png" for name in ("sign", "door", "note")
+        )
+        request, _ = self.request("discovery_task", [door])
+        self.report(
+            request,
+            [
+                {
+                    "id": door,
+                    "sourceHash": request["assets"][0]["sourceHash"],
+                    "classification": "recommended",
+                    "method": "visual",
+                    "examined": True,
+                    "reason": "Japanese sign",
+                    "evidence": "contact sheet 1, cell 1",
+                    "variants": [],
+                }
+            ],
+            True,
+        )
+        edits = {
+            picture: self.edit(picture, color)
+            for picture, color in ((sign, (200, 10, 10)), (door, (10, 200, 10)))
+        }
+        self.choose([sign, door])
+        preview = self.service.action(self.identity, "preview_apply")["preview"]
+        self.service.action(self.identity, "apply", {"token": preview["token"]})
+        edits[note] = self.edit(note, (10, 10, 200))
+
+        release = self.game.parent / "release"
+        shutil.copytree(Path(__file__).parent / "fixtures/mz-game", release)
+        self.shape(release, self.KEYS[1])
+        update = preview_official_update(self.game, release, "1.01")
+        apply_official_update(
+            self.game,
+            release,
+            "1.01",
+            expected_tree=update.proposed_tree,
+            expected_original_commit=update.original_commit,
+            expected_translation_commit=update.translation_commit,
+            expected_asset_manifest=update.proposed_asset_manifest,
+            expected_baseline_asset_manifest=update.baseline_asset_manifest,
+        )
+        # The update kept the old key's translated sign, which the game can
+        # no longer read; an update that took the official file put the new
+        # key's untranslated door in the game.
+        game_file, release_file = (
+            (folder / door).with_suffix(".png_") for folder in (self.game, release)
+        )
+        write_bytes(game_file, release_file.read_bytes())
+        self.service.recheck(self.identity)
+
+        def items():
+            return {
+                item["id"]: item for item in self.service.list(self.identity)["items"]
+            }
+
+        self.assertEqual(
+            {
+                identity: (item["state"], item["blockedReason"])
+                for identity, item in items().items()
+            },
+            {picture: ("ready", "") for picture in (sign, door, note)},
+        )
+        self.assertEqual(items()[door]["reason"], "Japanese sign")
+        self.choose([sign, door, note])
+        preview = self.service.action(self.identity, "preview_apply")["preview"]
+        self.service.action(self.identity, "apply", {"token": preview["token"]})
+        key = bytes.fromhex(self.KEYS[1])
+        for picture, candidate in edits.items():
+            raw = (self.game / picture).with_suffix(".png_").read_bytes()
+            self.assertEqual(decrypt_image_bytes(raw, key), candidate)
+            self.assertEqual(items()[picture]["state"], "applied")
+        # Neither apply left a receipt to review.
+        self.assertEqual(
+            [
+                (receipt["action"], receipt.get("message"))
+                for receipt in self.service.state(self.identity)["receipts"]
+            ],
+            [("apply", None)] * 2,
+        )
+        # Restore puts back the release's own files, which the new key reads.
+        restore = self.service.action(self.identity, "preview_restore")["preview"]
+        self.service.action(self.identity, "restore", {"token": restore["token"]})
+        for picture in edits:
+            self.assertEqual(
+                (self.game / picture).with_suffix(".png_").read_bytes(),
+                (release / picture).with_suffix(".png_").read_bytes(),
+            )
+        # Other pixels under the same key are still a changed source.
+        image = Image.open(BytesIO(decrypt_image_bytes(game_file.read_bytes(), key)))
+        image.paste((1, 2, 3, 255), (12, 12, 16, 16))
+        write_bytes(game_file, encrypt_image_bytes(self.encoded(image), key))
+        self.service.recheck(self.identity)
+        self.assertIn("runtime source changed", items()[door]["blockedReason"])
 
 
 class DecodedImagePatchTests(unittest.TestCase):

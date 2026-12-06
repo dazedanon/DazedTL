@@ -251,7 +251,10 @@ class ImageCompatibility:
         return self._result(root, result)
 
     def apply(self, root, profile, rows, key, progress=lambda _: None):
-        from util.image_manager import prepare_profile_assets_for_patch
+        from util.image_manager import (
+            prepare_profile_assets_for_patch,
+            record_asset_baselines,
+        )
 
         self._manifest(root)
         auxiliary = [
@@ -297,6 +300,11 @@ class ImageCompatibility:
                             {**row, "editable": staged.relative_to(root).as_posix()},
                         )
                     )
+                # Images checked each game file against the image the user
+                # reviewed, so the engine's record of what the game held
+                # follows it, as after an update that encrypted the game's
+                # images with another key.
+                record_asset_baselines(root, frozen)
                 with self.context():
                     result = prepare_profile_assets_for_patch(
                         profile["id"], root, frozen, key, progress=progress
@@ -400,17 +408,21 @@ class ImageCompatibility:
             raise ValueError(
                 "The edited image changed before publication was prepared."
             )
+        return hashlib.sha256(self.encode(root, row, raw, key)).hexdigest()
+
+    @staticmethod
+    def encode(root, row, png, key):
+        """The game's file for an image whose pixels are the PNG `png`. An
+        encrypted image's is the same bytes for the same pixels and key."""
         if row["encrypted"]:
             from util.rpgmaker_images import encrypt_image_bytes
 
             if key is None:
                 raise ValueError("The encryption key is required for this image.")
-            raw = encrypt_image_bytes(raw, key)
-        else:
-            from util.image_formats import from_png
+            return encrypt_image_bytes(png, key)
+        from util.image_formats import from_png
 
-            raw = from_png(raw, project_path(root, row["runtime"]).read_bytes())
-        return hashlib.sha256(raw).hexdigest()
+        return from_png(png, project_path(root, row["runtime"]).read_bytes())
 
     def restore(self, root, rows, originals=None):
         """Restore the reviewed exact batch, with rollback and baseline

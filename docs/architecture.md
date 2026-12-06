@@ -180,6 +180,7 @@ The [image service](../backend/dazedtl/images/service.py) owns the inventory, se
 - A [family](../backend/dazedtl/images/families.py) member is reviewed by the crop that differs from an examined sibling, so look-alike CG frames aren't paid for again.
 - Revision notes are the user's per-image intent, so they save with the selection through `images_update` until a report answers them; each answered note, apply and restore joins the image's capped revision history on its inventory row.
 - Apply freezes the batch in a one-use preview, and Restore originals reads each selected image from the game's [original files](#original-game-files) instead of undoing apply checkpoints, which would bring back an earlier translation after a reapply and images the user didn't select.
+- An encrypted image's game file is the same bytes for the same pixels and key, so when a game update encrypts the images with another key, [inventory](../backend/dazedtl/images/inventory.py) moves each prepared image's hashes, findings and reviews to the new key, an applied edit becomes ready to apply again, and Restore writes the frozen original encrypted with the new key where the original files hold only the old key's.
 - The [background solver](../backend/dazedtl/images/background.py) and the [image text editor](../backend/dazedtl/images/editor.py) use only offline resources.
 
 Plugin and image progress belongs to the project that saved it: work from a copied game or another profile is reported by [foreign_work](../backend/dazedtl/foreign_work.py) and used only when the user chooses.

@@ -163,6 +163,22 @@ def _remember(row, entry):
     row["revisions"] = ((row.get("revisions") or []) + [entry])[-REVISIONS_KEPT:]
 
 
+def _leave(row):
+    """An apply replaces what the game held before it: a restored
+    application, or one a new encryption key took out of the game."""
+    row.pop("restored", None)
+    row.pop("rekeyed", None)
+
+
+def _review(row):
+    """Whose review an apply of `row`'s edit rests on."""
+    if row.get("aiReviewed"):
+        return "ai"
+    if row.get("userReviewed"):
+        return "user"
+    return (row.get("rekeyed") or {}).get("review") or "user"
+
+
 def _set_aside(row):
     """Restore originals takes an image's application out of the game; it
     comes back once the game holds that image again (`_inspect`)."""
@@ -840,10 +856,15 @@ class ImageService:
                 for key in ("dimensions", "mode", "transparency", "frames")
                 if not checks[key]
             ]
+        rekeyed = row.get("rekeyed") or {}
         source_changed = bool(
             row.get("originalRuntimeHash")
-            and row.get("sourceHash") != row["originalRuntimeHash"]
-            and row.get("sourceHash") != (row.get("applied") or {}).get("runtimeHash")
+            and row.get("sourceHash")
+            not in {
+                row["originalRuntimeHash"],
+                (row.get("applied") or {}).get("runtimeHash"),
+                rekeyed.get("earlier"),
+            }
         )
         if source_changed:
             issues.append(
@@ -928,7 +949,13 @@ class ImageService:
                 "editable",
                 "No edited output is saved yet.",
             )
-        elif row["aiReviewed"] or row["userReviewed"]:
+        # An edit the game lost to a new encryption key is ready again on
+        # the approval that applied it (`inventory._rekey`).
+        elif (
+            row["aiReviewed"]
+            or row["userReviewed"]
+            or rekeyed.get("candidateHash") == row.get("candidateHash")
+        ):
             row["state"], row["blockedReason"] = "ready", ""
         else:
             row["state"], row["blockedReason"] = (
@@ -1130,7 +1157,7 @@ class ImageService:
                     if actual == frozen["expectedRuntimeHash"]:
                         changed.append(frozen["id"])
                         if journal["action"] == "apply":
-                            row.pop("restored", None)
+                            _leave(row)
                             row["applied"] = {
                                 "candidateHash": frozen["candidateHash"],
                                 "runtimeHash": actual,
@@ -2913,9 +2940,12 @@ class ImageService:
         """The game's bytes each image had when Prepare kept its original,
         for Restore: a copy Prepare saved before restores read Git, else the
         game's record of its original files, else an older publisher's
-        backup. An image none of them holds is refused, or, given `issues`,
-        named there with why, so a preview reads every image in one pass;
-        without `keep` it holds their hashes, not their bytes."""
+        backup, else, for an encrypted image, its frozen original encrypted
+        with the game's key, the same bytes for the same pixels and key, as
+        after an update encrypted the images with another key
+        (`inventory._rekey`). An image none of them holds is refused, or,
+        given `issues`, named there with why, so a preview reads every image
+        in one pass; without `keep` it holds their hashes, not their bytes."""
         found = {}
         for row in rows:
             if row.get("runtimeBackup"):
@@ -2953,6 +2983,20 @@ class ImageService:
                     root, families.BACKUPS + row["runtime"], exists=False
                 )
                 raw = backup.read_bytes() if backup.is_file() else None
+                if raw is not None and not keep:
+                    raw = digest(raw)
+            if (raw is None or hashed(raw) != row["runtimeBackupHash"]) and row.get(
+                "encrypted"
+            ):
+                try:
+                    raw = self.adapter.encode(
+                        root,
+                        row,
+                        project_path(root, row["frozen"]).read_bytes(),
+                        self.adapter.key(root, self._profile(project_id)),
+                    )
+                except OSError, ValueError, KeyError:
+                    raw = None
                 if raw is not None and not keep:
                     raw = digest(raw)
             if raw is None or hashed(raw) != row["runtimeBackupHash"]:
@@ -3053,7 +3097,7 @@ class ImageService:
                         for key in ("runtimeBackup", "runtimeBackupHash")
                         if key in row
                     },
-                    "review": "ai" if row.get("aiReviewed") else "user",
+                    "review": _review(row),
                     "reviewVersion": REVIEW_VERSION,
                 }
             )
@@ -3085,13 +3129,14 @@ class ImageService:
                     for row in current:
                         runtime_hash = sha_file(project_path(root, row["runtime"]))
                         if action == "apply":
-                            row.pop("restored", None)
+                            review = _review(row)
+                            _leave(row)
                             row["applied"] = {
                                 "candidateHash": row["candidateHash"],
                                 "runtimeHash": runtime_hash,
                                 "sourceHash": row["sourceHash"],
                                 "saved": now(),
-                                "review": "ai" if row.get("aiReviewed") else "user",
+                                "review": review,
                             }
                         else:
                             _set_aside(row)
