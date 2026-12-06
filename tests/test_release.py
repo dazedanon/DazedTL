@@ -226,12 +226,12 @@ class ReleaseTests(unittest.TestCase):
             Path(folder, ".gitignore").write_text(_WORK_IGNORE_BLOCK, encoding="utf-8")
             checked = subprocess.run(
                 ["git", "-C", folder, "check-ignore", "--no-index", "--stdin"],
-                input="\n".join(game + local) + "\n",
+                # Bytes, since a text stdin writes "\r\n" on Windows.
+                input=("\n".join(game + local) + "\n").encode(),
                 capture_output=True,
-                encoding="utf-8",
                 check=True,
             )
-            self.assertEqual(set(checked.stdout.split()), set(local))
+            self.assertEqual(set(checked.stdout.decode().split()), set(local))
 
     def test_a_game_update_left_pending_under_the_earlier_asset_rule_finishes(self):
         # A pending update's plan holds a digest of the assets the rule of its
