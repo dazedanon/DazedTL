@@ -477,6 +477,8 @@ def start(translation, guided, lines, project_id, name, identity, parts, remove=
         "part": None,
     }
     try:
+        if problem := record.unreadable(lines.root, lines.method):
+            raise ValueError(problem)
         unit, current, edit, where = _opened(lines, name, identity)
         text = None
         if remove:
@@ -562,6 +564,8 @@ def start_lines(translation, guided, lines, project_id, name, edits):
         "unchanged": [],
         "refused": {},
     }
+    if problem := record.unreadable(lines.root, lines.method):
+        raise ValueError(problem)
     placed, later = [], []
     for identity, text in edits.items():
         try:

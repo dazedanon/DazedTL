@@ -382,6 +382,25 @@ class HandEditTests(unittest.TestCase):
         row = next(row for row in self.lines().rows(NAME) if row["id"] == LEFT)
         self.assertEqual((row["translated"], row["edited"]), (False, False))
 
+    def test_a_record_it_cannot_read_is_never_written_over(self):
+        # A damaged record, or one a newer DazedTL saved, read as no edits,
+        # and the next save replaced it with only its own edit.
+        self.project()
+        self.assertTrue(self.edit(MESSAGE, {MESSAGE: "Hey."})["saved"])
+        path, game = self.game / RECORD, self.game / "data" / NAME
+        written = game.read_bytes()
+        for saved in (b'{"version": 1, "edits": {', b'{"version": 2, "edits": {}}\n'):
+            with self.subTest(saved):
+                path.write_bytes(saved)
+                refused = self.edit(MESSAGE, {MESSAGE: "Hi!"})
+                self.assertIn("newer DazedTL", refused["problem"])
+                with self.assertRaisesRegex(ValueError, "newer DazedTL"):
+                    hand_edits._record().write(self.game, {})
+                self.assertEqual(
+                    (path.read_bytes(), game.read_bytes()), (saved, written)
+                )
+        self.assertEqual(self.guided.started, [])
+
     def test_a_second_edit_and_taking_the_edit_back_replace_the_first(self):
         self.project()
         working = self.folder / "translated" / NAME

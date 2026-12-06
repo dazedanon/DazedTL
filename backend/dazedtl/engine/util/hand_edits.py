@@ -102,11 +102,39 @@ def read(root: str | Path, method: str = "guided") -> dict[str, dict[str, Any]]:
     return found
 
 
+def unreadable(root: str | Path, method: str = "guided") -> str | None:
+    """Why the hand edits *method* keeps in the game at *root* can't change
+    now, in the user's words: their record is there but can't be read, as
+    when it is damaged or saved by a newer DazedTL, so writing it would lose
+    every edit it holds. None when they can."""
+    path = _path(root, method)
+    if path is None or not path.exists():
+        return None
+    try:
+        saved = json.loads(system.read_text(path))
+        if (
+            isinstance(saved, dict)
+            and saved.get("version") == VERSION
+            and isinstance(saved.get("edits"), dict)
+        ):
+            return None
+    except (OSError, ValueError):
+        pass
+    return (
+        f"DazedTL can't read the record of your hand edits in {path}, so it "
+        "saved nothing over it: it is damaged or from a newer DazedTL. Update "
+        "DazedTL, or move that file aside to start a new record."
+    )
+
+
 def write(
     root: str | Path, edits: dict[str, dict[str, Any]], method: str = "guided"
 ) -> None:
     """Replaces the hand edits *method* keeps in the game at *root* whole,
-    leaving no record for none."""
+    leaving no record for none; refuses while their record can't be read
+    (`unreadable`)."""
+    if problem := unreadable(root, method):
+        raise ValueError(problem)
     path = _path(root, method, create=bool(edits))
     if path is None:
         if edits:
