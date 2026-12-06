@@ -224,14 +224,16 @@ class ReleaseTests(unittest.TestCase):
         with TemporaryDirectory() as folder:
             subprocess.run(["git", "init", "-q", folder], check=True)
             Path(folder, ".gitignore").write_text(_WORK_IGNORE_BLOCK, encoding="utf-8")
+            # NUL-separated: Windows turns each "\n" written to stdin into
+            # "\r\n", and Git read the "\r" as part of every path.
             checked = subprocess.run(
-                ["git", "-C", folder, "check-ignore", "--no-index", "--stdin"],
-                input="\n".join(game + local) + "\n",
+                ["git", "-C", folder, "check-ignore", "--no-index", "--stdin", "-z"],
+                input="\0".join(game + local) + "\0",
                 capture_output=True,
                 encoding="utf-8",
                 check=True,
             )
-            self.assertEqual(set(checked.stdout.split()), set(local))
+            self.assertEqual(set(checked.stdout.split("\0")[:-1]), set(local))
 
     def test_a_game_update_left_pending_under_the_earlier_asset_rule_finishes(self):
         # A pending update's plan holds a digest of the assets the rule of its
