@@ -263,6 +263,24 @@ def claude_cache(engine, cfg, requests, counted):
     return engine.claude_cache(requests, cfg, counted)
 
 
+def priced(engine, workspace, cfg, requests, claude_count=True):
+    """The quote of compiled requests an API run's review shows: their input
+    counted by Claude when its endpoint answers, unless ``claude_count`` is
+    off, as on an offline launch, and the cache its Batch price reads,
+    Claude's cached instructions or OpenAI's prompt cache."""
+    counted = claude_inputs(engine, workspace, cfg, requests) if claude_count else None
+    provider = engine.batch_supported(cfg)
+    return quote(
+        requests,
+        cfg,
+        provider,
+        engine.token_count,
+        counted.total if counted else None,
+        claude_cache(engine, cfg, requests, counted),
+        engine.openai_cache(requests) if provider == "openai" else None,
+    )
+
+
 def prepare(engine, workspace, job, plan, progress):
     """Runs an organize or compile operation; its result names the new run."""
     if plan["action"] == "organize":
@@ -528,17 +546,7 @@ def compile_run(
         shared = askers(pending)
         pending = [row for row in pending if row["id"] not in shared]
         progress(f"Estimating the cost of {len(pending):,} requests")
-        counted = claude_inputs(engine, workspace, cfg, pending)
-        provider = engine.batch_supported(cfg)
-        estimate = quote(
-            pending,
-            cfg,
-            provider,
-            engine.token_count,
-            counted.total if counted else None,
-            claude_cache(engine, cfg, pending, counted),
-            engine.openai_cache(pending) if provider == "openai" else None,
-        )
+        estimate = priced(engine, workspace, cfg, pending)
     progress("Saving the run")
     value = {
         "version": 1,

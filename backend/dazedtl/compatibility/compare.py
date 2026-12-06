@@ -720,7 +720,9 @@ def run_units(plan, log):
                 report(f"{label} · estimated", index, "done")
                 return {
                     "index": index,
-                    "estimate": compare_units.estimate(engine, candidate, requests),
+                    "estimate": compare_units.estimate(
+                        engine, workspace, options, candidate, requests
+                    ),
                 }
             started = time.monotonic()
             finished, error = {}, None

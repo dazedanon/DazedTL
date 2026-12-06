@@ -128,12 +128,18 @@ def build(engine, workspace, options, candidate, found, game):
     return requests, preceding
 
 
-def estimate(engine, candidate, requests):
-    """The candidate's Live quote, as an API run's review prices it."""
-    from dazedtl.translation.requests import quote
+def estimate(engine, workspace, options, candidate, requests):
+    """The candidate's quote, as an API run's review prices it, counted by
+    Claude only where a Guided comparison is (``claudeCount``)."""
+    from dazedtl.translation.run_compiler import priced
 
-    cfg = candidate["configuration"]
-    return quote(requests, cfg, engine.batch_supported(cfg), engine.token_count)
+    return priced(
+        engine,
+        workspace,
+        candidate["configuration"],
+        requests,
+        options["claudeCount"],
+    )
 
 
 def run_store(folder, game):

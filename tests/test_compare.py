@@ -192,6 +192,37 @@ class RunTests(unittest.TestCase):
                 compare_run.run(plan, log)
             self.assertEqual(staged.call_args.args[1:3], (app / "workspace", "p1"))
 
+    def test_an_openai_model_is_priced_with_its_prompt_cache_as_an_api_run_is(self):
+        # Comparing an Assistant-led or Manual game on the OpenAI preset
+        # failed at its estimate with KeyError 'cache_read_tokens': it priced
+        # the requests without the cache counts an OpenAI Batch price reads.
+        engine = SimpleNamespace(
+            batch_supported=lambda _configuration: "openai",
+            token_count=len,
+            openai_cache=lambda _requests: {
+                "cache_read_tokens": 300,
+                "cacheable_tokens": 400,
+                "input_tokens": 500,
+            },
+        )
+        configuration = {
+            "protocol": "openai",
+            "mode": "batch",
+            "provider": "openai",
+            "model": "gpt-5.6-sol",
+            "rates": {"input": 2, "output": 8},
+        }
+        value = compare_units.estimate(
+            engine,
+            Path("/workspace"),
+            {"claudeCount": True},
+            {"configuration": configuration},
+            [{"id": "r1", "sources": {"u1": "こんにちは"}, "params": {}}],
+        )
+        self.assertEqual(
+            (value["input_tokens"], value["cache_read_tokens"]), (500, 300)
+        )
+
 
 class StopTests(unittest.TestCase):
     def guided_plan(self, folder, models):
