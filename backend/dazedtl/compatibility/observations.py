@@ -300,6 +300,9 @@ class RunObservations:
             job.get("status"),
             bool(job.get("dazedtl_submission_intent")),
             digest(job.get(APPROVAL)),
+            # Making the record's folder can leave the stamp as it was, as
+            # Windows' coarse file clock does within one tick.
+            line_record.ready(root),
         )
         cached = self.views.get(root)
         if cached and cached[0] == signature:

@@ -162,10 +162,13 @@ class LineRecordTests(unittest.TestCase):
                 stamp = process_stamp(root)
                 self.assertNotIn("lines", observed.view(root, job, stamp))
                 self.assertEqual(process_stamp(root), stamp)
+                # Making the folder can leave the stamp as it was, as
+                # Windows' coarse file clock does within one tick, and the
+                # next poll keeps the record all the same.
                 (root / line_record.FOLDER).mkdir()
-                stamp = process_stamp(root)
+                after = process_stamp(root)
                 observed.view(root, job, stamp)
-            self.assertEqual(process_stamp(root), stamp)
+            self.assertEqual(process_stamp(root), after)
             built = line_record.signature(stamp, job)
             self.assertEqual(line_record.kept(root), built)
             for name in (MAP, "Old.json", "Map009.json"):
