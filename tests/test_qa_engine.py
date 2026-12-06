@@ -377,7 +377,8 @@ class QAEngineTests(unittest.TestCase):
             preserve_texts,
             write_rpgmaker_json,
         )
-        from util.qa import selection
+        from util.qa import apply, selection
+        from util.qa.schema import CORRECTION_MAP_SCHEMA, _canonical_bytes, _sha256
 
         def game(values):
             listed = [{"code": 401, "parameters": [row]} for row in values]
@@ -477,6 +478,52 @@ class QAEngineTests(unittest.TestCase):
                     (1, '"Thou art late."'),
                     rows,
                 )
+                # Its task still undoes it, reading the texts the writer
+                # split as the line it reviewed; the check that the game
+                # still holds every line the task read failed every apply
+                # and undo of the task once the file was written again.
+                rewritten = target.read_bytes()
+                target.write_text(json.dumps(laid, ensure_ascii=False), "utf-8")
+                built = manifest.build_manifest(data, "release", 5)
+                target.write_bytes(rewritten)
+                Path(folder, "inventory.json").write_text(json.dumps(built), "utf-8")
+                task = {
+                    "data_root": str(data),
+                    "focus": "release",
+                    "manifest_sha256": built["content_sha256"],
+                    "rules_version": 5,
+                }
+                undo = {
+                    **operation,
+                    "expected": operation["replacement"],
+                    "replacement": operation["expected"],
+                }
+                document = {
+                    "schema": CORRECTION_MAP_SCHEMA,
+                    "manifest_sha256": built["content_sha256"],
+                    "operations": [undo],
+                }
+                document["content_sha256"] = _sha256(_canonical_bytes(document))
+
+                def undone(before):
+                    return apply.apply_loaded_correction_map(
+                        Path(folder),
+                        task,
+                        document,
+                        before,
+                        dry_run_name="dry-run.json",
+                        regression_name="regression.json",
+                    )
+
+                # A line the game no longer holds still fails it.
+                gone = {**built["records"][0], "identity": "Map001.json#/gone@0"}
+                with self.assertRaisesRegex(apply.RegressionError, "coverage"):
+                    undone({**built, "records": [*built["records"], gone]})
+                self.assertTrue(undone(built)["valid"], rows)
+                listed = json.loads(target.read_bytes())["events"][1]["pages"][0][
+                    "list"
+                ]
+                self.assertEqual(blocks.text(listed[2]), english[1], rows)
 
     def test_censor_masks_keep_their_presence(self):
         # Len measured 7 of 11 masked lines of a finished game wrong: masks

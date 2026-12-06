@@ -246,6 +246,45 @@ def correction_map(
     return document
 
 
+def _split(line: dict, records: list[dict]) -> list[dict] | None:
+    """The records *line*, a line a task read, is now kept as, or None. A
+    writer reading speakers anew may keep a line QA read as one as several
+    texts, such as ？？？ and its speech under one source: it is the same line
+    while those texts' records cover its rows and their sources make its
+    source."""
+    rows = line["live_pointers"]
+    parts = [record for record in records if set(record["live_pointers"]) <= set(rows)]
+    source = line["identity"].rpartition("@")[2]
+    same = (
+        len(parts) > 1
+        and [pointer for record in parts for pointer in record["live_pointers"]] == rows
+        and f"{line['file']}#{parts[0]['source_pointer']}@{source}" == line["identity"]
+        and _sha256("\n".join(record["source"] for record in parts)) == source
+    )
+    return parts if same else None
+
+
+def _as_read(lines: dict[str, dict], records: list[dict]) -> dict[str, dict]:
+    """*records* by identity, each line of *lines* a writer split (`_split`)
+    read again as the one line it was, its texts joined as QA joins a
+    line's rows."""
+    found = {record["identity"]: record for record in records}
+    for identity, line in lines.items():
+        if identity in found or (parts := _split(line, records)) is None:
+            continue
+        for part in parts:
+            found.pop(part["identity"], None)
+        found[identity] = {
+            **parts[0],
+            "identity": identity,
+            "live_pointers": line["live_pointers"],
+            "source": "\n".join(part["source"] for part in parts),
+            "source_sha256": line["source_sha256"],
+            "live": "\n".join(part["live"] for part in parts),
+        }
+    return found
+
+
 def carry(
     document: Any, game: Any, operations: list[dict]
 ) -> list[dict[str, Any]]:
@@ -293,21 +332,7 @@ def carry(
             return operation.get("kind") == "show-text"
         if operation["identity"] in identities[int(operation["rules"])]:
             return True
-        # A writer reading speakers anew may keep a line QA read as one as
-        # several texts, such as ？？？ and its speech under one source: it is
-        # the same while those texts' records cover its rows and their
-        # sources make its source.
-        rows = operation["live_pointers"]
-        listed = records[int(operation["rules"])]
-        parts = [record for record in listed if set(record["live_pointers"]) <= set(rows)]
-        source = operation["identity"].rpartition("@")[2]
-        return (
-            len(parts) > 1
-            and [pointer for record in parts for pointer in record["live_pointers"]] == rows
-            and f"{operation['file']}#{parts[0]['source_pointer']}@{source}"
-            == operation["identity"]
-            and _sha256("\n".join(record["source"] for record in parts)) == source
-        )
+        return _split(operation, records[int(operation["rules"])]) is not None
 
     def writes(target: Any, operation: dict, expected: Any):
         """What *operation* writes into *target* holding *expected*, or None
@@ -580,7 +605,9 @@ def _regression_check_loaded(
     after = build_manifest(task["data_root"], task["focus"], rules)
     validation = verify_manifest(task["data_root"], after, rules)
     before_records = {item["identity"]: item for item in before["records"]}
-    after_records = {item["identity"]: item for item in after["records"]}
+    # A line Assistant-led's writer split since the task read it is the line
+    # it reviewed, so its corrections still apply and undo.
+    after_records = _as_read(before_records, after["records"])
     errors = list(validation.get("errors") or [])
     warnings = []
     if set(before_records) != set(after_records):
