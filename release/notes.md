@@ -7,3 +7,4 @@
 ### Fixed
 
 - **Release:** game folders named save, log or cache inside the game's images now ship in Clean game ZIPs and patches.
+- **Images:** after a game update changes the encryption key, translated images show Ready again and Apply and Restore use the new key.
