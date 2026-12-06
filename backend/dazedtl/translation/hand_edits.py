@@ -329,11 +329,13 @@ def _at_provider(lines, name, identity):
 
 def _ready(guided, lines, project_id, name):
     """Refuses a save of the file *name* while DazedTL can't write it: a
-    tool operation or run that writes the game, a project not ready, Git
-    not on the translation branch, or the game's file changed since it was
-    read."""
+    tool operation or run that writes the game, a project not ready, a
+    record of hand edits it can't read, Git not on the translation branch,
+    or the game's file changed since it was read."""
     guided.idle(isolated_workers=True)
     guided.translation.ready(project_id)
+    if problem := _record().unreadable(lines.native["source"]):
+        raise ValueError(problem)
     waiting = guided.checkout_waiting(project_id)
     if waiting:
         raise ValueError(waiting)
