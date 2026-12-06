@@ -10,6 +10,13 @@ task-worker plays the worker a copied Guided task's lines LINES start: it
 runs the line they give it and prints the task's text and the helper
 arguments that finish the task, which the scenario runs once it did the work.
 
+lines plays the worker the copied task of lines handed over on Lines starts
+(--line LINES): it translates each request `lines` hands it, keeping each
+line's codes, saves each reply and goes on until no line waits, then
+finishes the task; --drop ID saves that line without its codes first and
+again with them once refused, and --error ID declines it. It prints each
+reply it got.
+
 orchestrate plays the session the starting prompt is pasted into: it runs
 orchestrate and starts each worker it names as a process of its own, worker
 --line LINE, which reads nothing but its line, its brief and the helper and
@@ -1744,6 +1751,62 @@ def task_worker(command: list[str], copied: str) -> dict:
     return {"brief": reply["brief"], "finish": finish}
 
 
+def handed_lines(
+    command: list[str], copied: str, drop: list[str], decline: list[str]
+) -> dict:
+    """Works as the worker of the lines handed over on Lines whose copied
+    task is *copied*: translates every line each reply hands it, saving
+    those in *drop* without their codes first, declines those in
+    *decline*, and finishes the task once no line waits. Returns each reply
+    it got, in order."""
+    worker = task_worker(command, copied)
+    name = worker["finish"][worker["finish"].index("--worker") + 1]
+    replies = [helper(command, "lines", "--worker", name)]
+    dropped = set()
+    with tempfile.TemporaryDirectory() as folder:
+        receipt = Path(folder) / "lines.json"
+        for _round in range(20):
+            last = replies[-1]
+            if not last.get("requests"):
+                break
+            sources = {
+                identity: text
+                for request in last["requests"]
+                for identity, text in request["sources"].items()
+            }
+            for identity in decline:
+                if identity in sources:
+                    replies.append(
+                        helper(
+                            command,
+                            "lines",
+                            "--worker",
+                            name,
+                            "--decline",
+                            identity,
+                            "--reason",
+                            "Declined by the scenario's assistant.",
+                        )
+                    )
+                    sources.pop(identity)
+            translations = {}
+            for identity, text in sources.items():
+                english = reply(identity, text)
+                if identity in drop and identity not in dropped:
+                    dropped.add(identity)
+                    english = re.sub(r"\s*\\[^\s]*", "", english)
+                translations[identity] = english
+            if not translations:
+                replies.append(helper(command, "lines", "--worker", name))
+                continue
+            receipt.write_text(json.dumps(translations, ensure_ascii=False), "utf-8")
+            replies.append(
+                helper(command, "lines", "--worker", name, "--save", str(receipt))
+            )
+    replies.append(helper(command, *worker["finish"]))
+    return {"worker": name, "brief": worker["brief"], "replies": replies}
+
+
 def helper(command: list[str], *args: str) -> dict:
     """The project helper's reply to *args*."""
     result = subprocess.run(
@@ -1818,6 +1881,7 @@ def main() -> None:
             "orchestrate",
             "worker",
             "task-worker",
+            "lines",
         ],
     )
     parser.add_argument("--helper-json")
@@ -1862,6 +1926,9 @@ def main() -> None:
         " and the orchestrator with it; worker: stop before the end report",
     )
     parser.add_argument("--line", help="worker: the one line its orchestrator gave it")
+    parser.add_argument(
+        "--drop", action="append", default=[], help="lines: a line saved without codes"
+    )
     args = parser.parse_args()
     if args.step == "edit-images":
         # A Guided task's editing request, which needs no project helper.
@@ -1874,6 +1941,18 @@ def main() -> None:
         parser.error(f"{args.step} needs --helper-json")
     if args.step == "feedback":
         print(feedback(json.loads(args.helper_json), args.game))
+        return
+    if args.step == "lines":
+        if not args.line:
+            parser.error("lines needs --line, the copied lines")
+        print(
+            json.dumps(
+                handed_lines(
+                    json.loads(args.helper_json), args.line, args.drop, args.error
+                ),
+                ensure_ascii=False,
+            )
+        )
         return
     if args.step == "task-worker":
         # A copied Guided task's worker, given the lines its Copy handed out.

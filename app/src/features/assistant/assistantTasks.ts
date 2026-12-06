@@ -29,8 +29,11 @@ export interface AssistantTaskView {
   detail: string;
   /** When it was copied, while nothing it expects has come back. */
   since: string;
-  /** The task's own page, where it is copied and reviewed. */
-  place: { step: GuidedStep; task: string; label: string };
+  /** The task's own page, where it is copied and reviewed: a Guided
+   * task's, or Lines for the lines handed over there. */
+  place:
+    | { step: GuidedStep; task: string; label: string }
+    | { page: "lines"; label: string };
 }
 
 export const assistantTaskTitles: Record<AssistantTaskKind, string> = {
@@ -42,6 +45,7 @@ export const assistantTaskTitles: Record<AssistantTaskKind, string> = {
   image_editing: "Image translation",
   qa: "Text QA",
   walkthrough: "Player walkthrough",
+  lines: "Lines for your assistant",
 };
 
 const places: Record<AssistantTaskKind, AssistantTaskView["place"]> = {
@@ -53,6 +57,7 @@ const places: Record<AssistantTaskKind, AssistantTaskView["place"]> = {
   image_editing: { step: "translate", task: "images", label: "Translate" },
   qa: { step: "check", task: "qa", label: "Check" },
   walkthrough: { step: "release", task: "package", label: "Release" },
+  lines: { page: "lines", label: "Lines" },
 };
 
 /** Where a task stands; "finished" and "idle" leave the list. */
@@ -255,6 +260,14 @@ function standing(
     }
     return own ? waiting() : { state: "idle" };
   }
+  // The lines handed over on Lines wait until none of them does, in every
+  // method.
+  if (kind === "lines")
+    return !copied
+      ? { state: "idle" }
+      : unfinishedCopy(record)
+        ? waiting()
+        : { state: "finished" };
   // The walkthrough is finished once its page is saved. An MV/MZ page is
   // validated only after it is published and republished until its report
   // passes, so it finishes with a passing report after its last save.
@@ -301,7 +314,7 @@ export function assistantTasks(sources: AssistantSources): AssistantTaskView[] {
       detail: current.detail || "",
       since: current.state === "waiting" ? copiedAt : "",
       place:
-        sources.method === "len"
+        sources.method === "len" && !("page" in places[kind])
           ? { ...places[kind], label: "Translation" }
           : places[kind],
       copiedAt,

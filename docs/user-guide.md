@@ -205,12 +205,12 @@ In Guided steps the translations go into your working copies, so apply them in T
 
 ## Lines
 
-**Lines** in the sidebar shows every line beside its translation, file by file.
+**Lines** in the sidebar shows every line beside its translation.
 **Search lines…** searches the open file or **All files**, and **Not translated** lists the lines left, each saying why.
-Click a translation to edit it; runs and Text QA keep your edit until the game's text changes or you **Remove my edit**; **Edited by you** lists them.
-A map's game-code text that **Other event text** translates follows its command, marked **Game code**, read only and counted apart.
-**Save** writes the game; Manual saves it for your export.
-An Assistant-led line its assistant hasn't located waits for **Copy prompt to resume** above the list.
+Click a translation to edit it; runs and Text QA keep your edit until the game's text changes, and **Edited by you** lists them.
+Game-code text that **Other event text** translates follows its command, read only.
+**Save** writes the game, or for Manual your export; an Assistant-led line its assistant hasn't located waits for **Copy prompt to resume**.
+**Copy translation task** in a line's editor, or **Copy task for N lines**, hands lines to your coding assistant, with no API key; each line it saves becomes your edit.
 
 ## Compare models
 
@@ -359,7 +359,7 @@ A menu or label a plugin draws itself belongs to **Plugin files**: copy its task
 
 **Japanese left after Apply.**
 [Lines](#lines) lists text still in Japanese under **Not translated**, each saying why, and for MV and MZ games the playtest names the task that translates what players see.
-Lines that failed keep their original text until you translate them again; text inside pictures is the **Images** task.
+Text inside pictures is the **Images** task.
 
 **The assistant can't see the game folder or reach DazedTL.**
 Open the game folder in your editor, give your assistant access to the DazedTL folder, and start a new chat.

@@ -31,6 +31,7 @@ from dazedtl.settings import language_pair
 from . import (
     hand_edits,
     left_reason,
+    line_tasks,
     organize,
     translation_file,
     unit_edits,
@@ -499,6 +500,7 @@ class Exchange:
             }
             if units and lines.method == "len"
             else None,
+            "handed": line_tasks.current(self.translation.workspace, project_id, lines),
         }
 
     def line(self, project_id, file, line):
@@ -528,6 +530,47 @@ class Exchange:
             )
         return hand_edits.start(
             lines.guided, lines, project_id, file, line, parts, remove
+        )
+
+    def edit_lines(self, project_id, file, edits):
+        """Starts saving several lines of the file *file* as the user's
+        edits, as edit() saves one: *edits* gives each line's texts by the
+        ID of each text (line() `parts`), and a text it leaves out stays.
+        {"operation": the tool operation writing them into the game, or
+        None, "saved": lines saved at once, "unchanged": lines given as they
+        are, "refused": why each refused line is, by line ID}; raises
+        ValueError while the file can't be saved (hand_edits `start_lines`,
+        unit_edits `start_lines`)."""
+        lines = self._lines(project_id)[-1]
+        if isinstance(lines, UnitLines):
+            return unit_edits.start_lines(
+                self.translation,
+                self.guided,
+                lines,
+                project_id,
+                file,
+                {
+                    identity: texts[identity]
+                    for identity, texts in edits.items()
+                    if identity in texts
+                },
+            )
+        return {
+            "saved": [],
+            **hand_edits.start_lines(lines.guided, lines, project_id, file, edits),
+        }
+
+    def _handed(self, project_id, lines, name, listed):
+        """The rows *listed* of the file *name* and why each is not
+        translated, with what the lines handed to the assistant say of them
+        (line_tasks `overlay`)."""
+        return line_tasks.overlay(
+            self.translation.workspace,
+            project_id,
+            line_tasks.method_of(lines),
+            name,
+            listed,
+            lines.reasons(name),
         )
 
     def rows(
@@ -576,9 +619,10 @@ class Exchange:
         ):
             return done
 
-        def found(name, reasons=None):
+        def found(name, reasons=None, listed=None):
             # rows refuses a file Lines doesn't list.
-            listed = lines.rows(name)
+            if listed is None:
+                listed = lines.rows(name)
             kept = [
                 index
                 for index, row in enumerate(listed)
@@ -599,10 +643,14 @@ class Exchange:
             ]
             # A search asks only the files it finds lines in why.
             if kept and reasons is None:
-                reasons = lines.reasons(name)
+                listed, reasons = self._handed(project_id, lines, name, listed)
             for index in kept:
                 reason = (reasons or [])[index]
-                row = {key: value for key, value in listed[index].items()}
+                row = {
+                    key: value
+                    for key, value in listed[index].items()
+                    if key != "waiting"
+                }
                 dropped = row.pop("dropped", None)
                 said = _UNIT_DROPPED if isinstance(lines, UnitLines) else _DROPPED
                 yield {
@@ -611,18 +659,19 @@ class Exchange:
                     "family": row.get("family"),
                     "edited": row.get("edited", False),
                     "note": row.get("note", ""),
+                    "handable": line_tasks.handable(listed[index], reason),
                     "reason": said.format(" ".join(dropped.split()))
                     if dropped
                     else reason and left_reason.sentence(reason),
                 }
 
         if file is not None:
-            counted = Counter(row["type"] for row in lines.rows(file))
+            listed, reasons = self._handed(project_id, lines, file, lines.rows(file))
+            counted = Counter(row["type"] for row in listed)
             order = {name: index for index, name in enumerate(lines.types())}
-            reasons = lines.reasons(file)
             return {
                 **done,
-                "rows": list(found(file, reasons)),
+                "rows": list(found(file, reasons, listed)),
                 "reasons": left_reason.summary(
                     reason for reason in reasons if reason is not None
                 ),

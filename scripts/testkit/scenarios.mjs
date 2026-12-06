@@ -4715,6 +4715,232 @@ const filesChanged = (before, after) =>
     (name) => !before.get(name)?.equals(after.get(name) ?? Buffer.alloc(0)),
   );
 
+/** The line of the opened file whose text holds `source`, as it reads. */
+const lineText = async (page, source) =>
+  (
+    await until(`the line holding ${source}`, () =>
+      inLine(page, source, ".lines-text:last-child"),
+    )
+  ).text;
+
+/** Lines handed to the coding assistant from Lines (translation/line_tasks). */
+const linesAssistant = [
+  [
+    "Hand the line whose reply wasn't kept from its editor, then Map002's two failed lines from Copy task for 2 lines: one task waits for all three, counted in the panel above the list, each row saying it waits; in the smallest window the panel fits and an editor's four buttons wrap whole",
+    async ({ page, state }) => {
+      // The game's guidance, which every request carries.
+      const guidance = path.join(state.game, ".dazedtl");
+      fs.mkdirSync(path.join(guidance, "skills"), { recursive: true });
+      fs.writeFileSync(
+        path.join(guidance, "skills/game.md"),
+        "# Game\n\nCONTEXT-MARKER: A short magical-girl adventure.\n",
+      );
+      fs.writeFileSync(
+        path.join(guidance, "skills/quirks.md"),
+        "# Quirks\n\nQUIRK-MARKER: The storyteller speaks softly.\n",
+      );
+      fs.appendFileSync(
+        path.join(guidance, "glossary.txt"),
+        "\n杖 (Staff) - The legendary staff. GLOSS-STAFF\nドラゴン (Dragon) - GLOSS-UNUSED\n",
+      );
+      await openLinesFile(page, "Map001.json");
+      await clickAt(
+        page,
+        await until("the line's Edit", () =>
+          inLine(page, "杖の話は崩れてしまった。", ".lines-edit"),
+        ),
+      );
+      const one = await copyTask(page, state, "Copy translation task");
+      if (
+        !one.startsWith(
+          "This is one user-requested DazedTL task, Lines for your assistant",
+        )
+      )
+        throw new Error(
+          `The editor copied ${JSON.stringify(one.slice(0, 120))}.`,
+        );
+      await page.waitText("0 of 1 saved");
+      await page.waitText("1 line, in Map001.json");
+      const waiting = await lineText(page, "杖の話は崩れてしまった。");
+      if (!waiting.includes("Waiting for your assistant."))
+        throw new Error(`The handed line reads ${JSON.stringify(waiting)}.`);
+      await openLinesFile(page, "Map002.json");
+      state.linesTask = await copyTask(page, state, "Copy task for 2 lines");
+      await page.waitText("0 of 3 saved");
+      await page.waitText("3 lines, in Map001.json and Map002.json");
+      await page.waitText("2 lines left: with your assistant");
+      await page.shot(
+        path.join(state.work, "logs", "lines-assistant-handed.png"),
+      );
+      // A line edited by hand shows Save, Cancel, Copy translation task and
+      // Remove my edit, which wrap whole in the smallest window, where the
+      // file list hides behind its picker.
+      await openLinesFile(page, "Map001.json");
+      await typeLine(page, "ここは静かな村だ。", ["A quiet village."]);
+      const size = await page.evaluate(
+        "({ width: outerWidth, height: outerHeight })",
+      );
+      const app = { root: state.root, inspect: state.app.inspect };
+      await page.resize(900, 520, app);
+      await page.shot(
+        path.join(state.work, "logs", "lines-assistant-handed-small.png"),
+      );
+      await clickAt(
+        page,
+        await until("the edited line's Edit", () =>
+          inLine(page, "ここは静かな村だ。", ".lines-edit"),
+        ),
+      );
+      const squeezed = await until("the editor's buttons", () =>
+        page.evaluate(`(() => {
+          const buttons = [...document.querySelectorAll(".lines-edit-actions button")];
+          return buttons.length === 4 &&
+            buttons.filter((button) => button.scrollWidth > button.clientWidth + 1
+              || button.getBoundingClientRect().height > 48)
+              .map((button) => button.textContent);
+        })()`),
+      );
+      // Once it has scrolled itself into view, it shows whole.
+      await pause(300);
+      const cut = await page.evaluate(`(() => {
+        const row = document.querySelector(".lines-view .lines-edit-box")
+          .closest(".lines-line").getBoundingClientRect();
+        const list = document.querySelector(".lines-view .virtual-list").getBoundingClientRect();
+        const bottom = Math.min(list.bottom, innerHeight);
+        return row.top >= list.top && row.bottom <= bottom + 1
+          ? "" : \`its row spans \${row.top}-\${row.bottom} in \${list.top}-\${bottom}\`;
+      })()`);
+      await page.shot(
+        path.join(state.work, "logs", "lines-assistant-editor-small.png"),
+      );
+      if (squeezed.length)
+        throw new Error(`Squeezed editor buttons: ${squeezed.join(", ")}.`);
+      if (cut) throw new Error(`The open editor is cut off: ${cut}.`);
+      await clickAt(
+        page,
+        await until("the editor's Cancel", () =>
+          inLine(
+            page,
+            "ここは静かな村だ。",
+            ".lines-edit-actions button",
+            "Cancel",
+          ),
+        ),
+      );
+      await page.resize(size.width, size.height, app);
+    },
+  ],
+  [
+    "The copied task's worker translates them: each request holds the game's context and Style & quirks, the glossary entries its line uses and no other, and the lines before it in English, and each file's lines go into the game in one checkpoint as the user's edits, which ends the task",
+    async ({ page, state }) => {
+      const before = (await checkpoints(page)).length;
+      const done = JSON.parse(
+        await assistant(page, state, "lines", "--line", state.linesTask),
+      );
+      const first = done.replies[0];
+      for (const marker of ["CONTEXT-MARKER", "QUIRK-MARKER"])
+        if (!first.guidance?.system?.includes(marker))
+          throw new Error(`The requests' guidance lacks ${marker}.`);
+      const requests = done.replies.flatMap((reply) => reply.requests ?? []);
+      const tale = requests.find((request) =>
+        Object.values(request.sources).includes("杖の話は崩れてしまった。"),
+      );
+      if (
+        !tale?.context.glossary.includes("GLOSS-STAFF") ||
+        requests.some((request) =>
+          request.context.glossary.includes("GLOSS-UNUSED"),
+        )
+      )
+        throw new Error("A request's glossary holds the wrong entries.");
+      if (!tale.delivered?.includes("A quiet village."))
+        throw new Error(
+          `The tale's request quotes ${JSON.stringify(tale.delivered)}.`,
+        );
+      if (done.replies.some((reply) => reply.refused?.length))
+        throw new Error(`A save was refused: ${JSON.stringify(done.replies)}.`);
+      for (const [file, source] of [
+        ["Map001.json", "杖の話は崩れてしまった。"],
+        ["Map002.json", "この先は森の小道だ。"],
+        ["Map002.json", "森でも提供元の失敗が起きた。"],
+      ]) {
+        await openLinesFile(page, file);
+        const text = await until(`${source} to be saved`, async () => {
+          const read = await lineText(page, source);
+          return read.includes("Tested line") && read;
+        });
+        if (!text.includes("Edited by you"))
+          throw new Error(`${source} reads ${JSON.stringify(text)}.`);
+      }
+      await until(
+        "the panel to go",
+        async () => !(await page.text()).includes("Lines for your assistant"),
+      );
+      const made = (await checkpoints(page)).slice(
+        0,
+        (await checkpoints(page)).length - before,
+      );
+      // One checkpoint for each file's save, both lines of Map002 in one.
+      const changed = made
+        .map((checkpoint) =>
+          ["Map001.json", "Map002.json"]
+            .filter((file) =>
+              checkpoint.names.some((name) => name.endsWith(file)),
+            )
+            .join(","),
+        )
+        .sort();
+      if (
+        JSON.stringify(changed) !==
+        JSON.stringify(["Map001.json", "Map002.json"])
+      )
+        throw new Error(`The saves made ${JSON.stringify(made)}.`);
+      const task = (await page.call("workspace_snapshot")).assistantTasks.find(
+        (record) => record.kind === "lines",
+      );
+      if (task?.unfinished !== false)
+        throw new Error(`The task reads ${JSON.stringify(task)}.`);
+    },
+  ],
+  [
+    "Hand Map003's failed lines, then Cancel: the panel goes, each row says again why it was left, and the task's worker hears that no line waits",
+    async ({ page, state }) => {
+      await openLinesFile(page, "Map003.json");
+      const label = await until("Map003's Copy task", () =>
+        page.evaluate(
+          `[...document.querySelectorAll(".lines-head button")].map((button) => button.textContent).find((text) => text.startsWith("Copy task for"))`,
+        ),
+      );
+      const size = await page.evaluate(
+        "({ width: outerWidth, height: outerHeight })",
+      );
+      const app = { root: state.root, inspect: state.app.inspect };
+      await page.resize(900, 520, app);
+      await page.shot(
+        path.join(state.work, "logs", "lines-assistant-head-small.png"),
+      );
+      await page.resize(size.width, size.height, app);
+      const copied = await copyTask(page, state, label);
+      await page.waitText("Lines for your assistant");
+      await page.click("Cancel");
+      await until(
+        "the panel to go",
+        async () => !(await page.text()).includes("Lines for your assistant"),
+      );
+      const text = await lineText(page, "この先は森の小道だ。");
+      if (!text.includes("The provider failed"))
+        throw new Error(`The taken-back line reads ${JSON.stringify(text)}.`);
+      const done = JSON.parse(
+        await assistant(page, state, "lines", "--line", copied),
+      );
+      if (
+        done.replies[0].requests ||
+        !done.replies[0].next.startsWith("No line waits")
+      )
+        throw new Error(`The worker heard ${JSON.stringify(done.replies[0])}.`);
+    },
+  ],
+];
+
 /** The game's checkpoints, the newest first. */
 const checkpoints = async (page) =>
   (
@@ -9113,6 +9339,12 @@ export const scenarios = {
       "Set up in Guided steps on a game whose every map's request ends its own way, a Live run of maps and events, a speaker renamed after it, and a Live run of the database stopped while the provider holds a request: Lines says of each line a run left why, by left_reason, and of no other.",
     game: "line-fates",
     steps: () => [open, ...setup, ...linesLeft],
+  },
+  "lines-assistant": {
+    description:
+      "lines-left, then lines handed to the coding assistant from Lines: a line from its editor and a file's failed lines from the head's button join one task, which the panel above the list counts and Cancel takes back; the copied task's worker reads each in the request an Assistant only run hands its assistant, with the game's context, the glossary entries it uses and the lines before it in English, and its translations go into the game as the user's edits, a file's in one checkpoint.",
+    game: "line-fates",
+    steps: () => [open, ...setup, ...linesLeft, ...linesAssistant],
   },
   "lines-edited": {
     description:

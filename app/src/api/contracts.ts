@@ -1933,6 +1933,15 @@ export type LinesWaiting = {
   files: string[];
 };
 
+/** The lines handed to the assistant from Lines while any waits
+(translation/line_tasks `current`): the task's lines, how many are in,
+and their files. */
+export type LinesHanded = {
+  lines: number;
+  saved: number;
+  files: string[];
+};
+
 export type LinesFiles = {
   lacks: "organize" | "file" | null;
   files: LinesFile[];
@@ -1940,6 +1949,7 @@ export type LinesFiles = {
   editable: boolean;
   types: string[];
   waiting: LinesWaiting | null;
+  handed: LinesHanded | null;
 };
 
 /** The name box or nameplate heading a Guided line's text, as the game
@@ -1978,6 +1988,7 @@ export type LinesRow = {
   edited: boolean;
   note: string;
   reason: string | null;
+  handable: boolean;
 };
 
 /** One text of a line in its editor (translation/hand_edits `view`): a
@@ -3604,7 +3615,8 @@ export type AssistantTaskKind =
   | "image_discovery"
   | "image_editing"
   | "qa"
-  | "walkthrough";
+  | "walkthrough"
+  | "lines";
 
 /** The newest report from a validator the assistant runs on its results. */
 export type AssistantTaskValidation = {
@@ -3961,6 +3973,43 @@ export type LineSaveRequest = {
   line: string;
   parts: LineSavePart[];
   remove: boolean;
+};
+
+export type LineChoice = {
+  file: string;
+  line: string;
+};
+
+/** Lines handed to the assistant, each a Lines file and line. */
+export type LinesHandRequest = {
+  project_id: string;
+  lines: LineChoice[];
+};
+
+/** A hand-over: the copied task's text, how many lines joined it and
+why the others stayed out, "" when none did. */
+export type LinesHandOver = {
+  text: string;
+  handed: number;
+  left: string;
+};
+
+export type CopiedText = {
+  text: string;
+};
+
+export type LinesCancelled = {
+  cancelled: boolean;
+};
+
+/** The project helper's `lines` (translation/line_tasks `ask`). */
+export type LinesTaskRequest = {
+  project_id: string;
+  action: "next" | "save" | "decline";
+  worker?: string | null;
+  translations?: Record<string, string>;
+  lines?: string[];
+  reason?: string;
 };
 
 export type TranslationFileImportRequest = {
@@ -4742,6 +4791,10 @@ export type RpcContract = {
   project_lines: { request: LinesRequest; response: LinesRows };
   project_line: { request: LineRequest; response: LineEditor };
   project_line_save: { request: LineSaveRequest; response: LineSave };
+  project_lines_hand: { request: LinesHandRequest; response: LinesHandOver };
+  project_lines_copy: { request: ProjectRequest; response: CopiedText };
+  project_lines_cancel: { request: ProjectRequest; response: LinesCancelled };
+  lines_task: { request: LinesTaskRequest; response: Record<string, unknown> };
   manual_load: { request: TranslationFileRequest; response: ManualLoad };
   manual_example: {
     request: TranslationFileRequest;

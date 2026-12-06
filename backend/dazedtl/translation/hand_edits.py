@@ -69,6 +69,14 @@ _OUTSIDE = (
 _BREAKS = re.compile("\r\n?|[\u2028\u2029]")
 
 
+def locked(row):
+    """Whether Lines can't edit the line its row (GuidedLines.rows) shows,
+    by its type, as `view` says why (`locked`)."""
+    from .guided_lines import _TYPES
+
+    return row.get("type") in {_TYPES[kind] for kind in _READ_ONLY}
+
+
 class Refused(ValueError):
     """Why a save writes nothing, with the codes its text lacks and the ID
     of that text."""
@@ -319,6 +327,56 @@ def _at_provider(lines, name, identity):
     return False
 
 
+def _ready(guided, lines, project_id, name):
+    """Refuses a save of the file *name* while DazedTL can't write it: a
+    tool operation or run that writes the game, a project not ready, Git
+    not on the translation branch, or the game's file changed since it was
+    read."""
+    guided.idle(isolated_workers=True)
+    guided.translation.ready(project_id)
+    waiting = guided.checkout_waiting(project_id)
+    if waiting:
+        raise ValueError(waiting)
+    if guided.changed_sources(lines.native, [name]):
+        raise ValueError(
+            f"{name} changed in the game. Reload it from the game on "
+            "Translate before editing its lines."
+        )
+
+
+def _refused(failure):
+    """A refusal in the words a save answers with."""
+    return {
+        "problem": str(failure),
+        "missing": failure.missing if isinstance(failure, Refused) else [],
+        "part": failure.part if isinstance(failure, Refused) else None,
+    }
+
+
+def _operation(guided, lines, label, options):
+    """Starts the tool operation saving *options* (`save`); its ID."""
+    from copy import deepcopy
+
+    native, backend = lines.native, guided.backend
+    folder = backend.workflows.folder(native["id"])
+    job = backend.operations.start(
+        {
+            "project_id": native["id"],
+            "project": deepcopy(native),
+            "folder": str(folder),
+            "action": ACTION,
+            "label": label,
+            "guard": backend.guided_guard(native, folder),
+            "options": options,
+        }
+    )
+    return job["id"]
+
+
+def _kept_parts(parts):
+    return [{key: part[key] for key in ("id", "text", "loaded")} for part in parts]
+
+
 def start(guided, lines, project_id, name, identity, parts, remove=False):
     """Starts saving the *parts* of the line *identity* an editor changed,
     or taking its edit back with *remove*, as a tool operation (`save`):
@@ -326,8 +384,6 @@ def start(guided, lines, project_id, name, identity, parts, remove=False):
     text lacks, "part": that text}; neither where nothing changed. A save
     is refused only while a request holds the line at the provider: it
     ends no estimate and no stopped run, and sends nothing."""
-    from copy import deepcopy
-
     refused = {
         "operation": None,
         "saved": "",
@@ -336,16 +392,7 @@ def start(guided, lines, project_id, name, identity, parts, remove=False):
         "part": None,
     }
     try:
-        guided.idle(isolated_workers=True)
-        guided.translation.ready(project_id)
-        waiting = guided.checkout_waiting(project_id)
-        if waiting:
-            raise ValueError(waiting)
-        if guided.changed_sources(lines.native, [name]):
-            raise ValueError(
-                f"{name} changed in the game. Reload it from the game on "
-                "Translate before editing its lines."
-            )
+        _ready(guided, lines, project_id, name)
         units, boxes = lines.editing(name)
         root = lines.native["source"]
         if remove:
@@ -357,34 +404,68 @@ def start(guided, lines, project_id, name, identity, parts, remove=False):
         if _at_provider(lines, name, identity):
             raise ValueError(_AT_PROVIDER)
     except ValueError as failure:
-        return {
-            **refused,
-            "problem": str(failure),
-            "missing": failure.missing if isinstance(failure, Refused) else [],
-            "part": failure.part if isinstance(failure, Refused) else None,
-        }
-    native, backend = lines.native, guided.backend
-    folder = backend.workflows.folder(native["id"])
-    job = backend.operations.start(
-        {
-            "project_id": native["id"],
-            "project": deepcopy(native),
-            "folder": str(folder),
-            "action": ACTION,
-            "label": ("Remove an edit in " if remove else "Edit a line in ") + name,
-            "guard": backend.guided_guard(native, folder),
-            "options": {
+        return {**refused, **_refused(failure)}
+    return {
+        **refused,
+        "operation": _operation(
+            guided,
+            lines,
+            ("Remove an edit in " if remove else "Edit a line in ") + name,
+            {
                 "file": name,
                 "line": identity,
-                "parts": [
-                    {key: part[key] for key in ("id", "text", "loaded")}
-                    for part in parts
-                ],
+                "parts": _kept_parts(parts),
                 "remove": bool(remove),
             },
-        }
+        ),
+    }
+
+
+def start_lines(guided, lines, project_id, name, edits):
+    """Starts saving several lines of the file *name* as one tool operation
+    and one checkpoint (`save`), as `start` saves one: *edits* gives each
+    line's texts by the ID of the text (view `parts`), and a text it leaves
+    out stays as it is. Each line is checked as `start` checks it, and one
+    refused leaves the others to save: {"operation": its ID, or None where
+    no line changes, "unchanged": the lines it gave as they are,
+    "refused": why each refused line is, by line ID}. Raises ValueError
+    while the file can't be saved at all."""
+    _ready(guided, lines, project_id, name)
+    units, boxes = lines.editing(name)
+    root = lines.native["source"]
+    reasons = dict(
+        zip((row["id"] for row in lines.rows(name)), lines.reasons(name), strict=True)
     )
-    return {**refused, "operation": job["id"]}
+    asked, unchanged, refused = [], [], {}
+    for identity, texts in edits.items():
+        try:
+            parts = [
+                {
+                    "id": unit["id"],
+                    "text": texts.get(unit["id"], typed(_draft(unit))),
+                    "loaded": unit["held"],
+                }
+                for unit in member_units(units, identity)
+            ]
+            if not _changes(root, name, units, boxes, identity, parts):
+                unchanged.append(identity)
+                continue
+            if left_reason.at_provider(reasons.get(identity)):
+                raise ValueError(_AT_PROVIDER)
+        except ValueError as failure:
+            refused[identity] = _refused(failure)
+            continue
+        asked.append({"line": identity, "parts": parts})
+    operation = None
+    if asked:
+        many = len(asked) != 1
+        operation = _operation(
+            guided,
+            lines,
+            (f"Edit {len(asked)} lines in " if many else "Edit a line in ") + name,
+            {"file": name, "lines": asked, "remove": False},
+        )
+    return {"operation": operation, "unchanged": unchanged, "refused": refused}
 
 
 def _copies(folder):
@@ -671,8 +752,9 @@ def _write(reader, root, folder, name, changes, entries, target):
 
 
 def save(plan, log):
-    """Runs a save of a line, or the taking back of its edit: the working
-    copy and the record of hand edits (`_write`), then the file's
+    """Runs a save of a line, of several lines of a file (`start_lines`),
+    or the taking back of a line's edit: the working copy and the record of
+    hand edits (`_write`), then the file's
     publication to the game as one checkpoint, fitted to the Line widths
     with every hand edit held (compatibility/text `frozen_edit`). A
     publication that fails leaves the working copy and the record as they
@@ -686,7 +768,12 @@ def save(plan, log):
 
         return unit_edits.save(plan, log)
     project, folder, options = plan["project"], Path(plan["folder"]), plan["options"]
-    root, name, identity = project["source"], options["file"], options["line"]
+    root, name = project["source"], options["file"]
+    # Several lines saved together (`start_lines`), or one line.
+    asked = options.get("lines") or [
+        {"line": options["line"], "parts": options.get("parts", [])}
+    ]
+    identity = asked[0]["line"]
     reader = LineReader.of_plan(plan)
     _layout, target = _target(project)
     units, boxes = reader.editing(name)
@@ -699,7 +786,13 @@ def save(plan, log):
         changes = {unit["id"]: held[unit["id"]]["prior"] for unit in mine}
         entries = dict.fromkeys(changes)
     else:
-        found = _changes(root, name, units, boxes, identity, options["parts"])
+        found = [
+            change
+            for line in asked
+            for change in _changes(
+                root, name, units, boxes, line["line"], line["parts"]
+            )
+        ]
         if not found:
             return {"message": "Nothing changed.", "saved": False}
         changes = {unit["id"]: text for unit, text, _box in found}
@@ -747,7 +840,11 @@ def save(plan, log):
         undo()
         raise
     return {
-        "message": "Removed your edit." if options["remove"] else "Saved your edit.",
+        "message": "Removed your edit."
+        if options["remove"]
+        else "Saved your edit."
+        if len(asked) == 1
+        else f"Saved {len(asked)} edits.",
         "saved": True,
         "file": name,
         "line": identity,

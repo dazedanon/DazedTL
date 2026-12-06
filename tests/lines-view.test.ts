@@ -148,11 +148,20 @@ test("Lines reads again when its game's lines may have changed", () => {
     run?: string;
     collected?: boolean;
     job?: number;
+    handed?: string;
   }) =>
     ({
       application: {
         project: { id: "p", method: "guided", source: "/game" },
       },
+      assistantTasks: [
+        {
+          kind: "lines",
+          copiedAt: "2026-12-06T10:00:00Z",
+          resultAt: change.handed ?? null,
+          finishedAt: null,
+        },
+      ],
       guided: {
         projectId: "p",
         files: [{ name: "Map001.json" }, { name: "Items.json" }],
@@ -195,6 +204,12 @@ test("Lines reads again when its game's lines may have changed", () => {
     key({ run: "completed" }, "Map001.json"),
   );
   assert.notEqual(key({}, "Map001.json"), key({ job: 2 }, "Map001.json"));
+  // So does each save of the lines handed to the assistant, which may write
+  // nothing the game's state shows, as a Manual line's.
+  assert.notEqual(
+    key({}, "Map001.json"),
+    key({ handed: "2026-12-06T10:01:00Z" }, "Map001.json"),
+  );
   // So does a Batch whose results come in after its run ended, which changes
   // why its lines are not translated.
   assert.notEqual(

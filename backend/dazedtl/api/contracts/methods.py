@@ -462,6 +462,46 @@ class LineSaveRequest(TypedDict):
     remove: bool
 
 
+class LineChoice(TypedDict):
+    file: str
+    line: str
+
+
+class LinesHandRequest(TypedDict):
+    """Lines handed to the assistant, each a Lines file and line."""
+
+    project_id: str
+    lines: list[LineChoice]
+
+
+class LinesHandOver(TypedDict):
+    """A hand-over: the copied task's text, how many lines joined it and
+    why the others stayed out, "" when none did."""
+
+    text: str
+    handed: int
+    left: str
+
+
+class CopiedText(TypedDict):
+    text: str
+
+
+class LinesCancelled(TypedDict):
+    cancelled: bool
+
+
+class LinesTaskRequest(TypedDict):
+    """The project helper's `lines` (translation/line_tasks `ask`)."""
+
+    project_id: str
+    action: Literal["next", "save", "decline"]
+    worker: NotRequired[str | None]
+    translations: NotRequired[dict[str, str]]
+    lines: NotRequired[list[str]]
+    reason: NotRequired[str]
+
+
 class TranslationFileImportRequest(TypedDict):
     project_id: str
     path: str
@@ -1209,6 +1249,12 @@ METHODS: dict[str, Method] = {
     # A line's editor, and its save, which starts a tool operation.
     "project_line": Method(LineRequest, LineEditor, refresh=False),
     "project_line_save": Method(LineSaveRequest, LineSave),
+    # Lines handed to the user's coding assistant (translation/line_tasks):
+    # the user's hand-over, copy and cancel, and the helper's `lines`.
+    "project_lines_hand": Method(LinesHandRequest, LinesHandOver),
+    "project_lines_copy": Method(ProjectRequest, CopiedText),
+    "project_lines_cancel": Method(ProjectRequest, LinesCancelled),
+    "lines_task": Method(LinesTaskRequest, dict[str, object]),
     "manual_load": Method(TranslationFileRequest, ManualLoad),
     "manual_example": Method(
         TranslationFileRequest, TranslationFileExport, refresh=False

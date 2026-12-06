@@ -4,6 +4,7 @@ import {
   useImperativeHandle,
   useLayoutEffect,
   useRef,
+  useState,
   useSyncExternalStore,
   type Ref,
 } from "react";
@@ -52,7 +53,14 @@ export function EditableText({
   const entry = useSyncExternalStore(watchEntries, () => lineEntry(key));
   const opening = useRef(false);
   if (entry?.kind === "draft")
-    return <Editor projectId={projectId} entry={key} draft={entry} />;
+    return (
+      <Editor
+        projectId={projectId}
+        entry={key}
+        draft={entry}
+        handable={row.handable}
+      />
+    );
   const open = async () => {
     if (opening.current) return;
     opening.current = true;
@@ -131,10 +139,14 @@ function Editor({
   projectId,
   entry: key,
   draft,
+  handable,
 }: {
   projectId: string;
   entry: string;
   draft: LineDraft;
+  /** Whether the line can go to the coding assistant (LinesRow
+   * `handable`). */
+  handable: boolean;
 }) {
   const { mark, settle } = useApplication();
   const main = useSyncExternalStore(watchEntries, activeEntry) === key;
@@ -210,6 +222,32 @@ function Editor({
       updateDraft(key, (now) => ({
         ...now,
         saving: null,
+        refusal: {
+          message: messageOf(error),
+          missing: [],
+          part: null,
+          text: "",
+        },
+      }));
+    }
+  };
+
+  // Hands the line to the coding assistant and copies its task; its row
+  // then says it waits, and the panel above the list holds the task.
+  const [handing, setHanding] = useState(false);
+  const hand = async () => {
+    if (saving || handing) return;
+    setHanding(true);
+    try {
+      const result = await api.lines.hand(projectId, [
+        { file: editor.file, line: editor.id },
+      ]);
+      await window.dazedtl.copyText(result.text);
+      setLineEntry(key, null);
+    } catch (error) {
+      setHanding(false);
+      updateDraft(key, (now) => ({
+        ...now,
         refusal: {
           message: messageOf(error),
           missing: [],
@@ -302,6 +340,11 @@ function Editor({
         )}
         {!saving && (
           <Button onClick={() => setLineEntry(key, null)}>Cancel</Button>
+        )}
+        {!saving && handable && (
+          <Button pending={handing} onClick={() => void hand()}>
+            Copy translation task
+          </Button>
         )}
         {editor.edited && (!saving || saving.remove) && (
           <Button

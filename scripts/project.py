@@ -200,6 +200,37 @@ def wait_capture(workspace, params, result, minutes):
     return result
 
 
+def lines_saved(workspace, params, translations):
+    """Saves *translations* of the lines the user handed over, waiting
+    while DazedTL writes each save into the game, then replies with what
+    came of them and the next lines."""
+    reply = {"saved": 0, "saves": [], "refused": []}
+    left = dict(translations)
+    for _round in range(100):
+        result = call(
+            workspace, "lines_task", {**params, "action": "save", "translations": left}
+        )
+        reply["saved"] += result.get("saved", 0)
+        reply["refused"] += result.get("refused", [])
+        left = {key: left[key] for key in result.get("later", []) if key in left}
+        following = call(workspace, "lines_task", {**params, "action": "next"})
+        while following.get("saving"):
+            time.sleep(1)
+            following = call(workspace, "lines_task", {**params, "action": "next"})
+        if following.get("last_save"):
+            reply["saves"].append(following.pop("last_save"))
+        if not left:
+            if reply["refused"]:
+                following["next"] = (
+                    "Fix each line under `refused` as its problem says and save it"
+                    " again; then "
+                    + following["next"][0].lower()
+                    + following["next"][1:]
+                )
+            return {**reply, **following}
+    raise ValueError("DazedTL kept these lines waiting; run lines again.")
+
+
 def main():
     # Assistants read this through a pipe, which Windows encodes in the ANSI
     # code page; game names and text need UTF-8 however the helper is started.
@@ -241,7 +272,8 @@ def main():
     )
     task = commands.add_parser(
         "task",
-        help="Guided: a copied task's text for the worker named or with --alone for "
+        help="Guided, and Lines in every method: a copied task's text for the worker "
+        "named or with --alone for "
         "this session itself, its end report with --finish, its holder freed with "
         "--release, or where it stands and what comes next",
     )
@@ -276,6 +308,25 @@ def main():
         "--blocked",
         metavar="NEED",
         help="With --finish: one line, what the task needs from the user to go on",
+    )
+    lines = commands.add_parser(
+        "lines",
+        help="The lines the user handed you on Lines: the next ones with their requests; "
+        "with --save your translations saved as the user's edits, then the next ones; "
+        "with --decline the lines you won't translate",
+    )
+    lines.add_argument("--worker", metavar="NAME")
+    lines_step = lines.add_mutually_exclusive_group()
+    lines_step.add_argument(
+        "--save",
+        metavar="FILE",
+        type=Path,
+        help="A JSON object mapping each line ID to its translation",
+    )
+    lines_step.add_argument("--decline", metavar="ID", nargs="+")
+    lines.add_argument(
+        "--reason",
+        help="With --decline: one line, at most 300 characters, without game text",
     )
     images = commands.add_parser(
         "images",
@@ -1062,6 +1113,20 @@ def main():
                         params[key] = getattr(args, key)
             if args.command == "orchestrate" and args.answer is not None:
                 params["answer"] = args.answer
+            if args.command == "lines":
+                method = "lines_task"
+                if args.reason is not None and not args.decline:
+                    parser.error("--reason goes with --decline")
+                if args.worker is not None:
+                    params["worker"] = args.worker
+                if args.decline:
+                    if args.reason is None:
+                        parser.error("--decline needs --reason")
+                    params.update(
+                        action="decline", lines=args.decline, reason=args.reason
+                    )
+                else:
+                    params["action"] = "next"
             if args.command == "task":
                 method = "guided_task"
                 if args.blocked is not None and not args.finish:
@@ -1146,7 +1211,19 @@ def main():
                         else args.arguments
                     ),
                 )
-            result = call(args.workspace, method, params)
+            if args.command == "lines" and args.save is not None:
+                translations = json.loads(args.save.read_text(encoding="utf-8-sig"))
+                if not isinstance(translations, dict):
+                    raise ValueError(
+                        "Save a JSON object mapping each line ID to its translation."
+                    )
+                result = lines_saved(args.workspace, params, translations)
+            else:
+                result = call(args.workspace, method, params)
+            if args.command == "lines" and args.save is None and not args.decline:
+                while result.get("saving"):
+                    time.sleep(1)
+                    result = call(args.workspace, method, params)
             if args.command in {"compile", "organize"}:
                 result = prepared(args.workspace, args.project, result)
             if args.command == "launch-check":

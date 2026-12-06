@@ -8,7 +8,9 @@ translated, and only the opened file's summary sums them by reason.
 Each method finds what became of a line in its own records and names it
 here as a `Reason`: Guided in its runs' line record
 (compatibility/line_record, read by guided_reasons), Assistant-led and
-Manual in their runs' request states (unit_reasons). A run that recorded no
+Manual in their runs' request states (unit_reasons), and every method in
+what the user handed their assistant from Lines (line_tasks), which comes
+before what any run left. A run that recorded no
 line of its own, as every Guided run before the line-names policy, knows
 only what became of a file's requests, so its reason speaks of the file
 (`whole`) and never claims the line was the one left.
@@ -21,6 +23,9 @@ from typing import NamedTuple
 
 # What became of a line, the most telling first: a row of several texts, or
 # a file's last run that left several outcomes, says the first of these.
+# Handed to the user's assistant from Lines, and declined there by it.
+HANDED = "handed"
+PASSED = "passed"
 UNSURE = "unsure"
 REFUSED = "refused"
 DECLINED = "declined"
@@ -35,9 +40,11 @@ RESENT = "resent"
 LEFT = "left"
 UNSENT = "unsent"
 KINDS = (
+    HANDED,
     UNSURE,
     REFUSED,
     DECLINED,
+    PASSED,
     UNKEPT,
     FAILED,
     ERRORED,
@@ -74,6 +81,8 @@ def at_provider(reason: Reason | None) -> bool:
 # Each kind's sentence, then the one for a reason known only of the file,
 # and the words the opened file's summary counts each by.
 _SENTENCES = {
+    HANDED: ("Waiting for your assistant.", None),
+    PASSED: ("Your assistant declined it{detail}.", None),
     UNSENT: ("Not sent yet. Translate sends it.", None),
     WORKING: ("The run is still working on it.", None),
     STOPPED: (
@@ -106,6 +115,8 @@ _SENTENCES = {
     LEFT: ("Left as it is{detail}.", None),
 }
 _LABELS = {
+    HANDED: ("with your assistant", None),
+    PASSED: ("declined by your assistant", None),
     UNSENT: ("not sent yet", None),
     WORKING: ("in a run now", None),
     STOPPED: ("stopped", "after a stopped run"),

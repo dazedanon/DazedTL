@@ -7,6 +7,7 @@ import type {
   CompareKind,
   ImageEditorSave,
   LaunchStep,
+  LineChoice,
   LineSavePart,
   Screen,
   TranslationMethod,
@@ -287,6 +288,14 @@ export const api = {
       remove: boolean,
     ) =>
       request("project_line_save", { project_id, file, line, parts, remove }),
+    /** Hands lines to the coding assistant and copies its task. */
+    hand: (project_id: string, lines: LineChoice[]) =>
+      request("project_lines_hand", { project_id, lines }),
+    /** The task of the lines waiting for the assistant, copied again. */
+    copy: (project_id: string) => request("project_lines_copy", { project_id }),
+    /** Takes back the lines not saved yet. */
+    cancel: (project_id: string) =>
+      request("project_lines_cancel", { project_id }),
   },
   compare: {
     state: (project_id: string) => request("compare_state", { project_id }),

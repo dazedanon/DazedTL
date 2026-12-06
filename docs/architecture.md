@@ -130,7 +130,6 @@ A later run reuses it line by line, never as a whole-file skip, while the source
 Database files and Maps & events read each file's status and Lines from the file ([file_lines](../backend/dazedtl/translation/file_lines.py)), whatever runs wrote it.
 [rpgmaker_scope](../backend/dazedtl/engine/util/rpgmaker_scope.py) defines what an event file holds, and a line is left while it holds source-language text by the engine's own rule ([source_text](../backend/dazedtl/engine/util/source_text.py)), read against the value's `_original` or the game's recorded original file ([original_values](../backend/dazedtl/engine/util/original_values.py)) in the game's language pair ([languages](../backend/dazedtl/engine/util/languages.py)), or while it holds a refusal note.
 Other event text's lines in an MV or MZ event file are those the engine sends of what one reader gives ([rpgmaker_code_text](../backend/dazedtl/engine/util/rpgmaker_code_text.py)), counted apart from Maps & events ([file_lines](../backend/dazedtl/translation/file_lines.py) `code`).
-The engine probe ([engine_runtime](../tests/fixtures/engine_runtime.py)) checks the engine sends exactly those lines.
 
 The [Lines page](../app/src/features/lines/Lines.tsx) lists the method's files and lines through [exchange](../backend/dazedtl/translation/exchange.py)'s line sets, a file at a time, when it shows or [linesInputs](../app/src/features/lines/linesView.ts) says they changed: no line text enters a snapshot and nothing polls.
 A Guided file's rows are the lines this counts, its status and count the Translate task's own ([translationFileRow](../app/src/features/guided/translationView.ts)); code lines follow their commands, read only.
@@ -139,6 +138,7 @@ A line left says why by one rule ([left_reason](../backend/dazedtl/translation/l
 
 Lines saves a Guided line's edit through [hand_edits](../backend/dazedtl/translation/hand_edits.py): every writer of translated text keeps it (`hold`), and no reader counts its line left (`keeping` in source_text).
 Assistant-led and Manual save theirs through [unit_edits](../backend/dazedtl/translation/unit_edits.py), one record per method: a located unit is written into the game as one checkpoint, others wait as receipts that results give and the injection writes, and no run sends an edited unit.
+[line_tasks](../backend/dazedtl/translation/line_tasks.py) hands lines to the assistant, saving each as the user's edit.
 
 ### Apply and release
 
