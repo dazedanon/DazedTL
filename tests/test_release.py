@@ -233,6 +233,72 @@ class ReleaseTests(unittest.TestCase):
             )
             self.assertEqual(set(checked.stdout.split()), set(local))
 
+    def test_a_game_update_left_pending_under_the_earlier_asset_rule_finishes(self):
+        # A pending update's plan holds a digest of the assets the rule of its
+        # time counted, which left out audio/se/Save.ogg; finishing it under
+        # the current rule refused it for good as "The official folder
+        # changed", so every game write stayed refused.
+        from util.dazedformat import format_json_files
+        from util.len_git import setup_git
+        from util.len_translation import LenProject
+        from util.version_update import (
+            GitWorkflowError,
+            apply_official_update,
+            continue_with_official,
+            git_workflow,
+            inspect_repository,
+            preview_official_update,
+        )
+
+        fixture = Path(__file__).parent / "fixtures/mz-game"
+        with TemporaryDirectory() as folder:
+            game, release = Path(folder, "game"), Path(folder, "release")
+            for target, sound in ((game, b"v1"), (release, b"v2")):
+                shutil.copytree(fixture, target)
+                (target / "audio/se").mkdir(parents=True)
+                for name in ("Save.ogg", "Cursor.ogg"):
+                    (target / "audio/se" / name).write_bytes(sound)
+                (target / ".gitignore").write_text("/audio/\n", encoding="utf-8")
+            format_json_files(game / "data")
+            setup_git(LenProject(game), version="1.0", current_is_untranslated=True)
+            preview = preview_official_update(game, release, "1.01")
+            with (
+                patch.object(
+                    git_workflow, "_sync_external_assets", side_effect=OSError("locked")
+                ),
+                self.assertRaises(OSError),
+            ):
+                apply_official_update(
+                    game,
+                    release,
+                    "1.01",
+                    expected_tree=preview.proposed_tree,
+                    expected_original_commit=preview.original_commit,
+                    expected_translation_commit=preview.translation_commit,
+                    expected_asset_manifest=preview.proposed_asset_manifest,
+                    expected_baseline_asset_manifest=preview.baseline_asset_manifest,
+                )
+            status = inspect_repository(game)
+            self.assertTrue(status.asset_sync_pending)
+            path = git_workflow._asset_state_path(
+                status.repo_root, status.game_prefix, "pending-assets"
+            )
+            plan = json.loads(path.read_text(encoding="utf-8"))
+            # The same plan under the current rule still refuses a folder
+            # that changed since.
+            path.write_text(
+                json.dumps({**plan, "manifest_digest": "0" * 64}), encoding="utf-8"
+            )
+            with self.assertRaises(GitWorkflowError):
+                continue_with_official(game, release)
+            plan.pop("asset_rule", None)
+            path.write_text(
+                json.dumps({**plan, "manifest_digest": "0" * 64}), encoding="utf-8"
+            )
+            self.assertTrue(continue_with_official(game, release).complete)
+            self.assertFalse(inspect_repository(game).asset_sync_pending)
+            self.assertEqual((game / "audio/se/Save.ogg").read_bytes(), b"v2")
+
     def test_a_big_file_says_how_much_is_written_and_a_stop_ends_it_midway(self):
         # A build named a big file once and then went quiet until it was
         # written, 85 s for a 2.2 GB pack, and saw a stop only after it.

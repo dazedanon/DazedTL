@@ -125,6 +125,11 @@ _FONT_EXTENSIONS = frozenset({".eot", ".otf", ".ttf", ".woff", ".woff2"})
 # Windows batch/registry scripts are CRLF-sensitive; keep their exact bytes.
 _CRLF_SENSITIVE_EXTENSIONS = frozenset({".bat", ".cmd", ".reg"})
 _ASSET_MANIFEST_FORMAT = 1
+# Which files _is_local_only_asset counts as local. A pending plan saved under
+# another rule holds a digest this one can't make again: rule 2 counts save-
+# named folders and files inside a game's assets, such as img/newUi/save, as
+# the game's (rule 1 counted them local).
+_ASSET_RULE = 2
 _ASSET_BASELINE_SOURCE_BOOTSTRAP = "bootstrap"
 _ASSET_BASELINE_SOURCE_CURRENT_GAME = "current-game"
 _ASSET_BASELINE_SOURCE_PREVIOUS_OFFICIAL = "previous-official"
@@ -1386,6 +1391,7 @@ def _save_pending_asset_plan(
             "version": version,
             "original_commit": original_commit,
             "manifest_digest": manifest_digest,
+            "asset_rule": _ASSET_RULE,
             "preserved_translation_assets": tuple(preserved_translation_assets),
             "patch_overlay": patch_overlay,
         },
@@ -1419,8 +1425,12 @@ def _load_pending_asset_plan(
         patch_overlay = document.get("patch_overlay", False)
         if not isinstance(patch_overlay, bool):
             raise ValueError("invalid patch overlay setting")
+        asset_rule = document.get("asset_rule", 1)
+        if type(asset_rule) is not int:
+            raise ValueError("invalid asset rule")
         return {
             **{key: document[key] for key in required},
+            "asset_rule": asset_rule,
             "preserved_translation_assets": tuple(preserved_translation_assets),
             "patch_overlay": patch_overlay,
         }
@@ -3436,6 +3446,7 @@ def _rebuilt_pending_asset_plan(
         "version": result.version,
         "original_commit": result.original_commit,
         "manifest_digest": _manifest_digest(proposed),
+        "asset_rule": _ASSET_RULE,
         # The assets an update keeps the translation's copy of are files Git
         # tracks, never among those copied outside it.
         "preserved_translation_assets": (),
@@ -3478,7 +3489,12 @@ def _complete_pending_asset_plan(
         proposed.update(supplied)
     else:
         proposed = supplied
-    if _manifest_digest(proposed) != plan["manifest_digest"]:
+    # A plan saved under an earlier asset rule is finished from its folder
+    # as it is now, as a damaged plan is rebuilt from it.
+    if (
+        plan["asset_rule"] == _ASSET_RULE
+        and _manifest_digest(proposed) != plan["manifest_digest"]
+    ):
         raise GitWorkflowError(
             "The official folder changed before its assets were synchronized. "
             "Restore that folder and finish the asset update."
