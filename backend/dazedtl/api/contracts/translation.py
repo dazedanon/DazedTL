@@ -706,6 +706,14 @@ class ToolFeedback(TypedDict):
     savedAt: str
 
 
+class AssistantStop(TypedDict):
+    """An Assistant-led phase its worker stopped, under the progress
+    report's phase, and why, in one line."""
+
+    phase: str
+    reason: str
+
+
 class TranslationState(ProjectOptions):
     engine: str
     legacyRun: LegacyRun | None
@@ -716,6 +724,9 @@ class TranslationState(ProjectOptions):
     # When the user's assistant last used the project helper, so Progress
     # shows its run started before the first report.
     assistantSeenAt: str | None
+    # Where the assistant stopped since the user last copied the prompt, and
+    # why (phases.stopped_at); None while it goes on, and for another method.
+    assistantStopped: AssistantStop | None
     # The census coverage organize last found; None before a census.
     coverage: Coverage | None
     git: GitStatus | None
@@ -1291,6 +1302,8 @@ class PhaseReply(TypedDict):
     since: NotRequired[str]
     # What a phase's worker needs from the user.
     blocked: NotRequired[str]
+    # Why a phase's worker can't go on, until the user copies the prompt again.
+    stopped: NotRequired[str]
     # The worker a release freed, None for the session working alone.
     released: NotRequired[str | None]
     run_id: NotRequired[str]

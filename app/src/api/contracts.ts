@@ -2062,6 +2062,13 @@ export type ToolFeedback = {
   savedAt: string;
 };
 
+/** An Assistant-led phase its worker stopped, under the progress
+report's phase, and why, in one line. */
+export type AssistantStop = {
+  phase: string;
+  reason: string;
+};
+
 export type TranslationState = ProjectOptions & {
   engine: string;
   legacyRun: LegacyRun | null;
@@ -2070,6 +2077,7 @@ export type TranslationState = ProjectOptions & {
   documents: Documents;
   progress: TranslationProgress | null;
   assistantSeenAt: string | null;
+  assistantStopped: AssistantStop | null;
   coverage: Coverage | null;
   git: GitStatus | null;
   gameUpdate: GameUpdateStatus;
@@ -2546,6 +2554,7 @@ export type PhaseReply = {
   holder?: string;
   since?: string;
   blocked?: string;
+  stopped?: string;
   released?: string | null;
   run_id?: string;
 };
@@ -3635,6 +3644,7 @@ export type AssistantTaskRecord = {
   finishedAt?: string | null;
   validation?: AssistantTaskValidation | null;
   unfinished: boolean;
+  stopped: string | null;
 };
 
 /** A copied task's worker the orchestrator starts, with its one-line
@@ -3664,6 +3674,7 @@ export type GuidedTaskReply = {
   holder?: string;
   since?: string;
   blocked?: string;
+  stopped?: string;
   released?: string | null;
 };
 
@@ -3711,6 +3722,7 @@ export type GuidedTaskRequest = {
   alone?: string;
   finish?: boolean;
   blocked?: string;
+  stopped?: string;
   release?: boolean;
   answer?: string;
 };
@@ -4115,12 +4127,14 @@ export type PhaseBriefRequest = {
   alone?: string;
 };
 
-/** A phase's end report: done, or blocked on what the user must give. */
+/** A phase's end report: done, blocked on what the user must give, or
+stopped for why its worker can't go on. */
 export type PhaseFinishRequest = {
   project_id: string;
   phase: string;
   worker?: string;
   blocked?: string;
+  stopped?: string;
 };
 
 export type PhaseRequest = {

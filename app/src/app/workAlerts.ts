@@ -20,7 +20,10 @@ import {
   estimateOutdated,
 } from "../features/translation/apiRun.ts";
 import { finalCheckOpen } from "../features/guided/qaView.ts";
-import { assistantRunState } from "../features/translation/assistantPhases.ts";
+import {
+  assistantRunState,
+  stopLine,
+} from "../features/translation/assistantPhases.ts";
 import { displayLabels } from "../ui/displayStatus.ts";
 import { sentence } from "../ui/displayText.ts";
 import { launchLook } from "../features/translation/launchLooks.ts";
@@ -151,12 +154,15 @@ function needs(snapshot: WorkspaceSnapshot, projectId: string) {
     const progress = translation.progress;
     const guided =
       snapshot.guided?.projectId === projectId ? snapshot.guided : null;
+    const stop = translation.assistantStopped;
     const state = assistantRunState(
       progress,
       true,
       !!guided && finalCheckOpen(guided),
+      stop,
     );
-    if (state === "blocked")
+    if (stop) found.set(`stopped:${stop.phase}:${stop.reason}`, stopLine(stop));
+    else if (state === "blocked")
       found.set(
         `blocked:${progress!.blocker}`,
         `Your assistant needs you: ${progress!.blocker}`,

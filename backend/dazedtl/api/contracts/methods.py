@@ -177,6 +177,8 @@ class GuidedTaskRequest(TypedDict):
     alone: NotRequired[str]
     finish: NotRequired[bool]
     blocked: NotRequired[str]
+    # One line: why its worker can't go on, such as text its model refuses.
+    stopped: NotRequired[str]
     release: NotRequired[bool]
     answer: NotRequired[str]
 
@@ -614,12 +616,14 @@ class PhaseBriefRequest(TypedDict):
 
 
 class PhaseFinishRequest(TypedDict):
-    """A phase's end report: done, or blocked on what the user must give."""
+    """A phase's end report: done, blocked on what the user must give, or
+    stopped for why its worker can't go on."""
 
     project_id: str
     phase: str
     worker: NotRequired[str]
     blocked: NotRequired[str]
+    stopped: NotRequired[str]
 
 
 class PhaseRequest(TypedDict):

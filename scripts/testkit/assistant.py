@@ -1381,6 +1381,7 @@ class Assistant:
                 or phase == "review"
                 or "blocked" in reply
                 or "ended twice" in reply["next"]
+                or "stopped" in reply
             ):
                 return done
             if reply.get("holder"):

@@ -40,7 +40,7 @@ import {
   priceRange,
   redoneEstimate,
 } from "./apiRun";
-import { assistantRunState, phaseStates } from "./assistantPhases";
+import { assistantRunState, phaseStates, stopLine } from "./assistantPhases";
 import { DeclinedLines } from "./DeclinedLines";
 import { GameProblem } from "./GameProblem";
 import { launchLook } from "./launchLooks";
@@ -97,7 +97,8 @@ export function ProgressPanel({
   // the report's time stands in only for projects from before DazedTL noted
   // helper use.
   const activity = state.assistantSeenAt || progress?.updated_at || undefined;
-  const status = assistantRunState(progress, !!activity, finalCheck);
+  const stop = state.assistantStopped;
+  const status = assistantRunState(progress, !!activity, finalCheck, stop);
   const text = progress?.metrics.text;
   const images = progress?.metrics.images;
   const attempt = attemptJobs(state);
@@ -151,6 +152,7 @@ export function ProgressPanel({
         state={status}
         progress={activity && "last active " + timeAgo(activity, now)}
         description={
+          (stop && stopLine(stop)) ||
           progress?.blocker ||
           progress?.next_action ||
           // A report without a next step leaves the phases to speak.
@@ -163,7 +165,19 @@ export function ProgressPanel({
         help="These are your assistant's saved reports and the last time it used DazedTL. Neither shows that its session is still running, and finished text doesn't mean the game has been checked."
         guide="assistant-led"
       >
-        {status === "blocked" && (
+        {stop && (
+          <Notice tone="warning">
+            <span>
+              <strong>Needs you:</strong> switch the model in your coding
+              assistant if you like, then copy the prompt to resume. Saved work
+              is kept.
+            </span>
+            <Button variant="link" onClick={() => openProject("checkpoints")}>
+              Go back to an earlier phase
+            </Button>
+          </Notice>
+        )}
+        {status === "blocked" && !stop && (
           <Notice tone="warning">
             <span>
               <strong>Needs you:</strong>{" "}
@@ -198,6 +212,7 @@ export function ProgressPanel({
             qa,
             finalCheck,
             checksOnly,
+            stop,
           )}
         />
         {!!(

@@ -124,6 +124,13 @@ function standing(
   record: AssistantTaskRecord | undefined,
   { guided, images, plugins }: AssistantSources,
 ): Standing {
+  // Its worker stopped since the copy, as its model won't or can't go on;
+  // the next copy starts it again.
+  if (record?.stopped)
+    return {
+      state: "blocked",
+      detail: `Your assistant stopped: ${record.stopped}`,
+    };
   const back = savedSinceCopy(record);
   const copied = !!record;
   if (kind === "names") {

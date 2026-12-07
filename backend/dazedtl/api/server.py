@@ -606,6 +606,7 @@ class Application:
         alone=None,
         finish=False,
         blocked=None,
+        stopped=None,
         release=False,
         answer=None,
     ):
@@ -620,6 +621,7 @@ class Application:
             alone=alone,
             finish=finish,
             blocked=blocked,
+            stopped=stopped,
             release=release,
             answer=answer,
         )

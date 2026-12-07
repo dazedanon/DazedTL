@@ -148,6 +148,65 @@ class Phases(unittest.TestCase):
         self.assertEqual(self.move()["phase"], "preparation")
         self.assertIn("start", self.move())
 
+    def test_a_stopped_worker_stops_its_phase_until_the_user_copies_again(self):
+        """Catches a phase whose model refuses the work being started again
+        for another worker that refuses too, and a stop Progress never shows
+        or shows after the user resumed."""
+        phases.copied(self.workspace, "game", None, by_user=True)
+        done = {"preparation": "complete"}
+        for phase in ("preparation", "investigation"):
+            self.take(phase, f"{phase}-1")
+            self.finish(phase, f"{phase}-1")
+        name = self.move(done)["start"][0]["worker"]
+        self.take("extraction", name)
+        with self.assertRaisesRegex(ValueError, "not both"):
+            phases.finish(
+                self.workspace,
+                "game",
+                "extraction",
+                OPTIONS,
+                worker=name,
+                blocked="x",
+                stopped="y",
+            )
+        told = phases.finish(
+            self.workspace,
+            "game",
+            "extraction",
+            OPTIONS,
+            worker=name,
+            stopped="The model won't translate Map012's scene",
+        )
+        self.assertIn("tells the user", told["next"])
+        self.assertEqual(
+            phases.stopped_at(self.workspace, "game"),
+            {
+                "phase": "extraction",
+                "reason": "The model won't translate Map012's scene",
+            },
+        )
+        for _ in range(2):
+            stopped = self.move(done)
+            self.assertNotIn("start", stopped)
+            self.assertIn("Map012's scene. Tell the user", stopped["next"])
+            self.assertIn("switch the model", stopped["next"])
+        # An assistant's own prepare goes on with nothing.
+        phases.copied(self.workspace, "game", None, by_user=False)
+        self.assertNotIn("start", self.move(done))
+        # The user's copy, perhaps with another model, starts it again.
+        phases.copied(self.workspace, "game", None, by_user=True)
+        self.assertIsNone(phases.stopped_at(self.workspace, "game"))
+        self.assertIn("start", self.move(done))
+        # Ends with no report show on Progress too.
+        for _ in range(2):
+            name = self.move(done)["start"][0]["worker"]
+            self.take("extraction", name)
+            phases.release(self.workspace, "game", "extraction")
+        self.assertEqual(
+            phases.stopped_at(self.workspace, "game"),
+            {"phase": "extraction", "reason": phases.NO_REPORT},
+        )
+
     def test_a_job_begun_before_end_reports_goes_on_from_its_first_unfinished_phase(
         self,
     ):

@@ -707,6 +707,9 @@ class Translation:
             ),
             "progress": progress,
             "assistantSeenAt": self.seen(project_id),
+            "assistantStopped": phases.stopped_at(self.workspace, project_id)
+            if record.get("method") == "len"
+            else None,
             "coverage": run_compiler.saved_coverage(
                 self.workspace, project_id, project.root, saved_lifecycle
             ),
@@ -1880,7 +1883,7 @@ class Translation:
             "next": f"Do {phase} as the brief says, then run {ending}.",
         }
 
-    def phase_finish(self, project_id, phase, worker=None, blocked=None):
+    def phase_finish(self, project_id, phase, worker=None, blocked=None, stopped=None):
         """The helper's `finish --phase`: *phase*'s end report (phases)."""
         _record, project = self.project(project_id)
         return phases.finish(
@@ -1890,6 +1893,7 @@ class Translation:
             project.read()["options"],
             worker=worker,
             blocked=blocked,
+            stopped=stopped,
         )
 
     def phase_release(self, project_id, phase):

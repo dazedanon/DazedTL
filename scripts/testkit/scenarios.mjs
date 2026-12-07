@@ -8043,6 +8043,33 @@ export const scenarios = {
       ],
     ],
   },
+  "assistant-stopped": {
+    description:
+      "An Assistant-led project its orchestrator runs, set up and investigated, whose extraction worker's model won't go on: it ends with a stopped report, which orchestrate passes on to the user, naming no other worker, and Progress shows until the user copies the prompt again.",
+    steps: () => [
+      assistantLed[0],
+      orchestratedSetup,
+      [
+        "The extraction worker's model won't go on, and orchestrate names no other worker",
+        async ({ page, state }) => {
+          const [start] = (await helper(page, state, "orchestrate")).start;
+          const worker = ["--phase", "extraction", "--worker", start.worker];
+          await helper(page, state, "brief", ...worker);
+          await helper(
+            page,
+            state,
+            "finish",
+            ...worker,
+            "--stopped",
+            "The model won't translate the scene in Map012 (Bathhouse).",
+          );
+          const told = await helper(page, state, "orchestrate");
+          if (told.start || !told.stopped)
+            throw new Error(`orchestrate went on: ${told.next}`);
+        },
+      ],
+    ],
+  },
   images: {
     description:
       "An Assistant-led project on the many-images game its orchestrator runs on an API Batch the user approved and the stand-in holds, whose images worker, started beside that Batch, indexes and investigates the images and recommends the 40 with lettering while the Batch waits.",

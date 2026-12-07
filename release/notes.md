@@ -2,6 +2,7 @@
 
 ### Changed
 
+- **Assistant-led:** when your assistant's model won't go on, such as with text it refuses, Progress now says why and how to resume.
 - **Assistant-led:** the assistant is now told about game files of a type DazedTL can't read, such as a game's own archives, to look into.
 
 ### Fixed

@@ -255,8 +255,8 @@ def main():
     )
     finish = commands.add_parser(
         "finish",
-        help="Assistant-led: a phase's last command, saying it is done, or with "
-        "--blocked what it needs from the user",
+        help="Assistant-led: a phase's last command, saying it is done, with "
+        "--blocked what it needs from the user, or with --stopped why it can't go on",
     )
     finish.add_argument("--phase", choices=PHASES, required=True)
     finish.add_argument(
@@ -265,10 +265,17 @@ def main():
         help="The worker finishing the phase it holds; without it, the session "
         "finishes a phase it does itself",
     )
-    finish.add_argument(
+    finish_end = finish.add_mutually_exclusive_group()
+    finish_end.add_argument(
         "--blocked",
         metavar="NEED",
         help="One line: what the phase needs from the user to go on",
+    )
+    finish_end.add_argument(
+        "--stopped",
+        metavar="WHY",
+        help="One line: why the phase's model won't or can't go on with the work, "
+        "which no answer from the user settles",
     )
     task = commands.add_parser(
         "task",
@@ -291,7 +298,8 @@ def main():
         "--finish",
         action="store_true",
         help="The task's last command: its worker, or this session working alone, "
-        "says it is done, or with --blocked what it needs from the user",
+        "says it is done, with --blocked what it needs from the user, or with "
+        "--stopped why it can't go on",
     )
     task_step.add_argument(
         "--release",
@@ -304,10 +312,17 @@ def main():
         help="One line: the user's answer to what the task's worker needed, which "
         "its next worker's text carries",
     )
-    task.add_argument(
+    task_end = task.add_mutually_exclusive_group()
+    task_end.add_argument(
         "--blocked",
         metavar="NEED",
         help="With --finish: one line, what the task needs from the user to go on",
+    )
+    task_end.add_argument(
+        "--stopped",
+        metavar="WHY",
+        help="With --finish: one line, why the task's model won't or can't go on "
+        "with the work, which no answer from the user settles",
     )
     lines = commands.add_parser(
         "lines",
@@ -1129,8 +1144,9 @@ def main():
                     params["action"] = "next"
             if args.command == "task":
                 method = "guided_task"
-                if args.blocked is not None and not args.finish:
-                    parser.error("--blocked goes with --finish")
+                for end in ("blocked", "stopped"):
+                    if getattr(args, end) is not None and not args.finish:
+                        parser.error(f"--{end} goes with --finish")
                 if (args.release or args.answer is not None) and (
                     args.worker is not None or args.alone is not None
                 ):
@@ -1140,7 +1156,7 @@ def main():
                         "finish a task you do alone with --finish and no --alone"
                     )
                 params["kind"] = args.kind
-                for key in ("worker", "alone", "blocked", "answer"):
+                for key in ("worker", "alone", "blocked", "stopped", "answer"):
                     if getattr(args, key) is not None:
                         params[key] = getattr(args, key)
                 for key in ("finish", "release"):
@@ -1149,7 +1165,7 @@ def main():
             if args.command == "finish":
                 method = "translation_phase_finish"
                 params["phase"] = args.phase
-                for key in ("worker", "blocked"):
+                for key in ("worker", "blocked", "stopped"):
                     if getattr(args, key) is not None:
                         params[key] = getattr(args, key)
             if args.command == "next":

@@ -245,4 +245,13 @@ test("Assistant-led alerts come from the assistant, never its helper steps", () 
     alerts.observe(len([quote], "", [record(null, true)]), 65_000),
     null,
   );
+  // A worker that stopped calls the user back with its reason, once.
+  const stopped = len([quote], "", [record(null, true)]);
+  Object.assign(stopped.translation!, {
+    assistantStopped: { phase: "translation", reason: "It refused Map012" },
+  });
+  assert.deepEqual(alerts.observe(stopped, 66_000)?.lines, [
+    "Your assistant stopped: It refused Map012.",
+  ]);
+  assert.equal(alerts.observe(stopped, 67_000), null);
 });

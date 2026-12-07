@@ -29,7 +29,11 @@ prompt again. Only the user's own copy starts the count again, never an
 assistant's call that builds the prompt (`copied`). A blocked report is not
 counted: orchestrate says to ask the user what it needs, once, and names the
 phase again after that, with the user's answer when the orchestrator gives
-it.
+it. A stopped report, from a worker whose model won't or can't go on with
+the work, such as text it refuses, stops the phase at once, as RESTARTS of
+starts with no report do: orchestrate names no worker and says to tell the
+user why, and Progress shows the stop with its reason (`stopped_at`) until
+the user copies the prompt again, perhaps after switching the model.
 
 Work that no longer covers a phase reopens it, as the progress report's
 phases reopen (progress_report): an undo or a go back past its checkpoint,
@@ -82,6 +86,8 @@ ORDER = (
 RESTARTS = 2
 # What a stopped worker is told.
 STOP = "Stop and end with one line."
+# Why work stopped after RESTARTS of its starts ended with no report.
+NO_REPORT = "its workers ended twice without a report"
 
 
 @dataclass(frozen=True)
@@ -267,11 +273,13 @@ def take(workspace, project_id, phase, options, *, worker=None, alone=None):
         )
 
 
-def finish(workspace, project_id, phase, options, *, worker=None, blocked=None):
-    """Records *phase*'s end report from its holder: done, or *blocked* on
-    what it needs from the user, in one line. Without *worker* it is the
-    session's own end of a phase it does alone, or of the thorough
-    investigation it coordinates."""
+def finish(
+    workspace, project_id, phase, options, *, worker=None, blocked=None, stopped=None
+):
+    """Records *phase*'s end report from its holder: done, *blocked* on
+    what it needs from the user, or *stopped* for why it can't go on, in one
+    line. Without *worker* it is the session's own end of a phase it does
+    alone, or of the thorough investigation it coordinates."""
     if phase not in BRIEFED:
         raise ValueError("Choose a phase a worker does.")
     with _held(workspace, project_id) as record:
@@ -280,13 +288,16 @@ def finish(workspace, project_id, phase, options, *, worker=None, blocked=None):
             phase_work(phase),
             worker=worker,
             blocked=blocked,
+            stopped=stopped,
             unheld=phase == "investigation" and options["thorough_investigation"],
         )
     return {
         "role": "worker" if worker is not None else "orchestrator",
         "phase": phase,
         "next": (
-            "Stopped: end with that line; the orchestrator asks the user."
+            "Stopped: end with that line; the orchestrator tells the user."
+            if stopped is not None
+            else "Stopped: end with that line; the orchestrator asks the user."
             if line
             else "Finished: end with one line saying what you saved."
         )
@@ -342,13 +353,21 @@ def hold(state, found, work, *, worker=None, alone=None):
     return _answered(state)
 
 
-def end(state, work, *, worker=None, blocked=None, unheld=False):
+def end(state, work, *, worker=None, blocked=None, stopped=None, unheld=False):
     """Records the end report of *work*, whose *state* this is, from its
-    holder named *worker*: done, or *blocked* on what it needs from the
-    user, in one line, which it returns. Without *worker* it is the
-    session's own end of work it does alone, or, *unheld*, of work it
-    coordinates itself."""
-    line = None if blocked is None else claims.one_line(blocked, "Say what you need")
+    holder named *worker*: done, *blocked* on what it needs from the user,
+    or *stopped* for why it can't go on, in one line, which it returns.
+    Without *worker* it is the session's own end of work it does alone, or,
+    *unheld*, of work it coordinates itself."""
+    if blocked is not None and stopped is not None:
+        raise ValueError("End with --blocked or --stopped, not both.")
+    line = (
+        claims.one_line(stopped, "Say why the work can't go on")
+        if stopped is not None
+        else None
+        if blocked is None
+        else claims.one_line(blocked, "Say what you need")
+    )
     holder = state.get("holder")
     if worker is not None:
         name = claims.worker_name(worker)
@@ -366,7 +385,7 @@ def end(state, work, *, worker=None, blocked=None, unheld=False):
     report = {
         "worker": None if holder == _SESSION else holder,
         "at": workers.now(),
-        "state": "blocked" if line else "done",
+        "state": "stopped" if stopped is not None else "blocked" if line else "done",
     }
     if line:
         report["line"] = line
@@ -432,16 +451,56 @@ def waiting(state, work, command, since=""):
     return None
 
 
+def halted(state, since):
+    """Why the work whose *state* this is stopped after *since*, when the
+    user last copied it in DazedTL, in one line: its worker's stopped
+    report, or RESTARTS of its starts that ended with no report; None while
+    it goes on."""
+    ends = state.get("ends") or []
+    if ends and ends[-1]["state"] == "stopped" and ends[-1]["at"] > since:
+        return ends[-1]["line"]
+    if _restarts(since, state) >= RESTARTS:
+        return NO_REPORT
+    return None
+
+
 def stopped(state, work, since):
-    """The reply for *work*, whose *state* this is, once RESTARTS of its
-    starts ended with no report after *since*, when the user last copied it
-    in DazedTL; None before."""
-    if _restarts(since, state) < RESTARTS:
+    """The reply for *work*, whose *state* this is, once it stopped after
+    *since*, when the user last copied it in DazedTL (`halted`); None
+    before."""
+    why = halted(state, since)
+    if why is None:
         return None
+    if why == NO_REPORT:
+        return {
+            "next": f"{work.name} ended twice without a report: ask the user to copy"
+            f" the {work.copies} again in DazedTL"
+        }
     return {
-        "next": f"{work.name} ended twice without a report: ask the user to copy the"
-        f" {work.copies} again in DazedTL"
+        "stopped": why,
+        "next": f"{work.name} stopped: its worker can't go on:"
+        f" {why if why[-1] in '.!?' else why + '.'} Tell the user"
+        " exactly that, and that they can switch the model in their coding"
+        f" assistant and copy the {work.copies} again in DazedTL, which picks up"
+        " the saved work; then end",
     }
+
+
+def stopped_at(workspace, project_id):
+    """Where the project's phases stopped since the user last copied the
+    prompt in DazedTL, as Progress shows it: the first such phase's
+    progress report phase and why (`halted`), or None. Read without waiting
+    for the record's lock, for the observer."""
+    try:
+        record: Any = read_json(_path(workspace, project_id))
+        since = record.get("copied") or ""
+        for name in ORDER:
+            why = halted(record["phases"].get(name) or {}, since)
+            if why is not None:
+                return {"phase": PROGRESS.get(name, name), "reason": why}
+    except OSError, ValueError, KeyError, TypeError, AttributeError:
+        pass
+    return None
 
 
 def start(state, found, work, prefix, command):

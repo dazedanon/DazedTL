@@ -44,6 +44,16 @@ BRIEFED = (
     "patch",
 )
 
+# What a worker does when its model won't or can't go on with its work at
+# all, which no answer from the user settles; Progress shows the stop with
+# its reason, and the user's next copy of the prompt goes on (phases).
+STOPPING = (
+    "When your model won't or can't go on with the work at all, such as text"
+    " it refuses to translate, finish all independent work first, then run it"
+    ' with --stopped "<why, in one line, quoting no game text>" and end with'
+    " that line: the orchestrator tells the user, who can switch the model."
+)
+
 # The progress report's phase each brief's work reports under
 # (util.len_progress PHASES): the investigation is the start of
 # extraction's, and the checks are the qa phase's, with Text QA's review.
@@ -440,8 +450,8 @@ def _ending(phase, finish, update, own=False):
         " only the user can make that no source evidence settles, finish all"
         ' independent work first, then run it with --blocked "<exactly what you'
         ' need from the user, in one line>" and end with that line: the'
-        " orchestrator asks the user. When a reply tells you to stop, stop and end"
-        " with one line."
+        f" orchestrator asks the user. {STOPPING} When a reply tells you to stop,"
+        " stop and end with one line."
     )
 
 

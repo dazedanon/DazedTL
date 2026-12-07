@@ -1,4 +1,8 @@
-import type { QaState, TranslationProgress } from "../../api/contracts";
+import type {
+  AssistantStop,
+  QaState,
+  TranslationProgress,
+} from "../../api/contracts";
 import type { AssistantTaskState } from "../../ui/AssistantTask";
 import type { StepState } from "../../ui/StepProgress";
 import { displayLabels } from "../../ui/displayStatus.ts";
@@ -61,14 +65,26 @@ function qaStep(
 }
 
 /**
+ * What the user reads about a phase its worker stopped, since they last
+ * copied the prompt, because its model won't or can't go on.
+ */
+export function stopLine(stop: AssistantStop) {
+  const reason = /[.!?]$/.test(stop.reason) ? stop.reason : stop.reason + ".";
+  return `Your assistant stopped: ${reason}`;
+}
+
+/**
  * Where the assistant's whole run stands, from its saved reports; for MV/MZ
- * a final check still open keeps the run going (finalCheckOpen).
+ * a final check still open keeps the run going (finalCheckOpen). A phase
+ * its worker stopped blocks it whatever the reports say.
  */
 export function assistantRunState(
   progress: TranslationProgress | null,
   started: boolean,
   finalCheck = false,
+  stop: AssistantStop | null = null,
 ): AssistantTaskState {
+  if (stop) return "blocked";
   if (!progress?.updated_at) return started ? "waiting" : "not_started";
   if (progress.blocker) return "blocked";
   return Object.values(progress.phases).every((phase) =>
@@ -96,17 +112,20 @@ export function phaseStates(
   qa: QaState | null = null,
   finalCheck = false,
   checksOnly = false,
+  stop: AssistantStop | null = null,
 ): { id: string; label: string; state: StepState; detail?: string }[] {
   const steps = reportedStates(progress, started, images);
   const current = !steps.some((step) => step.state === "current");
   return steps.map((step) =>
-    step.id === "qa" && progress?.updated_at
-      ? {
-          ...step,
-          ...(checksOnly && !step.detail && { detail: "Checks only" }),
-          ...qaStep(qa, step.state, finalCheck, current),
-        }
-      : step,
+    step.id === stop?.phase
+      ? { ...step, ...phaseSteps.blocked }
+      : step.id === "qa" && progress?.updated_at
+        ? {
+            ...step,
+            ...(checksOnly && !step.detail && { detail: "Checks only" }),
+            ...qaStep(qa, step.state, finalCheck, current),
+          }
+        : step,
   );
 }
 

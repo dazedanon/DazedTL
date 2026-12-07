@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   assistantRunState,
   phaseStates,
+  stopLine,
 } from "../app/src/features/translation/assistantPhases.ts";
 
 test("only the assistant's reported phase reads as current, and Images shows only in scope", () => {
@@ -146,4 +147,39 @@ test("only the assistant's reported phase reads as current, and Images shows onl
     "Checks only",
   );
   assert.equal(checksOnly(finished, true)?.detail, "Final check");
+});
+
+test("a phase its worker stopped blocks the run and its step, before any report too", () => {
+  const stop = { phase: "translation", reason: "The model won't translate it" };
+  const running = {
+    updated_at: "2026-12-06T10:00:00+00:00",
+    phase: "translation",
+    phases: { preparation: "complete", translation: "active" },
+  } as never;
+  assert.equal(assistantRunState(running, true, false, stop), "blocked");
+  assert.equal(assistantRunState(null, true, false, stop), "blocked");
+  assert.deepEqual(
+    phaseStates(running, true, false, null, false, false, stop).map(
+      (step) => `${step.label}:${step.state}`,
+    ),
+    [
+      "Preparation:done",
+      "Extraction:next",
+      "Translation:blocked",
+      "Injection:next",
+      "QA:next",
+      "Patch:next",
+    ],
+  );
+  assert.equal(
+    phaseStates(null, true, false, null, false, false, {
+      phase: "preparation",
+      reason: "x",
+    })[0].state,
+    "blocked",
+  );
+  assert.equal(
+    stopLine(stop),
+    "Your assistant stopped: The model won't translate it.",
+  );
 });

@@ -50,6 +50,14 @@ test("copied tasks wait for a newer result, and dismissed ones read Not started"
     withHandoff("not_started", assistantWaiting("walkthrough", earlier)),
     "waiting",
   );
+  // A worker that stopped since the copy blocks the task with its reason.
+  const halted = {
+    records: [{ ...earlier.records[0], stopped: "It refused the scene." }],
+  };
+  assert.deepEqual(
+    assistantTasks(halted).map((task) => [task.state, task.detail]),
+    [["blocked", "Your assistant stopped: It refused the scene."]],
+  );
   // An MV/MZ page is validated after it is published, so it waits, saying
   // for what, until a passing report saved after its last save finishes it.
   const validated = (
