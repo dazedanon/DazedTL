@@ -30,8 +30,10 @@ const BOOT_MS = 60_000;
 // How long the game's error screen shows before the window is replaced,
 // which leaves the page time to say why in its own words.
 const ERROR_MS = 3_000;
-// Crashes a run survives, each with a new window, before it gives up.
-const CRASH_LIMIT = 4;
+// Crashes a run survives, each with a new window, before it gives up: the
+// playtest plays a stop that stopped the game once more, so four places that
+// stop the game every time take eight.
+const CRASH_LIMIT = 8;
 const TYPES = {
   ".css": "text/css; charset=utf-8",
   ".gif": "image/gif",

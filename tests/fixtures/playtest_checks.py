@@ -667,6 +667,39 @@ plugin = next(row for row in again["problems"] if row["check"] == "plugin-text")
 plugin["texts"] = plugin["texts"][1:]
 assert compare(report, again) == {"fixed": 2, "new": 1}, compare(report, again)
 assert [row["text"] for row in again["problems"] if row.get("new")] == ["A new caption"]
+# A crash the game went on from when the tour played its stop again comes
+# only now and then, and counts neither new nor fixed; one that stopped
+# another stop twice stays a crash.
+
+
+def crashed(*stops: tuple[str, bool]) -> list[dict]:
+    errors = [
+        {
+            **seen,
+            "stop": stop,
+            "kind": "crash",
+            "message": "TypeError: z",
+            "source": {"file": "js/plugins/Pictures.js", "line": 4},
+            **({"intermittent": True} if once else {}),
+        }
+        for stop, once in stops
+    ]
+    return merge({"gaps": [], "problems": []}, {"errors": errors}, "data")["problems"]
+
+
+(sometimes,) = crashed(("battle", True))
+assert sometimes["intermittent"] and sometimes["note"] == (
+    "The game stopped at its error screen: TypeError: z. The game went on when "
+    "the tour played that part again, so this crash comes only now and then."
+), sometimes
+(always,) = crashed(("battle", True), ("shop", False))
+assert "intermittent" not in always and always["note"].endswith(": TypeError: z"), (
+    always
+)
+assert compare({"problems": []}, {"problems": [sometimes]}) == {"fixed": 0, "new": 0}
+assert compare({"problems": [sometimes]}, {"problems": []}) == {"fixed": 0, "new": 0}
+assert compare({"problems": [sometimes]}, {"problems": [always]})["new"] == 0
+assert compare({"problems": [always]}, {"problems": []})["fixed"] == 1
 
 # Fixes go in only when the play with them in place fixed something and broke
 # nothing new: no new crash, and no fewer places reached.
@@ -687,6 +720,10 @@ stopping["problems"].append(
     }
 )
 assert fixes.refusal(report, stopping).endswith(": TypeError"), stopping
+now_and_then = json.loads(json.dumps(again))
+now_and_then["problems"].append(dict(sometimes))
+now_and_then["since"] = compare(report, now_and_then)
+assert fixes.refusal(report, now_and_then) == "", now_and_then["since"]
 fewer = {**again, "coverage": {**again["coverage"], "reached": 1}}
 assert "fewer places" in fixes.refusal(report, fewer), fewer
 assert "did not play" in fixes.refusal(report, {**again, "played": False})

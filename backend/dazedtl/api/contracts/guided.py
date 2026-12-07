@@ -601,6 +601,12 @@ class PlaytestProblem(TypedDict):
     texts: NotRequired[Annotated[list[PlaytestText], "Its first strings."]]
     seen: NotRequired[PlaytestSeen]
     new: NotRequired[Annotated[bool, "The previous playtest did not find it."]]
+    intermittent: NotRequired[
+        Annotated[
+            bool,
+            "A crash that comes only now and then: the game went on when the tour played that part again.",
+        ]
+    ]
     review: NotRequired[
         Annotated[
             Literal["reviewing", "reviewed", "waiting", "outside", "off"],

@@ -1449,13 +1449,18 @@
         if (this._accumulator !== undefined && this._deltaTime)
           this._accumulator += (state.speed - 1) * this._deltaTime;
       });
+    // MV's engine shows the error it caught without the error itself, whose
+    // stack names the plugin that threw it.
+    let caught = null;
+    before(SceneManager, "catchException", ([problem]) => {
+      caught = problem;
+    });
     after(Graphics, "printError", ([name, message, cause]) => {
+      const thrown = cause || (caught?.message === message ? caught : null);
+      const stack = thrown?.stack;
+      caught = null;
       state.crashed = `${name}: ${message}`;
-      error(
-        "crash",
-        `${name}: ${message}`,
-        cause && cause.stack ? cause.stack : "",
-      );
+      error("crash", `${name}: ${message}`, stack || "");
     });
     after(Graphics, "printLoadingError", ([url]) =>
       error("load", `Failed to load: ${url}`),

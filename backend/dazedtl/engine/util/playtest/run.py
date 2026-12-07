@@ -318,6 +318,13 @@ def merge(static: dict[str, Any], runtime: dict[str, Any], data_prefix: str) -> 
     crashes = [
         event["message"] for event in runtime.get("errors", []) if event["kind"] == "crash"
     ]
+    # A crash comes only now and then when every stop it stopped went on once
+    # the tour played it again.
+    steady = {
+        (event["message"], (event.get("source") or {}).get("file", ""))
+        for event in runtime.get("errors", [])
+        if event["kind"] == "crash" and not event.get("intermittent")
+    }
     for event in runtime.get("errors", []):
         if event["kind"] != "crash" and any(
             event["message"].split("\n", 1)[0] in crash for crash in crashes
@@ -350,6 +357,7 @@ def merge(static: dict[str, Any], runtime: dict[str, Any], data_prefix: str) -> 
         key = (event["message"], located.get("file", ""))
         if key in errors:
             continue
+        once = event["kind"] == "crash" and key not in steady
         errors[key] = {
             "kind": "crash",
             "check": "runtime-error" if event["kind"] != "crash" else "runtime-crash",
@@ -358,10 +366,17 @@ def merge(static: dict[str, Any], runtime: dict[str, Any], data_prefix: str) -> 
                 "The game stopped at its error screen: "
                 if event["kind"] == "crash"
                 else "A script failed while the game ran: "
-            ) + event["message"],
+            )
+            + (
+                event["message"].rstrip(".") + ". The game went on when the tour "
+                "played that part again, so this crash comes only now and then."
+                if once
+                else event["message"]
+            ),
             "fix": "game",
             **({"line": located["line"]} if located.get("line") else {}),
             "seen": _seen(event, titles),
+            **({"intermittent": True} if once else {}),
         }
     problems += errors.values()
     # Each line the static check found never translated, by its data file.
@@ -608,17 +623,24 @@ def _keys(problem: dict[str, Any]) -> list[tuple]:
 
 def compare(previous: dict[str, Any], report: dict[str, Any]) -> dict[str, int]:
     """Problems fixed since the previous run and new in this one; a group's
-    strings count one by one. Marks the new problems."""
+    strings count one by one, and a crash that comes only now and then counts
+    neither way. Marks the new problems."""
     before = {key for problem in previous.get("problems", []) for key in _keys(problem)}
+    steady = {
+        key
+        for problem in previous.get("problems", [])
+        if not problem.get("intermittent")
+        for key in _keys(problem)
+    }
     now = set()
     new = 0
     for problem in report["problems"]:
         keys = _keys(problem)
         now.update(keys)
-        if not any(key in before for key in keys):
+        if not problem.get("intermittent") and not any(key in before for key in keys):
             problem["new"] = True
             new += 1
-    return {"fixed": len(before - now), "new": new}
+    return {"fixed": len(steady - now), "new": new}
 
 
 def observation(problem: dict[str, Any]) -> dict[str, Any] | None:

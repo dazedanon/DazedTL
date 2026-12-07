@@ -45,6 +45,9 @@ launch((run) => {
   let from = 0;
   const skip = [];
   const surveyed = [];
+  // The stops played once more after they stopped the game, so a crash that
+  // comes only now and then is told from one the game always has.
+  const replayed = new Set();
 
   function take(type, value) {
     if (["error", "japanese", "overflow"].includes(type)) {
@@ -54,6 +57,8 @@ launch((run) => {
         value.window || "",
         value.source?.file || "",
         value.data?.pointer || "",
+        // A crash at each stop it came at, which each tells apart.
+        value.kind === "crash" ? value.stop : "",
       ]);
       if (recorded.has(key)) return;
       recorded.add(key);
@@ -76,14 +81,15 @@ launch((run) => {
       });
     } else if (type === "stop") {
       const index = value.index ?? current;
-      if (report.stops[index]) {
+      const stop = report.stops[index];
+      if (stop) {
         delete value.index;
-        Object.assign(report.stops[index], value);
+        Object.assign(stop, value);
       }
       if (value.crashed) {
-        report.crashes.push({ stop: value.id, note: value.note });
+        crashed(value.id, value.note);
         run.restart(value.note);
-      }
+      } else if (stop && replayed.has(index)) once(stop.id);
     } else if (type === "done") {
       finished = true;
     } else if (type === "capture") {
@@ -122,13 +128,28 @@ launch((run) => {
     else if (type === "battle") report.battle++;
   }
 
+  /** Records that the game stopped during the stop `id`, once for each
+   * reason. */
+  function crashed(id, note) {
+    if (!report.crashes.some((row) => row.note === note && row.stop === id))
+      report.crashes.push({ stop: id, note });
+  }
+
+  /** Marks the crashes during the stop `id` as ones that come only now and
+   * then: played once more, the stop no longer stopped the game. */
+  function once(id) {
+    for (const row of report.crashes)
+      if (row.stop === id) row.intermittent = true;
+    for (const row of report.errors)
+      if (row.kind === "crash" && row.stop === id) row.intermittent = true;
+  }
+
   /** Marks the stop that was running as stopped by `note`. */
   function stopped(note) {
     const stop = report.stops[current];
     if (stop && stop.status === "running")
       Object.assign(stop, { status: "failed", note, crashed: true });
-    if (!report.crashes.some((row) => row.note === note && row.stop === stop?.id))
-      report.crashes.push({ stop: stop?.id, note });
+    crashed(stop?.id, note);
     run.say({ progress: "crash", index: current, note });
   }
 
@@ -153,7 +174,10 @@ launch((run) => {
         report.stops[current].stopped = [...skip];
       }
       stopped(note);
-      from = Math.max(from, screen ? current : current + 1);
+      // Any other stop is played once more before the crash counts.
+      const again = !screen && !replayed.has(current);
+      if (again) replayed.add(current);
+      from = Math.max(from, screen || again ? current : current + 1);
       if (from >= plan.stops.length) finished = true;
       return !finished;
     },

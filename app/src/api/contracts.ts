@@ -896,6 +896,8 @@ export type PlaytestProblem = {
   seen?: PlaytestSeen;
   /** The previous playtest did not find it. */
   new?: boolean;
+  /** A crash that comes only now and then: the game went on when the tour played that part again. */
+  intermittent?: boolean;
   /** Where text QA stands on a problem it corrects: in its review now, reviewed, waiting for QA to run again, outside the lines its focus holds, or off: an Assistant-led project whose Options turn the review off. */
   review?: "reviewing" | "reviewed" | "waiting" | "outside" | "off";
 };
