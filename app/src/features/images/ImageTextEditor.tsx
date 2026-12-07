@@ -28,6 +28,7 @@ import { JobStatus } from "../../ui/JobStatus";
 import { ExpandableText } from "../../ui/ExpandableText";
 import { NumberInput } from "../../ui/NumberInput";
 import { useRead } from "../../state/useRead";
+import { syncScroll } from "./linkedPanes";
 
 export interface ImageTextEditorProps {
   projectId: string;
@@ -52,21 +53,6 @@ const repairMethods: Record<string, string> = {
   harmonic: "Harmonic (smoothest)",
   telea: "Telea (fast)",
   ns: "Navier-Stokes (follows lines)",
-};
-/** Keep side-by-side canvases on the same region as one is scrolled. */
-const syncScroll = (source: HTMLElement) => {
-  const area = source.closest(".native-editor-canvases");
-  for (const element of area?.querySelectorAll<HTMLElement>(
-    ".native-editor-canvas-scroll",
-  ) ?? [])
-    if (
-      element !== source &&
-      (element.scrollLeft !== source.scrollLeft ||
-        element.scrollTop !== source.scrollTop)
-    ) {
-      element.scrollLeft = source.scrollLeft;
-      element.scrollTop = source.scrollTop;
-    }
 };
 const isBackgroundRepair = (value: string): value is BackgroundRepair =>
   Object.hasOwn(backgroundRepairs, value);
@@ -222,6 +208,13 @@ function Editor({
   // The original and the editable copy scroll as one, and open on the box
   // being edited: a large image at 100% otherwise shows empty corners.
   const canvasArea = useRef<HTMLDivElement>(null);
+  const syncCanvases = (source: HTMLElement) =>
+    syncScroll(
+      source,
+      canvasArea.current?.querySelectorAll<HTMLElement>(
+        ".native-editor-canvas-scroll",
+      ) ?? [],
+    );
   const focusBox = (block ?? current?.blocks[0])?.box;
   const focusKey = focusBox ? focusBox.join(",") : "";
   useEffect(() => {
@@ -742,7 +735,7 @@ function Editor({
                   <figcaption>Original</figcaption>
                   <div
                     className="native-editor-canvas-scroll"
-                    onScroll={(event) => syncScroll(event.currentTarget)}
+                    onScroll={(event) => syncCanvases(event.currentTarget)}
                   >
                     <div
                       className="native-editor-pixels"
@@ -871,7 +864,7 @@ function Editor({
                     <figcaption>Editable copy</figcaption>
                     <div
                       className="native-editor-canvas-scroll"
-                      onScroll={(event) => syncScroll(event.currentTarget)}
+                      onScroll={(event) => syncCanvases(event.currentTarget)}
                     >
                       <div
                         className="native-editor-pixels"

@@ -15,6 +15,8 @@ import { StatusMark } from "../../ui/StatusMark";
 import { imageDiscovery, imageReason, revisionEvent } from "./imageSelection";
 import { useRead } from "../../state/useRead";
 import { historyWhen } from "../guided/historyView";
+import { useLinkedZoom } from "./linkedPanes";
+import { zoomChoices, zoomLabel } from "./panZoom";
 
 export function ImageCompare({
   projectId,
@@ -72,7 +74,7 @@ export function ImageCompare({
   );
   const [source, candidate] = images.value ?? [null, null];
   const loadError = images.error === undefined ? "" : messageOf(images.error);
-  const [zoom, setZoom] = useState(0);
+  const view = useLinkedZoom([source, candidate]);
   const [background, setBackground] = useState("checker");
   const history = [...(asset.revisions || [])].reverse();
   const blocking = asset.state === "blocked" || !!asset.sourceIssue;
@@ -100,16 +102,17 @@ export function ImageCompare({
           <StatusMark state={imageDisplay(asset, listed)} />
           {reason && <span>{reason}</span>}
         </span>
+        <span className="image-compare-hint">Scroll to zoom, drag to move</span>
         <label>
           Zoom
           <select
             aria-label="Image zoom"
-            value={zoom}
-            onChange={(event) => setZoom(Number(event.target.value))}
+            value={view.zoom}
+            onChange={(event) => view.choose(Number(event.target.value))}
           >
-            {[0, 0.25, 0.5, 1, 2, 4].map((value) => (
+            {zoomChoices(view.zoom).map((value) => (
               <option key={value} value={value}>
-                {value ? `${value * 100}%` : "Fit"}
+                {zoomLabel(value)}
               </option>
             ))}
           </select>
@@ -140,20 +143,14 @@ export function ImageCompare({
               )}
             </figcaption>
             <div
+              ref={view.pane(0)}
               className={`image-comparison-canvas image-background-${background}`}
             >
               {source ? (
                 <img
                   src={source.url}
                   alt={`Original ${asset.filename}`}
-                  style={
-                    zoom
-                      ? {
-                          width: source.width * zoom,
-                          height: source.height * zoom,
-                        }
-                      : { width: "100%", height: "100%" }
-                  }
+                  style={view.imageStyle(0)}
                 />
               ) : (
                 <p>Loading original…</p>
@@ -170,20 +167,14 @@ export function ImageCompare({
               )}
             </figcaption>
             <div
+              ref={view.pane(1)}
               className={`image-comparison-canvas image-background-${background}`}
             >
               {candidate ? (
                 <img
                   src={candidate.url}
                   alt={`Edited ${asset.filename}`}
-                  style={
-                    zoom
-                      ? {
-                          width: candidate.width * zoom,
-                          height: candidate.height * zoom,
-                        }
-                      : { width: "100%", height: "100%" }
-                  }
+                  style={view.imageStyle(1)}
                 />
               ) : (
                 <p>

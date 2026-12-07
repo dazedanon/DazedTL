@@ -21,6 +21,13 @@ import {
   read,
 } from "../app/src/features/images/imagePages.ts";
 import { imageFlow } from "../app/src/features/images/imageFlow.ts";
+import {
+  fitScale,
+  imagePoint,
+  scrollTo,
+  wheelZoom,
+  zoomChoices,
+} from "../app/src/features/images/panZoom.ts";
 import type {
   ImageAsset,
   ImageCounts,
@@ -406,4 +413,54 @@ test("Compare names an image's discovery class once", () => {
     imageDiscovery({ ...found, userReviewed: true }, true, "English", true),
     "Recommended · Japanese label",
   );
+});
+
+test("Compare's wheel zoom keeps the image point under the pointer", () => {
+  // Protect against a zoom that jumps the picture away from the pointer, or
+  // scrolls past the image's edges, when the pointer is near one.
+  const image = { width: 320, height: 120 };
+  const pane = { width: 600, height: 400 };
+  const pointer = { x: 450, y: 100 };
+  const before = imagePoint(image, 4, pane, { x: 300, y: 20 }, pointer);
+  const after = scrollTo(image, 5, pane, before, pointer);
+  assert.deepEqual(imagePoint(image, 5, pane, after, pointer), before);
+  // From Fit, whose image is centered in the pane, the point stays too.
+  const fit = fitScale(image, pane);
+  const middle = { x: 450, y: 200 };
+  const fitted = imagePoint(image, fit, pane, { x: 0, y: 0 }, middle);
+  assert.deepEqual(fitted, { x: 240, y: 60 });
+  const zoomed = scrollTo(image, 4, pane, fitted, middle);
+  assert.deepEqual(imagePoint(image, 4, pane, zoomed, middle), fitted);
+  // At an edge the scroll stops at the image's end instead of passing it,
+  // and over Fit's empty margin at its start.
+  const corner = { x: 599, y: 399 };
+  const end = imagePoint(image, 8, pane, { x: 1960, y: 560 }, corner);
+  assert.deepEqual(scrollTo(image, 4, pane, end, corner), { x: 680, y: 80 });
+  const margin = imagePoint(image, fit, pane, { x: 0, y: 0 }, { x: 0, y: 0 });
+  assert.deepEqual(scrollTo(image, 4, pane, margin, { x: 0, y: 0 }), {
+    x: 0,
+    y: 0,
+  });
+  // A picture smaller than its pane doesn't scroll.
+  assert.deepEqual(scrollTo(image, 1, pane, end, corner), { x: 0, y: 0 });
+});
+
+test("Compare's wheel zoom stays between the fit size and twice the list's top", () => {
+  const notch = (deltaY: number) => ({ deltaY, deltaMode: 0 });
+  // Fit starts from the fit size, and line scrolling counts as pixels.
+  assert.equal(wheelZoom(0, 2, notch(-100)), 2.5);
+  assert.equal(wheelZoom(0, 2, { deltaY: -2.5, deltaMode: 1 }), 2.5);
+  assert.equal(wheelZoom(6.5, 2, notch(-100)), 8);
+  // A large image zooms out to Fit; a small one to the smallest step.
+  assert.equal(wheelZoom(0.2, 0.1, notch(500)), 0);
+  assert.equal(wheelZoom(0, 0.1, notch(100)), 0);
+  assert.equal(wheelZoom(0.3, 2, notch(500)), 0.25);
+});
+
+test("Compare's Zoom list shows a wheel zoom as its current choice", () => {
+  assert.deepEqual(zoomChoices(0), [0, 0.25, 0.5, 1, 2, 4]);
+  assert.deepEqual(zoomChoices(3.6), [0, 0.25, 0.5, 1, 2, 3.6, 4]);
+  assert.deepEqual(zoomChoices(6), [0, 0.25, 0.5, 1, 2, 4, 6]);
+  // A zoom that rounds to a step takes its place instead of repeating it.
+  assert.deepEqual(zoomChoices(0.998), [0, 0.25, 0.5, 0.998, 2, 4]);
 });
