@@ -67,7 +67,8 @@ The worker prompt, with the worker's name in place of `<name>`:
 1. Start four workers that run at the same time, such as background sub-agents, each a fresh session with a name of its own, such as `rev-1` to `rev-4`.
    Give each only the worker prompt above, changing nothing but its name.
    A worker's run ends after a few bundles, which keeps its reviews sharp and its cost low, with one line saying how far it got; start its next run under the same name with the same prompt until `status` reports `complete`.
-   Restart a worker that `next` gave no bundle once `status` shows `bundles_pending` again or no worker is running, since accepted bundles open new ones and `next` opens the next stage.
+   Restart a worker that `next` gave no bundle once `status` counts bundles as `claimable` again or no worker is running, since accepted bundles open new ones and `next` opens the next stage; `waiting` names each bundle that waits and who may claim it.
+   When it names a bundle for a reviewer under a new name, start one with a name of its own, since every worker that ran wrote corrections in it or screened the lines it checks.
    Choices every reviewer must follow go through `decide` (step 6), never into a worker's prompt.
    Never review bundles yourself, and never give one session two worker names: a check is another reviewer's independent read, so DazedTL keeps it from the worker that screened its lines, and an editorial bundle from a worker that wrote one of its judgment corrections.
    When your helper cannot run workers at the same time, run them one after another; when it cannot start workers at all, report that instead of reviewing under several names.

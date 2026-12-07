@@ -16,13 +16,13 @@ from util.qa.bundles import (
 )
 from util.qa.fitting import _box, _record_problems, receipt_constraints
 from util.qa.interface import _capture_folder, _fit_checks, _interface_checks
-from util.qa.pace import status
+from util.qa.pace import holds, status
 from util.qa.records import _latest_deep_reviews, _record_maps
 from util.qa.schema import (
     DEFAULT_DEEP_CHAR_BUDGET,
     DEFAULT_DEEP_ITEM_LIMIT,
-    FINISHED_STATUSES,
     LINT_ITEM_LIMIT,
+    REVIEW_STAGES,
     _canonical_bytes,
     _normalize_category,
     _normalize_family_key,
@@ -364,36 +364,21 @@ def _settle_declined(
 ) -> None:
     """Require a finished stage; declined bundles nobody else took are set aside
     only on request."""
-    rows = checkpoint[stage]["bundles"]
-    waiting = [
-        row for row in rows
-        if row["status"] == "pending" and row.get("declined_by")
-    ]
-    checks = [
-        row["id"] for row in rows
-        if row.get("check_of") and row["status"] in {"pending", "assigned"}
-    ]
-    if checks:
-        raise ValueError(
-            f"{len(checks)} check bundle(s) wait for a reviewer that did not "
-            f"screen their lines ({', '.join(checks)}): claim each with next "
-            "under another worker name"
-        )
-    if any(
-        row["status"] not in FINISHED_STATUSES and row not in waiting
-        for row in rows
-    ):
-        raise ValueError(f"Every {stage} bundle must be accepted first")
-    if waiting and not skip_declined:
-        raise ValueError(
-            f"{len(waiting)} declined {stage} bundle(s) wait for a reviewer on "
-            f"another helper ({', '.join(row['id'] for row in waiting)}): such a "
-            "worker claims each with next --bundle ID --helper NAME, or use "
-            "--skip-declined to report them as not reviewed"
-        )
-    for row in waiting:
-        row["status"] = "set-aside"
-        row["skipped"] = True
+    _require_finished(checkpoint, stage, skip_declined)
+    for row in checkpoint[stage]["bundles"]:
+        if row["status"] == "pending" and row.get("declined_by"):
+            row["status"] = "set-aside"
+            row["skipped"] = True
+
+
+def _require_finished(
+    checkpoint: dict[str, Any], stage: str, skip_declined: bool
+) -> None:
+    """Refuse to move past *stage* while a bundle of it waits, naming what
+    it waits for."""
+    held = holds(checkpoint, [stage], skip_declined)
+    if held:
+        raise ValueError(held[:1].upper() + held[1:])
 
 
 def _sweep_items(
@@ -538,6 +523,9 @@ def _advance_unlocked(
         _atomic_write_json(root / "checkpoint.json", checkpoint)
         return status(root)
     if checkpoint["stage"] != "screen":
+        if checkpoint["stage"] in REVIEW_STAGES:
+            # Sweep and editorial end with finalize, once nothing holds them.
+            _require_finished(checkpoint, checkpoint["stage"], skip_declined)
         return status(root)
     _settle_declined(checkpoint, "screen", skip_declined)
     if _open_follow_ups(root, task, checkpoint):

@@ -210,10 +210,17 @@ def _open_editorial_round(
     )
     editorial["round"] = int(editorial.get("round", 0)) + 1
     first = len(editorial["bundles"]) + 1
-    judged = [item for item in items if item["authors"]]
-    rest = [item for item in items if not item["authors"]]
+    # A bundle holds the judgment corrections of one set of authors, so a
+    # reviewer that wrote one of them can still confirm the others'.
+    judged: dict[tuple[str, ...], list[dict[str, Any]]] = defaultdict(list)
+    rest = []
+    for item in items:
+        if item["authors"]:
+            judged[tuple(item["authors"])].append(item)
+        else:
+            rest.append(item)
     bundles = []
-    for group in (judged, rest):
+    for group in (*judged.values(), rest):
         if group:
             bundles += _bundle_items(
                 group,

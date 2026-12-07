@@ -403,7 +403,7 @@ while row := claimed(text):
     assert text.startswith((f"Accepted {row['id']}.\n\n", "\n\n")), text
     text = text.split("\n\n", 1)[1]
 assert runs == [2, 2, 0], runs
-assert text.startswith("No bundle for screen-a now: the screen stage has "), text
+assert text.startswith("No bundle for screen-a now: the screen stage waits"), text
 owner = [shown for shown in printed if "店長" in shown.split("## GLOSSARY")[0]]
 assert owner and all(OWNER_ENTRY in shown for shown in owner), owner
 assert not any(OWNER_ENTRY in shown for shown in printed if shown not in owner)
@@ -417,12 +417,16 @@ rows = checkpoint()["screen"]["bundles"]
 (check,) = [row for row in rows if row.get("check_of")]
 (forest,) = [row for row in rows if row.get("declined_by")]
 assert check["independent_of"] == forest["declined_by"] == ["screen-a"], rows
+# Its reviewer hears what each waits for: the check, a reviewer under another
+# name, and the declined scene, one on another helper.
+assert f"under a new name ({check['id']})" in text, text
+assert f"on another helper ({forest['id']})" in text, text
 assert qa.status(task)["declined"]["waiting"] == 4
 for worker, bundle_id, reason in (
     ("screen-a", forest["id"], "declined"),
     ("screen-c", forest["id"], "declined"),
     ("screen-a", check["id"], "independent"),
-    (None, None, "check"),
+    (None, None, f"under a new name ({check['id']})"),
 ):
     try:
         if bundle_id:
@@ -921,10 +925,19 @@ def editorial(row, verdicts, observations=()):
     return bundle_of(row)
 
 
-# The author of a voice correction, and of its sweep, never confirms it.
+# The author of a voice correction, and of its sweep, never confirms it. A
+# bundle holds the corrections of one set of authors, so the sweep's reviewer
+# still confirms what only the deep reviewer wrote.
 rows = json.loads((task / "checkpoint.json").read_text())["editorial"]["bundles"]
-judged = next(row for row in rows if row["authors"])
-assert judged["authors"] == ["deep-a", "sweep-a"], judged
+assert [row["authors"] for row in rows] == [["deep-a"], ["deep-a", "sweep-a"], []], rows
+judged = rows[1]
+state = qa.status(task)
+assert state["claimable"] == 3, state
+assert state["waiting"].endswith(
+    f"only some reviewers that ran may claim with next ({rows[0]['id']}, {judged['id']})"
+), state
+assert qa.next_bundle(task, "sweep-a", rows[0]["id"])["id"] == rows[0]["id"]
+qa.release_bundle(task, rows[0]["id"])
 # A worker sees a decision recorded since its last bundle once, with the
 # bundle it claims next.
 text = qa.claim(task, "deep-a")
@@ -941,6 +954,14 @@ except ValueError as error:
     assert "independent" in str(error), error
 else:
     raise AssertionError("A correction's author claimed its editorial pass.")
+# Advance names what holds the stage rather than leaving it silently.
+try:
+    qa.advance(task)
+except ValueError as error:
+    assert str(error).startswith("The editorial stage waits for 3 bundles: "), error
+    assert judged["id"] in str(error), error
+else:
+    raise AssertionError("Advance passed over the waiting editorial bundles.")
 # A revision that breaks the recorded decision comes back in a second round,
 # which next opens by itself once the first is reviewed.
 row = qa.next_bundle(task, "editor-a")

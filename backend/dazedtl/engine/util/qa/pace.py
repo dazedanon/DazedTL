@@ -1,17 +1,17 @@
-"""Pace and status: how fast workers review, when a bundle stalls, the
-task's status, and its reports."""
+"""Pace and status: how fast workers review, when a bundle stalls, what a
+waiting bundle waits for, the task's status, and its reports."""
 
 from __future__ import annotations
 
 from collections.abc import Iterable
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 from util import workers
 from util.qa.bundles import _check_counts
 from util.qa.interface import interface_capture
-from util.qa.schema import REVIEW_STAGES
+from util.qa.schema import FINISHED_STATUSES, REVIEW_STAGES
 from util.qa.storage import (
     _atomic_write_json,
     _decisions,
@@ -75,6 +75,149 @@ def _stalled(checkpoint: dict[str, Any], stage: str, row: dict[str, Any]) -> boo
     return row["status"] == "assigned" and workers.stalled(
         row, checkpoint.get("workers") or {}, _stall_after(checkpoint, stage)
     )
+
+
+def may_claim(row: dict[str, Any], worker: str, helper: str) -> bool:
+    """Whether *worker*, on *helper*, may review the bundle *row*: no worker
+    on its helper declined it, and it wrote none of the bundle's corrections
+    and screened none of the lines it checks."""
+    return (
+        workers.may_take(row, helper)
+        and worker not in (row.get("authors") or [])
+        and worker not in (row.get("independent_of") or [])
+    )
+
+
+def handed_out(stage: str) -> list[str]:
+    """The stages whose bundles next hands out while QA is at *stage*: deep
+    bundles open while screening continues."""
+    if stage == "screen":
+        return ["screen", "deep"]
+    return [stage] if stage in REVIEW_STAGES else []
+
+
+class Waiting(NamedTuple):
+    """What the unfinished bundles of some stages wait for, by bundle ID."""
+
+    in_review: list[str]
+    # Bundles a reviewer that ran may claim with next; of those, the ones
+    # only some reviewers may claim, and those reviewers.
+    claimable: list[str]
+    limited: list[str]
+    claimers: list[str]
+    # Bundles only a reviewer under a name of its own may claim.
+    new_name: list[str]
+    # Declined bundles, which wait for a reviewer on another helper.
+    declined: list[str]
+
+
+def _reviewers(checkpoint: dict[str, Any]) -> dict[str, str]:
+    """Each worker that held a bundle, with its helper; before any did, a
+    fresh worker on the default helper."""
+    names = {
+        str(row.get(key) or "")
+        for stage in REVIEW_STAGES
+        for row in (checkpoint.get(stage) or {}).get("bundles", [])
+        for key in ("assigned_to", "reassigned_from")
+    } - {""}
+    known = checkpoint.get("workers") or {}
+    return {
+        name: workers.helper_of(known, name) for name in sorted(names)
+    } or {"": workers.DEFAULT_HELPER}
+
+
+def waiting(checkpoint: dict[str, Any], stages: list[str]) -> Waiting:
+    """What each unfinished bundle of *stages* waits for: its reviewer, any
+    reviewer that ran and may claim it, a reviewer under a new name, or,
+    once declined, a reviewer on another helper. A bundle whose reviewer
+    stalled waits as an unclaimed one does."""
+    reviewers = _reviewers(checkpoint)
+    found = Waiting([], [], [], [], [], [])
+    claimers: set[str] = set()
+    for stage in stages:
+        for row in (checkpoint.get(stage) or {}).get("bundles", []):
+            if row["status"] in FINISHED_STATUSES:
+                continue
+            if row["status"] == "assigned" and not _stalled(checkpoint, stage, row):
+                found.in_review.append(row["id"])
+            elif row["status"] == "pending" and row.get("declined_by"):
+                found.declined.append(row["id"])
+            elif may := {
+                name for name, helper in reviewers.items()
+                if may_claim(row, name, helper)
+            }:
+                found.claimable.append(row["id"])
+                if may != set(reviewers):
+                    found.limited.append(row["id"])
+                    claimers |= may
+            else:
+                found.new_name.append(row["id"])
+    found.claimers.extend(sorted(claimers))
+    return found
+
+
+def _ids(ids: list[str]) -> str:
+    shown = ", ".join(ids[:5])
+    return shown + (f" and {len(ids) - 5} more" if len(ids) > 5 else "")
+
+
+def _bundles(count: int) -> str:
+    return f"{count} bundle" + ("" if count == 1 else "s")
+
+
+def holds(
+    checkpoint: dict[str, Any], stages: list[str], skip_declined: bool = False
+) -> str:
+    """What holds the unfinished bundles of *stages*, as one sentence that
+    names them and what a coordinator or worker does next, or "" when none
+    does. With *skip_declined*, declined bundles hold nothing: they are set
+    aside once the rest is reviewed."""
+    found = waiting(checkpoint, stages)
+    declined = [] if skip_declined else found.declined
+    parts = []
+    if found.in_review:
+        parts.append(f"{len(found.in_review)} in review ({_ids(found.in_review)})")
+    anyone = [bundle for bundle in found.claimable if bundle not in found.limited]
+    if anyone:
+        parts.append(
+            f"{len(anyone)} that any reviewer may claim with next ({_ids(anyone)})"
+        )
+    if found.limited:
+        claimers = found.claimers
+        who = " or ".join(claimers) if len(claimers) <= 3 else "some reviewers that ran"
+        parts.append(
+            f"{len(found.limited)} that only {who} may claim with next "
+            f"({_ids(found.limited)})"
+        )
+    if found.new_name:
+        parts.append(
+            f"{len(found.new_name)} for a reviewer under a new name "
+            f"({_ids(found.new_name)}), since each reviewer so far wrote "
+            "corrections in it or screened the lines it checks: start one with "
+            "a name of its own"
+        )
+    if declined:
+        parts.append(
+            f"{len(declined)} declined, for a reviewer on another helper "
+            f"({_ids(declined)}): such a reviewer claims each with next "
+            "--bundle ID --helper NAME, or --skip-declined reports them as not "
+            "reviewed"
+        )
+    if not parts:
+        return ""
+    held = {*found.in_review, *found.claimable, *found.new_name, *declined}
+    named = [
+        stage for stage in stages
+        if any(
+            row["id"] in held
+            for row in (checkpoint.get(stage) or {}).get("bundles", [])
+        )
+    ]
+    where = (
+        f"the {named[0]} stage waits" if len(named) == 1
+        else f"the {' and '.join(named)} stages wait"
+    )
+    return f"{where} for {_bundles(len(held))}: " + "; ".join(parts)
 
 
 def _pace(checkpoint: dict[str, Any], now: datetime) -> tuple[float, int]:
@@ -188,6 +331,7 @@ def status(task_dir: str | Path) -> dict[str, Any]:
     root, task, checkpoint = read_task(task_dir)
     screen = checkpoint["screen"]
     deep = checkpoint["deep"]
+    handed = handed_out(checkpoint["stage"])
     return {
         "task": str(root),
         "focus": task["focus"],
@@ -260,6 +404,10 @@ def status(task_dir: str | Path) -> dict[str, Any]:
         "decisions": len(_decisions(root)),
         "observations": len(checkpoint.get("observations") or []),
         "estimate": _estimate(checkpoint),
+        # Bundles a reviewer that ran may claim with next now, and what every
+        # unfinished bundle next hands out waits for.
+        "claimable": len(waiting(checkpoint, handed).claimable),
+        "waiting": holds(checkpoint, handed),
         "declined": _declined_counts(checkpoint),
         "findings_file": checkpoint.get("findings_file") or "",
     }

@@ -19,7 +19,7 @@ from util.qa.bundles import (
     _split_declined,
 )
 from util.qa.editorial import _finalize_unlocked
-from util.qa.pace import _stalled, status
+from util.qa.pace import _stalled, handed_out, holds, may_claim, status
 from util.qa.records import _bundle_row, _register_worker
 from util.qa.schema import FINISHED_STATUSES, REVIEW_STAGES, _utc_now
 from util.qa.storage import (
@@ -95,16 +95,12 @@ def claim(
 
 
 def _no_bundle(root: Path, worker: str) -> str:
-    state = status(root)
-    stage = state["stage"]
+    _root, _task, checkpoint = read_task(root)
+    stage = checkpoint["stage"]
     if stage not in REVIEW_STAGES:
         return f"No bundle for {worker}: QA is {stage}.\n"
-    metrics = state[stage]
-    return (
-        f"No bundle for {worker} now: the {stage} stage has "
-        f"{metrics['bundles_pending']} waiting for another reviewer and "
-        f"{metrics['bundles_assigned']} in review.\n"
-    )
+    held = holds(checkpoint, handed_out(stage))
+    return f"No bundle for {worker} now: {held or 'nothing waits for review'}.\n"
 
 
 def accept_text(
@@ -175,7 +171,7 @@ def _next_unlocked(
         _advance_unlocked(root)
         return None, True
     # Deep bundles open while screening continues; screening comes first.
-    stages = ["screen", "deep"] if stage == "screen" else [stage]
+    stages = handed_out(stage)
     bundles = [row for name in stages for row in checkpoint[name]["bundles"]]
     if bundle_id:
         claimed_stage, pending = _bundle_row(checkpoint, bundle_id)
@@ -206,9 +202,7 @@ def _next_unlocked(
                 return copy.deepcopy(row), False
         eligible = [
             (name, row) for name in stages for row in checkpoint[name]["bundles"]
-            if workers.may_take(row, helper)
-            and worker not in (row.get("authors") or [])
-            and worker not in (row.get("independent_of") or [])
+            if may_claim(row, worker, helper)
         ]
         pending = next(
             (row for _name, row in eligible if row["status"] == "pending"), None

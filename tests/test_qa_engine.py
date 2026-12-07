@@ -27,6 +27,7 @@ lint = engine_module("util/rpgmaker_qa_lint.py")
 checks = engine_module("util/rpgmaker_qa_checks.py")
 headers = engine_module("util/rpgmaker_header_check.py")
 pronouns = engine_module("util/qa/pronouns.py")
+pace = engine_module("util/qa/pace.py")
 
 WORDS = (
     "りんご",
@@ -137,6 +138,45 @@ class QAEngineTests(unittest.TestCase):
     def test_declined_items_stay_within_their_helper(self):
         returncode, output = declines.result()
         self.assertEqual(returncode, 0, output)
+
+    def test_a_waiting_bundle_says_which_reviewer_may_claim_it(self):
+        # Only the two reviewers that wrote an editorial bundle's corrections
+        # ran, so it waits for a name of its own; another waits for the one
+        # that did not write it, and a declined one for another helper.
+        def row(bundle, status="pending", **fields):
+            return {"id": bundle, "status": status, "item_count": 1, **fields}
+
+        checkpoint = {
+            "stage": "editorial",
+            "workers": {"deep-a": {}, "sweep-a": {}},
+            "deep": {"bundles": [row("deep-0001", "accepted", assigned_to="deep-a")]},
+            "sweep": {
+                "bundles": [row("sweep-0001", "accepted", assigned_to="sweep-a")]
+            },
+            "editorial": {
+                "bundles": [
+                    row("editorial-0001", authors=["deep-a", "sweep-a"]),
+                    row("editorial-0002", authors=["deep-a"]),
+                    row(
+                        "editorial-0003",
+                        declined_by=["sweep-a"],
+                        declined_helpers=["default"],
+                    ),
+                ]
+            },
+        }
+        found = pace.waiting(checkpoint, pace.handed_out("editorial"))
+        self.assertEqual(found.new_name, ["editorial-0001"])
+        self.assertEqual(
+            (found.claimable, found.claimers), (["editorial-0002"], ["sweep-a"])
+        )
+        self.assertEqual(found.declined, ["editorial-0003"])
+        held = pace.holds(checkpoint, ["editorial"])
+        self.assertIn("1 for a reviewer under a new name (editorial-0001)", held)
+        self.assertIn("1 that only sweep-a may claim with next (editorial-0002)", held)
+        self.assertIn("(editorial-0003)", held)
+        # Set aside on request, the declined bundle holds nothing.
+        self.assertNotIn("editorial-0003", pace.holds(checkpoint, ["editorial"], True))
 
     def test_scene_corrections_apply_and_undo_as_one(self):
         returncode, output = scenes.result()
