@@ -738,7 +738,7 @@ function Manager({
     const top = clamp(Math.min(y, drag.y), space.clientHeight);
     const bottom = clamp(Math.max(y, drag.y), space.clientHeight);
     setBox({ left, top, width: right - left, height: bottom - top });
-    const tiles = space.firstElementChild;
+    const tiles = space.querySelector(".image-grid");
     highlightRuns(
       boxedTiles(
         { left, top, right, bottom },
