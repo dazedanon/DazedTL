@@ -521,12 +521,113 @@ assert report["gaps"][2] == (
 ), report["gaps"]
 assert report["gaps"][4].endswith("on their own: Scene_Hang."), report["gaps"]
 assert report["gaps"][5].endswith(": Items.json 4."), report["gaps"]
+# Every description is listed while a data file does not parse, as what it
+# holds may give any entry.
+assert all("given" not in row for row in report["problems"]), report["problems"]
 assert report["coverage"]["reached"] == 3, report["coverage"]
 observed = {row["identity"]: row for row in observations(report)}
 assert observed["Items.json#/1/description"]["categories"] == ["ui"], observed
 assert "Seen on Scene_Item" in observed["Items.json#/1/description"]["note"], observed
 assert "Items.json#/4/description" not in observed, observed
 assert comment["identity"] not in observed, observed
+# A description the tour never showed is listed only when something in the
+# game's events or database gives its entry; the rest are counted.
+given_data = temporary / "given" / "data"
+given_data.mkdir(parents=True)
+long = "One.\nTwo.\nThree."
+
+
+def described(count, fields=None):
+    return [None] + [
+        entry(
+            index, name=f"E{index}", description=long, **(fields or {}).get(index, {})
+        )
+        for index in range(1, count + 1)
+    ]
+
+
+def command(code, *parameters):
+    return {"code": code, "indent": 0, "parameters": list(parameters)}
+
+
+def page(*commands):
+    return {"pages": [{"list": [*commands, command(0)]}]}
+
+
+add_skill = {"code": 43, "dataId": 2, "value": 1}
+write(given_data / "Actors.json", [None, entry(1, equips=[2, 0, 1, 0, 0])])
+write(
+    given_data / "Classes.json",
+    [None, entry(1, learnings=[{"level": 1, "skillId": 1}])],
+)
+write(
+    given_data / "Items.json",
+    described(5, {1: {"effects": [{**add_skill, "dataId": 3}]}}),
+)
+write(given_data / "Weapons.json", described(4))
+write(given_data / "Armors.json", described(3, {1: {"traits": [add_skill]}}))
+write(given_data / "Skills.json", described(6))
+write(
+    given_data / "Enemies.json",
+    [None, entry(1, dropItems=[{"kind": 1, "dataId": 3}], actions=[{"skillId": 6}])],
+)
+write(
+    given_data / "CommonEvents.json",
+    [
+        None,
+        {"id": 1, "list": [command(302, 1, 1, 0, 0, False), command(605, 0, 2, 0, 0)]},
+    ],
+)
+write(
+    given_data / "Troops.json",
+    [None, page(command(355, "$gameParty.gainItem($dataItems[4], 1);"))],
+)
+# Checking for an item gives none.
+events = [
+    command(126, 1, 0, 0, 1),
+    command(111, 8, 5),
+    command(318, 0, 1, 0, 4),
+    command(319, 1, 1, 3),
+    command(319, 1, 3, 2),
+    command(355, "$gameActors.actor(1).learnSkill(5);"),
+]
+write(given_data / "Map001.json", {"events": [None, page(*events)]})
+
+
+def ungiven():
+    found = static_checks(given_data.parent, given_data)["problems"]
+    return sorted(row["identity"] for row in found if row.get("given") is False)
+
+
+nobody = [
+    "Armors.json#/3/description",
+    "Items.json#/5/description",
+    "Skills.json#/6/description",
+    "Weapons.json#/4/description",
+]
+assert ungiven() == nobody, ungiven()
+given_report = static_checks(given_data.parent, given_data)
+given_gaps = merge(given_report, {}, "data")["gaps"]
+assert given_gaps == [
+    (
+        "Descriptions longer than the standard help window's 2 lines, which the tour "
+        "never showed, so whether they fit is unchecked: Items.json 1, 2, 3, 4; "
+        "Weapons.json 1, 2, 3; Armors.json 1, 2; Skills.json 1, 2, 3, 4, 5; and 4 "
+        "that no event, shop, drop or database entry gives, though a plugin may."
+    )
+], given_gaps
+only = [row for row in given_report["problems"] if row.get("given") is False]
+assert merge({"gaps": [], "problems": only}, {}, "data")["gaps"][0].endswith(
+    "unchecked: 4 that no event, shop, drop or database entry gives, though a plugin may."
+)
+# A script that gives what a value picks may give any item, weapon or armor.
+write(
+    given_data / "Map001.json",
+    {"events": [None, page(*events, command(355, "$gameParty.gainItem(item, 1);"))]},
+)
+assert ungiven() == ["Skills.json#/6/description"], ungiven()
+write(given_data / "Troops.json", "{ broken")
+assert ungiven() == [], ungiven()
 # A note cut short at a space is kept as QA keeps it, without the space, or
 # its problem's label never finds it in QA's review.
 (cut,) = observations(

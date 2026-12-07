@@ -33,7 +33,7 @@ from util.rpgmaker_qa_preflight import (
     read_sources,
     visible_texts,
 )
-from util.rpgmaker_qa_reach import Reach
+from util.rpgmaker_qa_reach import Reach, event_commands, scripts
 from util.runtime_text import without_control_codes
 from util.source_text import holds_source, words_left
 from util.translation_update_check.installer import is_game_plugin
@@ -46,6 +46,22 @@ GROUP_TEXT_LIMIT = 20
 # Lines the standard help window shows, in MV and MZ.
 HELP_ROWS = 2
 DESCRIBED_FILES = ("Items.json", "Weapons.json", "Armors.json", "Skills.json")
+# Event commands that give the party an entry, with the file and the parameter
+# holding its ID: Change Items, Weapons, Armors and Skill.
+_GIVING_COMMANDS = {
+    126: ("Items.json", 0),
+    127: ("Weapons.json", 0),
+    128: ("Armors.json", 0),
+    318: ("Skills.json", 3),
+}
+# A shop's goods and an enemy's drops by type: item, weapon, armor.
+_GOODS = ("Items.json", "Weapons.json", "Armors.json")
+# The Add Skill trait and the Learn Skill effect.
+_ADD_SKILL = 43
+_DATA_RE = re.compile(r"\$data(Items|Weapons|Armors|Skills)\s*\[([^\]]*)\]")
+_LEARN_RE = re.compile(r"\blearnSkill\s*\(([^)]*)\)")
+# gainItem given something other than a $data entry, such as a variable.
+_GAIN_RE = re.compile(r"\bgainItem\s*\(\s*(?!\$data)")
 # Glyphs Japanese text uses for a hidden word, as in "Day ◯/30".
 _PLACEHOLDER_RE = re.compile(r"[◯〇]|○○")
 # Codes that put something on screen: a variable's value, an actor's or party
@@ -114,6 +130,105 @@ def _original(entry: Any, *keys: Any) -> Any:
         else:
             return None
     return value
+
+
+class _Given:
+    """The described entries something in the game's events or database gives
+    the party: Change Items, Weapons, Armors, Skill or Equipment, a shop, an
+    enemy's drop, an actor's starting equipment, a class's skills, an Add
+    Skill trait, a Learn Skill effect, or an event script naming one. A script
+    that picks one by a value may give any entry of its file, and with a data
+    file that did not parse any entry may be given. Plugins are not read, so
+    what only a plugin gives counts as given by nothing."""
+
+    def __init__(self, documents: dict[str, Any], unread: bool):
+        self.documents = documents
+        self.ids: dict[str, set[int]] = {name: set() for name in DESCRIBED_FILES}
+        self.any: set[str] = set(DESCRIBED_FILES) if unread else set()
+        self._database()
+        for name, document in documents.items():
+            if blocks.EVENT_FILE.fullmatch(name):
+                for command in event_commands(document):
+                    self._command(command["code"], command["parameters"])
+                    for script in scripts(command):
+                        if isinstance(script, str):
+                            self._script(script)
+
+    def __call__(self, name: str, index: int) -> bool:
+        return name in self.any or index in self.ids[name]
+
+    def _give(self, name: str, index: Any) -> None:
+        if type(index) is int and index > 0:
+            self.ids[name].add(index)
+
+    def _rows(self, name: str):
+        rows = self.documents.get(name)
+        for row in rows if isinstance(rows, list) else ():
+            if isinstance(row, dict):
+                yield row
+
+    @staticmethod
+    def _each(row: dict[str, Any], key: str):
+        values = row.get(key)
+        for value in values if isinstance(values, list) else ():
+            if isinstance(value, dict):
+                yield value
+
+    def _database(self) -> None:
+        for actor in self._rows("Actors.json"):
+            equips = actor.get("equips")
+            for slot, index in enumerate(equips if isinstance(equips, list) else ()):
+                # The first slot holds a weapon, and so does a dual wielder's second.
+                if slot < 2:
+                    self._give("Weapons.json", index)
+                if slot > 0:
+                    self._give("Armors.json", index)
+        for row in self._rows("Classes.json"):
+            for learning in self._each(row, "learnings"):
+                self._give("Skills.json", learning.get("skillId"))
+        for name in ("Actors.json", "Classes.json", "Weapons.json", "Armors.json", "States.json"):
+            for row in self._rows(name):
+                for trait in self._each(row, "traits"):
+                    if trait.get("code") == _ADD_SKILL:
+                        self._give("Skills.json", trait.get("dataId"))
+        for name in ("Items.json", "Skills.json"):
+            for row in self._rows(name):
+                for effect in self._each(row, "effects"):
+                    if effect.get("code") == _ADD_SKILL:
+                        self._give("Skills.json", effect.get("dataId"))
+        for enemy in self._rows("Enemies.json"):
+            for drop in self._each(enemy, "dropItems"):
+                kind = drop.get("kind")
+                if type(kind) is int and 1 <= kind <= len(_GOODS):
+                    self._give(_GOODS[kind - 1], drop.get("dataId"))
+
+    def _command(self, code: int, parameters: list) -> None:
+        if code in _GIVING_COMMANDS:
+            name, at = _GIVING_COMMANDS[code]
+            if len(parameters) > at:
+                self._give(name, parameters[at])
+        elif code in (302, 605) and len(parameters) > 1:
+            kind = parameters[0]
+            if type(kind) is int and 0 <= kind < len(_GOODS):
+                self._give(_GOODS[kind], parameters[1])
+        elif code == 319 and len(parameters) > 2:
+            # Change Equipment by equipment type: 1 is the weapon slot, and a
+            # dual wielder's 2 holds a weapon too.
+            if parameters[1] in (1, 2):
+                self._give("Weapons.json", parameters[2])
+            if parameters[1] != 1:
+                self._give("Armors.json", parameters[2])
+
+    def _script(self, script: str) -> None:
+        named = [(kind + ".json", index) for kind, index in _DATA_RE.findall(script)]
+        named += [("Skills.json", index) for index in _LEARN_RE.findall(script)]
+        for name, index in named:
+            if index.strip().isdigit():
+                self._give(name, int(index))
+            else:
+                self.any.add(name)
+        if _GAIN_RE.search(script):
+            self.any.update(_GOODS)
 
 
 class _Checks:
@@ -357,7 +472,10 @@ class _Checks:
     def descriptions(self) -> None:
         """Descriptions with more lines than the standard help window shows,
         for the tour to look at: a plugin may draw the help its own way or
-        give the window more lines."""
+        give the window more lines. One nothing in the game's events or
+        database gives is marked, as players may never see it."""
+        unread = {path.name for path in self.data.glob("*.json")} - self.documents.keys()
+        given = _Given(self.documents, bool(unread))
         for name in DESCRIBED_FILES:
             for index, entry in enumerate(self.documents.get(name) or []):
                 text = entry.get("description") if isinstance(entry, dict) else None
@@ -372,6 +490,7 @@ class _Checks:
                         f"window shows {HELP_ROWS}, so the rest is cut off.",
                         "text-qa", pointer=location, text=_excerpt(text), rows=rows,
                         identity=f"{name}#{location}",
+                        given=None if given(name, index) else False,
                     )
 
     def plugin_code(

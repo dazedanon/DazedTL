@@ -534,17 +534,29 @@ def merge(static: dict[str, Any], runtime: dict[str, Any], data_prefix: str) -> 
 
 def _unchecked(problems: list[dict[str, Any]]) -> str:
     """The gap for descriptions longer than the standard help window that the
-    tour never showed, by file and entry."""
+    tour never showed, by file and entry. Those nothing in the game's events
+    or database gives (util/playtest/checks.py) are only counted, as players
+    may never see them."""
+    listed = [problem for problem in problems if problem.get("given", True)]
     entries: dict[str, list[str]] = {}
-    for problem in problems[:GROUP_TEXT_LIMIT]:
+    for problem in listed[:GROUP_TEXT_LIMIT]:
         name, pointer = problem["identity"].split("#", 1)
         entries.setdefault(name, []).append(pointer.split("/")[1])
-    more = len(problems) - GROUP_TEXT_LIMIT
+    parts = [f"{name} {', '.join(ids)}" for name, ids in entries.items()]
+    more = len(listed) - GROUP_TEXT_LIMIT
+    if more > 0:
+        parts.append(f"and {more} more")
+    ungiven = len(problems) - len(listed)
+    if ungiven:
+        parts.append(
+            ("and " if parts else "")
+            + f"{ungiven} that no event, shop, drop or database entry gives, "
+            "though a plugin may"
+        )
     return (
         f"Descriptions longer than the standard help window's {HELP_ROWS} lines, "
         "which the tour never showed, so whether they fit is unchecked: "
-        + "; ".join(f"{name} {', '.join(ids)}" for name, ids in entries.items())
-        + (f"; and {more} more" if more > 0 else "")
+        + "; ".join(parts)
         + "."
     )
 
