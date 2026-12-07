@@ -1,13 +1,14 @@
 // A local stand-in for an OpenAI-compatible provider, free and offline, for
-// the live test and test scenarios. It answers chat completions and OpenAI's
-// Batch file API like a model that translates every line, Guided's LineN
-// requests and Assistant-led's numbered ones, and its behavior can change
-// while it runs through <folder>/mode.json:
+// the live test and test scenarios. It answers chat completions, OpenAI's
+// Batch file API and Mistral's Batch jobs on the same files like a model
+// that translates every line, Guided's LineN requests and Assistant-led's
+// numbered ones, and its behavior can change while it runs through
+// <folder>/mode.json:
 //
 //   { "refuse": ["text"], "decline": ["text"], "fail": ["text"],
 //     "failStatus": 400, "failError": null, "unsure": ["text"],
 //     "failFirst": false, "stall": false, "answer": null,
-//     "delay": 0, "hold": false, "cancelKeeps": 0,
+//     "delay": 0, "hold": false, "cancelKeeps": 0, "refuseBatches": 0,
 //     "batchSeconds": 0, "long": ["text"], "reply": { "text": "reply" },
 //     "target": null, "effort": null, "lists": true,
 //     "listSeconds": 0, "listBytes": 0 }
@@ -31,8 +32,11 @@
 //   answer: N, the first N requests are still answered.
 // - delay: each chat answer waits that many milliseconds, as a slower model
 //   does, so a Live run's progress shows while it runs.
-// - hold: a Batch stays in progress until hold is turned off; otherwise it
-//   completes batchSeconds after it was created.
+// - hold: a Batch, or a Mistral job, stays in progress until hold is turned
+//   off; otherwise it completes batchSeconds after it was created.
+// - refuseBatches: each new Batch or Mistral job gets that HTTP status, such
+//   as 402, with an error saying the account can't run Batches, as a
+//   provider refuses one on an account without billing.
 // - cancelKeeps: a Batch canceled while it is in progress keeps the answers
 //   to its first N requests in an output file, as a provider keeps what it
 //   finished before the cancel; otherwise it keeps none.
@@ -713,8 +717,9 @@ export async function startProvider({ folder, port = 0 }) {
     });
   }
 
-  /** A Batch as OpenAI shows it, finishing it once its time is up. */
-  function batchView(batch) {
+  /** Finishes a Batch once its time is up, and its cancel a second after
+   * it was asked for. */
+  function progress(batch) {
     const settings = mode();
     const due =
       Date.now() - batch.created >= (settings.batchSeconds || 0) * 1000;
@@ -727,6 +732,12 @@ export async function startProvider({ folder, port = 0 }) {
       batch.status = "cancelled";
       keep(batch);
     }
+    return batch.status;
+  }
+
+  /** A Batch as OpenAI shows it, finishing it once its time is up. */
+  function batchView(batch) {
+    progress(batch);
     return {
       id: batch.id,
       object: "batch",
@@ -744,6 +755,56 @@ export async function startProvider({ folder, port = 0 }) {
         failed: batch.failed || 0,
       },
     };
+  }
+
+  /** A Batch as Mistral shows a job, finishing it once its time is up.
+   * https://docs.mistral.ai/api/endpoint/batch */
+  function jobView(batch) {
+    const status = progress(batch);
+    const total = batch.total || 0;
+    const failed = batch.failed || 0;
+    const succeeded = batch.completed ?? total - failed;
+    return {
+      id: batch.id,
+      object: "batch",
+      input_files: [batch.input],
+      endpoint: "/v1/chat/completions",
+      model: batch.model,
+      status: {
+        in_progress: "RUNNING",
+        completed: "SUCCESS",
+        cancelling: "CANCELLATION_REQUESTED",
+        cancelled: "CANCELLED",
+      }[status],
+      output_file: batch.output || null,
+      error_file: null,
+      errors: [],
+      total_requests: total,
+      completed_requests: succeeded + failed,
+      succeeded_requests: succeeded,
+      failed_requests: failed,
+      created_at: Math.floor(batch.created / 1000),
+    };
+  }
+
+  /** Why Mistral would refuse a job `params` asks for, or "": it names its
+   * known input files, one model and the chat endpoint, and each line of
+   * its files a custom ID and a body. */
+  function jobRefusal(params) {
+    const inputs = Array.isArray(params.input_files) ? params.input_files : [];
+    if (!inputs.length || !inputs.every((id) => files.has(id)))
+      return "No such input file.";
+    if (params.endpoint !== "/v1/chat/completions" || !params.model)
+      return "A job names the chat endpoint and its model.";
+    const lines = inputs.flatMap((id) =>
+      files.get(id).toString("utf8").split("\n").filter(Boolean),
+    );
+    return lines.every((line) => {
+      const row = JSON.parse(line);
+      return typeof row.custom_id === "string" && row.body?.messages;
+    })
+      ? ""
+      : "Each line names a custom_id and a body.";
   }
 
   const server = http.createServer((request, response) => {
@@ -926,6 +987,16 @@ export async function startProvider({ folder, port = 0 }) {
             status: "processed",
           });
         }
+        if (
+          request.method === "POST" &&
+          (route === "/batches" || route === "/batch/jobs") &&
+          mode().refuseBatches
+        )
+          return reply(mode().refuseBatches, {
+            object: "error",
+            message: "Batches need billing turned on for this account.",
+            type: "invalid_request_error",
+          });
         if (request.method === "POST" && route === "/batches") {
           const params = JSON.parse(body.toString("utf8"));
           if (!files.has(params.input_file_id))
@@ -960,6 +1031,47 @@ export async function startProvider({ folder, port = 0 }) {
             });
             keep(batch);
             return reply(200, batchView(batch));
+          }
+        }
+        if (request.method === "POST" && route === "/batch/jobs") {
+          const params = JSON.parse(body.toString("utf8"));
+          const refusal = jobRefusal(params);
+          if (refusal)
+            return reply(422, {
+              object: "error",
+              message: refusal,
+              type: "invalid_request_error",
+            });
+          const id = crypto.randomUUID();
+          const batch = {
+            id,
+            input: params.input_files[0],
+            model: params.model,
+            created: Date.now(),
+            status: "in_progress",
+          };
+          batches.set(id, batch);
+          keep(batch);
+          return reply(200, jobView(batch));
+        }
+        const jobRoute = /^\/batch\/jobs\/([^/]+)(\/cancel)?$/.exec(route);
+        if (jobRoute && batches.has(jobRoute[1])) {
+          const batch = batches.get(jobRoute[1]);
+          if (request.method === "GET") return reply(200, jobView(batch));
+          if (request.method === "POST" && jobRoute[2]) {
+            if (progress(batch) !== "in_progress")
+              return reply(400, {
+                object: "error",
+                message: `Cannot cancel a job with status '${jobView(batch).status}'.`,
+                type: "invalid_request_error",
+              });
+            if (mode().cancelKeeps) answer(batch, mode().cancelKeeps);
+            Object.assign(batch, {
+              status: "cancelling",
+              cancelled: Date.now(),
+            });
+            keep(batch);
+            return reply(200, jobView(batch));
           }
         }
         const content = /^\/files\/([^/]+)\/content$/.exec(route);

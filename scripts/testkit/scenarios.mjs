@@ -6076,6 +6076,164 @@ const importBatch = [
   ],
 ];
 
+/** The stand-in's record of each create sent to `route`: Mistral's Batch
+ * jobs at /batch/jobs, OpenAI's Batches at /batches. */
+const creates = (state, route) =>
+  recordedRequests(path.join(state.work, "provider")).filter(
+    (item) => item.method === "POST" && item.route === route,
+  );
+
+/** Requires every Batch the stand-in was asked for to be a Mistral job,
+ * each line of its file naming only a custom ID and a body, as Mistral's
+ * lines do, and the job its one model; returns how many it created. One it
+ * refused for billing (refuseBatches) counts as none. */
+function mistralJobs(state) {
+  const jobs = creates(state, "/batch/jobs").filter(
+    (item) => item.status !== 402,
+  );
+  if (creates(state, "/batches").length)
+    throw new Error("An OpenAI Batch was sent on the Mistral connection.");
+  for (const { status, body } of jobs) {
+    if (status !== 200)
+      throw new Error(`The stand-in refused a job (HTTP ${status}).`);
+    const file = path.join(
+      state.work,
+      "provider/batches",
+      `${body.input_files[0]}.jsonl`,
+    );
+    const lines = fs
+      .readFileSync(file, "utf8")
+      .split("\n")
+      .filter(Boolean)
+      .map((line) => JSON.parse(line));
+    const wrong = lines.find(
+      (line) => Object.keys(line).join() !== "custom_id,body",
+    );
+    if (wrong || body.model !== model || body.timeout_hours !== 24)
+      throw new Error(
+        `The job read ${JSON.stringify({ ...body, line: wrong && Object.keys(wrong) })}.`,
+      );
+  }
+  return jobs.length;
+}
+
+const mistralBatch = [
+  [
+    "Connect the Mistral preset, which reaches the stand-in",
+    ({ page }) => connect(page, "", "mistral"),
+  ],
+  batch[1],
+  [
+    "The stand-in holds the database's Batch as a Mistral job",
+    ({ state }) => {
+      if (mistralJobs(state) !== 1)
+        throw new Error("The database's Batch sent no single Mistral job.");
+    },
+  ],
+  [
+    "The provider answers: the collected Batch's database is applied",
+    async ({ page, state }) => {
+      standIn(state, { hold: false });
+      const run = await until(
+        "the Batch to end",
+        async () => {
+          const now = await lastRun(page);
+          return (
+            now.status !== "running" && now.process?.resultsCollected && now
+          );
+        },
+        5 * 60_000,
+      );
+      if (run.status !== "complete")
+        throw new Error(`The Batch's run ended ${run.status}.`);
+      await page.idle();
+      await applyTask(page, "Database files");
+      await leftLines(page, "Items.json", null);
+    },
+  ],
+  [
+    "Mistral refuses a Batch of maps and events at Submit, as on an account without billing: the run stops with Mistral's reason, having created nothing",
+    async ({ page, state }) => {
+      standIn(state, { refuseBatches: 402 });
+      const before = creates(state, "/batch/jobs").length;
+      await page.click("Maps & events");
+      await page.click("Batch");
+      await page.click("Translate");
+      // Its names and labels translate Live first.
+      await page.click("Translate names (Live)");
+      await until(
+        "an enabled Submit Batch control",
+        async () => (await page.locate("Submit Batch")) && true,
+        5 * 60_000,
+      );
+      await page.click("Submit Batch");
+      await page.waitText("Batches need billing turned on for this account.");
+      const run = await lastRun(page);
+      const sent = creates(state, "/batch/jobs").slice(before);
+      if (
+        run.status !== "failed" ||
+        run.process?.uncertain ||
+        sent.map((item) => item.status).join() !== "402"
+      )
+        throw new Error(
+          `The refused run reads ${run.status}, ${run.process?.uncertain} unsure, after jobs ${JSON.stringify(sent.map((item) => item.status))}.`,
+        );
+      standIn(state, { refuseBatches: 0 });
+    },
+  ],
+  [
+    "A copy of the game opened Assistant-led starts on API Batch, which its Options recommend",
+    async ({ page, state }) => {
+      state.game = path.join(path.dirname(state.game), "コピー");
+      await makeGame(state.variants, state.game);
+      await openFolder(page, state, state.game, "Assistant-led");
+      const { project } = (await page.call("workspace_snapshot")).application;
+      const { options } = await page.call("translation_state", {
+        project_id: project.id,
+      });
+      const text = await page.text();
+      if (
+        options.mode !== "batch" ||
+        !/API Batch\s*Recommended\s*Your API key translates in one provider job/.test(
+          text,
+        )
+      )
+        throw new Error(
+          `The copy starts on ${options.mode}, and its Options read: ${text}`,
+        );
+      await page.call("translation_prepare", { project_id: project.id });
+    },
+  ],
+  [
+    "The assistant sets up the game",
+    ({ page, state }) => assistant(page, state, "setup"),
+  ],
+  [
+    "The assistant organizes all the text into an API Batch estimate",
+    ({ page, state }) => assistant(page, state, "organize", "--complete"),
+  ],
+  [
+    "Approve the estimate on Progress: its Batch runs as a Mistral job and completes",
+    async ({ page, state }) => {
+      await openProgress(page);
+      await page.click("Approve and submit Batch");
+      const run = await until(
+        "the Assistant-led run to complete",
+        async () => {
+          const job = await batchRun(page);
+          if (["failed", "uncertain", "stopped"].includes(job?.status))
+            throw new Error(`Run ${job.id}: ${job.status}, ${job.message}`);
+          return job?.status === "complete" && job;
+        },
+        5 * 60_000,
+      );
+      if (mistralJobs(state) < 2)
+        throw new Error("The Assistant-led Batch sent no Mistral job.");
+      console.log(`\n  Run ${run.id}: ${run.batches.length} Mistral jobs`);
+    },
+  ],
+];
+
 // The scene the provider fails in failedLive, whose two maps each send it.
 const failedScene = ["この先は森の小道だ。", "森でも提供元の失敗が起きた。"];
 
@@ -9637,6 +9795,11 @@ export const scenarios = {
     description:
       "batch-waiting, then a translation file imported beside the held Batch, before and after DazedTL is closed and opened: an import of a line in a file the Batch writes is refused and changes nothing, one of a map's line goes in, and the collected Batch keeps both.",
     steps: () => [open, ...setup, ...batch, ...importBatch],
+  },
+  "batch-mistral": {
+    description:
+      "The database translated by a Batch on the Mistral preset, which the stand-in runs as Mistral's Batch jobs: held, then collected and applied. A Batch of maps and events Mistral refuses at Submit, as on an account without billing, stops with Mistral's reason. Then a copy of the game opened Assistant-led, which starts on API Batch, recommended, and whose approved Batch on the same connection runs as Mistral jobs and completes.",
+    steps: () => [open, setup[0], ...mistralBatch],
   },
   "batch-queued": {
     description:

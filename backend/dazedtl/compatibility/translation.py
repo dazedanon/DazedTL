@@ -1753,7 +1753,7 @@ class TranslationProvider:
         identity = configuration.get("provider", configuration["protocol"])
         self.provider = (
             configuration["protocol"]
-            if configuration["protocol"] in {"anthropic", "gemini"}
+            if configuration["protocol"] in {"anthropic", "gemini", "mistral"}
             else "kimi"
             if identity == "kimi"
             else "openai"

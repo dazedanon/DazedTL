@@ -14,7 +14,7 @@ from .provider_responses import NO_REASON
 from .translation import TranslationProvider
 
 TERMINAL = BATCH_ENDED
-PROVIDERS = {"openai", "anthropic", "gemini", "kimi", "openrouter"}
+PROVIDERS = {"openai", "anthropic", "gemini", "kimi", "mistral", "openrouter"}
 
 
 def can_cancel(provider):

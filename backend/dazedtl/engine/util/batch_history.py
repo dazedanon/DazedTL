@@ -35,6 +35,7 @@ from util.translation import (
 from util.batch_providers import (
     PROVIDER_GEMINI,
     PROVIDER_KIMI,
+    PROVIDER_MISTRAL,
     cancel_batch as provider_cancel_batch,
     download_results as provider_download_results,
     get_client as get_provider_client,
@@ -122,13 +123,13 @@ def _client_for_entry(entry: dict):
         return get_provider_client(
             provider, api_key=secret or "not-needed", api_url=endpoint or None
         )
-    if provider in (PROVIDER_GEMINI, PROVIDER_KIMI):
+    if provider in (PROVIDER_GEMINI, PROVIDER_KIMI, PROVIDER_MISTRAL):
         _require_run_connection(entry, provider)
     return _get_anthropic_client() if provider == "anthropic" else get_provider_client(provider)
 
 
 def _require_run_connection(entry: dict, provider: str) -> None:
-    """A Gemini or Kimi Batch recorded without a saved key's name was sent
+    """A Gemini, Kimi or Mistral Batch recorded without a saved key's name was sent
     with the run's key of the time: to the address it records, or, before
     it recorded one, to its provider's own API. It is read with the run's
     key, so only while the run's connection is that one, any address on the
