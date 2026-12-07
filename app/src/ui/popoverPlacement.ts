@@ -20,7 +20,8 @@ export function placeOnOpen(event: { newState: string }, place: () => void) {
  */
 export function placePopover(
   popup: HTMLElement,
-  anchor: HTMLElement,
+  /** An element, or a point such as a right-click's as an empty rectangle. */
+  anchor: Pick<HTMLElement, "getBoundingClientRect">,
   {
     align = "start",
     gap = 4,

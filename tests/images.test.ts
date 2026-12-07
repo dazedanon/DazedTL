@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  boxedTiles,
   draftChanges,
   folderTree,
   gridStep,
@@ -75,6 +76,32 @@ test("large image grids keep a bounded visible range and recover stale scroll po
   assert.equal(gridStep("ArrowDown", 25, 12, 30), 25);
   assert.equal(gridStep("ArrowUp", 5, 12, 30), 5);
   assert.equal(gridStep("End", 5, 12, 30), 29);
+});
+
+test("a box dragged over the grid covers the tiles it touches, drawn or not", () => {
+  // 4 columns of 100px with 10px gaps; rows of 80px; 30 images.
+  const grid = { total: 30, columns: 4, rowHeight: 80, width: 430, gap: 10 };
+  // From the gap left of column 1 into column 2, rows 0 and 1.
+  assert.deepEqual(
+    boxedTiles({ left: 105, top: 10, right: 225, bottom: 90 }, grid),
+    [
+      { first: 1, last: 2 },
+      { first: 5, last: 6 },
+    ],
+  );
+  // A box only in the gap between columns touches nothing.
+  assert.deepEqual(
+    boxedTiles({ left: 101, top: 0, right: 109, bottom: 500 }, grid),
+    [],
+  );
+  // Far down the grid, past the drawn rows, and past the last image.
+  assert.deepEqual(
+    boxedTiles({ left: 0, top: 500, right: 430, bottom: 5000 }, grid),
+    [
+      { first: 24, last: 27 },
+      { first: 28, last: 29 },
+    ],
+  );
 });
 
 test("thumbnails on screen load ahead of the view's planned ones, one read each", async () => {

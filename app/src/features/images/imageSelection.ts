@@ -153,6 +153,42 @@ async function readFrom(
   return ids;
 }
 
+/**
+ * The tiles a box dragged over the grid touches, as runs of indexes from
+ * `first` to `last`, one per row. The box is in the grid's own pixels from
+ * its top left; columns share `width` with `gap` between them, and each row
+ * takes `rowHeight` whole, so only a box that stays in a gap between columns
+ * touches nothing. Tiles not drawn yet count as drawn ones do.
+ */
+export function boxedTiles(
+  box: { left: number; top: number; right: number; bottom: number },
+  grid: {
+    total: number;
+    columns: number;
+    rowHeight: number;
+    width: number;
+    gap: number;
+  },
+): { first: number; last: number }[] {
+  const { total, columns, rowHeight, width, gap } = grid;
+  const cell = (width - gap * (columns - 1)) / columns;
+  const firstColumn = Math.max(0, Math.ceil((box.left - cell) / (cell + gap)));
+  const lastColumn = Math.min(
+    columns - 1,
+    Math.floor(box.right / (cell + gap)),
+  );
+  const rows = Math.ceil(total / columns);
+  const firstRow = Math.max(0, Math.floor(box.top / rowHeight));
+  const lastRow = Math.min(rows - 1, Math.floor(box.bottom / rowHeight));
+  const runs = [];
+  for (let row = firstRow; firstColumn <= lastColumn && row <= lastRow; row++) {
+    const first = row * columns + firstColumn;
+    const last = Math.min(row * columns + lastColumn, total - 1);
+    if (first <= last) runs.push({ first, last });
+  }
+  return runs;
+}
+
 /** The tile an arrow, Home or End key moves to, or null for other keys. */
 export function gridStep(
   key: string,
@@ -216,6 +252,8 @@ export function virtualRows(
 // Sound effects lettered into scene art are flavor, often hundreds per game:
 // an image with nothing else is found "Sound effects only" and stays out of
 // the list like a text-free one.
+// Signs, posters, graffiti and tiny print in the background are found
+// "Background lettering" and stay out of the list the same way.
 // already_english keeps the name saved findings have; it is text already in
 // the game's target language.
 export const imageClassificationLabel = (
@@ -228,6 +266,7 @@ export const imageClassificationLabel = (
     no_text: "No text found",
     already_english: `Already in ${target}`,
     sound_effects: "Sound effects only",
+    background_lettering: "Background lettering",
     not_examined: "Not examined",
     excluded: "Excluded",
   })[classification] || "";

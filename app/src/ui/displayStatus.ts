@@ -79,9 +79,13 @@ export function imageDisplay(
   }
   if (listed) return "not_started";
   if (
-    ["no_text", "already_english", "sound_effects", "excluded"].includes(
-      asset.classification,
-    )
+    [
+      "no_text",
+      "already_english",
+      "sound_effects",
+      "background_lettering",
+      "excluded",
+    ].includes(asset.classification)
   )
     return "skipped";
   return asset.classification === "uncertain" ? "needs_review" : "not_started";

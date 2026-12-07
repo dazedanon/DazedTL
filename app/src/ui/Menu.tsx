@@ -7,6 +7,7 @@ import {
   type ComponentProps,
   type KeyboardEvent,
   type ReactNode,
+  type RefObject,
 } from "react";
 import { Button } from "./Button";
 import { placeOnOpen, placePopover } from "./popoverPlacement";
@@ -29,40 +30,35 @@ const revealCurrent = (popup: HTMLElement | null) => {
 };
 
 /**
- * A button that opens a list of actions in the top layer. The list closes on
- * a choice, Escape or a click elsewhere, and arrow keys move between items.
+ * The list of actions a menu shows in the top layer: it closes on a choice,
+ * Escape or a click elsewhere, arrow keys move between its items, and it
+ * focuses its search, current or first item as it opens.
  */
-export function Menu({
-  trigger,
+function MenuPopup({
   label,
-  align = "end",
+  popup,
+  place,
   onOpen,
+  onClose,
   children,
-  ...button
-}: Omit<ComponentProps<typeof Button>, "children" | "popoverTarget"> & {
-  trigger: ReactNode;
-  /** Names the list for assistive technology. */
+  ...props
+}: {
   label: string;
-  align?: "start" | "end";
-  /** Loads items that are only needed while the list is open. */
+  popup: RefObject<HTMLDivElement | null>;
+  place: () => void;
   onOpen?: () => void;
+  /** Runs after the list closes, before focus returns where it was. */
+  onClose: () => void;
   children: ReactNode;
-}) {
-  const id = useId();
-  const anchor = useRef<HTMLButtonElement>(null);
-  const list = useRef<HTMLDivElement>(null);
+} & Pick<ComponentProps<"div">, "id">) {
   const items = () => [
-    ...(list.current?.querySelectorAll<HTMLButtonElement>(
+    ...(popup.current?.querySelectorAll<HTMLButtonElement>(
       "[role=menuitem]:not(:disabled)",
     ) || []),
   ];
   const refocus = useRefocus(items);
-  const position = () => {
-    if (list.current && anchor.current)
-      placePopover(list.current, anchor.current, { align, fit: true });
-  };
   const search = () =>
-    list.current?.querySelector<HTMLInputElement>("[data-menu-search]");
+    popup.current?.querySelector<HTMLInputElement>("[data-menu-search]");
   const keys = (event: KeyboardEvent) => {
     const all = items();
     // Typing stays in the search field; Down moves into its matches and Up
@@ -95,39 +91,27 @@ export function Menu({
   };
   return (
     <MenuContext.Provider
-      value={{ close: () => list.current?.hidePopover(), refocus }}
+      value={{ close: () => popup.current?.hidePopover(), refocus }}
     >
-      <Button {...button} ref={anchor} popoverTarget={id} aria-haspopup="menu">
-        {trigger}
-      </Button>
       <div
-        ref={list}
-        id={id}
+        {...props}
+        ref={popup}
         popover="auto"
         role="menu"
         aria-label={label}
         className="menu-list"
         onKeyDown={keys}
-        onBeforeToggle={(event) => placeOnOpen(event, position)}
+        onBeforeToggle={(event) => placeOnOpen(event, place)}
         onToggle={(event) => {
-          anchor.current?.setAttribute(
-            "aria-expanded",
-            String(event.newState === "open"),
-          );
           if (event.newState !== "open") {
             refocus(null);
-            // Return focus to the trigger unless a choice moved it elsewhere.
-            if (
-              document.activeElement === document.body ||
-              list.current?.contains(document.activeElement)
-            )
-              anchor.current?.focus({ preventScroll: true });
+            onClose();
             return;
           }
           onOpen?.();
-          revealCurrent(list.current);
+          revealCurrent(popup.current);
           // onOpen may reset a filter, which renders after this event.
-          requestAnimationFrame(() => revealCurrent(list.current));
+          requestAnimationFrame(() => revealCurrent(popup.current));
           (
             search() ||
             items().find((item) => item.hasAttribute("aria-current")) ||
@@ -138,6 +122,109 @@ export function Menu({
         {children}
       </div>
     </MenuContext.Provider>
+  );
+}
+
+/** Whether focus is lost or still in the closed list, so it may return. */
+const focusLeftIn = (popup: HTMLElement | null) =>
+  document.activeElement === document.body ||
+  !!popup?.contains(document.activeElement);
+
+/** A button that opens a list of actions, as MenuPopup says. */
+export function Menu({
+  trigger,
+  label,
+  align = "end",
+  onOpen,
+  children,
+  ...button
+}: Omit<ComponentProps<typeof Button>, "children" | "popoverTarget"> & {
+  trigger: ReactNode;
+  /** Names the list for assistive technology. */
+  label: string;
+  align?: "start" | "end";
+  /** Loads items that are only needed while the list is open. */
+  onOpen?: () => void;
+  children: ReactNode;
+}) {
+  const id = useId();
+  const anchor = useRef<HTMLButtonElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  return (
+    <>
+      <Button {...button} ref={anchor} popoverTarget={id} aria-haspopup="menu">
+        {trigger}
+      </Button>
+      <MenuPopup
+        id={id}
+        label={label}
+        popup={list}
+        place={() => {
+          if (list.current && anchor.current)
+            placePopover(list.current, anchor.current, { align, fit: true });
+        }}
+        onOpen={() => {
+          anchor.current?.setAttribute("aria-expanded", "true");
+          onOpen?.();
+        }}
+        onClose={() => {
+          anchor.current?.setAttribute("aria-expanded", "false");
+          // Return focus to the trigger unless a choice moved it elsewhere.
+          if (focusLeftIn(list.current))
+            anchor.current?.focus({ preventScroll: true });
+        }}
+      >
+        {children}
+      </MenuPopup>
+    </>
+  );
+}
+
+/**
+ * A list of actions opened at a point, such as by a right-click, while `at`
+ * is set; `onClose` clears it. Focus returns to where it was before.
+ */
+export function ContextMenu({
+  at,
+  label,
+  onClose,
+  children,
+}: {
+  at: { x: number; y: number } | null;
+  label: string;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  const list = useRef<HTMLDivElement>(null);
+  const before = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    const popup = list.current;
+    if (!at || !popup) return;
+    before.current = document.activeElement as HTMLElement | null;
+    // A second right-click moves the open list to its point.
+    if (popup.matches(":popover-open")) popup.hidePopover();
+    popup.showPopover();
+  }, [at]);
+  return (
+    <MenuPopup
+      label={label}
+      popup={list}
+      place={() => {
+        if (list.current && at)
+          placePopover(
+            list.current,
+            { getBoundingClientRect: () => new DOMRect(at.x, at.y, 0, 0) },
+            { gap: 0, fit: true },
+          );
+      }}
+      onClose={() => {
+        if (focusLeftIn(list.current))
+          before.current?.focus({ preventScroll: true });
+        onClose();
+      }}
+    >
+      {at && children}
+    </MenuPopup>
   );
 }
 

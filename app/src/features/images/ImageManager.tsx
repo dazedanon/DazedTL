@@ -10,6 +10,7 @@ import {
   useState,
   type KeyboardEvent,
   type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
 import {
@@ -36,7 +37,7 @@ import type {
 import { useAction } from "../../state/useAction";
 import { useDraft } from "../../state/useDraft";
 import { Button } from "../../ui/Button";
-import { Menu, MenuItem, MenuSeparator } from "../../ui/Menu";
+import { ContextMenu, Menu, MenuItem, MenuSeparator } from "../../ui/Menu";
 import { ActionBar } from "../../ui/ActionBar";
 import { ActionControl } from "../../ui/ActionControl";
 import { FeedbackOwners, useOwnedFeedback } from "../../ui/FeedbackOwners";
@@ -46,6 +47,7 @@ import { Modal } from "../../ui/Modal";
 import { Message } from "../../ui/Feedback";
 import { ForeignWork } from "../../ui/ForeignWork";
 import {
+  boxedTiles,
   draftChanges,
   gridStep,
   imageDraft,
@@ -54,7 +56,12 @@ import {
   sameImages,
   virtualRows,
 } from "./imageSelection";
-import { focusItem, selectItem, type Modifiers } from "../../ui/selection";
+import {
+  focusItem,
+  selectionGesture,
+  selectItem,
+  type Modifiers,
+} from "../../ui/selection";
 import { useImageGrid } from "./useImageGrid";
 import { aroundScreen, ThumbnailQueue, useThumbnail } from "./thumbnails";
 import { ImageCompare } from "./ImageCompare";
@@ -232,21 +239,28 @@ function ForeignImages({
 function Tile({
   asset,
   selected,
+  highlighted,
   size,
   queue,
   note,
   onPick,
+  onMenu,
   onKeyDown,
   onCompare,
 }: {
   asset: ImageAsset;
+  /** Ticked: in the list to translate. */
   selected: boolean;
+  /** Among the images the right-click menu acts on. */
+  highlighted: boolean;
   size: number;
   queue: ThumbnailQueue;
   /** The image's revision note, until a report answers it. */
   note: string;
-  /** Chooses the image with the click's modifiers; `checkbox` toggles it. */
+  /** Highlights the image with the click's modifiers; `checkbox` ticks it. */
   onPick: (event: Modifiers, checkbox?: boolean) => void;
+  /** Opens the right-click menu at a point. */
+  onMenu: (at: { x: number; y: number }) => void;
   onKeyDown: (event: KeyboardEvent) => void;
   onCompare: () => void;
 }) {
@@ -263,13 +277,14 @@ function Tile({
     const input = event.currentTarget.querySelector("input");
     if (input) focusItem(input, "pointer");
   };
-  // A click anywhere on the tile chooses the image as a file selector row
-  // does, and its checkbox toggles it and takes the keyboard from there; only
+  // A click anywhere on the tile highlights the image as a file manager
+  // does, and its checkbox ticks it and takes the keyboard from there; only
   // the eye opens Compare.
   return (
     <article
       className="image-tile"
       data-selected={selected}
+      data-highlighted={highlighted}
       data-state={asset.state}
       onMouseDown={(event) => {
         if (event.shiftKey) event.preventDefault();
@@ -277,6 +292,11 @@ function Tile({
       onClick={(event) => {
         focus(event);
         onPick(event);
+      }}
+      onContextMenu={(event) => {
+        event.preventDefault();
+        focus(event);
+        onMenu({ x: event.clientX, y: event.clientY });
       }}
       onKeyDown={onKeyDown}
     >
@@ -591,19 +611,27 @@ function Manager({
     const asset = grid.items.find((item) => item.index === index)?.asset;
     if (asset?.id === id) setViewed({ id, revision: listRevision, asset });
   };
+  // The highlight is what the right-click menu acts on, apart from the
+  // ticks that make the list to translate. It belongs to the view it was
+  // made in.
+  const [highlight, setHighlight] = useState<readonly string[]>([]);
+  const highlighted = useMemo(() => new Set(highlight), [highlight]);
+  useOnChange(view, () => setHighlight([]));
   /**
-   * A click previews its image. The tick box, Ctrl/Cmd-click and Space tick
-   * or untick it, and Shift adds the run from the image last clicked, so
-   * looking at an image never changes the list to translate.
+   * A click previews its image and highlights it, Ctrl/Cmd adds or removes
+   * one, and Shift highlights the run from the image last clicked. Only the
+   * tick box and Space tick or untick, Shift on them ticking the run, so
+   * looking at or highlighting images never changes the list to translate.
    */
   const pick = (index: number, event: Modifiers, checkbox = false) => {
-    const gesture = event.shiftKey
-      ? "add-range"
-      : checkbox || event.ctrlKey || event.metaKey
-        ? "toggle"
-        : null;
+    const gesture = checkbox
+      ? event.shiftKey
+        ? "add-range"
+        : "toggle"
+      : selectionGesture(event);
     const from =
-      anchor.current?.view === view && gesture === "add-range"
+      anchor.current?.view === view &&
+      (gesture === "range" || gesture === "add-range")
         ? anchor.current
         : null;
     const first = Math.min(index, from?.index ?? index);
@@ -614,15 +642,17 @@ function Manager({
       const start = from && ids.includes(from.id) ? from.id : null;
       anchor.current = start ? from : { id: target, index, view };
       showInViewer(index, target);
+      const chosen = (current: readonly string[]) =>
+        selectItem(current, ids, target, gesture, start).selected;
+      if (!checkbox) setHighlight(chosen);
       draft.session.edit((current) => ({
         ...current,
-        ...(gesture && {
-          selection: selectItem(current.selection, ids, target, gesture, start)
-            .selected,
-        }),
+        ...(checkbox && { selection: chosen(current.selection) }),
         view: { ...current.view, viewedImage: target },
       }));
-      setPickNotice(start ? "Ticked these images to translate." : "");
+      setPickNotice(
+        checkbox && start ? "Ticked these images to translate." : "",
+      );
     };
     const ids = grid.ids(first, Math.max(index, from?.index ?? index));
     if (Array.isArray(ids)) finish(ids);
@@ -631,6 +661,169 @@ function Manager({
         if (ticket === picks.current) action.report(error, "select-range");
       });
   };
+  const highlights = useRef(0);
+  /** Highlights the images of `runs`, after those of `base`, reading the
+   * ids of tiles not drawn. */
+  const highlightRuns = (
+    runs: { first: number; last: number }[],
+    base: readonly string[] = [],
+  ) => {
+    const ticket = ++highlights.current;
+    const first = runs[0]?.first ?? 0;
+    const last = runs.at(-1)?.last ?? -1;
+    const finish = (ids: string[]) => {
+      if (ticket !== highlights.current) return;
+      setHighlight([
+        ...new Set([
+          ...base,
+          ...runs.flatMap((run) =>
+            ids.slice(run.first - first, run.last - first + 1),
+          ),
+        ]),
+      ]);
+    };
+    if (last < first) return finish([]);
+    const ids = grid.ids(first, last);
+    if (Array.isArray(ids)) finish(ids);
+    else
+      void ids.then(finish, (error: unknown) => {
+        if (ticket === highlights.current) action.report(error, "select-range");
+      });
+  };
+  // A drag from the space around the tiles draws a box that highlights the
+  // images it touches, after the highlight it started with when Ctrl/Cmd is
+  // held; a click there without a drag clears the highlight.
+  const [box, setBox] = useState<{
+    left: number;
+    top: number;
+    width: number;
+    height: number;
+  } | null>(null);
+  const boxDrag = useRef<{
+    x: number;
+    y: number;
+    clientX: number;
+    clientY: number;
+    base: readonly string[];
+    moved: boolean;
+  }>(null);
+  const gridSpace = () =>
+    viewport.current?.querySelector<HTMLElement>(".image-grid-space") ?? null;
+  const dragBox = (clientX: number, clientY: number) => {
+    const drag = boxDrag.current;
+    const space = gridSpace();
+    if (!drag || !space) return;
+    drag.clientX = clientX;
+    drag.clientY = clientY;
+    const rect = space.getBoundingClientRect();
+    const x = clientX - rect.left;
+    const y = clientY - rect.top;
+    if (!drag.moved && Math.hypot(x - drag.x, y - drag.y) < 4) return;
+    drag.moved = true;
+    const clamp = (value: number, most: number) =>
+      Math.max(0, Math.min(value, most));
+    const left = clamp(Math.min(x, drag.x), space.clientWidth);
+    const right = clamp(Math.max(x, drag.x), space.clientWidth);
+    const top = clamp(Math.min(y, drag.y), space.clientHeight);
+    const bottom = clamp(Math.max(y, drag.y), space.clientHeight);
+    setBox({ left, top, width: right - left, height: bottom - top });
+    const tiles = space.firstElementChild;
+    highlightRuns(
+      boxedTiles(
+        { left, top, right, bottom },
+        {
+          total: grid.total,
+          columns,
+          rowHeight,
+          width: space.clientWidth,
+          gap: tiles ? parseFloat(getComputedStyle(tiles).columnGap) || 0 : 0,
+        },
+      ),
+      drag.base,
+    );
+  };
+  const startBox = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const element = event.currentTarget;
+    const target = event.target as HTMLElement;
+    const rect = element.getBoundingClientRect();
+    const space = gridSpace();
+    if (
+      event.button !== 0 ||
+      !space ||
+      grid.standIn ||
+      target.closest(".image-tile, button, a, input") ||
+      // The scrollbars are the viewport's own.
+      event.clientX >= rect.left + element.clientLeft + element.clientWidth ||
+      event.clientY >= rect.top + element.clientTop + element.clientHeight
+    )
+      return;
+    event.preventDefault();
+    element.focus({ preventScroll: true });
+    element.setPointerCapture(event.pointerId);
+    const origin = space.getBoundingClientRect();
+    boxDrag.current = {
+      x: event.clientX - origin.left,
+      y: event.clientY - origin.top,
+      clientX: event.clientX,
+      clientY: event.clientY,
+      base: event.ctrlKey || event.metaKey ? highlight : [],
+      moved: false,
+    };
+  };
+  const moveBox = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (!boxDrag.current) return;
+    // Past the top or bottom edge the grid scrolls toward the pointer.
+    const element = event.currentTarget;
+    const rect = element.getBoundingClientRect();
+    if (event.clientY < rect.top)
+      element.scrollTop -= Math.min(40, rect.top - event.clientY);
+    else if (event.clientY > rect.bottom)
+      element.scrollTop += Math.min(40, event.clientY - rect.bottom);
+    dragBox(event.clientX, event.clientY);
+  };
+  const endBox = () => {
+    const drag = boxDrag.current;
+    if (!drag) return;
+    boxDrag.current = null;
+    setBox(null);
+    if (!drag.moved && !drag.base.length) {
+      ++highlights.current;
+      setHighlight([]);
+    }
+  };
+  const [menu, setMenu] = useState<{
+    at: { x: number; y: number };
+    ids: readonly string[];
+  } | null>(null);
+  /** Opens the right-click menu for the highlight. As in a file manager, an
+   * image outside it is highlighted alone first. */
+  const openMenu = (index: number, at: { x: number; y: number }) => {
+    const id = grid.items.find((item) => item.index === index)?.asset.id;
+    if (!id) return;
+    if (highlighted.has(id)) {
+      setMenu({ at, ids: highlight });
+      return;
+    }
+    ++highlights.current;
+    setHighlight([id]);
+    anchor.current = { id, index, view };
+    showInViewer(index, id);
+    changeView({ viewedImage: id });
+    setMenu({ at, ids: [id] });
+  };
+  const tickImages = (ids: readonly string[], tick: boolean) => {
+    const chosen = new Set(ids);
+    draft.session.edit((current) => ({
+      ...current,
+      selection: tick
+        ? [...new Set([...current.selection, ...ids])]
+        : current.selection.filter((id) => !chosen.has(id)),
+    }));
+  };
+  const [revising, setRevising] = useState<{
+    ids: readonly string[];
+    text: string;
+  } | null>(null);
   // A key can move to a tile that is not drawn yet; it takes focus on arrival.
   const pendingFocus = useRef<{ index: number; view: string }>(null);
   const focusTile = (index: number) => {
@@ -652,7 +845,16 @@ function Manager({
     const additive = event.ctrlKey || event.metaKey;
     if (additive && event.key.toLowerCase() === "a") {
       event.preventDefault();
-      addMatching();
+      highlightRuns([{ first: 0, last: grid.total - 1 }]);
+      return;
+    }
+    if (
+      event.key === "ContextMenu" ||
+      (event.shiftKey && event.key === "F10")
+    ) {
+      event.preventDefault();
+      const box = (event.target as HTMLElement).getBoundingClientRect();
+      openMenu(index, { x: box.left, y: box.bottom });
       return;
     }
     if (event.key === " ") {
@@ -664,7 +866,8 @@ function Manager({
     if (next === null) return;
     event.preventDefault();
     focusTile(next);
-    // Arrows move the preview; Shift ticks the images they pass.
+    // Arrows move the preview and highlight; Shift highlights the images
+    // they pass.
     pick(
       next,
       event.shiftKey
@@ -765,7 +968,7 @@ function Manager({
       "Image folder saved. Indexing loose images.",
       "image-folder",
     );
-  // Ctrl+A and Select tick or untick every image the view shows.
+  // Select ticks or unticks every image the view shows.
   const tickShown = (mode: "add" | "remove") =>
     void perform("select_matching", {
       query: value.view.query,
@@ -774,7 +977,6 @@ function Manager({
       selected_only: value.view.showSelected,
       mode,
     });
-  const addMatching = () => tickShown("add");
   const openCompare = (asset: ImageAsset) => {
     setCompare(asset);
     changeView({ currentImage: asset.id });
@@ -887,14 +1089,17 @@ function Manager({
       ? note?.sentAt
       : undefined;
   };
-  const writeNote = (id: string, text: string) =>
+  const writeNotes = (ids: readonly string[], text: string) => {
+    const chosen = new Set(ids);
     draft.session.edit((current) => ({
       ...current,
       notes: Object.fromEntries([
-        ...Object.entries(current.notes).filter(([key]) => key !== id),
-        ...(text ? [[id, text]] : []),
+        ...Object.entries(current.notes).filter(([key]) => !chosen.has(key)),
+        ...(text ? ids.map((id) => [id, text]) : []),
       ]),
     }));
+  };
+  const writeNote = (id: string, text: string) => writeNotes([id], text);
   const activeCompare =
     compare &&
     (grid.items.find(({ asset }) => asset.id === compare.id)?.asset || compare);
@@ -913,6 +1118,10 @@ function Manager({
   // view for Applied.
   const views = {
     list: { showSelected: true, status: "not_applied" },
+    backgroundLettering: {
+      showSelected: false,
+      status: "background_lettering",
+    },
     uncertain: { showSelected: false, status: "uncertain" },
     ready: { showSelected: false, status: "ready" },
     applied: { showSelected: false, status: "applied" },
@@ -924,9 +1133,16 @@ function Manager({
     ? value.view.status === "not_applied"
       ? "list"
       : ""
-    : (["uncertain", "ready", "applied", "noted", "all"] as const).find(
-        (key) => key === value.view.status,
-      ) || "";
+    : (
+        [
+          "backgroundLettering",
+          "uncertain",
+          "ready",
+          "applied",
+          "noted",
+          "all",
+        ] as const
+      ).find((key) => views[key].status === value.view.status) || "";
   // An empty list view, unless a folder or search hides its images, has
   // nothing left to translate, and an empty Notes view no notes waiting.
   const unfiltered = !value.view.folder && !value.view.query.trim();
@@ -952,6 +1168,12 @@ function Manager({
       // examined images, the list holds its recommendations.
       label: counts.examined ? "Recommended" : "To translate",
       whole: flow.listed - flow.applied,
+    },
+    // Found and left out like sound effects, but easy to tick from here.
+    {
+      value: "backgroundLettering",
+      label: "Background lettering",
+      whole: counts.backgroundLettering,
     },
     { value: "uncertain", label: "Unsure", whole: counts.uncertain },
     { value: "ready", label: "Translated", whole: counts.ready },
@@ -1360,7 +1582,13 @@ function Manager({
                 const next = event.currentTarget.scrollTop;
                 setScroll(next);
                 changeView({ scroll: next });
+                const drag = boxDrag.current;
+                if (drag) dragBox(drag.clientX, drag.clientY);
               }}
+              onPointerDown={startBox}
+              onPointerMove={moveBox}
+              onPointerUp={endBox}
+              onPointerCancel={endBox}
               aria-label="Image thumbnails"
               tabIndex={0}
             >
@@ -1443,6 +1671,13 @@ function Manager({
                   className="image-grid-space"
                   style={{ height: range.height }}
                 >
+                  {box && (
+                    <div
+                      className="image-grid-box"
+                      aria-hidden="true"
+                      style={box}
+                    />
+                  )}
                   <div
                     className="image-grid"
                     inert={grid.standIn}
@@ -1476,12 +1711,14 @@ function Manager({
                         <Tile
                           asset={asset}
                           selected={selection.has(asset.id)}
+                          highlighted={highlighted.has(asset.id)}
                           size={thumbnailSize}
                           queue={queue}
                           note={notes[asset.id] || ""}
                           onPick={(event, checkbox) =>
                             pick(index, event, checkbox)
                           }
+                          onMenu={(at) => openMenu(index, at)}
                           onKeyDown={(event) => tileKeyDown(event, index)}
                           onCompare={() => openCompare(asset)}
                         />
@@ -1609,6 +1846,95 @@ function Manager({
             );
           }}
         />
+      )}
+      <ContextMenu
+        at={menu?.at ?? null}
+        label="Highlighted images"
+        onClose={() => setMenu(null)}
+      >
+        {menu && (
+          <>
+            <MenuItem onSelect={() => tickImages(menu.ids, true)}>
+              Tick {imageCount(menu.ids.length)}
+            </MenuItem>
+            <MenuItem onSelect={() => tickImages(menu.ids, false)}>
+              Untick {imageCount(menu.ids.length)}
+            </MenuItem>
+            <MenuSeparator />
+            <MenuItem
+              disabled={busy}
+              description={`Unticks ${menu.ids.length === 1 ? "it and marks it" : "them and marks them"} Excluded, so later investigations leave ${menu.ids.length === 1 ? "it" : "them"} out.`}
+              onSelect={() =>
+                void perform("decline", { asset_ids: [...menu.ids] })
+              }
+            >
+              Don't translate
+            </MenuItem>
+            <MenuItem
+              onSelect={() => {
+                const texts = new Set(menu.ids.map((id) => notes[id] || ""));
+                setRevising({
+                  ids: menu.ids,
+                  text: texts.size === 1 ? [...texts][0] : "",
+                });
+              }}
+            >
+              Revise with a note…
+            </MenuItem>
+            <MenuItem
+              disabled={busy}
+              onSelect={() =>
+                void perform("discovery_task", {
+                  scope: "selected",
+                  asset_ids: [...menu.ids],
+                })
+              }
+            >
+              Investigate again
+            </MenuItem>
+          </>
+        )}
+      </ContextMenu>
+      {revising && (
+        <Modal
+          label={`Revise ${imageCount(revising.ids.length)}`}
+          size="sm"
+          onDismiss={() => setRevising(null)}
+        >
+          <DialogHeader
+            title={`Revise ${imageCount(revising.ids.length)}`}
+            description={`Your assistant gets this note with ${revising.ids.length === 1 ? "the image" : "each image"} when you copy the revision task.`}
+          />
+          <DialogBody className="image-apply-body">
+            <label>
+              Revision note
+              <textarea
+                aria-label="Revision note"
+                // The dialog opens to write the note.
+                autoFocus
+                rows={4}
+                maxLength={4000}
+                value={revising.text}
+                onChange={(event) =>
+                  setRevising({ ...revising, text: event.target.value })
+                }
+              />
+            </label>
+          </DialogBody>
+          <ActionBar feedback={null}>
+            <Button onClick={() => setRevising(null)}>Cancel</Button>
+            <Button
+              variant="primary"
+              disabled={!revising.text.trim()}
+              onClick={() => {
+                writeNotes(revising.ids, revising.text.trim());
+                setRevising(null);
+              }}
+            >
+              Save note
+            </Button>
+          </ActionBar>
+        </Modal>
       )}
       {folderDialog && (
         <Modal

@@ -17,6 +17,7 @@ type ImageClassification = Literal[
     "no_text",
     "already_english",
     "sound_effects",
+    "background_lettering",
     "not_examined",
     "excluded",
 ]
@@ -143,6 +144,7 @@ class ImageCounts(TypedDict):
     examined: int
     recommended: int
     uncertain: int
+    backgroundLettering: int
     notExamined: int
     ready: int
     needsReview: int
@@ -277,6 +279,7 @@ class ImageViewCounts(TypedDict):
     all: int
     list: int
     uncertain: int
+    backgroundLettering: int
     ready: int
     applied: int
     # The images with revision notes waiting.

@@ -371,11 +371,21 @@ main > .image-manager {
 .image-tile:hover {
   border-color: var(--color-control-border);
 }
-/* The second ring sits outside the border: inside, the image's background
-   would cover it everywhere but beside the name. */
-.image-tile[data-selected="true"] {
+/* The highlight, what the right-click menu acts on, takes the ring and a
+   tint; ticks show on their checkboxes alone. The second ring sits outside
+   the border: inside, the image's background would cover it everywhere but
+   beside the name. */
+.image-tile[data-highlighted="true"] {
   border-color: var(--color-accent);
   box-shadow: 0 0 0 1px var(--color-accent);
+  background: var(--color-accent-subtle);
+}
+.image-grid-box {
+  position: absolute;
+  z-index: 2;
+  border: 1px solid var(--color-accent);
+  background: color-mix(in srgb, var(--color-accent) 15%, transparent);
+  pointer-events: none;
 }
 .image-tile-select {
   position: absolute;

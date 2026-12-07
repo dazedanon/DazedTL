@@ -301,6 +301,7 @@ class ImageTests(unittest.TestCase):
                 "all": 1,
                 "list": 0,
                 "uncertain": 0,
+                "backgroundLettering": 0,
                 "ready": 0,
                 "applied": 0,
                 "noted": 0,
@@ -534,6 +535,7 @@ class ImageTests(unittest.TestCase):
                     "all": 2,
                     "list": 0,
                     "uncertain": 0,
+                    "backgroundLettering": 0,
                     "ready": 0,
                     "applied": 1,
                     "noted": 0,
@@ -770,6 +772,67 @@ class ImageTests(unittest.TestCase):
         self.assertEqual(counts["selectedSkipped"], 0)
         editing, _ = self.request("edit_task")
         self.assertEqual([asset["id"] for asset in editing["assets"]], ["img/A.png"])
+
+    def test_background_lettering_is_found_unticked_in_a_view_of_its_own(self):
+        # Protect the Background lettering group: like sound effects, it
+        # stays out of the list, needs a real examination, and has a view
+        # that counts it until it is in the game.
+        request, _ = self.request("discovery_task", ["img/A.png", "img/B.png"])
+        self.choose([])
+        rows = [
+            {
+                "id": asset["id"],
+                "sourceHash": asset["sourceHash"],
+                "classification": "background_lettering",
+                "method": method,
+                "examined": True,
+                "reason": "A shop sign behind the characters.",
+                "evidence": "contact sheet 1",
+                "variants": [],
+            }
+            for asset, method in zip(request["assets"], ("visual", "detector"))
+        ]
+        state = self.report(request, rows, True)["state"]
+        self.assertEqual(state["selection"], [])
+        self.assertEqual(state["counts"]["backgroundLettering"], 1)
+        shown = self.service.list(self.identity, filter="background_lettering")
+        self.assertEqual([item["id"] for item in shown["items"]], ["img/A.png"])
+        self.assertEqual(shown["views"]["backgroundLettering"], 1)
+        # A detector alone cannot certify it.
+        item = self.service.list(self.identity, asset_id="img/B.png")["items"][0]
+        self.assertEqual(item["classification"], "not_examined")
+
+    def test_dont_translate_outlasts_investigations_until_the_image_is_ticked(self):
+        # Protect the user's Don't translate: the image leaves the list as
+        # Excluded, investigating all images or a folder again leaves it out,
+        # and ticking it again restores what the investigation had found.
+        self.choose(["img/A.png", "img/B.png"])
+        state = self.service.action(
+            self.identity, "decline", {"asset_ids": ["img/A.png"]}
+        )["state"]
+        self.assertEqual(state["selection"], ["img/B.png"])
+        item = self.service.list(self.identity, asset_id="img/A.png")["items"][0]
+        self.assertEqual(
+            (item["classification"], item["reason"]),
+            ("excluded", "You chose not to translate it."),
+        )
+        for options in ({"scope": "all"}, {"scope": "folders", "folders": ["img"]}):
+            result = self.service.action(self.identity, "discovery_task", options)
+            request = read_json(Path(result["request"]))
+            self.assertEqual([row["id"] for row in request["assets"]], ["img/B.png"])
+        revision = self.service.state(self.identity)["observationRevision"]
+        self.choose(["img/A.png", "img/B.png"])
+        # Ticking it again reloads the list, which shows it as before.
+        self.assertNotEqual(
+            self.service.state(self.identity)["observationRevision"], revision
+        )
+        item = self.service.list(self.identity, asset_id="img/A.png")["items"][0]
+        self.assertEqual((item["classification"], item["reason"]), ("not_examined", ""))
+        result = self.service.action(self.identity, "discovery_task", {"scope": "all"})
+        request = read_json(Path(result["request"]))
+        self.assertEqual(
+            [row["id"] for row in request["assets"]], ["img/A.png", "img/B.png"]
+        )
 
     def test_partial_reports_do_not_certify_detector_misses(self):
         request, _ = self.request("discovery_task", ["img/A.png", "img/B.png"])

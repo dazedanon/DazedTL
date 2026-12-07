@@ -279,7 +279,9 @@ class Index:
         elif filter and filter != "all":
             parts.append("(classification=? OR state=?)")
             parameters.extend((filter, filter))
-            if filter == "uncertain":
+            # As Unsure, Background lettering leaves those in the game to
+            # Applied.
+            if filter in {"uncertain", "background_lettering"}:
                 parts.append("state!='applied'")
         if selected_only:
             parts.append("selected=1")
@@ -295,12 +297,49 @@ class Index:
                 yield json.loads(record[0])
 
     def selected(self, identities):
+        """Ticks exactly `identities`. A ticked image is one to translate, so
+        ticking one the user chose not to translate takes that choice back;
+        returns whether any was."""
         with self.connection() as db:
             db.execute("UPDATE assets SET selected=0 WHERE selected=1")
             db.executemany(
                 "UPDATE assets SET selected=1 WHERE id=?",
                 ((value,) for value in identities),
             )
+            restored = False
+            for (data,) in db.execute(
+                "SELECT data FROM assets WHERE selected=1 AND classification='excluded'"
+            ).fetchall():
+                row = json.loads(data)
+                if row.get("declined"):
+                    row["classification"] = row.pop("declined")["classification"]
+                    self._rewrite(db, row)
+                    restored = True
+            return restored
+
+    def decline(self, identities):
+        """Marks the images the user chose not to translate: Excluded, which
+        later investigations of all, remaining or folders' images leave out,
+        until the user ticks one again (`selected`)."""
+        with self.connection() as db:
+            for identity in identities:
+                row = self.get(identity, db)
+                if row and not row.get("declined"):
+                    row["declined"] = {"classification": row["classification"]}
+                    row["classification"] = "excluded"
+                    self._rewrite(db, row)
+
+    @staticmethod
+    def _rewrite(db, row):
+        """Saves a row's own fields, leaving its scan generation as it is."""
+        db.execute(
+            "UPDATE assets SET classification=?, data=? WHERE id=?",
+            (
+                row["classification"],
+                json.dumps(row, ensure_ascii=False, separators=(",", ":")),
+                row["id"],
+            ),
+        )
 
     def list(self, offset=0, limit=100, **filters):
         where, parameters = self.where(**filters)
@@ -336,6 +375,7 @@ class Index:
                 views = db.execute(
                     "SELECT count(*), total(selected=1 AND state!='applied'),"
                     " total(classification='uncertain' AND state!='applied'),"
+                    " total(classification='background_lettering' AND state!='applied'),"
                     " total(classification='ready' OR state='ready'),"
                     " total(classification='applied' OR state='applied'),"
                     f" total({LISTED})"
@@ -344,7 +384,15 @@ class Index:
                 ).fetchone()
                 result["views"] = dict(
                     zip(
-                        ("all", "list", "uncertain", "ready", "applied", "noted"),
+                        (
+                            "all",
+                            "list",
+                            "uncertain",
+                            "backgroundLettering",
+                            "ready",
+                            "applied",
+                            "noted",
+                        ),
                         (int(count) for count in views),
                     )
                 )
@@ -384,13 +432,17 @@ class Index:
                 "SELECT count(*) FROM assets WHERE " + within + " AND examined=1",
                 values,
             ).fetchone()[0]
-            # An image in the game is no longer unsure.
-            uncertain = db.execute(
-                "SELECT count(*) FROM assets WHERE "
-                + within
-                + " AND classification='uncertain' AND state!='applied'",
-                values,
-            ).fetchone()[0]
+
+            # An image in the game is no longer unsure, or background lettering
+            # left out.
+            def outside_game(classification):
+                return db.execute(
+                    "SELECT count(*) FROM assets WHERE "
+                    + within
+                    + " AND classification=? AND state!='applied'",
+                    (*values, classification),
+                ).fetchone()[0]
+
             remaining = db.execute(
                 "SELECT count(*) FROM assets WHERE " + within + " AND " + REMAINING,
                 values,
@@ -403,7 +455,8 @@ class Index:
                 "indexed": indexed,
                 "examined": examined,
                 "recommended": classifications.get("recommended", 0),
-                "uncertain": uncertain,
+                "uncertain": outside_game("uncertain"),
+                "backgroundLettering": outside_game("background_lettering"),
                 "notExamined": remaining,
                 "ready": states.get("ready", 0),
                 "needsReview": states.get("needs_review", 0),
@@ -774,7 +827,11 @@ def inspect_row(root, adapter, row, old, key):
             and finding.get("sourceHash") != row.get("sourceHash")
         ):
             row.pop("finding", None)
-            row["classification"] = "not_examined"
+            # The user's choice not to translate an image outlasts its source.
+            if row.get("declined"):
+                row["declined"]["classification"] = "not_examined"
+            else:
+                row["classification"] = "not_examined"
             row["staleReason"] = (
                 "The source changed since discovery. Investigate this image again."
             )
