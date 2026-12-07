@@ -225,6 +225,12 @@ def take_census(
         "unreadable": len(result["unreadable"]),
         "opened": result["opened"],
         "needs_dump": result["needs_dump"],
+        # Files of a type the census doesn't know, which may hold text it
+        # can't see: the first 20 and how many.
+        "unknown": {
+            "files": result["unknown"][:20],
+            "count": len(result["unknown"]),
+        },
         "decoded": result["decoded"],
     }
 

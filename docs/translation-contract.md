@@ -76,18 +76,19 @@ The file is an object with `version` 1 and `units`, a list in play order:
 
 ## Census and scope
 
-Scope is mechanical: DazedTL counts the Japanese text of the recorded prepared game itself.
+Scope is mechanical: DazedTL counts the Japanese text of the recorded prepared game.
 `census` saves that count, and [census.py](../backend/dazedtl/translation/census.py) holds its readers, rules and coverage.
 
 - It reads RPG Maker data and the plugins a game loads, JavaScript, KAG/Tyrano and Ren'Py scripts, decompiled YU-RIS scripts, HTML, text and YAML, and opens RGSS, asar, unencrypted xp3 and Wolf archives.
   For containers it can't open, such as Unity, Unreal or encrypted archives, `census --decoded` reads a folder Len's decoder wrote.
+  Its reply lists unknown-type files.
 - Coverage counts Japanese runs by occurrence: each must be in a unit, a term of the game's glossary, or set aside by a rule.
 - Built-in rules set aside text players never see, such as comments, labels, asset names and readmes; comment lines a game's plugins show players, such as MPP_ChoiceEX's choice help, are player text ([rpgmaker_markers](../backend/dazedtl/engine/util/rpgmaker_markers.py)).
 - The assistant can add rules in `.dazedtl/len-method/work/scope-rules.json`: version 1, rules of `kind`, `field` and `reason` (asset_name, identifier, comment, script_code, not_displayed or other_language), each optionally limited to a `file` pattern or exact `values`.
   Rules never set aside dialogue, choices, names or other text players read in formats DazedTL reads itself.
 - `census-uncovered.json` lists each uncovered location, and, apart from those, each letterless line of Japanese punctuation no unit holds.
-- `organize --complete` is refused without a current census, while archives still need a decoded dump, or while anything is uncovered, and packaging needs `organize --complete` against the latest census.
-  A game update or a new census version makes the census stale until it runs again.
+- `organize --complete` is refused without a current census, while archives still need a decoded dump, or while anything is uncovered; packaging needs it against the latest census.
+  A game update or new census version makes it stale until it runs again.
 - Content never leaves text out: the assistant [declines](#declined-requests) a request it won't translate, which keeps its lines in scope.
 
 ## Source plan

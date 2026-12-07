@@ -822,6 +822,30 @@ class CensusTests(unittest.TestCase):
         )
         self.assertEqual(result["opened"], ["resources/app.asar"])
         self.assertEqual(result["needs_dump"], ["Game_Data/sharedassets0.assets"])
+        # A game's own container may hold its text, so a file of a type the
+        # census doesn't know is listed, never pictures, sound, programs or
+        # what lies beside the game.
+        listed = scan(
+            {
+                "Game_Data/StreamingAssets/scenario.aba": b"ABA\0",
+                "Game_Data/StreamingAssets/voice.arc": b"ARC\0",
+                "Game_Data/level0": b"\0",
+                "Game_Data/Managed/Assembly-CSharp.dll": b"MZ",
+                "img/pictures/a.png_": b"\0",
+                "audio/bgm/a.ogg": b"OggS",
+                "BepInEx/cache/x.bin": b"\0",
+                "save/file1.rmmzsave": b"\0",
+            }
+        )
+        self.assertEqual(
+            listed["unknown"],
+            [
+                "Game_Data/StreamingAssets/scenario.aba",
+                "Game_Data/StreamingAssets/voice.arc",
+                "Game_Data/level0",
+            ],
+        )
+        self.assertEqual(listed["needs_dump"], [])
         self.assertEqual(
             {entry["field"] for entry in result["entries"]}, {"speaker", "body"}
         )
