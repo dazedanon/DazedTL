@@ -1000,9 +1000,11 @@ qa.record_observation(
     ["voice"],
     "The urge reads as a gauge here too.",
 )
-# Both open a follow-up deep round before QA completes.
+# Both open a follow-up deep round before QA completes, which status names.
 row = qa.next_bundle(task, "deep-a")
-assert qa.status(task)["stage"] == "deep"
+state = qa.status(task)
+assert state["stage"] == "deep", state
+assert state["follow_up"] == {"after": "editorial", "observations": 2}, state
 assert sorted(item["source"] for item in bundle_of(row)["items"]) == sorted(
     [POWER["_original"], AROUSAL["_original"]]
 ), bundle_of(row)
@@ -1042,6 +1044,9 @@ editorial(row, {})
 assert qa.next_bundle(task, "editor-a") is None
 state = qa.status(task)
 assert state["stage"] == "complete", state
+# The follow-up round is over, and the declined deep bundles set aside count
+# apart from those reviewed.
+assert "follow_up" not in state and state["deep"]["bundles_set_aside"] == 2, state
 assert (
     not any(state["estimate"]["remaining"].values())
     and state["estimate"]["eta_seconds"] == 0

@@ -315,6 +315,7 @@ def _stage_metrics(stage: dict[str, Any], *, active: bool) -> dict[str, Any]:
         "bundles_accepted": len(accepted),
         "bundles_assigned": len(assigned),
         "bundles_pending": sum(row["status"] == "pending" for row in bundles),
+        "bundles_set_aside": sum(row["status"] == "set-aside" for row in bundles),
         "bundles_total": len(bundles),
         "assigned_workers": sorted({
             str(row.get("assigned_to") or "") for row in assigned
@@ -337,6 +338,13 @@ def status(task_dir: str | Path) -> dict[str, Any]:
         "focus": task["focus"],
         "rules_changed": rules_changed(task, checkpoint),
         "stage": checkpoint["stage"],
+        # A deep round after sweep or editorial, for observations made since
+        # deep review: the stage it left and how many observations opened it.
+        **(
+            {"follow_up": deep["follow_up"]}
+            if checkpoint["stage"] == "deep" and deep.get("follow_up")
+            else {}
+        ),
         "mechanical": {
             "checked": task["counts"]["records"],
             "total": task["counts"]["records"],

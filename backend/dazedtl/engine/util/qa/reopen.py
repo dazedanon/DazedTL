@@ -160,11 +160,16 @@ def _follow_up(root: Path, checkpoint: dict[str, Any]) -> bool:
     """Return QA to deep review for observations made after its last deep
     round; a complete task's findings are made again once that round ends."""
     observations = len(checkpoint.get("observations") or [])
-    if observations <= int(checkpoint["deep"].get("observed", 0)):
+    new = observations - int(checkpoint["deep"].get("observed", 0))
+    if new <= 0:
         return False
+    after = checkpoint["stage"]
     if not _issue_deep(root, checkpoint, final=True):
         return False
     checkpoint["stage"] = "deep"
+    # What status names while the round lasts: the stage QA left and the
+    # observations that opened it.
+    checkpoint["deep"]["follow_up"] = {"after": after, "observations": new}
     checkpoint["findings_file"] = ""
     checkpoint["updated_at"] = _utc_now()
     _atomic_write_json(root / "checkpoint.json", checkpoint)

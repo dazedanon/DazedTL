@@ -88,6 +88,7 @@ The worker prompt, with the worker's name in place of `<name>`:
    Screening ends only when every check is accepted, so keep at least two workers running until then.
 5. Deep bundles open while screening continues, and `next` hands them out once no screen bundle is waiting.
    QA then moves through the sweep and editorial stages until `status` reports `complete`.
+   Observations made after deep review return QA to it in a follow-up round, which `status` reports under `follow_up` with the stage it left and how many observations opened it.
    `{{CLI}} advance --task {{TASK}}` and `{{CLI}} finalize --task {{TASK}}` take the same steps by hand.
 6. Record a choice every reviewer must follow, such as narration tense or a quoted label, with
    `{{CLI}} decide --task {{TASK}} --worker <name> --key <topic> --choice <choice>`; add
