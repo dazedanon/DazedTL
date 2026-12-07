@@ -1796,10 +1796,11 @@
   // ---------------------------------------------------------------- scenes
 
   const scene = () => SceneManager._scene;
+  // A plugin may name a screen by a global holding a class of another name.
   const isScene = (name) =>
     !!scene() &&
     !SceneManager.isSceneChanging() &&
-    scene().constructor.name === name;
+    (scene().constructor.name === name || scene().constructor === window[name]);
 
   /** The windows of the current scene that take input now. */
   function activeWindows() {
@@ -2443,8 +2444,9 @@
   };
 
   /** The screens plugins add, but one other screens build on, such as a
-   * custom menu framework's, which shows nothing of its own, and those in
-   * `skip`, such as one that stopped the game before it started again. */
+   * custom menu framework's, which shows nothing of its own, those in
+   * `skip`, such as one that stopped the game before it started again, and
+   * a second name a plugin gives a screen, which opens as the first. */
   function pluginScenes(skip = []) {
     const classes = Object.getOwnPropertyNames(window).filter(
       (name) =>
@@ -2456,6 +2458,11 @@
     return classes.filter(
       (name) =>
         !skip.includes(name) &&
+        !(
+          window[name].name !== name &&
+          classes.includes(window[name].name) &&
+          window[window[name].name] === window[name]
+        ) &&
         !classes.some(
           (other) =>
             other !== name && window[other].prototype instanceof window[name],

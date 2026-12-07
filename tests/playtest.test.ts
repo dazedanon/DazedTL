@@ -620,6 +620,19 @@ async function menuStop(
       if (name === "Escape") pop();
     }
   }
+  // A plugin's screen it also names by an older name, as one global holding
+  // the other's class.
+  class Scene_KeyConfig_MA extends Scene_Base {
+    key(name: string) {
+      if (name === "Escape") pop();
+    }
+  }
+  // A screen known only by a global holding a class the plugin keeps to itself.
+  const Scene_Remap = class Scene_RemapBase extends Scene_Base {
+    key(name: string) {
+      if (name === "Escape") pop();
+    }
+  };
   class Scene_Equip {
     _commandWindow = equip
       ? Object.assign(new List(equip.length), {
@@ -684,6 +697,9 @@ async function menuStop(
       Scene_Equip,
       Scene_Base,
       Scene_Glossary,
+      Scene_KeyConfig_MA,
+      Scene_KeyConfig: Scene_KeyConfig_MA,
+      Scene_Remap,
       SceneManager,
       Graphics: {
         width: 816,
@@ -755,11 +771,16 @@ test("the tour shows every equipment list of a standard equip screen and of one 
   assert.deepEqual(shown, []);
 });
 
-test("the screens stop opens SceneGlossary's screen on the game's first glossary, as its menu command does", async () => {
+test("the screens stop opens SceneGlossary's screen on the game's first glossary, as its menu command does, and a screen under two names once", async () => {
   const { stop, quit } = await menuStop({ id: "screens" }, null);
   assert.equal(quit, false);
   assert.equal(stop.status, "done", String(stop.note));
-  assert.equal(stop.note, "Scene_Glossary");
+  assert.equal(stop.note, "Scene_Glossary, Scene_KeyConfig_MA, Scene_Remap");
+  assert.deepEqual(stop.screens, [
+    "Scene_Glossary",
+    "Scene_KeyConfig_MA",
+    "Scene_Remap",
+  ]);
 });
 
 test("the menu stop plays a command's common event and returns to a menu it opened by force without quitting the game", async () => {
