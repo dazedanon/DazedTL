@@ -259,8 +259,8 @@ function Tile({
   note: string;
   /** Highlights the image with the click's modifiers; `checkbox` ticks it. */
   onPick: (event: Modifiers, checkbox?: boolean) => void;
-  /** Opens the right-click menu at a point. */
-  onMenu: (at: { x: number; y: number }) => void;
+  /** Opens the right-click menu at a point, `held` while its button is down. */
+  onMenu: (at: { x: number; y: number; held: boolean }) => void;
   onKeyDown: (event: KeyboardEvent) => void;
   onCompare: () => void;
 }) {
@@ -296,7 +296,11 @@ function Tile({
       onContextMenu={(event) => {
         event.preventDefault();
         focus(event);
-        onMenu({ x: event.clientX, y: event.clientY });
+        onMenu({
+          x: event.clientX,
+          y: event.clientY,
+          held: event.buttons !== 0,
+        });
       }}
       onKeyDown={onKeyDown}
     >
@@ -792,12 +796,15 @@ function Manager({
     }
   };
   const [menu, setMenu] = useState<{
-    at: { x: number; y: number };
+    at: { x: number; y: number; held?: boolean };
     ids: readonly string[];
   } | null>(null);
   /** Opens the right-click menu for the highlight. As in a file manager, an
    * image outside it is highlighted alone first. */
-  const openMenu = (index: number, at: { x: number; y: number }) => {
+  const openMenu = (
+    index: number,
+    at: { x: number; y: number; held?: boolean },
+  ) => {
     const id = grid.items.find((item) => item.index === index)?.asset.id;
     if (!id) return;
     if (highlighted.has(id)) {

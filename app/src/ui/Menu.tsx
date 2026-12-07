@@ -183,6 +183,9 @@ export function Menu({
 /**
  * A list of actions opened at a point, such as by a right-click, while `at`
  * is set; `onClose` clears it. Focus returns to where it was before.
+ * `held` says the button that opened it is still down: Linux opens context
+ * menus on the press, and a list shown then would take the release outside
+ * it for a click elsewhere and close, so it shows once the button is up.
  */
 export function ContextMenu({
   at,
@@ -190,20 +193,41 @@ export function ContextMenu({
   onClose,
   children,
 }: {
-  at: { x: number; y: number } | null;
+  at: { x: number; y: number; held?: boolean } | null;
   label: string;
   onClose: () => void;
   children: ReactNode;
 }) {
   const list = useRef<HTMLDivElement>(null);
   const before = useRef<HTMLElement | null>(null);
+  // While a list waits for its button's release, the close of the one the
+  // press dismissed must not clear it.
+  const waiting = useRef(false);
   useLayoutEffect(() => {
     const popup = list.current;
     if (!at || !popup) return;
     before.current = document.activeElement as HTMLElement | null;
     // A second right-click moves the open list to its point.
     if (popup.matches(":popover-open")) popup.hidePopover();
-    popup.showPopover();
+    if (!at.held) {
+      popup.showPopover();
+      return;
+    }
+    waiting.current = true;
+    let timer = 0;
+    // The release's own events end before the list shows.
+    const release = () => {
+      timer = window.setTimeout(() => {
+        waiting.current = false;
+        popup.showPopover();
+      });
+    };
+    window.addEventListener("pointerup", release, { once: true });
+    return () => {
+      waiting.current = false;
+      window.removeEventListener("pointerup", release);
+      window.clearTimeout(timer);
+    };
   }, [at]);
   return (
     <MenuPopup
@@ -218,6 +242,7 @@ export function ContextMenu({
           );
       }}
       onClose={() => {
+        if (waiting.current) return;
         if (focusLeftIn(list.current))
           before.current?.focus({ preventScroll: true });
         onClose();
