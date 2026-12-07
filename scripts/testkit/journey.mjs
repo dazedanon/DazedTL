@@ -67,7 +67,8 @@ export async function setUp(page, version = "1.0") {
  * "openai", it saves the OpenAI preset, which offers Batch; the app must run
  * with DAZEDTL_TEST_OPENAI_ENDPOINT naming the stand-in, as scenario apps do.
  * With "lmstudio", it saves the keyless LM Studio preset, which
- * DAZEDTL_TEST_LMSTUDIO_ENDPOINT points at the stand-in.
+ * DAZEDTL_TEST_LMSTUDIO_ENDPOINT points at the stand-in, and with "mistral"
+ * the Mistral preset, which offers Batch at DAZEDTL_TEST_MISTRAL_ENDPOINT.
  * @param {Page} page
  */
 export async function connect(page, url, provider = "custom", chosen = model) {
@@ -75,11 +76,11 @@ export async function connect(page, url, provider = "custom", chosen = model) {
   // LM Studio's preset takes no key and prices every model at 0 itself.
   const keyless = provider === "lmstudio";
   const name =
-    provider === "custom"
-      ? "Stand-in"
-      : keyless
-        ? "Stand-in LM Studio"
-        : "Stand-in OpenAI";
+    {
+      custom: "Stand-in",
+      lmstudio: "Stand-in LM Studio",
+      mistral: "Stand-in Mistral",
+    }[provider] ?? "Stand-in OpenAI";
   // A profile that has one already, such as after an update, keeps it.
   const earlier = saved.connections.find((item) => item.name === name);
   let settings = await page.call("connection_save", {

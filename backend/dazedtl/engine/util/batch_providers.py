@@ -1,10 +1,11 @@
 """Provider adapters for asynchronous translation batches.
 
 The translation pipeline consumes one small, provider-neutral shape.  Native
-Anthropic uses Message Batches; OpenAI, Gemini and Kimi use OpenAI-compatible
-JSONL Chat Completions batches.  Gemini intentionally uses the Google Files API
-for upload/download because those two operations are not exposed by Google's
-OpenAI compatibility layer.
+Anthropic uses Message Batches; OpenAI, Gemini, Kimi and Mistral use
+OpenAI-compatible JSONL Chat Completions batches.  Gemini intentionally uses the
+Google Files API for upload/download because those two operations are not
+exposed by Google's OpenAI compatibility layer, and Mistral runs its files as
+Batch jobs of its own (_MistralJobs).
 """
 
 from __future__ import annotations
@@ -15,7 +16,9 @@ import re
 import tempfile
 from contextlib import contextmanager
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any, Iterable, Mapping
+from urllib.parse import quote
 
 from util import system
 from util import extensions
@@ -30,6 +33,7 @@ PROVIDER_ANTHROPIC = "anthropic"
 PROVIDER_OPENAI = "openai"
 PROVIDER_GEMINI = "gemini"
 PROVIDER_KIMI = "kimi"
+PROVIDER_MISTRAL = "mistral"
 
 # Kimi K3 has no Batch API.
 # https://platform.kimi.ai/docs/guide/use-batch-api
@@ -120,6 +124,10 @@ def detect_batch_provider(model: str = "", api_url: str | None = None,
         return PROVIDER_GEMINI
     if provider == "openai" and own_api("kimi", address):
         return PROVIDER_KIMI if model_l in KIMI_BATCH_MODELS else None
+    # Mistral runs Batch jobs on its own API only; a Custom
+    # Mistral-compatible server runs Live.
+    if provider == PROVIDER_MISTRAL and on_own_api(PROVIDER_MISTRAL, address):
+        return PROVIDER_MISTRAL
     if provider == "openai" and on_own_api(PROVIDER_OPENAI, address):
         return PROVIDER_OPENAI
     return None
@@ -165,6 +173,7 @@ def batch_provider_label(provider: str | None) -> str:
         PROVIDER_OPENAI: "OpenAI",
         PROVIDER_GEMINI: "Google Gemini",
         PROVIDER_KIMI: "Kimi",
+        PROVIDER_MISTRAL: "Mistral",
     }.get(provider, str(provider or "Provider"))
 
 
@@ -181,6 +190,10 @@ def batch_limits(provider: str) -> tuple[int, int]:
         # Kimi accepts input files up to 100 MB and publishes no request cap,
         # so split like OpenAI below the file limit.
         return 50_000, 95_000_000
+    if provider == PROVIDER_MISTRAL:
+        # Mistral takes up to a million requests a Batch and files up to
+        # 512 MB (https://docs.mistral.ai/api/endpoint/files).
+        return 100_000, 450_000_000
     return 100_000, 200 * 1024 * 1024
 
 
@@ -206,7 +219,7 @@ def get_client(provider: str, *, api_key: str | None = None,
     and a key given here to the address given with it, never the run's.
     With no address given, an Anthropic key goes to Anthropic's own API, and
     an OpenAI-compatible key, which may belong to any host, is refused, and
-    a Gemini or Kimi key goes to its provider's own API. A Gemini Batch and
+    a Gemini, Kimi or Mistral key goes to its provider's own API. A Gemini Batch and
     its files are only at Google's own API (on_gemini_api).
 
     A client for a gateway's address carries its headers
@@ -239,7 +252,7 @@ def get_client(provider: str, *, api_key: str | None = None,
     from dazedtl.settings.providers import gateway_headers
 
     headers = gateway_headers(address, session)
-    if provider in (PROVIDER_GEMINI, PROVIDER_KIMI):
+    if provider in (PROVIDER_GEMINI, PROVIDER_KIMI, PROVIDER_MISTRAL):
         from dazedtl.settings.providers import absolute
 
         # Read as the provider's own API is (own_api), without a scheme as HTTPS.
@@ -385,6 +398,88 @@ def batch_client(provider: str, client):
     return client.with_options(base_url=OWN_APIS[PROVIDER_GEMINI])
 
 
+# Mistral's Batch job statuses as OpenAI's Batch statuses, which every caller
+# reads: a queued job can be cancelled as a running one can.
+# https://docs.mistral.ai/api/endpoint/batch
+_MISTRAL_STATUSES = {
+    "QUEUED": "in_progress",
+    "RUNNING": "in_progress",
+    "SUCCESS": "completed",
+    "FAILED": "failed",
+    "TIMEOUT_EXCEEDED": "expired",
+    "CANCELLATION_REQUESTED": "cancelling",
+    "CANCELLED": "cancelled",
+}
+
+
+class _MistralJobs:
+    """Mistral's Batch jobs (/v1/batch/jobs) through *client*, the OpenAI
+    SDK's client at Mistral's API, read as OpenAI's Batches are
+    (``client.batches``). Its files move through the same Files API, but a
+    job names its input files and model and has statuses and counts of its
+    own, which each job here gives in OpenAI's form, so no caller tells the
+    two apart. https://docs.mistral.ai/api/endpoint/batch"""
+
+    def __init__(self, client) -> None:
+        self.client = client
+
+    def create(self, *, input_file_id: str, endpoint: str,
+               completion_window: str, model: str):
+        return self._job(self.client.post(
+            "/batch/jobs",
+            cast_to=object,
+            body={
+                "input_files": [input_file_id],
+                "endpoint": endpoint,
+                # One model a job; Mistral's default timeout is 24 hours.
+                "model": model,
+                "timeout_hours": int(completion_window.removesuffix("h")),
+            },
+        ))
+
+    def retrieve(self, batch_id: str):
+        return self._job(
+            self.client.get(f"/batch/jobs/{quote(batch_id, safe='')}", cast_to=object)
+        )
+
+    def cancel(self, batch_id: str):
+        return self._job(self.client.post(
+            f"/batch/jobs/{quote(batch_id, safe='')}/cancel", cast_to=object
+        ))
+
+    @staticmethod
+    def _job(job) -> SimpleNamespace:
+        job = job if isinstance(job, Mapping) else {}
+        status = str(job.get("status") or "")
+
+        def count(name):
+            value = job.get(name)
+            return value if type(value) is int and value >= 0 else 0
+
+        return SimpleNamespace(
+            id=job.get("id"),
+            status=_MISTRAL_STATUSES.get(status.upper(), status.lower()),
+            request_counts=SimpleNamespace(
+                total=count("total_requests"),
+                completed=count("succeeded_requests"),
+                failed=count("failed_requests"),
+            ),
+            errors={"data": [
+                {"message": item.get("message")}
+                for item in job.get("errors") or []
+                if isinstance(item, Mapping)
+            ]},
+            output_file_id=job.get("output_file"),
+            error_file_id=job.get("error_file"),
+        )
+
+
+def _batches(provider: str, client):
+    """The Batches of *provider* through *client*: OpenAI's Batch API, or
+    Mistral's jobs in its form (_MistralJobs)."""
+    return _MistralJobs(client) if provider == PROVIDER_MISTRAL else client.batches
+
+
 def _write_jsonl(requests: Iterable[dict]) -> Path:
     handle = tempfile.NamedTemporaryFile(
         mode="w", encoding="utf-8", suffix=".jsonl", delete=False, newline="\n"
@@ -465,10 +560,11 @@ def submit_batch(provider: str, requests: list[dict], *, client=None) -> dict:
         # Normalize SDK-only transport nesting into the exact raw JSONL body
         # expected by the selected provider.
         body = _openai_batch_body(provider, item["params"])
+        # A Mistral line names no method or address, which its job names.
         rows.append({
             "custom_id": item["custom_id"],
-            "method": "POST",
-            "url": "/v1/chat/completions",
+            **({} if provider == PROVIDER_MISTRAL
+               else {"method": "POST", "url": "/v1/chat/completions"}),
             "body": body,
         })
     path = _write_jsonl(rows)
@@ -488,10 +584,14 @@ def submit_batch(provider: str, requests: list[dict], *, client=None) -> dict:
             with open(path, "rb") as stream:
                 uploaded = client.files.create(file=stream, purpose="batch")
             input_file_id = uploaded.id
-        batch = client.batches.create(
+        batch = _batches(provider, client).create(
             input_file_id=input_file_id,
             endpoint="/v1/chat/completions",
             completion_window="24h",
+            # A Mistral job names its one model, as each OpenAI Batch's
+            # requests do (batch_continuation binding).
+            **({"model": rows[0]["body"].get("model")}
+               if provider == PROVIDER_MISTRAL else {}),
         )
         return {"id": batch.id, "input_file_id": input_file_id}
     finally:
@@ -558,7 +658,7 @@ def retrieve_batch(provider: str, batch_id: str, *, client=None) -> dict:
         raw_status = getattr(batch, "processing_status", "") or ""
         ended = raw_status == "ended"
     else:
-        batch = client.batches.retrieve(batch_id)
+        batch = _batches(provider, client).retrieve(batch_id)
         raw_status = getattr(batch, "status", "") or ""
         ended = raw_status in TERMINAL_OPENAI_STATUSES
     counts = _request_counts(batch)
@@ -589,7 +689,7 @@ def cancel_batch(provider: str, batch_id: str, *, client=None) -> dict:
         batch = client.messages.batches.cancel(batch_id)
         status = getattr(batch, "processing_status", "canceling") or "canceling"
     else:
-        batch = client.batches.cancel(batch_id)
+        batch = _batches(provider, client).cancel(batch_id)
         status = getattr(batch, "status", "cancelling") or "cancelling"
     return {"id": batch_id, "api_status": status, "raw": batch}
 
@@ -735,7 +835,7 @@ def download_results(provider: str, batch_id: str, custom_ids: dict,
     if provider == PROVIDER_ANTHROPIC:
         return _download_anthropic(client, batch_id, custom_ids)
 
-    batch = client.batches.retrieve(batch_id)
+    batch = _batches(provider, client).retrieve(batch_id)
     raw_status = str(getattr(batch, "status", "") or "").lower()
     if raw_status in {"failed", "expired", "cancelled"}:
         raise BatchProviderJobError(batch_id, raw_status, _batch_errors(batch))

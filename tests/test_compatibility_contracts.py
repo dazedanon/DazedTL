@@ -758,6 +758,190 @@ class CompatibilityContracts(unittest.TestCase):
                 "gemini",
             )
 
+    def test_mistral_batches_run_as_jobs_on_mistrals_own_api(self):
+        # Mistral connections ran Live only. Mistral's own API runs a Batch
+        # as a job of its own, whose lines, statuses and counts differ from
+        # OpenAI's Batches, so its Batches go through its jobs API; a Custom
+        # Mistral-compatible server stays Live only.
+        import os
+
+        import httpx2
+        import openai
+        from dazedtl.compatibility import batch_control
+        from dazedtl.compatibility.translation import TranslationProvider
+        from util import batch_history
+        from util.batch_providers import detect_batch_provider
+        from util.provider_costs import batch_price_factor
+
+        model = "mistral-large-latest"
+        own = "https://api.mistral.ai/v1"
+        proxy = "https://proxy.example/v1"
+        for address, batch in ((own, "mistral"), ("", "mistral"), (proxy, None)):
+            with self.subTest(address=address):
+                self.assertEqual(
+                    detect_batch_provider(model, address, "mistral"), batch
+                )
+                self.assertEqual(
+                    TranslationEngine.batch_supported(
+                        {"model": model, "endpoint": address, "protocol": "mistral"}
+                    ),
+                    batch,
+                )
+        self.assertEqual(batch_price_factor("mistral"), 0.5)
+        self.assertTrue(batch_control.can_cancel("mistral"))
+
+        sent, uploaded, created = [], [], []
+        job = {"status": "QUEUED", "output_file": None}
+
+        def view():
+            return {
+                "id": "job-1",
+                "object": "batch",
+                "status": job["status"],
+                "total_requests": 2,
+                "completed_requests": 2,
+                "succeeded_requests": 1,
+                "failed_requests": 1,
+                "errors": [{"message": "One request failed.", "count": 1}],
+                "output_file": job["output_file"],
+                "error_file": None,
+            }
+
+        def reply(request):
+            path = request.url.path.removeprefix("/v1")
+            sent.append((request.method, path))
+            if path == "/files":
+                uploaded.extend(
+                    json.loads(line)
+                    for line in request.read().decode().splitlines()
+                    if line.startswith("{")
+                )
+                return httpx2.Response(200, json={"id": "file-in", "object": "file"})
+            if path == "/batch/jobs":
+                created.append(json.loads(request.content))
+                return httpx2.Response(200, json=view())
+            if path == "/batch/jobs/job-1":
+                return httpx2.Response(200, json=view())
+            if path == "/batch/jobs/job-1/cancel":
+                job["status"] = "CANCELLATION_REQUESTED"
+                return httpx2.Response(200, json=view())
+            if path == "/files/file-out/content":
+                rows = [
+                    {
+                        "id": "out-0",
+                        "custom_id": "req-0",
+                        "response": {
+                            "status_code": 200,
+                            "body": {
+                                "choices": [
+                                    {"message": {"content": '{"Line1": "Hi"}'}}
+                                ],
+                                "usage": {"prompt_tokens": 30, "completion_tokens": 5},
+                            },
+                        },
+                        "error": None,
+                    },
+                    {
+                        "id": "out-1",
+                        "custom_id": "req-1",
+                        "response": {"status_code": 400, "body": {"message": "Bad."}},
+                        "error": None,
+                    },
+                ]
+                return httpx2.Response(
+                    200, content="\n".join(map(json.dumps, rows)).encode()
+                )
+            return httpx2.Response(404, json={"message": "Not found"})
+
+        # A saved Batch names Mistral as its protocol (batch_control.connection).
+        provider = TranslationProvider(
+            {"protocol": "mistral", "endpoint": own, "mode": "batch", "model": model},
+            "fixture-key",
+        )
+        self.assertEqual(provider.provider, "mistral")
+        provider.client = openai.OpenAI(
+            api_key="fixture-key",
+            base_url=own,
+            max_retries=0,
+            http_client=httpx2.Client(transport=httpx2.MockTransport(reply)),
+        )
+        self.addCleanup(provider.client.close)
+        params = {
+            "model": model,
+            "messages": [{"role": "user", "content": "薬"}],
+            "max_tokens": 100,
+        }
+        self.assertEqual(
+            provider.submit(
+                [{"custom_id": f"req-{n}", "params": params} for n in range(2)]
+            ),
+            {"id": "job-1", "input_file_id": "file-in"},
+        )
+        # Mistral's lines name no method or address; its job names its model.
+        self.assertEqual(
+            uploaded, [{"custom_id": f"req-{n}", "body": params} for n in range(2)]
+        )
+        self.assertEqual(
+            created,
+            [
+                {
+                    "input_files": ["file-in"],
+                    "endpoint": "/v1/chat/completions",
+                    "model": model,
+                    "timeout_hours": 24,
+                }
+            ],
+        )
+        # Its statuses read as OpenAI's, which runs, cancels and collects read.
+        for status, api_status, ended in (
+            ("QUEUED", "in_progress", False),
+            ("RUNNING", "in_progress", False),
+            ("CANCELLATION_REQUESTED", "cancelling", False),
+            ("SUCCESS", "completed", True),
+            ("FAILED", "failed", True),
+            ("TIMEOUT_EXCEEDED", "expired", True),
+            ("CANCELLED", "cancelled", True),
+        ):
+            with self.subTest(status=status):
+                job["status"] = status
+                value = provider.status("job-1")
+                self.assertEqual(
+                    (value["api_status"], value["ended"]), (api_status, ended)
+                )
+                self.assertEqual(
+                    value["counts"]["succeeded"] + value["counts"]["errored"], 2
+                )
+        job["status"] = "RUNNING"
+        self.assertEqual(
+            provider.cancel("job-1"), {"id": "job-1", "status": "cancelling"}
+        )
+        job.update(status="SUCCESS", output_file="file-out")
+        mapping = {"req-0": "first", "req-1": "second"}
+        for collect in (provider.collect, provider.collect_terminal):
+            with self.subTest(collect=collect.__name__):
+                results, errors, usage = collect("job-1", mapping)
+                self.assertEqual(results["first"]["text"], '{"Line1": "Hi"}')
+                self.assertEqual(list(errors), ["req-1"])
+                self.assertEqual(
+                    (usage["input_tokens"], usage["output_tokens"]), (30, 5)
+                )
+        # A job that timed out keeps what it finished.
+        job["status"] = "TIMEOUT_EXCEEDED"
+        self.assertIn("first", provider.collect_terminal("job-1", mapping)[0])
+        self.assertNotIn(("POST", "/batches"), sent)
+        # A Guided Batch recorded without a saved key is read with the run's
+        # key only while the run's connection is Mistral's own API.
+        entry = {"id": "job-1", "provider": "mistral", "endpoint": own}
+        for address, reads in ((own, True), (proxy, False)):
+            environment = {"api": address, "key": "run-key", "API_PROVIDER": "mistral"}
+            with self.subTest(run=address), patch.dict(os.environ, environment):
+                if reads:
+                    client = batch_history._client_for_entry(entry)
+                    self.assertEqual(str(client.base_url), own + "/")
+                else:
+                    with self.assertRaisesRegex(ValueError, "Select that connection"):
+                        batch_history._client_for_entry(entry)
+
     def test_engine_extension_layers_reach_aliases_and_reconfigure_in_place(self):
         # Host wrappers used to reassign module attributes: aliases bound at
         # import missed them, and repeated configuration stacked duplicates.

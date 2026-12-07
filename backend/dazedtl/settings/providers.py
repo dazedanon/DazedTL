@@ -82,7 +82,8 @@ PROVIDERS = {
     "mistral": {
         "label": "Mistral",
         "protocol": "mistral",
-        "endpoint": OWN_APIS["mistral"],
+        "endpoint": os.environ.get("DAZEDTL_TEST_MISTRAL_ENDPOINT")
+        or OWN_APIS["mistral"],
     },
     "kimi": {
         "label": "Kimi",
@@ -261,6 +262,7 @@ STAND_INS = {
     "openai": "DAZEDTL_TEST_OPENAI_ENDPOINT",
     "anthropic": "DAZEDTL_TEST_ANTHROPIC_ENDPOINT",
     "openrouter": "DAZEDTL_TEST_OPENROUTER_ENDPOINT",
+    "mistral": "DAZEDTL_TEST_MISTRAL_ENDPOINT",
     "opencode-go": "DAZEDTL_TEST_OPENCODE_GO_ENDPOINT",
     "opencode": "DAZEDTL_TEST_OPENCODE_ENDPOINT",
 }
@@ -279,7 +281,7 @@ def own_api(identity, endpoint):
     its own Batches; DeepSeek's, with its own output ceiling and JSON mode;
     Gemini's, with its own Batches and model list; OpenRouter's, with its own
     Batches and prices; OpenCode Go's or OpenCode's pay-as-you-go API, with
-    their own prices; or Mistral's. The one rule the app and the engine ask;
+    their own prices; or Mistral's, with its own Batch jobs. The one rule the app and the engine ask;
     in test scenarios the presets' stand-ins (STAND_INS) count as their APIs,
     paths under them included."""
     host = hostname(endpoint)
@@ -428,9 +430,12 @@ def response_format(protocol, endpoint, model, schema, name, *, batch=False):
     for: JSON mode where the route has no strict schemas, otherwise a strict
     `schema`. The one rule Guided and Assistant-led request builders and the
     Batch transport call. DeepSeek's JSON mode has no strict schemas on any
-    host, and Gemini's Batch files take JSON mode only; a server that rejects
-    a schema still gets JSON mode from the senders' fallbacks (engine
-    translateText and callMistral, batch_providers.execute_live_request)."""
+    host, and Gemini's Batch files take JSON mode only, while Mistral's
+    models take strict schemas, in its Batches too
+    (https://docs.mistral.ai/capabilities/structured-output/custom_structured_output/);
+    a server that rejects a schema still gets JSON mode from the Live
+    senders' fallbacks (engine translateText and callMistral,
+    batch_providers.execute_live_request)."""
     json_mode = (
         deepseek_model(model)
         or own_api("deepseek", endpoint)
