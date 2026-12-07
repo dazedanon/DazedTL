@@ -775,10 +775,10 @@ class ImageTests(unittest.TestCase):
 
     def test_background_lettering_is_found_unticked_in_a_view_of_its_own(self):
         # Protect the Background lettering group: like sound effects, it
-        # stays out of the list, needs a real examination, and has a view
-        # that counts it until it is in the game.
+        # stays out of the list, also when ticked images are investigated
+        # again, needs a real examination, and has a view that counts it
+        # until it is in the game.
         request, _ = self.request("discovery_task", ["img/A.png", "img/B.png"])
-        self.choose([])
         rows = [
             {
                 "id": asset["id"],

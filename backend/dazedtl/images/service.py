@@ -2439,7 +2439,8 @@ class ImageService:
                 # A finding sets its image's tick once, so an image the user
                 # took out stays out when the same request saves again. A
                 # recommendation joins the list; an investigation of all
-                # images also takes out the ones it no longer recommends.
+                # images, or of images the user chose to look at again, also
+                # takes out the ones it no longer recommends.
                 earlier = old.get("finding") or {}
                 if not (
                     earlier.get("requestId") == request["id"]
@@ -2447,7 +2448,7 @@ class ImageService:
                 ):
                     if row["classification"] == "recommended":
                         recommended.add(identity)
-                    elif request.get("scope") == "all":
+                    elif request.get("scope") in {"all", "selected"}:
                         dropped.add(identity)
             else:
                 if result.get("status") not in {
