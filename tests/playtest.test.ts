@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import { createRequire } from "node:module";
+import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import vm from "node:vm";
@@ -620,6 +622,19 @@ async function menuStop(
       if (name === "Escape") pop();
     }
   }
+  // A plugin's screen it also names by an older name, as one global holding
+  // the other's class.
+  class Scene_KeyConfig_MA extends Scene_Base {
+    key(name: string) {
+      if (name === "Escape") pop();
+    }
+  }
+  // A screen known only by a global holding a class the plugin keeps to itself.
+  const Scene_Remap = class Scene_RemapBase extends Scene_Base {
+    key(name: string) {
+      if (name === "Escape") pop();
+    }
+  };
   class Scene_Equip {
     _commandWindow = equip
       ? Object.assign(new List(equip.length), {
@@ -684,6 +699,9 @@ async function menuStop(
       Scene_Equip,
       Scene_Base,
       Scene_Glossary,
+      Scene_KeyConfig_MA,
+      Scene_KeyConfig: Scene_KeyConfig_MA,
+      Scene_Remap,
       SceneManager,
       Graphics: {
         width: 816,
@@ -755,11 +773,16 @@ test("the tour shows every equipment list of a standard equip screen and of one 
   assert.deepEqual(shown, []);
 });
 
-test("the screens stop opens SceneGlossary's screen on the game's first glossary, as its menu command does", async () => {
+test("the screens stop opens SceneGlossary's screen on the game's first glossary, as its menu command does, and a screen under two names once", async () => {
   const { stop, quit } = await menuStop({ id: "screens" }, null);
   assert.equal(quit, false);
   assert.equal(stop.status, "done", String(stop.note));
-  assert.equal(stop.note, "Scene_Glossary");
+  assert.equal(stop.note, "Scene_Glossary, Scene_KeyConfig_MA, Scene_Remap");
+  assert.deepEqual(stop.screens, [
+    "Scene_Glossary",
+    "Scene_KeyConfig_MA",
+    "Scene_Remap",
+  ]);
 });
 
 test("the menu stop plays a command's common event and returns to a menu it opened by force without quitting the game", async () => {
@@ -776,4 +799,138 @@ test("the menu stop plays a command's common event and returns to a menu it open
   assert.equal(stop.status, "done", String(stop.note));
   assert.equal(stop.note, "Scene_Equip");
   assert.deepEqual(shown, [0, 1]);
+});
+
+test("the playtest names the plugin whose code stopped an MV game", () => {
+  // MV's engine shows the error it caught by its name and message alone.
+  const Graphics = { width: 816, height: 624, frameCount: 0, printError() {} };
+  const SceneManager = {
+    _scene: null,
+    catchException(problem: Error) {
+      Graphics.printError(problem.name, problem.message);
+    },
+  };
+  const { sent } = game({ Graphics, SceneManager });
+  const problem = new TypeError("Cannot read properties of null");
+  problem.stack = [
+    `TypeError: ${problem.message}`,
+    "    at Scene_Battle.start (game://game/js/plugins/MOG_ActorPictureCM.js:12:5)",
+    "    at SceneManager.changeScene (game://game/js/rpg_managers.js:1990:23)",
+  ].join("\n");
+  SceneManager.catchException(problem);
+  const crash = sent.find(
+    (event) => event.type === "error" && event.value.kind === "crash",
+  );
+  assert.deepEqual(crash?.value.source, {
+    file: "js/plugins/MOG_ActorPictureCM.js",
+    line: 12,
+    column: 5,
+  });
+});
+
+const harnessMain = path.join(
+  root,
+  "backend/dazedtl/engine/util/playtest/harness/main.cjs",
+);
+
+type Harness = {
+  take(type: string, value: Record<string, unknown>): void;
+  recover(note: string, step: string): boolean;
+  plan(): { from: number };
+  finish(end: { note?: string; timedOut?: boolean }): void;
+};
+
+/** The playtest's main-process side for a tour of `stops`, as the launcher
+ * runs it, with the notes it restarted the game for and the runtime.json it
+ * writes. */
+function mainSide(stops: string[], out: string) {
+  const restarts: string[] = [];
+  const run = {
+    plan: { stops: stops.map((id) => ({ id })) },
+    out,
+    size: [816, 624],
+    say() {},
+    fileName: (name: string) => name,
+    restart: (note: string) => restarts.push(note),
+  };
+  let side: Harness | undefined;
+  const load = createRequire(harnessMain);
+  vm.runInNewContext(fs.readFileSync(harnessMain, "utf8"), {
+    __dirname: path.dirname(harnessMain),
+    require: (name: string) =>
+      name.endsWith("launcher.cjs")
+        ? {
+            launch: (setup: (value: typeof run) => Harness) =>
+              (side = setup(run)),
+          }
+        : load(name),
+  });
+  return {
+    side: side!,
+    restarts,
+    runtime: () =>
+      JSON.parse(fs.readFileSync(path.join(out, "runtime.json"), "utf8")),
+  };
+}
+
+test("a stop that stopped the game is played once more, and a crash the replay does not meet comes only now and then", (t) => {
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), "dazedtl-playtest-"));
+  t.after(() => fs.rmSync(out, { recursive: true, force: true }));
+  const { side, restarts, runtime } = mainSide(
+    ["title", "battle", "shop", "end"],
+    out,
+  );
+  const note = "The game stopped: TypeError: x";
+  /** Plays the stop `index`, which stops the game when `crashes`. */
+  const play = (index: number, id: string, crashes: boolean) => {
+    side.take("start", { index, id });
+    if (crashes)
+      side.take("error", {
+        kind: "crash",
+        message: "TypeError: x",
+        stop: id,
+        source: { file: "js/plugins/Pictures.js", line: 9 },
+      });
+    side.take("stop", {
+      index,
+      id,
+      ...(crashes
+        ? { status: "failed", note, crashed: true }
+        : { status: "done" }),
+    });
+    if (crashes) assert.equal(side.recover(note, id), true);
+  };
+  play(0, "title", false);
+  // The battle stops the game once, then plays through.
+  play(1, "battle", true);
+  assert.equal(side.plan().from, 1);
+  play(1, "battle", false);
+  // The shop stops it every time, so the tour goes on without it.
+  play(2, "shop", true);
+  assert.equal(side.plan().from, 2);
+  play(2, "shop", true);
+  assert.equal(side.plan().from, 3);
+  play(3, "end", false);
+  side.take("done", {});
+  side.finish({});
+  assert.equal(restarts.length, 3);
+  const report = runtime();
+  assert.deepEqual(
+    report.stops.map((stop: { status: string }) => stop.status),
+    ["done", "done", "failed", "done"],
+  );
+  assert.deepEqual(report.crashes, [
+    { stop: "battle", note, intermittent: true },
+    { stop: "shop", note },
+  ]);
+  assert.deepEqual(
+    report.errors.map((error: { stop: string; intermittent?: boolean }) => [
+      error.stop,
+      error.intermittent ?? false,
+    ]),
+    [
+      ["battle", true],
+      ["shop", false],
+    ],
+  );
 });

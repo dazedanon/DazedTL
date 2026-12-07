@@ -155,6 +155,8 @@ write(
     ],
 )
 write(data / "CommonEvents.json", "{ broken")
+# A plugin's sound test reads its song titles from a CSV of its own.
+write(data / "SoundTest.csv", "id,title\n1,夜の森の歌\n2,Town\n")
 write(
     data / "Map001.json",
     {
@@ -409,6 +411,18 @@ runtime = {
             "text": "罠にかかった！",
             "source": {"file": "js/plugins/Dungeon.js", "line": trap},
         },
+        # Drawn by a plugin from its CSV, which Plugin files does not
+        # translate, and from nowhere the checks read.
+        {
+            **seen,
+            "text": "夜の森の歌",
+            "source": {"file": "js/plugins/Dungeon.js", "line": 2},
+        },
+        {
+            **seen,
+            "text": "謎の声",
+            "source": {"file": "js/plugins/Dungeon.js", "line": 2},
+        },
         # Text never translated is translation's: a line the static check
         # lists, and a choice's help a plugin shows from an event comment.
         {
@@ -511,7 +525,7 @@ assert [(row["fix"], row.get("pointer")) for row in gallery] == [
 ], gallery
 assert problems[("runtime-error", "js/plugins/Dungeon.js", "")]["line"] == 9
 assert [row["check"] for row in report["problems"]].count("runtime-error") == 1
-assert len(report["gaps"]) == 6, report["gaps"]
+assert len(report["gaps"]) == 7, report["gaps"]
 assert "Scene_Gallery could not be opened on its own" in report["gaps"][1], report[
     "gaps"
 ]
@@ -521,12 +535,122 @@ assert report["gaps"][2] == (
 ), report["gaps"]
 assert report["gaps"][4].endswith("on their own: Scene_Hang."), report["gaps"]
 assert report["gaps"][5].endswith(": Items.json 4."), report["gaps"]
+assert report["gaps"][6] == (
+    "A plugin showed Japanese read from data/SoundTest.csv, which Plugin files "
+    "does not translate: 夜の森の歌."
+), report["gaps"]
+assert [
+    (row["text"], row["fix"])
+    for row in report["problems"]
+    if row["check"] == "seen-text"
+] == [("謎の声", "plugin-files")], report["problems"]
+# Every description is listed while a data file does not parse, as what it
+# holds may give any entry.
+assert all("given" not in row for row in report["problems"]), report["problems"]
 assert report["coverage"]["reached"] == 3, report["coverage"]
 observed = {row["identity"]: row for row in observations(report)}
 assert observed["Items.json#/1/description"]["categories"] == ["ui"], observed
 assert "Seen on Scene_Item" in observed["Items.json#/1/description"]["note"], observed
 assert "Items.json#/4/description" not in observed, observed
 assert comment["identity"] not in observed, observed
+# A description the tour never showed is listed only when something in the
+# game's events or database gives its entry; the rest are counted.
+given_data = temporary / "given" / "data"
+given_data.mkdir(parents=True)
+long = "One.\nTwo.\nThree."
+
+
+def described(count, fields=None):
+    return [None] + [
+        entry(
+            index, name=f"E{index}", description=long, **(fields or {}).get(index, {})
+        )
+        for index in range(1, count + 1)
+    ]
+
+
+def command(code, *parameters):
+    return {"code": code, "indent": 0, "parameters": list(parameters)}
+
+
+def page(*commands):
+    return {"pages": [{"list": [*commands, command(0)]}]}
+
+
+add_skill = {"code": 43, "dataId": 2, "value": 1}
+write(given_data / "Actors.json", [None, entry(1, equips=[2, 0, 1, 0, 0])])
+write(
+    given_data / "Classes.json",
+    [None, entry(1, learnings=[{"level": 1, "skillId": 1}])],
+)
+write(
+    given_data / "Items.json",
+    described(5, {1: {"effects": [{**add_skill, "dataId": 3}]}}),
+)
+write(given_data / "Weapons.json", described(4))
+write(given_data / "Armors.json", described(3, {1: {"traits": [add_skill]}}))
+write(given_data / "Skills.json", described(6))
+write(
+    given_data / "Enemies.json",
+    [None, entry(1, dropItems=[{"kind": 1, "dataId": 3}], actions=[{"skillId": 6}])],
+)
+write(
+    given_data / "CommonEvents.json",
+    [
+        None,
+        {"id": 1, "list": [command(302, 1, 1, 0, 0, False), command(605, 0, 2, 0, 0)]},
+    ],
+)
+write(
+    given_data / "Troops.json",
+    [None, page(command(355, "$gameParty.gainItem($dataItems[4], 1);"))],
+)
+# Checking for an item gives none.
+events = [
+    command(126, 1, 0, 0, 1),
+    command(111, 8, 5),
+    command(318, 0, 1, 0, 4),
+    command(319, 1, 1, 3),
+    command(319, 1, 3, 2),
+    command(355, "$gameActors.actor(1).learnSkill(5);"),
+]
+write(given_data / "Map001.json", {"events": [None, page(*events)]})
+
+
+def ungiven():
+    found = static_checks(given_data.parent, given_data)["problems"]
+    return sorted(row["identity"] for row in found if row.get("given") is False)
+
+
+nobody = [
+    "Armors.json#/3/description",
+    "Items.json#/5/description",
+    "Skills.json#/6/description",
+    "Weapons.json#/4/description",
+]
+assert ungiven() == nobody, ungiven()
+given_report = static_checks(given_data.parent, given_data)
+given_gaps = merge(given_report, {}, "data")["gaps"]
+assert given_gaps == [
+    (
+        "Descriptions longer than the standard help window's 2 lines, which the tour "
+        "never showed, so whether they fit is unchecked: Items.json 1, 2, 3, 4; "
+        "Weapons.json 1, 2, 3; Armors.json 1, 2; Skills.json 1, 2, 3, 4, 5; and 4 "
+        "that no event, shop, drop or database entry gives, though a plugin may."
+    )
+], given_gaps
+only = [row for row in given_report["problems"] if row.get("given") is False]
+assert merge({"gaps": [], "problems": only}, {}, "data")["gaps"][0].endswith(
+    "unchecked: 4 that no event, shop, drop or database entry gives, though a plugin may."
+)
+# A script that gives what a value picks may give any item, weapon or armor.
+write(
+    given_data / "Map001.json",
+    {"events": [None, page(*events, command(355, "$gameParty.gainItem(item, 1);"))]},
+)
+assert ungiven() == ["Skills.json#/6/description"], ungiven()
+write(given_data / "Troops.json", "{ broken")
+assert ungiven() == [], ungiven()
 # A note cut short at a space is kept as QA keeps it, without the space, or
 # its problem's label never finds it in QA's review.
 (cut,) = observations(
@@ -543,6 +667,39 @@ plugin = next(row for row in again["problems"] if row["check"] == "plugin-text")
 plugin["texts"] = plugin["texts"][1:]
 assert compare(report, again) == {"fixed": 2, "new": 1}, compare(report, again)
 assert [row["text"] for row in again["problems"] if row.get("new")] == ["A new caption"]
+# A crash the game went on from when the tour played its stop again comes
+# only now and then, and counts neither new nor fixed; one that stopped
+# another stop twice stays a crash.
+
+
+def crashed(*stops: tuple[str, bool]) -> list[dict]:
+    errors = [
+        {
+            **seen,
+            "stop": stop,
+            "kind": "crash",
+            "message": "TypeError: z",
+            "source": {"file": "js/plugins/Pictures.js", "line": 4},
+            **({"intermittent": True} if once else {}),
+        }
+        for stop, once in stops
+    ]
+    return merge({"gaps": [], "problems": []}, {"errors": errors}, "data")["problems"]
+
+
+(sometimes,) = crashed(("battle", True))
+assert sometimes["intermittent"] and sometimes["note"] == (
+    "The game stopped at its error screen: TypeError: z. The game went on when "
+    "the tour played that part again, so this crash comes only now and then."
+), sometimes
+(always,) = crashed(("battle", True), ("shop", False))
+assert "intermittent" not in always and always["note"].endswith(": TypeError: z"), (
+    always
+)
+assert compare({"problems": []}, {"problems": [sometimes]}) == {"fixed": 0, "new": 0}
+assert compare({"problems": [sometimes]}, {"problems": []}) == {"fixed": 0, "new": 0}
+assert compare({"problems": [sometimes]}, {"problems": [always]})["new"] == 0
+assert compare({"problems": [always]}, {"problems": []})["fixed"] == 1
 
 # Fixes go in only when the play with them in place fixed something and broke
 # nothing new: no new crash, and no fewer places reached.
@@ -563,6 +720,10 @@ stopping["problems"].append(
     }
 )
 assert fixes.refusal(report, stopping).endswith(": TypeError"), stopping
+now_and_then = json.loads(json.dumps(again))
+now_and_then["problems"].append(dict(sometimes))
+now_and_then["since"] = compare(report, now_and_then)
+assert fixes.refusal(report, now_and_then) == "", now_and_then["since"]
 fewer = {**again, "coverage": {**again["coverage"], "reached": 1}}
 assert "fewer places" in fixes.refusal(report, fewer), fewer
 assert "did not play" in fixes.refusal(report, {**again, "played": False})

@@ -81,6 +81,8 @@ LAYOUT_SAMPLES = {
 }
 OPENING_SECONDS = 120
 BATTLE_SECONDS = 60
+# Texts a gap for text drawn from a data file names; it counts the rest.
+_FILE_TEXTS = 5
 # Problems an engine scene shows in its standard help or message window,
 # where shorter text fixes them; anywhere else the window is the game's own.
 _ENGINE_SCENES = frozenset({
@@ -316,6 +318,13 @@ def merge(static: dict[str, Any], runtime: dict[str, Any], data_prefix: str) -> 
     crashes = [
         event["message"] for event in runtime.get("errors", []) if event["kind"] == "crash"
     ]
+    # A crash comes only now and then when every stop it stopped went on once
+    # the tour played it again.
+    steady = {
+        (event["message"], (event.get("source") or {}).get("file", ""))
+        for event in runtime.get("errors", [])
+        if event["kind"] == "crash" and not event.get("intermittent")
+    }
     for event in runtime.get("errors", []):
         if event["kind"] != "crash" and any(
             event["message"].split("\n", 1)[0] in crash for crash in crashes
@@ -348,6 +357,7 @@ def merge(static: dict[str, Any], runtime: dict[str, Any], data_prefix: str) -> 
         key = (event["message"], located.get("file", ""))
         if key in errors:
             continue
+        once = event["kind"] == "crash" and key not in steady
         errors[key] = {
             "kind": "crash",
             "check": "runtime-error" if event["kind"] != "crash" else "runtime-crash",
@@ -356,10 +366,17 @@ def merge(static: dict[str, Any], runtime: dict[str, Any], data_prefix: str) -> 
                 "The game stopped at its error screen: "
                 if event["kind"] == "crash"
                 else "A script failed while the game ran: "
-            ) + event["message"],
+            )
+            + (
+                event["message"].rstrip(".") + ". The game went on when the tour "
+                "played that part again, so this crash comes only now and then."
+                if once
+                else event["message"]
+            ),
             "fix": "game",
             **({"line": located["line"]} if located.get("line") else {}),
             "seen": _seen(event, titles),
+            **({"intermittent": True} if once else {}),
         }
     problems += errors.values()
     # Each line the static check found never translated, by its data file.
@@ -374,6 +391,8 @@ def merge(static: dict[str, Any], runtime: dict[str, Any], data_prefix: str) -> 
     by_text: dict[str, list[tuple[dict[str, Any], dict[str, Any]]]] = {}
     for problem, text in literals.values():
         by_text.setdefault(text["text"].strip(), []).append((problem, text))
+    # Text drawn from a plain-text data file, such as a plugin's CSV, by file.
+    from_files: dict[str, list[str]] = {}
     for event in runtime.get("japanese", []):
         located = event.get("source") or {}
         match = literals.get((located.get("file"), located.get("line")))
@@ -422,6 +441,12 @@ def merge(static: dict[str, Any], runtime: dict[str, Any], data_prefix: str) -> 
         )
         if target:
             seen(target, event)
+            continue
+        read_from = None if identity or untranslated else _data_file(drawn, static)
+        if read_from:
+            texts = from_files.setdefault(read_from, [])
+            if drawn not in texts:
+                texts.append(drawn)
             continue
         plugin = located.get("file", "").startswith("js/plugins/")
         comment = untranslated and "comment" in data
@@ -513,6 +538,15 @@ def merge(static: dict[str, Any], runtime: dict[str, Any], data_prefix: str) -> 
                 gaps.append("Plugin screens the tour could not open: " + ", ".join(missed) + ".")
     if unchecked:
         gaps.append(_unchecked(unchecked))
+    for file, texts in from_files.items():
+        more = len(texts) - _FILE_TEXTS
+        gaps.append(
+            f"A plugin showed {languages.active_source()} read from {file}, which "
+            "Plugin files does not translate: "
+            + ", ".join(texts[:_FILE_TEXTS])
+            + (f", and {more} more" if more > 0 else "")
+            + "."
+        )
     return {
         "problems": problems,
         "gaps": gaps,
@@ -532,19 +566,43 @@ def merge(static: dict[str, Any], runtime: dict[str, Any], data_prefix: str) -> 
     }
 
 
+def _data_file(drawn: str, static: dict[str, Any]) -> str | None:
+    """The plain-text data file (util/playtest/checks.py `data_text`) a drawn
+    text came from: one with a cell it equals, or that holds it or that it
+    holds, when the shorter has four characters or more."""
+    for file, cells in (static.get("data_text") or {}).items():
+        for cell in cells:
+            short, long = sorted((drawn, cell), key=len)
+            if short == long or len(short) >= 4 and short in long:
+                return file
+    return None
+
+
 def _unchecked(problems: list[dict[str, Any]]) -> str:
     """The gap for descriptions longer than the standard help window that the
-    tour never showed, by file and entry."""
+    tour never showed, by file and entry. Those nothing in the game's events
+    or database gives (util/playtest/checks.py) are only counted, as players
+    may never see them."""
+    listed = [problem for problem in problems if problem.get("given", True)]
     entries: dict[str, list[str]] = {}
-    for problem in problems[:GROUP_TEXT_LIMIT]:
+    for problem in listed[:GROUP_TEXT_LIMIT]:
         name, pointer = problem["identity"].split("#", 1)
         entries.setdefault(name, []).append(pointer.split("/")[1])
-    more = len(problems) - GROUP_TEXT_LIMIT
+    parts = [f"{name} {', '.join(ids)}" for name, ids in entries.items()]
+    more = len(listed) - GROUP_TEXT_LIMIT
+    if more > 0:
+        parts.append(f"and {more} more")
+    ungiven = len(problems) - len(listed)
+    if ungiven:
+        parts.append(
+            ("and " if parts else "")
+            + f"{ungiven} that no event, shop, drop or database entry gives, "
+            "though a plugin may"
+        )
     return (
         f"Descriptions longer than the standard help window's {HELP_ROWS} lines, "
         "which the tour never showed, so whether they fit is unchecked: "
-        + "; ".join(f"{name} {', '.join(ids)}" for name, ids in entries.items())
-        + (f"; and {more} more" if more > 0 else "")
+        + "; ".join(parts)
         + "."
     )
 
@@ -565,17 +623,24 @@ def _keys(problem: dict[str, Any]) -> list[tuple]:
 
 def compare(previous: dict[str, Any], report: dict[str, Any]) -> dict[str, int]:
     """Problems fixed since the previous run and new in this one; a group's
-    strings count one by one. Marks the new problems."""
+    strings count one by one, and a crash that comes only now and then counts
+    neither way. Marks the new problems."""
     before = {key for problem in previous.get("problems", []) for key in _keys(problem)}
+    steady = {
+        key
+        for problem in previous.get("problems", [])
+        if not problem.get("intermittent")
+        for key in _keys(problem)
+    }
     now = set()
     new = 0
     for problem in report["problems"]:
         keys = _keys(problem)
         now.update(keys)
-        if not any(key in before for key in keys):
+        if not problem.get("intermittent") and not any(key in before for key in keys):
             problem["new"] = True
             new += 1
-    return {"fixed": len(before - now), "new": new}
+    return {"fixed": len(steady - now), "new": new}
 
 
 def observation(problem: dict[str, Any]) -> dict[str, Any] | None:
