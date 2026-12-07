@@ -155,6 +155,8 @@ write(
     ],
 )
 write(data / "CommonEvents.json", "{ broken")
+# A plugin's sound test reads its song titles from a CSV of its own.
+write(data / "SoundTest.csv", "id,title\n1,夜の森の歌\n2,Town\n")
 write(
     data / "Map001.json",
     {
@@ -409,6 +411,18 @@ runtime = {
             "text": "罠にかかった！",
             "source": {"file": "js/plugins/Dungeon.js", "line": trap},
         },
+        # Drawn by a plugin from its CSV, which Plugin files does not
+        # translate, and from nowhere the checks read.
+        {
+            **seen,
+            "text": "夜の森の歌",
+            "source": {"file": "js/plugins/Dungeon.js", "line": 2},
+        },
+        {
+            **seen,
+            "text": "謎の声",
+            "source": {"file": "js/plugins/Dungeon.js", "line": 2},
+        },
         # Text never translated is translation's: a line the static check
         # lists, and a choice's help a plugin shows from an event comment.
         {
@@ -511,7 +525,7 @@ assert [(row["fix"], row.get("pointer")) for row in gallery] == [
 ], gallery
 assert problems[("runtime-error", "js/plugins/Dungeon.js", "")]["line"] == 9
 assert [row["check"] for row in report["problems"]].count("runtime-error") == 1
-assert len(report["gaps"]) == 6, report["gaps"]
+assert len(report["gaps"]) == 7, report["gaps"]
 assert "Scene_Gallery could not be opened on its own" in report["gaps"][1], report[
     "gaps"
 ]
@@ -521,6 +535,15 @@ assert report["gaps"][2] == (
 ), report["gaps"]
 assert report["gaps"][4].endswith("on their own: Scene_Hang."), report["gaps"]
 assert report["gaps"][5].endswith(": Items.json 4."), report["gaps"]
+assert report["gaps"][6] == (
+    "A plugin showed Japanese read from data/SoundTest.csv, which Plugin files "
+    "does not translate: 夜の森の歌."
+), report["gaps"]
+assert [
+    (row["text"], row["fix"])
+    for row in report["problems"]
+    if row["check"] == "seen-text"
+] == [("謎の声", "plugin-files")], report["problems"]
 # Every description is listed while a data file does not parse, as what it
 # holds may give any entry.
 assert all("given" not in row for row in report["problems"]), report["problems"]

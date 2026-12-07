@@ -81,6 +81,8 @@ LAYOUT_SAMPLES = {
 }
 OPENING_SECONDS = 120
 BATTLE_SECONDS = 60
+# Texts a gap for text drawn from a data file names; it counts the rest.
+_FILE_TEXTS = 5
 # Problems an engine scene shows in its standard help or message window,
 # where shorter text fixes them; anywhere else the window is the game's own.
 _ENGINE_SCENES = frozenset({
@@ -374,6 +376,8 @@ def merge(static: dict[str, Any], runtime: dict[str, Any], data_prefix: str) -> 
     by_text: dict[str, list[tuple[dict[str, Any], dict[str, Any]]]] = {}
     for problem, text in literals.values():
         by_text.setdefault(text["text"].strip(), []).append((problem, text))
+    # Text drawn from a plain-text data file, such as a plugin's CSV, by file.
+    from_files: dict[str, list[str]] = {}
     for event in runtime.get("japanese", []):
         located = event.get("source") or {}
         match = literals.get((located.get("file"), located.get("line")))
@@ -422,6 +426,12 @@ def merge(static: dict[str, Any], runtime: dict[str, Any], data_prefix: str) -> 
         )
         if target:
             seen(target, event)
+            continue
+        read_from = None if identity or untranslated else _data_file(drawn, static)
+        if read_from:
+            texts = from_files.setdefault(read_from, [])
+            if drawn not in texts:
+                texts.append(drawn)
             continue
         plugin = located.get("file", "").startswith("js/plugins/")
         comment = untranslated and "comment" in data
@@ -513,6 +523,15 @@ def merge(static: dict[str, Any], runtime: dict[str, Any], data_prefix: str) -> 
                 gaps.append("Plugin screens the tour could not open: " + ", ".join(missed) + ".")
     if unchecked:
         gaps.append(_unchecked(unchecked))
+    for file, texts in from_files.items():
+        more = len(texts) - _FILE_TEXTS
+        gaps.append(
+            f"A plugin showed {languages.active_source()} read from {file}, which "
+            "Plugin files does not translate: "
+            + ", ".join(texts[:_FILE_TEXTS])
+            + (f", and {more} more" if more > 0 else "")
+            + "."
+        )
     return {
         "problems": problems,
         "gaps": gaps,
@@ -530,6 +549,18 @@ def merge(static: dict[str, Any], runtime: dict[str, Any], data_prefix: str) -> 
         "played": any(stop["status"] == "done" for stop in stops),
         "complete": bool(runtime.get("complete")),
     }
+
+
+def _data_file(drawn: str, static: dict[str, Any]) -> str | None:
+    """The plain-text data file (util/playtest/checks.py `data_text`) a drawn
+    text came from: one with a cell it equals, or that holds it or that it
+    holds, when the shorter has four characters or more."""
+    for file, cells in (static.get("data_text") or {}).items():
+        for cell in cells:
+            short, long = sorted((drawn, cell), key=len)
+            if short == long or len(short) >= 4 and short in long:
+                return file
+    return None
 
 
 def _unchecked(problems: list[dict[str, Any]]) -> str:

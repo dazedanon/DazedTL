@@ -46,6 +46,10 @@ GROUP_TEXT_LIMIT = 20
 # Lines the standard help window shows, in MV and MZ.
 HELP_ROWS = 2
 DESCRIBED_FILES = ("Items.json", "Weapons.json", "Armors.json", "Skills.json")
+# Plain-text data files a plugin may read and draw from, such as a CSV of
+# song titles, and what separates their cells.
+DATA_TEXT_SUFFIXES = (".csv", ".tsv", ".txt")
+_CELL_RE = re.compile(r"[,\t]")
 # Event commands that give the party an entry, with the file and the parameter
 # holding its ID: Change Items, Weapons, Armors and Skill.
 _GIVING_COMMANDS = {
@@ -493,6 +497,28 @@ class _Checks:
                         given=None if given(name, index) else False,
                     )
 
+    def data_text(self) -> dict[str, list[str]]:
+        """The cells holding source text of each plain-text file under the
+        data folder, by its path, for the tour to tie what a plugin draws
+        from one to its file."""
+        found: dict[str, list[str]] = {}
+        for path in sorted(self.data.rglob("*")):
+            if path.suffix.lower() not in DATA_TEXT_SUFFIXES or not path.is_file():
+                continue
+            try:
+                text = path.read_text(encoding="utf-8-sig")
+            except (OSError, UnicodeDecodeError):
+                continue
+            cells = {
+                cell.strip().strip('"').strip()
+                for line in text.splitlines()
+                for cell in _CELL_RE.split(line)
+            }
+            held = sorted(cell for cell in cells if holds_source(cell))
+            if held:
+                found[self.path(path.relative_to(self.data).as_posix())] = held
+        return found
+
     def plugin_code(
         self,
         plugins: list[dict[str, Any]],
@@ -671,4 +697,5 @@ def static_checks(
         "engine": checks.engine,
         "problems": checks.problems,
         "gaps": checks.gaps,
+        "data_text": checks.data_text(),
     }
