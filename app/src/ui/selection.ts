@@ -23,7 +23,8 @@ export const selectionGesture = (
       : "replace";
 
 /**
- * Checkmarks are the scope. Focus is never a second, highlight-only selection.
+ * The items a gesture leaves chosen, such as a list's checkmarks or the
+ * Images grid's highlight, which is kept apart from its ticks.
  * `visible` needs the items from the anchor to the target in order; a range
  * whose anchor is not among them chooses the target alone.
  */
