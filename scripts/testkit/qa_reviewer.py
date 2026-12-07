@@ -1,7 +1,8 @@
-"""Plays the AI reviewers of a Text QA task, for test scenarios: workers take
-every bundle through this checkout's engine and review it clean, except the
-first deep item, which gets a correction so applying has a finding. It ends
-when the task is complete and prints what each stage reviewed.
+"""Plays the AI reviewers of a Text QA task, for test scenarios: workers of
+both kinds take every bundle through this checkout's engine and review it
+clean, except the first deep item, which gets a correction so applying has a
+finding. It ends when the task is complete and prints what each stage
+reviewed.
 
     python scripts/testkit/qa_reviewer.py TASK RESULTS [--clean] [--ask]
         [--corrections FILE]
@@ -196,11 +197,16 @@ def main() -> None:
     # A list, so "--clean" can start it full.
     corrected = ["none"] if args.clean else []
     reviewed: dict[str, int] = {}
+    # Workers of both kinds, as the task README starts them, taking turns as
+    # a helper that runs one at a time does: a screening worker, and two review
+    # workers, so an editorial bundle finds one that wrote none of it.
+    workers = {"screening-1": "screening", "review-1": "review", "review-2": "review"}
+    for worker, kind in workers.items():
+        qa.brief(args.task, kind, worker)
     idle = 0
     while True:
         took = False
-        # Two workers, so check bundles find a reviewer other than the screener.
-        for worker in ("rev-1", "rev-2"):
+        for worker in workers:
             row = qa.next_bundle(args.task, worker)
             if not row:
                 continue

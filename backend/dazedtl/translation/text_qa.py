@@ -349,9 +349,9 @@ def _next(qa, native, step) -> str:
         following = (LEFT_OUT_STEP + " " if qa.get("left_out") else "") + OUTSIDE_STEP
     elif step == "one_at_a_time":
         following = (
-            "Bundles wait while QA reviews one at a time; start four workers as "
-            "the task README's Coordinator section says, and review until status "
-            "reports complete."
+            "Bundles wait while QA reviews one at a time; start the workers of "
+            "each kind that status gives under kinds, as the task README's "
+            "Coordinator section says, and review until status reports complete."
         )
     else:
         following = (

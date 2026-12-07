@@ -218,12 +218,16 @@ shown = qa.render_bundle(task, "screen-0003-r2")
 assert WEATHER in shown and "や゛めて" not in shown, shown
 assert "The urge is rising." not in qa.render_bundle(task, "screen-0002-r2")
 
-# A worker on the coordinator's helper reviews the rest and declines one more
-# scene, with the lint fix and the joke's variant from those scenes. What its
-# helper declined waits for a reviewer on another helper and never comes back
-# to it or to another worker on its helper, which only checks its screening.
+# A screening worker on the coordinator's helper reviews the rest and declines
+# one more scene, with the lint fix and the joke's variant from those scenes.
+# What its helper declined waits for a reviewer on another helper and never
+# comes back to it or to another worker on its helper, and only a review
+# worker checks its screening.
+qa.brief(task, "screening", "sub-1")
+qa.brief(task, "review", "sub-2")
+refused(lambda: qa.brief(task, "review", "sub-1"), "screening worker")
 while row := qa.next_bundle(task, "sub-1"):
-    assert not row.get("declined_by"), row
+    assert not row.get("declined_by") and not row.get("check_of"), row
     screen(row, {SCENE.format(2), SCENE.format(3)})
 assert [
     row["id"]
@@ -237,30 +241,55 @@ assert [
     "screen-0003-d3",
 ], rows("screen")
 # Lint review is over; the declined proposal waits for another helper.
-assert qa.status(task)["screen"]["lint"] == {"accepted": 1, "total": 2, "declined": 1}
+state = qa.status(task)
+assert state["screen"]["lint"] == {"accepted": 1, "total": 2, "declined": 1}
+assert {kind: counts["claimable"] for kind, counts in state["kinds"].items()} == {
+    "screening": 0,
+    "review": 1,
+}, state["kinds"]
+assert (
+    "1 that any review worker may claim with next (screen-0003-r2-c1)"
+    in (state["waiting"])
+), state["waiting"]
+refused(lambda: qa.next_bundle(task, "sub-1", "screen-0003-r2-c1"), "review worker")
 row = qa.next_bundle(task, "sub-2")
 assert row["check_of"] == "screen-0003-r2", row
 screen(row)
 assert qa.next_bundle(task, "sub-2") is None
-refused(lambda: qa.next_bundle(task, "sub-2", "screen-0003-d1"), "declined")
-refused(lambda: qa.advance(task), "declined")
+refused(lambda: qa.next_bundle(task, "sub-1", "screen-0003-d1"), "declined")
+refused(lambda: qa.next_bundle(task, "sub-2", "screen-0003-d1"), "screening worker")
+refused(lambda: qa.advance(task), "declined, for a screening worker on another helper")
 # A worker keeps the helper it started on.
 refused(lambda: qa.next_bundle(task, "coord", helper="codex"), "helper")
-# A worker on another helper reviews the owner's scene and variant but declines
-# the lint fix too, which two helpers have declined now, so it is set aside.
+# A worker on another helper that gave no kind, as before kinds, reviews the
+# owner's scene and variant but declines the lint fix too, which two helpers
+# have declined now, so it is set aside.
 for expected in ("screen-0003-d1", "screen-0002-d1", "screen-0001-d1"):
     row = qa.next_bundle(task, "other-1", helper="Codex")
     assert row["id"] == expected, row
     screen(row, declined_items={lint_family["id"] + "-d1"})
 assert qa.status(task)["declined"] == {"waiting": 4, "set_aside": 1}
-row = qa.next_bundle(task, "sub-1")
+row = qa.next_bundle(task, "sub-2")
 assert row["check_of"] == "screen-0003-d1", row
 screen(row)
 # With no worker on another helper for the rest, next sets it aside once the
-# rest of screening is reviewed, and every target is accounted for.
+# rest of screening is reviewed, and every target is accounted for; deep
+# review then waits for the review worker, which a screening worker's next
+# names.
 assert qa.next_bundle(task, "sub-1") is None
-row = qa.next_bundle(task, "sub-1", skip_declined=True)
-assert qa.status(task)["declined"] == {"waiting": 0, "set_aside": 5}
+assert qa.next_bundle(task, "sub-1", skip_declined=True) is None
+state = qa.status(task)
+assert state["declined"] == {"waiting": 0, "set_aside": 5}, state["declined"]
+assert state["stage"] == "deep", state["stage"]
+assert state["kinds"] == {
+    "screening": {"workers": 0, "claimable": 0},
+    "review": {"workers": 4, "claimable": 1},
+}, state["kinds"]
+assert qa.claim(task, "sub-1") == (
+    "No bundle for sub-1 now: the deep stage waits for 1 bundle: 1 that any "
+    "review worker may claim with next (deep-0001).\n"
+), qa.claim(task, "sub-1")
+row = qa.next_bundle(task, "sub-2")
 checkpoint = json.loads((task / "checkpoint.json").read_text(encoding="utf-8"))
 assert (
     checkpoint["screen"]["accepted_items"] + 5 == checkpoint["screen"]["total_items"]
@@ -295,7 +324,9 @@ qa.accept_result(
     ),
 )
 (deep,) = [row for row in rows("deep") if row.get("declined_by")]
-assert qa.next_bundle(task, "sub-1") is None
+assert qa.next_bundle(task, "sub-2") is None
+assert "declined, for a review worker on another helper" in qa.status(task)["waiting"]
+# A screening worker's next moves QA on all the same.
 assert qa.next_bundle(task, "sub-1", skip_declined=True) is None
 assert qa.status(task)["stage"] == "complete"
 
@@ -339,7 +370,7 @@ assert [
         [REASON, REASON],
         [owner_fix["id"]],
     ),
-    (weather["id"], ["sub-1"], ["Not reviewed."], None),
+    (weather["id"], ["sub-2"], ["Not reviewed."], None),
 ], findings["declined"]
 # Only lines no reviewer judged are reported as not reviewed: the owner's
 # scene was, by the other helper.

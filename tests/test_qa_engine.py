@@ -3,6 +3,7 @@
 import json
 import tempfile
 import unittest
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from unittest import mock
 
@@ -177,6 +178,205 @@ class QAEngineTests(unittest.TestCase):
         self.assertIn("(editorial-0003)", held)
         # Set aside on request, the declined bundle holds nothing.
         self.assertNotIn("editorial-0003", pace.holds(checkpoint, ["editorial"], True))
+
+    def test_a_worker_of_a_kind_takes_only_bundles_of_its_kind(self):
+        def row(bundle, status="pending", **fields):
+            return {"id": bundle, "status": status, "item_count": 1, **fields}
+
+        screener = pace.Reviewer("screen-1", "default", "screening")
+        checker = pace.Reviewer("review-1", "default", "review")
+        unkinded = pace.Reviewer("rev-1", "default")
+        screen = row("screen-0002")
+        check = row(
+            "screen-0001-c1", check_of="screen-0001", independent_of=["screen-1"]
+        )
+        deep = row("deep-0001")
+        # A check of a screening worker's lines is a review worker's, and a
+        # worker that gave no kind, as before kinds, takes either.
+        self.assertIn(
+            "screen-1 is a screening worker, and screen-0001-c1 is for a review worker",
+            pace.refusal("screen", check, screener),
+        )
+        self.assertIn(
+            "is for a screening worker", pace.refusal("screen", screen, checker)
+        )
+        self.assertIn("is for a review worker", pace.refusal("deep", deep, screener))
+        self.assertTrue(
+            pace.may_claim("screen", check, checker)
+            and pace.may_claim("screen", screen, screener)
+            and pace.may_claim("screen", screen, unkinded)
+            and pace.may_claim("deep", deep, unkinded)
+        )
+        # A declined screen waits for a screening worker on another helper.
+        declined = row(
+            "screen-0003", declined_by=["screen-1"], declined_helpers=["default"]
+        )
+        self.assertTrue(
+            pace.may_claim("screen", declined, pace.Reviewer("o", "codex", "screening"))
+        )
+        self.assertFalse(
+            pace.may_claim("screen", declined, pace.Reviewer("o", "codex", "review"))
+        )
+        self.assertFalse(pace.may_claim("screen", declined, screener))
+
+        # Only screening workers started: the check and the early deep bundle
+        # wait for a review worker, which status counts and the wait names, and
+        # a stalled screen for any other screening worker.
+        long_ago = (datetime.now(UTC) - timedelta(hours=2)).isoformat()
+        checkpoint = {
+            "stage": "screen",
+            "workers": {
+                "screen-1": {"kind": "screening"},
+                "screen-2": {"kind": "screening", "last_seen": long_ago},
+            },
+            "screen": {
+                "total_items": 3,
+                "accepted_items": 1,
+                "bundles": [
+                    row("screen-0001", "accepted", assigned_to="screen-1"),
+                    check,
+                    screen,
+                    row(
+                        "screen-0004",
+                        "assigned",
+                        assigned_to="screen-2",
+                        assigned_at=long_ago,
+                    ),
+                ],
+            },
+            "deep": {"bundles": [deep]},
+        }
+        found = pace.waiting(checkpoint, pace.handed_out("screen"))
+        self.assertEqual(found.unstaffed, ["screen-0001-c1", "deep-0001"])
+        self.assertEqual(found.claimable, ["screen-0002", "screen-0004"])
+        held = pace.holds(checkpoint, pace.handed_out("screen"))
+        self.assertIn(
+            "2 that any screening worker may claim with next (screen-0002, screen-0004)",
+            held,
+        )
+        self.assertIn(
+            "2 for a review worker (screen-0001-c1, deep-0001), and no review "
+            "worker has started: start one",
+            held,
+        )
+        # Two targets left to screen and two to check: two workers of each.
+        self.assertEqual(
+            pace._kinds(pace._work_left(checkpoint), found),
+            {
+                "screening": {"workers": 2, "claimable": 2},
+                "review": {"workers": 2, "claimable": 0},
+            },
+        )
+        # Observations, such as the playtest's, reopen deep review once only
+        # review workers ran in it: they take it, and every worker is theirs.
+        checkpoint["stage"] = "deep"
+        checkpoint["workers"]["review-1"] = {"kind": "review"}
+        checkpoint["screen"]["bundles"] = [checkpoint["screen"]["bundles"][0]]
+        checkpoint["screen"]["accepted_items"] = 3
+        checkpoint["deep"] = {"total_items": 1, "accepted_items": 0, "bundles": [deep]}
+        found = pace.waiting(checkpoint, pace.handed_out("deep"))
+        self.assertEqual(
+            pace.holds(checkpoint, ["deep"]),
+            "the deep stage waits for 1 bundle: 1 that any review worker may "
+            "claim with next (deep-0001)",
+        )
+        self.assertEqual(
+            pace._kinds(pace._work_left(checkpoint), found),
+            {
+                "screening": {"workers": 0, "claimable": 0},
+                "review": {"workers": 4, "claimable": 1},
+            },
+        )
+
+    def test_status_shares_four_workers_by_the_work_of_each_kind(self):
+        self.assertEqual(
+            pace._staffing({"screening": 300.0, "review": 100.0}),
+            {"screening": 3, "review": 1},
+        )
+        # Each kind with work left keeps a worker, and a kind without none.
+        self.assertEqual(
+            pace._staffing({"screening": 10.0, "review": 1000.0}),
+            {"screening": 1, "review": 3},
+        )
+        self.assertEqual(
+            pace._staffing({"screening": 0.0, "review": 50.0}),
+            {"screening": 0, "review": 4},
+        )
+        # A bundle that waits keeps one of its kind, though no work is counted.
+        self.assertEqual(
+            pace._staffing({"screening": 0.0, "review": 0.0}, {"review"}),
+            {"screening": 0, "review": 4},
+        )
+        self.assertEqual(
+            pace._staffing({"screening": 0.0, "review": 0.0}),
+            {"screening": 0, "review": 0},
+        )
+
+    def test_time_left_follows_the_slower_kind(self):
+        # One screening worker took screens one at a time while three review
+        # workers checked them, four bundles at once in all: the screening
+        # left goes at one bundle at a time, though workers of no kind would
+        # share it.
+        now = datetime.now(UTC)
+
+        def took(bundle, worker, start, **fields):
+            return {
+                "id": bundle,
+                "status": "accepted",
+                "item_count": 10,
+                "assigned_to": worker,
+                "assigned_at": (now - timedelta(minutes=start)).isoformat(),
+                "accepted_at": (now - timedelta(minutes=start - 2)).isoformat(),
+                **fields,
+            }
+
+        rows = []
+        for index in range(6):
+            screened = f"screen-{index:04d}"
+            rows.append(took(screened, "screen-1", 13 - 2 * index))
+            rows += [
+                took(
+                    f"{screened}-c{n}", f"review-{n}", 13 - 2 * index, check_of=screened
+                )
+                for n in (1, 2, 3)
+            ]
+        seen = {"last_seen": now.isoformat()}
+        checkpoint = {
+            "workers": {
+                "screen-1": {**seen, "kind": "screening"},
+                **{f"review-{n}": {**seen, "kind": "review"} for n in (1, 2, 3)},
+            },
+            "screen": {"bundles": rows, "total_items": 70, "accepted_items": 60},
+        }
+        kinded = pace._estimate(checkpoint)
+        # Ten targets to screen and three to check, twelve seconds each.
+        self.assertEqual(kinded["remaining"]["screen"], 13)
+        self.assertEqual(kinded["in_review_at_once"], 4.0)
+        self.assertEqual(kinded["eta_seconds"], 10 * 12)
+        for record in checkpoint["workers"].values():
+            del record["kind"]
+        self.assertEqual(pace._estimate(checkpoint)["eta_seconds"], round(13 * 12 / 4))
+
+        # A helper that runs one worker at a time: workers of both kinds took
+        # turns, so a bundle waits while they do, and the time left is all of
+        # the work one bundle at a time.
+        turns = []
+        for index in range(6):
+            screened = f"screen-{index:04d}"
+            turns.append(took(screened, "screen-1", 25 - 4 * index))
+            turns.append(
+                took(f"{screened}-c1", "review-1", 23 - 4 * index, check_of=screened)
+            )
+        turns.append({"id": "screen-0099", "status": "pending", "item_count": 10})
+        checkpoint["screen"]["bundles"] = turns
+        checkpoint["workers"] = {
+            "screen-1": {**seen, "kind": "screening"},
+            "review-1": {**seen, "kind": "review"},
+        }
+        alone = pace._estimate(checkpoint)
+        self.assertTrue(alone["one_at_a_time"], alone)
+        self.assertEqual(alone["in_review_at_once"], 1.0)
+        self.assertEqual(alone["eta_seconds"], 13 * 12, alone)
 
     def test_scene_corrections_apply_and_undo_as_one(self):
         returncode, output = scenes.result()

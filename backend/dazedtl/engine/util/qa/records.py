@@ -35,13 +35,21 @@ def _helper_of(checkpoint: dict[str, Any], worker: str) -> str:
 
 
 def _register_worker(
-    checkpoint: dict[str, Any], worker: str, helper: str | None
+    checkpoint: dict[str, Any], worker: str, helper: str | None, kind: str = ""
 ) -> str:
     """Record the worker as seen and return its helper, which it keeps
     (util.workers register), with the counts acceptance keeps of its
-    bundles and their time."""
+    bundles and their time. A *kind* it gives, one of WORKER_KINDS, it
+    keeps too."""
     found = checkpoint.setdefault("workers", {})
-    found.setdefault(worker, {"bundles": 0, "seconds": 0.0})
+    record = found.setdefault(worker, {"bundles": 0, "seconds": 0.0})
+    if kind:
+        if record.get("kind", kind) != kind:
+            raise ValueError(
+                f"{worker} is a {record['kind']} worker; give a {kind} worker a "
+                "name of its own"
+            )
+        record["kind"] = kind
     return workers.register(found, worker, helper)
 
 

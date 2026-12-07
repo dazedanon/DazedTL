@@ -57,7 +57,7 @@ Tasks use the same words everywhere:
 
 Pick Guided steps for an RPG Maker game: you see and control each step.
 Pick Assistant-led for other engines, such as WOLF RPG or TyranoScript, for a game whose text mostly sits in unusual plugins or scripts, or if you have no API key.
-In Assistant-led your assistant follows Len's game-translation skills and writes its own tools for the game, so it can reach text in formats the Guided steps don't read.
+In Assistant-led your assistant follows Len's game-translation skills and writes its own tools, so it reaches text in formats the Guided steps don't read.
 Pick Manual if you have your own tools that extract a game's text and write it back.
 
 ## Good habits
@@ -111,7 +111,7 @@ For a Chinese or Japanese target, measure **Line widths** before you apply anyth
 **Database files** and **Maps & events** translate with your API key:
 
 1. Pick the files.
-   Start with the database and a short early scene, and playtest them before you translate the rest.
+   Start with the database and a short early scene.
 2. Choose the model, and **Batch** (often half the price, but it can take hours) or **Live** (results arrive as you watch).
 3. Click **Translate**, check the estimate and approve it.
    Approved Batch work carries on if DazedTL restarts.
@@ -139,8 +139,9 @@ A run's status and buttons show beside the task's title.
 
 **Text QA** is optional.
 Click **Start text QA** and paste the task into your assistant: it reviews the translation, fixes what it can verify and asks you only what it can't settle.
+On a limited plan, ask it to run screening on a smaller model or lower effort.
 Every correction is listed with **Undo**.
-**Start over…** in its panel redoes QA from scratch, even mid-run.
+**Start over…** redoes QA from scratch, even mid-run.
 
 For MV and MZ games, the same task also playtests the game in a hidden window without changing it; your assistant fixes what it finds, such as untranslated or cut-off text and crashes.
 The **Playtest** panel shows what's left.

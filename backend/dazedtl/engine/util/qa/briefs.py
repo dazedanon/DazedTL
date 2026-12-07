@@ -31,6 +31,7 @@ from util.qa.schema import (
     SCREEN_RESULT_SCHEMA,
     SUMMARY_LIMIT,
     SWEEP_RESULT_SCHEMA,
+    WORKER_KINDS,
     show_breaks,
 )
 from util.qa.scope import _assigned_scenes, _declined_scope
@@ -58,13 +59,19 @@ def runtime_command(script: str | Path) -> str:
 
 
 # Each brief's sections besides the policy, commands and result formats; a
-# worker reviews whichever bundle next gives it.
+# worker reviews whichever bundle next gives it, and a worker of one of
+# WORKER_KINDS only bundles of its kind (pace.bundle_kind): a screening
+# worker's are screens with their lint families.
 _BRIEF_SECTIONS = {
     "screen": ("Screen reviewer",),
     "deep": ("Deep reviewer",),
     "group": ("Group reviewer",),
     "editorial": ("Editorial reviewer",),
     "worker": (
+        "Worker", "Screen reviewer", "Deep reviewer", "Group reviewer", "Editorial reviewer",
+    ),
+    "screening": ("Worker", "Screen reviewer", "Group reviewer"),
+    "review": (
         "Worker", "Screen reviewer", "Deep reviewer", "Group reviewer", "Editorial reviewer",
     ),
 }
@@ -159,7 +166,8 @@ def brief(task_dir: str | Path, role: str, worker: str = "") -> str:
     """One reviewer's brief: the policy, its role, the commands, and the
     game's guidance and decisions, so a reviewer reads no other context.
 
-    A named *worker* starts a run with it, whose bundles `accept_text` counts.
+    A named *worker* starts a run with it, whose bundles `accept_text` counts;
+    a worker kind's role gives the worker that kind, which it keeps.
     """
     if role not in QA_ROLES:
         raise ValueError("Choose a role: " + ", ".join(QA_ROLES))
@@ -167,7 +175,9 @@ def brief(task_dir: str | Path, role: str, worker: str = "") -> str:
         root = Path(task_dir).expanduser().resolve()
         with _task_lock(root):
             _root, _task, checkpoint = _load_task(root)
-            _register_worker(checkpoint, worker, None)
+            _register_worker(
+                checkpoint, worker, None, role if role in WORKER_KINDS else ""
+            )
             workers.start_run(checkpoint["workers"], worker)
             _atomic_write_json(root / "checkpoint.json", checkpoint)
     root, task, _checkpoint = _load_task(task_dir)

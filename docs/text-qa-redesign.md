@@ -26,6 +26,8 @@ The [release playtest](#release-playtest) extends the same goals to what text QA
   Single-line corrections and word-for-word sweep rules cannot fix a [defect that spans a scene](#scene-corrections), and the unit keeps such a fix from being half applied, half undone or left partly in declined text.
 - Reviewers run as four workers at once, each a fresh session for a few bundles at a time under a worker brief DazedTL writes; the coordinator starts them and reviews nothing itself.
   A [single session](#parallel-workers) taking turns under two worker names was five times slower, read more per bundle and made every check its own second read.
+- Workers come in two kinds: screening workers screen, with a brief of their role alone, and review workers check a sample of every screening worker's lines and review every later stage.
+  A user on a limited plan can ask their assistant to run screening on a lighter model or lower effort, which the checks measure; DazedTL names no model or effort and never asks for a lighter one itself.
 - A worker reads only what its bundles need: its brief carries the game's notes, quirks and decisions, each bundle the glossary entries its text uses, and claiming and accepting print the next bundle, so a bundle costs about two turns.
   Every turn rereads the assistant's whole conversation, its own long prompt included, so turns and context, not the text under review, were most of what QA [read](#token-cost).
 - QA reviews a line once: a later task reads text an earlier task reviewed and left standing only as context, until its Japanese, its English or the glossary entries and quirks governing it change, and the user can name a version whose earlier text was checked before DazedTL.

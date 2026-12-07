@@ -252,6 +252,14 @@ worker = qa.brief(task, "worker")
 assert "{{" not in worker and str(task / "context.json") not in worker, worker
 assert all(f"## {title}" in worker for title in qa._BRIEF_SECTIONS["worker"]), worker
 assert f"## Style & quirks\n\n{QUIRK}" in worker, worker
+# A screening worker's brief holds only the roles of the bundles it is given,
+# with the same guidance, and a review worker's every role.
+screening = qa.brief(task, "screening")
+assert "## Screen reviewer" in screening and "## Group reviewer" in screening, screening
+assert "## Deep reviewer" not in screening and "## Editorial reviewer" not in screening
+assert f"## Style & quirks\n\n{QUIRK}" in screening, screening
+assert len(screening) < len(worker) * 0.7, (len(screening), len(worker))
+assert qa.brief(task, "review") == worker
 # On Windows a worker's first command, the brief, is PowerShell, so the prompt
 # the coordinator hands it carries the shell note its brief starts with.
 # Its here-document ends only on an unindented end marker.
@@ -260,7 +268,7 @@ with patch.object(system, "shell_note", return_value=NOTE):
     readme = qa_briefs._task_instructions(task, qa_storage.task_json(task))
     assert qa.brief(task, "worker").startswith(NOTE)
 assert readme.startswith(f"# Text QA task\n\n{NOTE}"), readme
-assert f"\n````text\n{NOTE}You are text QA worker <name>. Run " in readme, readme
+assert f"\n````text\n{NOTE}You are text QA <kind> worker <name>. Run " in readme, readme
 
 
 def result_path(name, value):

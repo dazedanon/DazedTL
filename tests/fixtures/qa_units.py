@@ -245,6 +245,11 @@ def clean(item):
     }
 
 
+# A screening worker's brief reads the units' rules, as every brief does,
+# and leaves out the later stages' roles.
+screening = qa.brief(task, "screening")
+assert "Units: " in screening and "## Deep reviewer" not in screening, screening
+
 # Screen: the voice item's reviewer reports her casual lines; the second
 # scene's reviewer observes Lili's line in the first scene by its unit.
 observed = False

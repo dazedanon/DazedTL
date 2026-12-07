@@ -61,6 +61,10 @@ DEEP_RESULT_SCHEMA = "rpgmaker-qa-deep-result-v4"
 SWEEP_RESULT_SCHEMA = "rpgmaker-qa-sweep-result-v1"
 # Stages whose bundles reviewers claim, in order.
 REVIEW_STAGES = ("screen", "deep", "sweep", "editorial")
+# The kinds a worker may give in its brief: a screening worker screens, and a
+# review worker checks screens and reviews every later stage (pace.bundle_kind).
+# A worker that gave none reviews any bundle.
+WORKER_KINDS = ("screening", "review")
 FINDINGS_SCHEMA = "rpgmaker-qa-findings-v5"
 CORRECTION_MAP_SCHEMA = "rpgmaker-qa-correction-map-v1"
 REGRESSION_SCHEMA = "rpgmaker-qa-regression-v1"

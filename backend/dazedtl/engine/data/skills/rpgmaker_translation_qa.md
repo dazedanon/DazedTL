@@ -1,6 +1,6 @@
 # RPG Maker text QA
 
-<!-- qa-contract:rpgmaker-qa-v22
+<!-- qa-contract:rpgmaker-qa-v23
 single-policy role-briefs parallel-workers worker-brief app-owned-inventory immutable-review-bundles database-checks
 battler-name-source-fix
 scene-affine-screen sampled-screen-checks lint-group-review glossary-lint declined-disposition
@@ -8,7 +8,7 @@ helper-scoped-declines unit-declines coordinator-declines evidence-preserving-de
 scene-correction family-sweep decision-log consistency-check editorial-stage regression-simulation
 app-publication-apply checkpoint-commit no-provider-api interface-captures text-fit
 gender-pronoun censor-mask voice-review units-inventory
-bundle-glossary worker-guidance accept-next earlier-reviews since-scope
+bundle-glossary worker-guidance accept-next earlier-reviews since-scope worker-kinds
 -->
 
 This one policy governs text QA: the task README and the copied handoff are made from it. DazedTL
@@ -49,7 +49,7 @@ do not call a model-provider API.
 
 ## Coordinator
 
-You run the task; four workers review it at the same time.
+You run the task; four workers of two kinds review it at the same time: screening workers screen its lines, and review workers check a sample of each screening worker's lines and review the later stages.
 Run `{{CLI}} status --task {{TASK}}`; read the task's context, {{CONTEXT}}, only when a choice you must settle needs its glossary or guidance, since each worker's brief and bundles carry what reviewing needs.
 
 A task builds on earlier reviews: lines an earlier QA of this game reviewed, unchanged since and with the same glossary entries and quirks, are only context, and `status` counts them under `reviewed_before`.
@@ -58,25 +58,26 @@ When the user says the text up to an update was checked before, such as everythi
 A task that preparing QA again names replaces this one, as after a playtest: every command on this task then refuses and names the new task, so go on with that task's README.
 Never decline lines to narrow QA's scope.
 
-The worker prompt, with the worker's name in place of `<name>`:
+The worker prompt, with the worker's kind, `screening` or `review`, in place of `<kind>` and its name in place of `<name>`:
 
 ````text
-{{SHELL_NOTE}}You are text QA worker <name>. Run {{CLI}} brief --task {{TASK}} --role worker --worker <name> and follow it.
+{{SHELL_NOTE}}You are text QA <kind> worker <name>. Run {{CLI}} brief --task {{TASK}} --role <kind> --worker <name> and follow it.
 ````
 
-1. Start four workers that run at the same time, such as background sub-agents, each a fresh session with a name of its own, such as `rev-1` to `rev-4`.
-   Give each only the worker prompt above, changing nothing but its name.
+1. Start four workers that run at the same time, such as background sub-agents, each a fresh session with a name of its own, such as `screen-1` or `review-1`: of each kind, the number of `workers` that `status` gives for it under `kinds`.
+   Give each only the worker prompt above, changing nothing but its kind and name.
+   When the user asked you to run a kind of worker on a model or effort of their choosing, start every worker of that kind with it; never choose a model or effort for a kind yourself.
    A worker's run ends after a few bundles, which keeps its reviews sharp and its cost low, with one line saying how far it got; start its next run under the same name with the same prompt until `status` reports `complete`.
-   Restart a worker that `next` gave no bundle once `status` counts bundles as `claimable` again or no worker is running, since accepted bundles open new ones and `next` opens the next stage; `waiting` names each bundle that waits and who may claim it.
-   When it names a bundle for a reviewer under a new name, start one with a name of its own, since every worker that ran wrote corrections in it or screened the lines it checks.
+   Restart a worker that `next` gave no bundle once `status` counts bundles of its kind as `claimable` under `kinds` again or no worker is running, and start more of a kind when its `workers` grow past those you run, since accepted bundles open new ones and `next` opens the next stage; `waiting` names each bundle that waits and who may claim it.
+   When it names a bundle for a worker under a new name, start one of that kind with a name of its own, since every worker of that kind that ran wrote corrections in it or screened the lines it checks; when it names a bundle for a kind of worker none of which has started, start one of that kind.
    Choices every reviewer must follow go through `decide` (step 6), never into a worker's prompt.
    Never review bundles yourself, and never give one session two worker names: a check is another reviewer's independent read, so DazedTL keeps it from the worker that screened its lines, and an editorial bundle from a worker that wrote one of its judgment corrections.
-   When your helper cannot run workers at the same time, run them one after another; when it cannot start workers at all, report that instead of reviewing under several names.
+   When your helper cannot run workers at the same time, run them one after another, each of a kind whose bundles `status` counts as `claimable` under `kinds` or `waiting` names; when it cannot start workers at all, report that instead of reviewing under several names.
    A worker runs on your helper unless it names another, such as a different AI helper or model, with `--helper <name>` on its first `next` or `decline`.
 2. `next` moves QA through its stages by itself.
    A worker not seen for twenty minutes, or three times a typical bundle's time, loses its bundle to the next idle worker; the first accepted result counts.
    `status` gives the engine's estimate of the time left, and reports `one_at_a_time` when bundles waited while QA reviewed one at a time: start the workers that are missing.
-3. Declined items move to a bundle of their own, which `next` offers only to workers on another helper; a decline there sets it aside.
+3. Declined items move to a bundle of their own, which `next` offers only to workers of its kind on another helper; a decline there sets it aside.
    Decline items you read and will not review, such as a scene with its lint proposals and motif variants, with `decline` under your own name while no worker holds their bundle; the rest of the bundle then reaches your workers without them.
    When no worker on another helper will take them, give `next` `--skip-declined`, and it sets them aside once the rest of their stage is reviewed.
    Screening then goes on in follow-up bundles for set-aside lines that other scenes also show, which `next` hands out like any other.
@@ -85,8 +86,8 @@ The worker prompt, with the worker's name in place of `<name>`:
    DazedTL checks at least a quarter of each reviewer's scene and line targets, starting with its first bundle, and every bundle of a reviewer whose checks found at least two problems it missed and more than it found there.
    What either screen reports goes to deep review, and `status` counts checks apart from coverage under `screen.checks`.
    Lines a check declines stay screened once and count as unchecked, so another bundle is checked in their place.
-   Screening ends only when every check is accepted, so keep at least two workers running until then.
-5. Deep bundles open while screening continues, and `next` hands them out once no screen bundle is waiting.
+   Review workers take the checks, and screening ends only when every check is accepted.
+5. Deep bundles open while screening continues, and `next` hands them to review workers once no check waits for them, so review starts before screening ends.
    QA then moves through the sweep and editorial stages until `status` reports `complete`.
    Observations made after deep review return QA to it in a follow-up round, which `status` reports under `follow_up` with the stage it left and how many observations opened it.
    `{{CLI}} advance --task {{TASK}}` and `{{CLI}} finalize --task {{TASK}}` take the same steps by hand.
@@ -120,6 +121,7 @@ Never open the task's files, the game's files or DazedTL's code to learn more: t
    Run it and `accept` as they are, without redirecting their output, which is the bundle you review; only when your tool saves a long output, read the rest where it says.
    Copy item IDs exactly as the bundle prints them.
 2. Review it under its role's brief below: `screen-` bundles, checks ending in `-c1` included, as the screen reviewer, with their lint families as the group reviewer; `deep-` bundles as the deep reviewer; `sweep-` bundles as the group reviewer; and `editorial-` bundles as the editorial reviewer.
+   `next` gives you only bundles whose role's brief is below.
 3. Write the result to `{{RECEIPTS}}` as `<bundle id>.json`, the only place you write results, and submit it with `accept --worker <name> --result <file> --next`, which accepts it and prints your next bundle.
    When accept refuses it, fix what it names and submit again; release a bundle you cannot finish with `release --bundle <id>`.
 4. Review each bundle `accept` prints the same way.
@@ -296,7 +298,7 @@ line's current text as its replacement leaves that line as it is.
 
 Prefix every command with `{{CLI}}`:
 
-- `status --task {{TASK}}`, `brief --task {{TASK}} --role <screen|deep|group|editorial|worker> [--worker <name>]`, which with a worker's name starts its run
+- `status --task {{TASK}}`, `brief --task {{TASK}} --role <screen|deep|group|editorial|worker|screening|review> [--worker <name>]`, which with a worker's name starts its run, and with `screening` or `review` gives the worker that kind
 - `next --task {{TASK}} --worker <name> [--helper <name>] [--bundle <id>] [--skip-declined]` claims a bundle and prints it compactly; `show --task {{TASK}} --bundle <id>` prints it again
 - `accept --task {{TASK}} --worker <name> --result <result.json> [--next]`, `release --task {{TASK}} --bundle <id>`
 - `decline --task {{TASK}} --worker <name> [--helper <name>] --bundle <id> --item <id> --reason "<one line>"`, repeating `--item` and `--reason` together, for items of a bundle no other worker holds
