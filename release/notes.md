@@ -2,4 +2,4 @@
 
 ### Fixed
 
-- **Text QA:** review no longer stalls in the editorial stage, and the assistant now hears which reviewer can take each waiting bundle.
+- **Text QA:** review no longer stalls in the editorial stage, and the assistant now hears who can take each waiting bundle and why review reopened.
