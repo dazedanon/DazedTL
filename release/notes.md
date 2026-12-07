@@ -8,5 +8,5 @@
 
 - **Playtest:** text a plugin draws from a CSV or TXT data file now names that file instead of going to Plugin files.
 - **Playtest:** a plugin screen known by a second name no longer shows as a screen the tour could not open.
-- **Playtest:** a stop that crashes is played again, so a one-off crash no longer shows as new or keeps fixes out; MV crashes name their plugin.
+- **Playtest:** a stop that crashes is played again, so a one-off crash no longer shows as new or keeps fixes out.
 - **Text QA:** review no longer stalls in the editorial stage, and the assistant now hears who can take each waiting bundle and why review reopened.
