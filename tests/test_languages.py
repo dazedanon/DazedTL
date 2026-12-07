@@ -377,6 +377,21 @@ class LanguageTests(unittest.TestCase):
             if "＜" not in text:
                 self.assertIsNone(untranslated.search(written), text)
 
+    def test_one_letter_translates_a_short_label_but_not_a_sentence(self):
+        _valid, invalid, _reasons = validate_translation_content(
+            [
+                "エックス型",
+                "ここのつ",
+                "ダブリュー",
+                "なにこれ",
+                "今日はとても良い天気ですね",
+            ],
+            ["X", "9", "W", ".", "X"],
+            source_pattern(),
+            "English",
+        )
+        self.assertEqual(invalid, [3, 4])
+
     def test_a_translation_into_another_script_is_checked_and_written_for_it(self):
         with reading(ENGLISH):
             pattern = source_pattern("mvmz")

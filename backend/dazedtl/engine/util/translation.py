@@ -245,6 +245,10 @@ STRICT_STRUCTURED_OUTPUTS = False
 # (settings/preferences SHORT_OUTPUTS) measure the whole line, so a run
 # approved before reuses every saved line its estimate counted.
 CONTENT_TEXT = True
+# The longest source, without codes and masks, that one letter or digit may
+# translate whole (validate_translation_content), such as a label エックス型
+# as X. Accepting more only lets a run reuse more, so no policy freezes it.
+SHORT_LABEL = 10
 # Whether a reply's lines have the small kana a model leaves in a line
 # holding no other Japanese written as Latin letters (util/target_text
 # stranded_kana). Workers of runs frozen before the small-kana policy
@@ -646,10 +650,24 @@ def validate_translation_content(
             # Check 2: A substantial source cannot validly collapse to one
             # punctuation mark.  This used to be only a warning, which meant
             # the result was cached and written without entering the retry path.
+            # One letter or digit is a whole translation of a short label,
+            # such as エックス型 as X or ここのつ as 9 (SHORT_LABEL), but not
+            # of a sentence.
             has_bracketed_control = bool(re.search(r'\\[A-Z]\[', trans_str))
             orig_text = content_text(orig_str, tokens)
             trans_text = content_text(trans_str, tokens)
-            if len(trans_text) <= 1 and len(orig_text) > 3 and not has_bracketed_control:
+            short_label = (
+                len(trans_text) == 1
+                and trans_text.isascii()
+                and trans_text.isalnum()
+                and len(orig_text) <= SHORT_LABEL
+            )
+            if (
+                len(trans_text) <= 1
+                and len(orig_text) > 3
+                and not has_bracketed_control
+                and not short_label
+            ):
                 invalid_indices.append(i)
                 reasons.append(
                     f"Line{i+1}: Translation unusually short ('{trans_str}') for "
