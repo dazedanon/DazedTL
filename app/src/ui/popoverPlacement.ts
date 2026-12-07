@@ -45,6 +45,11 @@ export function placePopover(
   const upwards = box.height > below && above > below;
   const left = align === "end" ? rect.right - box.width : rect.left;
   popup.style.left = `${Math.max(margin, Math.min(left, right - box.width - margin))}px`;
-  popup.style.top = `${Math.max(margin, upwards ? rect.top - gap - box.height : rect.bottom + gap)}px`;
-  if (fit) popup.style.maxHeight = `${upwards ? above : below}px`;
+  // An anchor outside the window, such as a tile scrolled under a footer,
+  // still leaves the popover inside it.
+  const bottom = window.innerHeight - margin;
+  const top = upwards ? rect.top - gap - box.height : rect.bottom + gap;
+  popup.style.top = `${Math.max(margin, Math.min(top, bottom - box.height))}px`;
+  if (fit)
+    popup.style.maxHeight = `${Math.min(upwards ? above : below, bottom - margin)}px`;
 }
