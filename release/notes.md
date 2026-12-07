@@ -6,4 +6,5 @@
 
 ### Fixed
 
+- **Playtest:** a plugin screen known by a second name no longer shows as a screen the tour could not open.
 - **Text QA:** review no longer stalls in the editorial stage, and the assistant now hears who can take each waiting bundle and why review reopened.
