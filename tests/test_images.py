@@ -834,6 +834,30 @@ class ImageTests(unittest.TestCase):
             [row["id"] for row in request["assets"]], ["img/A.png", "img/B.png"]
         )
 
+    def test_dont_translate_outlasts_a_report_of_an_investigation_already_waiting(
+        self,
+    ):
+        result = self.service.action(self.identity, "discovery_task", {"scope": "all"})
+        request = read_json(Path(result["request"]))
+        self.service.action(self.identity, "decline", {"asset_ids": ["img/A.png"]})
+        rows = [
+            {
+                "id": asset["id"],
+                "sourceHash": asset["sourceHash"],
+                "classification": "recommended",
+                "method": "visual",
+                "examined": True,
+                "reason": "Japanese label",
+                "evidence": "contact sheet 1",
+                "variants": [],
+            }
+            for asset in request["assets"]
+        ]
+        state = self.report(request, rows, True)["state"]
+        item = self.service.list(self.identity, asset_id="img/A.png")["items"][0]
+        self.assertEqual(item["classification"], "excluded")
+        self.assertNotIn("img/A.png", state["selection"])
+
     def test_partial_reports_do_not_certify_detector_misses(self):
         request, _ = self.request("discovery_task", ["img/A.png", "img/B.png"])
         assets = {row["id"]: row for row in request["assets"]}

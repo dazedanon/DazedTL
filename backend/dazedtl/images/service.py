@@ -2434,15 +2434,21 @@ class ImageService:
                 row["classification"] = classification
                 row.pop("staleReason", None)
                 # Only the user's own choice sends a declined image to be
-                # investigated again, which takes the choice back.
-                row.pop("declined", None)
+                # investigated again, which takes the choice back; a report of
+                # any other investigation keeps it Excluded and out of the list.
+                kept = row.get("declined") and request.get("scope") != "selected"
+                if kept:
+                    row["declined"]["classification"] = classification
+                    row["classification"] = "excluded"
+                else:
+                    row.pop("declined", None)
                 # A finding sets its image's tick once, so an image the user
                 # took out stays out when the same request saves again. A
                 # recommendation joins the list; an investigation of all
                 # images, or of images the user chose to look at again, also
                 # takes out the ones it no longer recommends.
                 earlier = old.get("finding") or {}
-                if not (
+                if not kept and not (
                     earlier.get("requestId") == request["id"]
                     and earlier.get("classification") == classification
                 ):
