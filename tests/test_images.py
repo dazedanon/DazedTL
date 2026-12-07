@@ -858,6 +858,26 @@ class ImageTests(unittest.TestCase):
         self.assertEqual(item["classification"], "excluded")
         self.assertNotIn("img/A.png", state["selection"])
 
+    def test_copying_investigate_again_again_hands_out_the_same_task(self):
+        # The footer copies the waiting task by its scope alone, without the
+        # highlighted images Investigate again was asked for.
+        self.choose(["img/B.png"])
+        first = self.service.action(
+            self.identity,
+            "discovery_task",
+            {"scope": "selected", "asset_ids": ["img/A.png"]},
+        )
+        again = self.service.action(
+            self.identity,
+            "discovery_task",
+            {"scope": first["state"]["discovery"]["scope"]},
+        )
+        self.assertEqual(again["requestId"], first["requestId"])
+        self.assertEqual(
+            [row["id"] for row in read_json(Path(again["request"]))["assets"]],
+            ["img/A.png"],
+        )
+
     def test_partial_reports_do_not_certify_detector_misses(self):
         request, _ = self.request("discovery_task", ["img/A.png", "img/B.png"])
         assets = {row["id"]: row for row in request["assets"]}

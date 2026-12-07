@@ -1746,6 +1746,22 @@ class ImageService:
         if scope not in SCOPES:
             raise ValueError("Choose All images, Current folders, or Selected images.")
         if scope == "selected":
+            # Copying a waiting Investigate again by its scope alone, as the
+            # footer does, hands out the images it was asked for.
+            discovery = value["discovery"]
+            entry = value["requests"].get(discovery.get("requestId") or "")
+            if (
+                "asset_ids" not in options
+                and entry
+                and discovery["scope"] == "selected"
+                and discovery.get("status") not in {"complete", "stopped"}
+            ):
+                waiting = read_json(
+                    project_path(self.record(project_id)[1], entry["path"])
+                )
+                return scope, self._ids(
+                    project_id, [row["id"] for row in waiting.get("assets", [])]
+                )
             return scope, self._chosen(project_id, options)
         # Images not yet examined; applied ones and an exclusion a report
         # found are settled.
