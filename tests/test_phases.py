@@ -207,6 +207,24 @@ class Phases(unittest.TestCase):
             {"phase": "extraction", "reason": phases.NO_REPORT},
         )
 
+    def test_a_phase_done_after_ends_with_no_report_shows_no_stop(self):
+        """Catches Progress reading Blocked for the rest of a run whose
+        session finished alone a phase two workers ended without a report."""
+        phases.copied(self.workspace, "game", None, by_user=True)
+        done = {"preparation": "complete"}
+        self.take("preparation", "preparation-1")
+        self.finish("preparation", "preparation-1")
+        for _ in range(2):
+            name = self.move(done)["start"][0]["worker"]
+            self.take("investigation", name)
+            phases.release(self.workspace, "game", "investigation")
+        phases.take(
+            self.workspace, "game", "investigation", OPTIONS, alone="The user said so"
+        )
+        phases.finish(self.workspace, "game", "investigation", OPTIONS)
+        self.assertEqual(self.move(done)["phase"], "extraction")
+        self.assertIsNone(phases.stopped_at(self.workspace, "game"))
+
     def test_a_job_begun_before_end_reports_goes_on_from_its_first_unfinished_phase(
         self,
     ):

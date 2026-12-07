@@ -454,13 +454,15 @@ def waiting(state, work, command, since=""):
 def halted(state, since):
     """Why the work whose *state* this is stopped after *since*, when the
     user last copied it in DazedTL, in one line: its worker's stopped
-    report, or RESTARTS of its starts that ended with no report; None while
-    it goes on."""
+    report, or RESTARTS of its starts that ended with no report while no
+    done report came after them; None while it goes on."""
     ends = state.get("ends") or []
     if ends and ends[-1]["state"] == "stopped" and ends[-1]["at"] > since:
         return ends[-1]["line"]
     if _restarts(since, state) >= RESTARTS:
-        return NO_REPORT
+        last = max(row["at"] for row in state["released"])
+        if not any(end["state"] == "done" and end["at"] > last for end in ends):
+            return NO_REPORT
     return None
 
 

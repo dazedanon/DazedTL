@@ -249,6 +249,21 @@ class HandedTaskTests(unittest.TestCase):
         self.assertIsNone(row["stopped"])
         self.assertIn("start", self.task())
 
+    def test_a_task_done_after_ends_with_no_report_shows_no_stop(self):
+        """Catches a task row reading Blocked after the session finished
+        alone a task two workers ended without a report."""
+        self.copy()
+        for _ in range(2):
+            self.task(worker=self.started())
+            self.task(release=True)
+        self.task(alone="The user said so")
+        self.report.write_text("{}", encoding="utf-8")
+        later = time.time() + 5
+        os.utime(self.report, (later, later))
+        self.task(finish=True)
+        [row] = self.tasks.view(PROJECT)
+        self.assertIsNone(row["stopped"])
+
     def test_a_copy_pasted_again_names_another_worker(self):
         """Catches two sessions given copies of one task each starting a
         worker of the same name, which one holder's name would let both
