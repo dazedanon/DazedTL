@@ -3,6 +3,23 @@
 Every DazedTL release, newest first, in the [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) format.
 [release.mjs](scripts/release.mjs) writes each entry from [release/notes.md](release/notes.md).
 
+## [2.86.0] - 2026-12-07
+
+### Added
+
+- **Text QA:** you can ask your assistant to run screening on a smaller model or lower effort, to use less of its plan.
+
+### Changed
+
+- **Playtest:** long descriptions the tour never showed are now listed only for entries the game gives; the rest are counted.
+
+### Fixed
+
+- **Playtest:** text a plugin draws from a CSV or TXT data file now names that file instead of going to Plugin files.
+- **Playtest:** a plugin screen known by a second name no longer shows as a screen the tour could not open.
+- **Playtest:** a stop that crashes is played again, so a one-off crash no longer shows as new or keeps fixes out.
+- **Text QA:** review no longer stalls in the editorial stage, and the assistant now hears who can take each waiting bundle and why review reopened.
+
 ## [2.85.0] - 2026-12-06
 
 ### Changed
@@ -2054,6 +2071,7 @@ Every DazedTL release, newest first, in the [Keep a Changelog](https://keepachan
 - The first release of DazedTL as a desktop app, installed from a ZIP with a START launcher and updated from inside the app.
 - **Guided steps** for RPG Maker MV, MZ and VX Ace games, and **Assistant-led** for any game.
 
+[2.86.0]: https://github.com/dazedanon/DazedTL/compare/v2.85.0...v2.86.0
 [2.85.0]: https://github.com/dazedanon/DazedTL/compare/v2.84.4...v2.85.0
 [2.84.4]: https://github.com/dazedanon/DazedTL/compare/v2.84.3...v2.84.4
 [2.84.3]: https://github.com/dazedanon/DazedTL/compare/v2.84.2...v2.84.3
