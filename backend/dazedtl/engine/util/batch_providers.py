@@ -232,9 +232,13 @@ def get_client(provider: str, *, api_key: str | None = None,
     else:
         key = str(api_key or "").strip()
         address = api_url or ""
-        if not key and provider == PROVIDER_OPENAI and address.strip():
-            # OpenAI-compatible local servers commonly require the SDK's key
-            # field but do not authenticate it.
+        if (
+            not key
+            and provider in (PROVIDER_OPENAI, PROVIDER_MISTRAL)
+            and address.strip()
+        ):
+            # OpenAI- and Mistral-compatible local servers commonly require
+            # the SDK's key field but do not authenticate it.
             key = "not-needed"
         elif not key:
             raise BatchNotSendable(

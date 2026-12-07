@@ -942,6 +942,54 @@ class CompatibilityContracts(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, "Select that connection"):
                         batch_history._client_for_entry(entry)
 
+    def test_a_keyless_custom_mistral_compatible_server_translates_live(self):
+        # Naming every Mistral-protocol connection "mistral" refused a Custom
+        # Mistral-compatible server saved without a key, which translated
+        # Live before as OpenAI-compatible servers do.
+        import httpx2
+        from dazedtl.compatibility.translation import TranslationProvider
+
+        provider = TranslationProvider(
+            {
+                "provider": "custom",
+                "protocol": "mistral",
+                "endpoint": "http://127.0.0.1:8080/v1",
+                "mode": "live",
+                "model": "m",
+                "organization": "",
+            },
+            "",
+        )
+        self.assertEqual(provider.client.api_key, "not-needed")
+
+        def reply(request):
+            return httpx2.Response(
+                200,
+                json={
+                    "id": "c",
+                    "object": "chat.completion",
+                    "created": 1,
+                    "model": "m",
+                    "choices": [
+                        {
+                            "index": 0,
+                            "finish_reason": "stop",
+                            "message": {"role": "assistant", "content": "Hi"},
+                        }
+                    ],
+                    "usage": {"prompt_tokens": 1, "completion_tokens": 1},
+                },
+            )
+
+        provider.client = provider.client.with_options(
+            http_client=httpx2.Client(transport=httpx2.MockTransport(reply))
+        )
+        self.addCleanup(provider.client.close)
+        result = provider.live(
+            {"model": "m", "messages": [{"role": "user", "content": "薬"}]}
+        )
+        self.assertEqual(result["text"], "Hi")
+
     def test_engine_extension_layers_reach_aliases_and_reconfigure_in_place(self):
         # Host wrappers used to reassign module attributes: aliases bound at
         # import missed them, and repeated configuration stacked duplicates.
