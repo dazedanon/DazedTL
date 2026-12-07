@@ -327,6 +327,13 @@ export function revisionEvent(entry: ImageRevision) {
     }[entry.status || ""] || "Answered"
   );
 }
+/** Why an image left out by what discovery found, such as background
+ * lettering or the user's Don't translate, is left out, for a line under
+ * its state; empty for other images. */
+export const imageSkipNote = (asset: ImageAsset, listed: boolean) =>
+  imageDisplay(asset, listed) === "skipped" && asset.state !== "skipped"
+    ? asset.reason
+    : "";
 /** An image's state in the shared words, then its reason. */
 export function imageStatus(
   asset: ImageAsset,

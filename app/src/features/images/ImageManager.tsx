@@ -51,6 +51,7 @@ import {
   draftChanges,
   gridStep,
   imageDraft,
+  imageSkipNote,
   imageStatus,
   rebaseImageDraft,
   sameImages,
@@ -322,7 +323,13 @@ function Tile({
         className="image-tile-preview"
         // Encryption is supported throughout; it is noted, not marked, since a
         // game encrypts all of its images or none.
-        title={`${asset.path}\n${imageStatus(asset, selected, target)}${asset.encrypted ? " · Encrypted" : ""}`}
+        title={[
+          asset.path,
+          `${imageStatus(asset, selected, target)}${asset.encrypted ? " · Encrypted" : ""}`,
+          imageSkipNote(asset, selected),
+        ]
+          .filter(Boolean)
+          .join("\n")}
       >
         {pixels ? (
           <img

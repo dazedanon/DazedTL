@@ -9,7 +9,7 @@ import { Button } from "../../ui/Button";
 import { FileName } from "../../ui/FileName";
 import { StatusMark } from "../../ui/StatusMark";
 import { imageDisplay } from "../../ui/displayStatus";
-import { imageStatus } from "./imageSelection";
+import { imageSkipNote, imageStatus } from "./imageSelection";
 import { type ThumbnailQueue, useThumbnail } from "./thumbnails";
 
 /** The largest size the backend scales to; larger images are read at it. */
@@ -152,7 +152,12 @@ function Viewer({
         )}
         <span
           className="image-viewer-state"
-          title={imageStatus(asset, listed, target)}
+          title={[
+            imageStatus(asset, listed, target),
+            imageSkipNote(asset, listed),
+          ]
+            .filter(Boolean)
+            .join("\n")}
         >
           <StatusMark state={imageDisplay(asset, listed)} />
         </span>

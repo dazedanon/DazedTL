@@ -7,6 +7,7 @@ import {
   gridStep,
   idsBetween,
   imageDiscovery,
+  imageSkipNote,
   rebaseImageDraft,
   sameImages,
   virtualRows,
@@ -413,6 +414,22 @@ test("Compare names an image's discovery class once", () => {
     imageDiscovery({ ...found, userReviewed: true }, true, "English", true),
     "Recommended · Japanese label",
   );
+});
+
+test("an image discovery or the user left out says why under its state", () => {
+  // Protect against the preview and tile naming only the class, such as
+  // Background lettering or the user's Excluded, without the reason.
+  const sign = {
+    id: "img/Street.png",
+    state: "indexed",
+    classification: "background_lettering",
+    reason: "A shop sign behind the characters.",
+  } as ImageAsset;
+  assert.equal(imageSkipNote(sign, false), sign.reason);
+  // Ticked, it is to translate; skipped by the translation, its own skip
+  // reason says why.
+  assert.equal(imageSkipNote(sign, true), "");
+  assert.equal(imageSkipNote({ ...sign, state: "skipped" }, false), "");
 });
 
 test("Compare's wheel zoom keeps the image point under the pointer", () => {
