@@ -188,14 +188,15 @@ JAPANESE_PATTERNS = {
 # reads the game's answers by (translation/hook_probes). Unlike util/source_text's
 # letters, which Guided sends and counts by, the marks count: a hook looks a
 # line up as the game shows it, so a line such as ……。 needs English too.
-# U+3000 and the censor glyphs 〇 and ● are out of it, as a translation keeps
-# them.
+# U+3000, the censor glyphs 〇 and ●, the horizontal bar ― and the wave
+# dash ～ are out of it, as a translation keeps them: DazedTL itself writes
+# an English em dash as ― and a drawn-out word's ~ as ～ (util/target_text).
 UNTRANSLATED_TEXT = (
     r"[぀-ヿ㐀-䶿一-鿿豈-﫿"
     r"、-〆〈-〿"
-    r"！-ﾟ"
+    r"！-｝｟-ﾟ"
     r"‥…⋯"
-    r"―─━]"
+    r"─━]"
 )
 # Japanese letters, util/source_text's rule: 々〆〇, kana, kanji and
 # half-width kana. The middle dot and long vowel mark (・ー), which English

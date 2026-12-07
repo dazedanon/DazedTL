@@ -186,9 +186,9 @@ Use this one class wherever a tool decides that: the census search, a runtime ho
 ```python
 JP_TEXT = (r"[\u3040-\u30FF\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF"  # kana (with ・ ー), kanji
            r"\u3001-\u3006\u3008-\u303F"  # CJK punctuation 、。「」『』【】〜 (not U+3000, not 〇)
-           r"\uFF01-\uFF9F"  # full-width forms ！？：（）～＜＞０-９, half-width ｡｢｣ and katakana
+           r"\uFF01-\uFF5D\uFF5F-\uFF9F"  # full-width forms ！？：（）＜＞０-９ (not ～), half-width ｡｢｣ and katakana
            r"\u2025\u2026\u22EF"  # ellipses ‥ … ⋯
-           r"\u2015\u2500\u2501]")  # dashes ― ─ ━
+           r"\u2500\u2501]")  # dashes ─ ━ (not ―)
 ```
 
 The same escapes work in a C# `Regex`, so a runtime hook uses the class unchanged.
@@ -196,6 +196,7 @@ DazedTL defines it once as `UNTRANSLATED_TEXT` in its `engine/util/languages.py`
 
 A letters-only class such as `[぀-ヿ一-鿿]` misses lines like `……。`, `…ZZZ…。` and `────!!!`: in Labyrinth City Asylum a hook gated that way never looked up 586 such lines, its log and coverage test used the same gate, and the dialogue font drew `…` as centered dots.
 The shipped English holds none of these marks; tidy them to ASCII (`…` to `...`, `！` to `!`, `─` to `-`) before the residual check.
+The class leaves out `―` and `～`, since DazedTL writes an English em dash as `―` and a drawn-out word's `~` as `～`, the forms Japanese game fonts draw well.
 English that keeps one would also make a runtime hook look the string up again on every character a typewriter effect adds.
 A mark the English keeps on purpose stays out of the class for that game and is recorded in its notes: U+3000 padding in menus and moans, the `〇` and `●` censor glyphs, a bracket the game uses for a voice (Asylum's `＜＞` telepathy).
 For a runtime hook, name the same marks to the project helper's `hook-probes --check --keep`, which judges the game's English with them left out; it takes punctuation and symbols only.

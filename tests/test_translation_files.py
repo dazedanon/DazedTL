@@ -145,7 +145,7 @@ class TranslationFileTests(unittest.TestCase):
         written = read_json(self.root / "out.json")
         self.assertEqual(
             [(row["id"], row["translation"]) for row in written["lines"]],
-            [("a/1", "Yes."), ("b/1", "No."), ("b/2", '"……"')],
+            [("a/1", "Yes."), ("b/1", "No."), ("b/2", '"..."')],
         )
         self.assertEqual(written["lines"][0]["speaker"], "リリ")
         with self.assertRaisesRegex(ValueError, "outside the game folder"):

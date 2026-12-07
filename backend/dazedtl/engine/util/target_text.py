@@ -82,23 +82,44 @@ def full_stops(text, language, rule):
 
 
 # Japanese punctuation a game writes around text with no Japanese letters,
-# such as ・・・・・。 or ？, and the English a translation writes for it. A
+# such as ・・・・・。, ５０％ or 【？？？】, and the English a translation
+# writes for it, so a runtime hook's coverage check (languages
+# UNTRANSLATED_TEXT) finds no Japanese mark left in it. Full-width digits,
+# letters and plain marks take their ASCII forms; those an engine reads as a
+# code or markup, ＼＜＞｛｝｜＄＾, stay. The dash and wave dash take the forms translated English keeps
+# (―, ～, as clean_reply and normalize_dialogue_typography write them). A
 # middle dot alone stays: English uses it as a bullet.
-_ENGLISH_MARKS = str.maketrans({"！": "!", "？": "?", "（": "(", "）": ")"})
+_ENGLISH_MARKS = str.maketrans(
+    {
+        **{
+            chr(code): chr(code - 0xFEE0)
+            for code in range(0xFF01, 0xFF5E)
+            if chr(code) not in "＼＜＞｛｝｜＄＾"
+        },
+        "【": "[",
+        "】": "]",
+        "─": "―",
+        "━": "―",
+        "〜": "～",
+    }
+)
 _MIDDLE_DOTS = re.compile(r"・(?: ?・)+")
+_ELLIPSES = re.compile(r"[…‥⋯]+")
 _JAPANESE_COMMA = re.compile(r"、(?=[^\s\"')」』])")
 
 
 def english_punctuation(text, quotes=True):
     """Text that holds no Japanese letters with the Japanese punctuation
-    around it in English: dotted ellipses (・・・) as periods, ！？（） and 、
-    as ASCII, 。 as a period unless the sentence already ends, and corner
-    brackets as quotes when *quotes* is on (convert_corner_brackets). Codes
-    keep their arguments exactly."""
+    around it in English: dotted ellipses (・・・) as periods, a run of
+    ellipsis marks (……) as "...", full-width digits, letters and marks
+    (_ENGLISH_MARKS), 【】 and 、 as ASCII, 。 as a period unless the
+    sentence already ends, and corner brackets as quotes when *quotes* is on
+    (convert_corner_brackets). Codes keep their arguments exactly."""
     parts = split_protected_codes(text)
     last = ""
     for index in range(0, len(parts), 2):
         run = _MIDDLE_DOTS.sub(lambda dots: dots[0].replace("・", "."), parts[index])
+        run = _ELLIPSES.sub("...", run)
         run = convert_corner_brackets(run.translate(_ENGLISH_MARKS), quotes)
         run = _JAPANESE_COMMA.sub(", ", run).replace("、", ",")
         written = []

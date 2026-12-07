@@ -22,7 +22,7 @@ from util.game_settings import (
     save_game_wrap_widths,
     save_language_pair,
 )
-from util.languages import ENGLISH, reading, source_pattern
+from util.languages import ENGLISH, UNTRANSLATED_TEXT, reading, source_pattern
 from util.paths import PROMPT_PATH, glossary_base_text
 from util.playtest.checks import reading as playtest_reading
 from util.prompt_pair import render, render_for_run
@@ -343,7 +343,7 @@ class LanguageTests(unittest.TestCase):
         # One rule with each writer's form, so Japanese to English output
         # stays byte for byte what runs wrote before the rule was merged.
         cases = {
-            target_text.ROWS: (".....?", '"……"', "!"),
+            target_text.ROWS: (".....?", '"..."', "!"),
             target_text.SKIPPED: ("・・・・・.？", "「……」", "！"),
             target_text.BRACKETS: ("・・・・・。？", '"……"', "！"),
         }
@@ -357,6 +357,25 @@ class LanguageTests(unittest.TestCase):
                 expected,
                 form,
             )
+        # Rows leave no mark a runtime hook's coverage check reads as
+        # Japanese, but keep the dash and wave dash translated English
+        # keeps, and the marks an engine reads as codes or markup.
+        untranslated = re.compile(UNTRANSLATED_TEXT)
+        for text, expected in (
+            ("……。", "..."),
+            ("…ＺＺＺ…。", "...ZZZ..."),
+            ("５０％", "50%"),
+            ("【？？？】", "[???]"),
+            ("――。", "――."),
+            ("────！！！", "――――!!!"),
+            ("〜♪", "～♪"),
+            ("＜＞＼｛｝", "＜＞＼｛｝"),
+            (r"\C[2]……\C[0]", r"\C[2]...\C[0]"),
+        ):
+            written = target_text.unsent_text(text, "English", target_text.ROWS)
+            self.assertEqual(written, expected, text)
+            if "＜" not in text:
+                self.assertIsNone(untranslated.search(written), text)
 
     def test_a_translation_into_another_script_is_checked_and_written_for_it(self):
         with reading(ENGLISH):

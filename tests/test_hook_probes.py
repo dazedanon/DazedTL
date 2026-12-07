@@ -133,8 +133,15 @@ class ProblemTests(unittest.TestCase):
         )
 
     def test_marks_a_translation_keeps_are_no_untranslated_text(self):
-        # Ideographic space and the censor glyphs stay out of the class.
+        # Ideographic space and the censor glyphs stay out of the class, and
+        # so do the dash and wave dash DazedTL writes in English, which a
+        # --keep naming them leaves as it is.
         self.assertIsNone(hook_probes.problem(PROBE, "Got 101　〇〇 ●"))
+        self.assertIsNone(hook_probes.problem(PROBE, "Wait―101? Ahh～"))
+        self.assertEqual(hook_probes._kept("～―＜＞"), "＜＞")
+        self.assertEqual(
+            hook_probes.problem(PROBE, "Wait…101〜"), "its English still shows …〜"
+        )
 
 
 class FactTests(unittest.TestCase):

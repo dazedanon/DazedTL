@@ -521,22 +521,19 @@ def _words(fact):
 
 
 def _kept(keep):
-    """The marks of *keep*, once each, refusing any that is no Japanese
-    punctuation mark or symbol of the class, such as kana or kanji, which an
-    English line never keeps."""
+    """The marks of *keep* the class holds, once each, refusing any that is
+    no punctuation mark or symbol, such as kana or kanji, which an English
+    line never keeps. A mark the class already leaves out, such as ～ or ―,
+    has nothing to keep."""
     marks = "".join(dict.fromkeys(keep or ""))
-    if wrong := [
-        mark
-        for mark in marks
-        if not UNTRANSLATED.fullmatch(mark) or unicodedata.category(mark)[0] not in "PS"
-    ]:
+    if wrong := [mark for mark in marks if unicodedata.category(mark)[0] not in "PS"]:
         raise ValueError(
             "--keep takes only the Japanese punctuation and symbols this game's English keeps on purpose, "
             "such as ＜＞, never kana, kanji or other letters: "
             + "".join(wrong)
             + " is not one."
         )
-    return marks
+    return "".join(mark for mark in marks if UNTRANSLATED.fullmatch(mark))
 
 
 def _covering(paths):

@@ -1824,7 +1824,7 @@ const assistantWrite = [
 
 // The unsent-lines game variant's messages of punctuation alone, and the
 // English form DazedTL writes them in (results.unsent_line).
-const unsentLines = { "「……」": '"……"', "！？": "!?" };
+const unsentLines = { "「……」": '"..."', "！？": "!?" };
 
 /** The punctuation-only lines the assistant extracted: no request of its run
  * sends them, the progress export marks their rows converted, and the game

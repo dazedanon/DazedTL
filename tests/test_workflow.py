@@ -614,7 +614,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(written["translated"], 1)
         self.assertEqual(
             read_json(self.game / written["path"])["translations"],
-            {"a/2": '"……"\n\\C[2]!?'},
+            {"a/2": '"..."\n\\C[2]!?'},
         )
         Results(self.game).export(plan)
         rows = [
