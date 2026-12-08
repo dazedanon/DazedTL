@@ -3,6 +3,12 @@
 Every DazedTL release, newest first, in the [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) format.
 [release.mjs](scripts/release.mjs) writes each entry from [release/notes.md](release/notes.md).
 
+## [2.91.0] - 2026-12-08
+
+### Changed
+
+- **Text QA:** its tasks and reviewer briefs now open by stating the game is fiction and all characters are adults aged 18 and older.
+
 ## [2.90.0] - 2026-12-08
 
 ### Changed
@@ -2101,6 +2107,7 @@ Every DazedTL release, newest first, in the [Keep a Changelog](https://keepachan
 - The first release of DazedTL as a desktop app, installed from a ZIP with a START launcher and updated from inside the app.
 - **Guided steps** for RPG Maker MV, MZ and VX Ace games, and **Assistant-led** for any game.
 
+[2.91.0]: https://github.com/dazedanon/DazedTL/compare/v2.90.0...v2.91.0
 [2.90.0]: https://github.com/dazedanon/DazedTL/compare/v2.89.0...v2.90.0
 [2.89.0]: https://github.com/dazedanon/DazedTL/compare/v2.88.0...v2.89.0
 [2.88.0]: https://github.com/dazedanon/DazedTL/compare/v2.87.0...v2.88.0
