@@ -387,3 +387,49 @@
 .translation-import p {
   margin: 0;
 }
+
+/* A game's version, asked by Guided's Set up and Assistant-led's Options
+   (GameVersion.tsx). */
+/* The translation state reads as one more field: its legend matches a field
+   label and sits as close to its choices as a label to its control. */
+/* After the version field, in Set up and Options' dialog alike. */
+.version-baseline-choice {
+  margin: var(--space-4) 0 0;
+}
+.version-baseline-choice + .field-row {
+  margin-top: var(--space-4);
+}
+.version-baseline-choice legend {
+  padding: 0;
+  margin-bottom: var(--space-2);
+  font-size: var(--font-control);
+  font-weight: var(--weight-regular);
+}
+.version-baseline-choice label {
+  flex-direction: row;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+.version-baseline-choice label + label {
+  margin-top: var(--space-2);
+}
+.version-baseline-choice input {
+  accent-color: var(--color-accent);
+  margin: var(--space-half) 0 0;
+  flex-shrink: 0;
+}
+
+/* The matching original's path takes the row beside its Browse button. */
+.version-folder-field {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.version-folder-field input {
+  flex: 1;
+  width: 0;
+  min-width: 0;
+}
+.version-folder-field button {
+  flex-shrink: 0;
+}

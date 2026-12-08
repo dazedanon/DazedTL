@@ -60,16 +60,11 @@ Git setup, extraction and guidance, then stops before translation or injection.
   exceptions and confirm that checked-out files contain real usable payloads.
   The helper supplies `* -text` when no attributes file exists and keeps existing
   attributes intact. Check those existing rules against the engine before proceeding.
-- Run the project helper's `operation git_setup` with the `version` label and the reviewed runtime patch `manifest`.
-  When creating a missing original baseline from the selected folder, the agent must pass `untranslated: true` after checking that fact.
-  This is an agent attestation, not another user confirmation.
-  Existing baselines are reused without it.
-  Use `original` with a source folder when a different untranslated source is needed.
-  An actual translated game without a suitable baseline still needs an untranslated source.
-  Never call a known translation the original merely to bypass this requirement.
-  Use a verified release label; when none exists, `initial-unversioned` labels a snapshot without inventing an official version number.
-  That label is a placeholder, and it shows in the commit subjects a forge lists beside the game's files: ask the user for the game's version before the game is first published.
-  Once the user gives the version, correct the label with `operation relabel_version` and that `version`.
+- Run the project helper's `operation git_setup` with the reviewed runtime patch `manifest`.
+  The user gives the game's version on Options before you start, with whether the game is untranslated or the matching untranslated original folder, and DazedTL records those, so pass no `version`, `untranslated` or `original`.
+  If it refuses because the user has not given the version, ask them to set it on Options and run it again; never invent a version.
+  Existing baselines are reused.
+  When the user asks to correct a recorded label, run `operation relabel_version` with the new `version`.
   It rewords the commits that record the current version on `original`, the translated branch and `refs/dazedtl/originals`, rebuilds the commits after them with the same files, authors and dates, and brings DazedTL's checkpoints and saved records in step, all or nothing; it changes no file of the game.
   It refuses, saying what to do first, while the game has changes no checkpoint holds, a Git operation or a game update is unfinished, `original` is checked out in another worktree, or the label is already another recorded version of the game.
   Every commit from the reworded one on gets a new ID, so IDs you noted earlier, such as a `backup_id`, are read again from `backups` and `git log`.

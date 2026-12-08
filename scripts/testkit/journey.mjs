@@ -23,6 +23,20 @@ export async function openGame(
   if (method !== "Guided steps") await page.click(new RegExp(`^${method}`));
   await page.click(`Start with ${method}`);
   if (method === "Guided steps") await page.waitText("Set up this game");
+  if (method === "Assistant-led") await setVersion(page);
+}
+
+/**
+ * Sets an Assistant-led game's version on Options, as the user does before
+ * copying the starting prompt; the fixture game is untranslated.
+ * @param {Page} page
+ */
+export async function setVersion(page, version = "1.0") {
+  await page.click("Set game version");
+  await page.type("#game-version-version", version);
+  await page.click("This game is untranslated");
+  await page.click("Save version");
+  await page.waitText(`${version} · Untranslated`);
 }
 
 /**

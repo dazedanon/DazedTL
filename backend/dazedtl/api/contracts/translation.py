@@ -714,6 +714,16 @@ class AssistantStop(TypedDict):
     reason: str
 
 
+class GameVersion(TypedDict):
+    """The version the user gave on Options before the assistant starts,
+    which its Git setup records (translation/game_version)."""
+
+    version: str
+    untranslated: bool
+    # The matching untranslated original; "" for an untranslated game.
+    original: str
+
+
 class TranslationState(ProjectOptions):
     engine: str
     legacyRun: LegacyRun | None
@@ -730,6 +740,9 @@ class TranslationState(ProjectOptions):
     # The census coverage organize last found; None before a census.
     coverage: Coverage | None
     git: GitStatus | None
+    # The version the user gave on Options; None before they give it, and
+    # for another method.
+    gameVersion: GameVersion | None
     gameUpdate: GameUpdateStatus
     # Whether GameUpdate installs in this game's engine, so Options offers it.
     gameUpdateOffered: bool

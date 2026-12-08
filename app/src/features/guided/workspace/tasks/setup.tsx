@@ -5,11 +5,10 @@ import type { Job } from "../../../../api/contracts";
 import { ActionControl } from "../../../../ui/ActionControl";
 import { ActionList, ActionRow } from "../../../../ui/ActionList";
 import { Button } from "../../../../ui/Button";
-import { FieldRow } from "../../../../ui/FieldRow";
-import { PathInput } from "../../../../ui/PathInput";
 import type { DisplayState } from "../../../../ui/displayStatus";
 import { StatusHeading } from "../../../../ui/StatusMark";
 import { GameLanguagesRow } from "../../../project/GameLanguages";
+import { VersionFields, versionMissing } from "../../../project/GameVersion";
 import { stoppedJob } from "../../runEnd";
 import type { GuidedWorkspace, SetupStep } from "../useGuidedWorkspace";
 import type { TaskView } from "./view";
@@ -125,13 +124,7 @@ export function setupView(w: GuidedWorkspace): TaskView {
       ? "Wait for the current operation to finish."
       : gitConfigured
         ? ""
-        : !fields.version.trim()
-          ? "Enter the game version."
-          : fields.untranslated === null
-            ? "Choose whether the game already contains translations."
-            : !fields.untranslated && !fields.original.trim()
-              ? "Choose the matching original folder."
-              : "";
+        : versionMissing(fields);
   const content = (
     <>
       <GameLanguagesRow
@@ -141,61 +134,19 @@ export function setupView(w: GuidedWorkspace): TaskView {
       />
       {!gitConfigured && (
         <fieldset disabled={disabled || setupRunning}>
-          <FieldRow id="guided-version" label="Game version">
-            {(props) => (
-              <input
-                {...props}
-                className="short-control"
-                value={fields.version}
-                placeholder="e.g. 1.2.3"
-                onChange={(event) => editForm("version", event.target.value)}
-              />
-            )}
-          </FieldRow>
-          <fieldset className="guided-baseline-choice">
-            <legend>Translation state</legend>
-            <label>
-              <input
-                type="radio"
-                name="baseline-source"
-                checked={fields.untranslated === true}
-                onChange={() => editForm("untranslated", true)}
-              />
-              This game is untranslated
-            </label>
-            <label>
-              <input
-                type="radio"
-                name="baseline-source"
-                checked={fields.untranslated === false}
-                onChange={() => editForm("untranslated", false)}
-              />
-              This game already contains translations
-            </label>
-          </fieldset>
-          {fields.untranslated === false && (
-            <FieldRow
-              id="guided-original"
-              label="Matching original folder"
-              help="Choose the prepared original matching this already-translated game."
-            >
-              {(props) => (
-                <div className="guided-folder-field">
-                  <PathInput
-                    {...props}
-                    value={fields.original}
-                    placeholder="Select matching original game folder"
-                    onChange={(event) =>
-                      editForm("original", event.target.value)
-                    }
-                  />
-                  <Button onClick={() => chooseFolder("original")}>
-                    Browse…
-                  </Button>
-                </div>
-              )}
-            </FieldRow>
-          )}
+          <VersionFields
+            id="guided"
+            value={fields}
+            onChange={(value) => {
+              if (value.version !== fields.version)
+                editForm("version", value.version);
+              if (value.untranslated !== fields.untranslated)
+                editForm("untranslated", value.untranslated);
+              if (value.original !== fields.original)
+                editForm("original", value.original);
+            }}
+            chooseOriginal={() => void chooseFolder("original")}
+          />
         </fieldset>
       )}
       <ActionList>

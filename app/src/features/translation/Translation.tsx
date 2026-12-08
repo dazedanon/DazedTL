@@ -264,6 +264,11 @@ function Workspace({
   // results back to the assistant; only an operation changing the game holds
   // the prompt.
   const copyDisabled = operating(state.jobs) || action.busy || draft.committing;
+  // The assistant records the version the user gives before it starts.
+  const versionNeeded =
+    state.git?.configured || state.gameVersion
+      ? ""
+      : "Set the game version on Options first.";
   const run = latestApiRun(attemptJobs(state));
   // The page's main action ends every tab's footer. A second copy, such as
   // the API run's reminder, reports under its own key beside itself.
@@ -277,7 +282,8 @@ function Workspace({
         (draft.dirty ? "Save and copy" : "Copy") +
         (started ? " prompt to resume" : " starting prompt")
       }
-      disabled={copyDisabled}
+      disabled={copyDisabled || !!versionNeeded}
+      disabledReason={versionNeeded}
       pending={action.busy && action.key === key}
       pendingText="Copying…"
       error={action.key === key ? action.error : ""}

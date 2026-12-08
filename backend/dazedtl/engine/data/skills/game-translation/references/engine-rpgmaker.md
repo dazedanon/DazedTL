@@ -1320,7 +1320,7 @@ A rewrite tied to a call, such as the counter `回` → `x` after a `$gameVariab
 
 ## Shared project preparation
 
-Len uses Workflow's RPG Maker preparation before translation: run operation `record_original` so DazedTL records the starting game itself, run operation `rpgmaker_prepare`, then run operation `git_setup` with the `version` release label and the runtime patch `manifest`.
+Len uses Workflow's RPG Maker preparation before translation: run operation `record_original` so DazedTL records the starting game itself, run operation `rpgmaker_prepare`, then run operation `git_setup` with the runtime patch `manifest`; DazedTL records the version the user gave on Options.
 The preparation operation formats JSON with dazedformat, formats plugins.js, installs the bundled GameUpdate files, writes the game's GameUpdate configuration from the saved GameUpdate defaults and its repository, and installs the MV/MZ TranslationUpdateCheck.
 It preserves existing project configuration and excludes WOLF-only binaries and updater state.
 Checkpoints commit a complete `gameupdate/patch-config.txt` with the patch, so manifests need not list it; DazedTL keeps its values, so do not edit it.

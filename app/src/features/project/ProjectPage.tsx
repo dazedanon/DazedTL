@@ -80,7 +80,7 @@ export default function ProjectPage({
   checkpointsView: CheckpointsView;
   onCheckpointsView: (view: CheckpointsView) => void;
   openTask: (step: string, task: string) => void;
-  openTranslation: (view?: "images") => void;
+  openTranslation: (view?: "images" | "options") => void;
   /** Opens Lines, where lines handed to the assistant wait. */
   openLines: () => void;
   chooseMethod: () => void;
@@ -191,6 +191,7 @@ export default function ProjectPage({
             onView={onCheckpointsView}
             openTask={openTask}
             openGuided={openGuided}
+            openTranslation={openTranslation}
           />
         )}
         {shown === "exchange" && (
@@ -219,7 +220,7 @@ function ProjectStatus({
   progress: GuidedProgress | null;
   amounts: Amounts | null;
   openTask: (step: string, task: string) => void;
-  openTranslation: (view?: "images") => void;
+  openTranslation: (view?: "images" | "options") => void;
   openLines: () => void;
   chooseMethod: () => void;
   settings: (section?: SettingsSection) => void;
@@ -556,12 +557,14 @@ function ProjectCheckpoints({
   onView,
   openTask,
   openGuided,
+  openTranslation,
 }: {
   project: Project;
   view: CheckpointsView;
   onView: (view: CheckpointsView) => void;
   openTask: (step: string, task: string) => void;
   openGuided: (intent: GuidedIntent) => void;
+  openTranslation: (view?: "images" | "options") => void;
 }) {
   const { snapshot } = useApplication();
   const translation = snapshot?.translation;
@@ -582,7 +585,13 @@ function ProjectCheckpoints({
               guided={guided}
               project={project}
               state={translation}
-              onPrepare={guided ? () => openTask("setup", "setup") : undefined}
+              onPrepare={
+                guided
+                  ? () => openTask("setup", "setup")
+                  : project.method === "len"
+                    ? () => openTranslation("options")
+                    : undefined
+              }
               openTask={guided ? openTask : undefined}
               openFiles={
                 guided

@@ -26,6 +26,7 @@ from dazedtl.settings.store import Settings
 from dazedtl.storage import WorkspaceLock, write_json
 from dazedtl.translation import (
     delivery,
+    game_version,
     hook_probes,
     launch_gate,
     len_steps,
@@ -3395,6 +3396,58 @@ class WorkflowTests(unittest.TestCase):
         resumed(next_run["run"])
         self.assertEqual(provider.calls, 2)
         self.assertGreater(len(self.engine.reports), reports)
+
+    def test_the_assistant_starts_only_after_the_user_gives_the_game_version(self):
+        # Before Git records a version, the user gives it on Options: the
+        # starting prompt waits, and the assistant's Git setup can't invent one.
+        self.engine.git_status = lambda *_args: {"configured": False}
+        # Guided setup gives the version in its own form and is not refused.
+        self.projects.choose_method(self.identity, "guided")
+        self.assertTrue(
+            self.service.operation(self.identity, "git_setup", {"version": "1.0"})
+        )
+        self.projects.choose_method(self.identity, "len")
+        with self.assertRaisesRegex(ValueError, "Set the game version on Options"):
+            self.service.prepare(self.identity)
+        with self.assertRaisesRegex(ValueError, "has not set this game's version"):
+            self.service.operation(self.identity, "git_setup", {"manifest": "m.json"})
+        with self.assertRaisesRegex(ValueError, "matching original folder"):
+            self.service.game_version(self.identity, "1.02", False, "")
+        original = self.root / "original"
+        original.mkdir()
+        self.service.game_version(self.identity, " 1.02 ", False, str(original))
+        # Git setup records the user's answer; a different version is refused.
+        self.assertEqual(
+            game_version.setup_arguments(self.game, {"manifest": "m.json"}, None),
+            {
+                "manifest": "m.json",
+                "version": "1.02",
+                "untranslated": False,
+                "original": str(original.resolve()),
+            },
+        )
+        with self.assertRaisesRegex(ValueError, "set this game's version to 1.02"):
+            self.service.operation(
+                self.identity, "git_setup", {"version": "1.0", "manifest": "m.json"}
+            )
+        self.service.prepare(self.identity)
+        brief = self.service.phase_brief(
+            self.identity, "preparation", worker="preparation-1"
+        )["brief"]
+        self.assertIn("so pass no version", brief)
+        # Once Git records it, the answer is corrected only by relabelling, and
+        # an older project's recorded version needs no answer.
+        self.engine.git_status = lambda *_args: {
+            "configured": True,
+            "original_version": "1.0",
+        }
+        with self.assertRaisesRegex(ValueError, "already recorded"):
+            self.service.game_version(self.identity, "1.03", True, "")
+        (self.game / game_version.PATH).unlink()
+        self.assertEqual(
+            game_version.setup_arguments(self.game, {"manifest": "m.json"}, "1.0"),
+            {"manifest": "m.json", "version": "1.0"},
+        )
 
     def test_starting_prompt_runs_text_qa_review_as_options_choose(self):
         # Projects keep Text QA's full review unless Options turn it off; the

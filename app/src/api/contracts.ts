@@ -2071,6 +2071,14 @@ export type AssistantStop = {
   reason: string;
 };
 
+/** The version the user gave on Options before the assistant starts,
+which its Git setup records (translation/game_version). */
+export type GameVersion = {
+  version: string;
+  untranslated: boolean;
+  original: string;
+};
+
 export type TranslationState = ProjectOptions & {
   engine: string;
   legacyRun: LegacyRun | null;
@@ -2082,6 +2090,7 @@ export type TranslationState = ProjectOptions & {
   assistantStopped: AssistantStop | null;
   coverage: Coverage | null;
   git: GitStatus | null;
+  gameVersion: GameVersion | null;
   gameUpdate: GameUpdateStatus;
   gameUpdateOffered: boolean;
   gameUpdateNeedsOwner: boolean;
@@ -4240,6 +4249,13 @@ export type ProjectLanguagesRequest = {
   target: string;
 };
 
+export type GameVersionRequest = {
+  project_id: string;
+  version: string;
+  untranslated: boolean;
+  original: string;
+};
+
 /** Why a game's languages can't change any more; empty while they can. */
 export type LanguagesLock = {
   reason: string;
@@ -4707,6 +4723,10 @@ export type RpcContract = {
     response: DocumentsSaved;
   };
   translation_prepare: { request: ProjectRequest; response: PreparedHandoff };
+  translation_game_version: {
+    request: GameVersionRequest;
+    response: GameVersion;
+  };
   translation_compile: { request: InputPathRequest; response: TranslationJob };
   translation_organize: {
     request: TranslationOrganizeRequest;

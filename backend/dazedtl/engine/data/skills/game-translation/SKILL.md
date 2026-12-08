@@ -70,7 +70,7 @@ Normal preparation such as `TranslationUpdateCheck` does not make it an existing
 Run `record_original` on that folder; do not demand a separately downloaded pristine copy unless concrete evidence shows the selected source is unsuitable.
 
 For RPG Maker, use the same preparation steps as Workflow before translation: run the project helper's `operation rpgmaker_prepare` to format game JSON and plugin configuration and install GameUpdate with the MV/MZ startup check when the project's options include it.
-Then `operation git_setup` records the prepared untranslated baseline.
+Then `operation git_setup` records the prepared untranslated baseline under the version the user gave on Options.
 `setup.md` loads Workflow's RPG Maker speaker, glossary, wrapping and investigation instructions for these games.
 For Ace, the operation first converts Data with RV2JSON and formats its JSON export (`data_path` if not in `ace_json`), leaving native Marshal files intact.
 Other engines keep their own preparation route; for WOLF, Unity, TyranoScript, KiriKiri and Bakin, `operation gameupdate` installs GameUpdate so players can update the patch, or takes it out when the options leave it out ([project-lifecycle.md](references/project-lifecycle.md)).

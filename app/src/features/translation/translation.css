@@ -177,11 +177,6 @@
 .version-folder button {
   flex-shrink: 0;
 }
-.version-form .version-check {
-  display: flex;
-  gap: var(--space-2);
-  align-items: flex-start;
-}
 /* A reviewed update fills the tab: its file list takes the height the page
    has left and keeps a few rows on short windows, where the body scrolls. */
 .page-body:has(.version-review) {

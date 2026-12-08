@@ -324,7 +324,7 @@ class Assistant:
             )
             self.operation(
                 "git_setup",
-                {"version": "1.0", "untranslated": True, "manifest": MANIFEST},
+                {"manifest": MANIFEST},
             )
             return
         if self.wolf or self.tyrano or self.kirikiri:
@@ -346,7 +346,7 @@ class Assistant:
             )
             self.operation(
                 "git_setup",
-                {"version": "1.0", "untranslated": True, "manifest": MANIFEST},
+                {"manifest": MANIFEST},
             )
             return
         self.operation("rpgmaker_prepare")
@@ -363,9 +363,7 @@ class Assistant:
         (self.game / MANIFEST).write_text(
             json.dumps({"files": files}), encoding="utf-8"
         )
-        self.operation(
-            "git_setup", {"version": "1.0", "untranslated": True, "manifest": MANIFEST}
-        )
+        self.operation("git_setup", {"manifest": MANIFEST})
 
     def images(self):
         """Indexes the game's images and saves a complete investigation that

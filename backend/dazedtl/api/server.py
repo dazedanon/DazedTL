@@ -1187,6 +1187,7 @@ def routes(app):
         "documents",
         "save_document",
         "prepare",
+        "game_version",
         "backups",
         "word_spacing",
         "window_title",

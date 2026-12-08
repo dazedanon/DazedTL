@@ -123,6 +123,19 @@ export const api = {
       }),
     prepare: (project_id: string) =>
       request("translation_prepare", { project_id }),
+    /** Options' answer to which version of the game this is. */
+    gameVersion: (
+      project_id: string,
+      version: string,
+      untranslated: boolean,
+      original: string,
+    ) =>
+      request("translation_game_version", {
+        project_id,
+        version,
+        untranslated,
+        original,
+      }),
 
     updateTask: (project_id: string) =>
       request("translation_update_task", { project_id }),

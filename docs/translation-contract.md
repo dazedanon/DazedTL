@@ -38,8 +38,7 @@ Use the assistant's normal permission flow, and check access with read-only `sta
 - DazedTL keeps the original game's files in the game's own Git repository under the private ref `refs/dazedtl/originals`, which no branch push sends ([original_files](../backend/dazedtl/compatibility/original_files.py)).
   It records a game in the background as it opens it; the assistant runs `record_original`, which waits for that record, before changing game files with its own tools.
 - RPG Maker preparation uses the shared helper; VX Ace and other formats need their engine's extraction or conversion first.
-- Git setup needs a reviewed runtime manifest and source version (`relabel_version` corrects it).
-- The untranslated flag attests the source was inspected; it isn't permission to label English as an original.
+- Git setup needs a reviewed runtime manifest and the version the user sets on Options ([game_version](../backend/dazedtl/translation/game_version.py)); `relabel_version` corrects it.
 
 ## Source units
 
