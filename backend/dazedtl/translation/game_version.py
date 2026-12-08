@@ -53,17 +53,23 @@ def missing(root, recorded):
 
 def setup_arguments(root, arguments, recorded):
     """The assistant's git_setup arguments with the user's answer in place.
-    A game whose Git *recorded* a version before this record existed keeps
-    that version, so an older project's setup can run again."""
+    Once Git has *recorded* a version, that version stands, since a
+    correction relabels Git and leaves the answer as first given; an older
+    project's setup, which has no answer, runs again the same way."""
+    asked = arguments.get("version")
+    asked = asked.strip() if isinstance(asked, str) else ""
+    if recorded:
+        if asked and asked != recorded:
+            raise ValueError(
+                f"This game's version is recorded as {recorded}. Run operation git_setup without a version."
+            )
+        return {**arguments, "version": recorded}
     given = read(root)
     if given is None:
-        if recorded:
-            return {"version": recorded, **arguments}
         raise ValueError(
             "The user has not set this game's version yet. Ask them to set it on the Translation page's Options, then run operation git_setup again."
         )
-    asked = arguments.get("version")
-    if isinstance(asked, str) and asked.strip() and asked.strip() != given["version"]:
+    if asked and asked != given["version"]:
         raise ValueError(
             f"The user set this game's version to {given['version']}. Run operation git_setup without a version, and DazedTL records theirs."
         )

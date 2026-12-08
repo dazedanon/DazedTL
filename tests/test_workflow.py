@@ -3443,6 +3443,16 @@ class WorkflowTests(unittest.TestCase):
         }
         with self.assertRaisesRegex(ValueError, "already recorded"):
             self.service.game_version(self.identity, "1.03", True, "")
+        # A correction relabels Git and leaves the answer at 1.02: Git's label
+        # stands, so setup can run again.
+        self.assertEqual(
+            game_version.setup_arguments(self.game, {"manifest": "m.json"}, "1.0"),
+            {"manifest": "m.json", "version": "1.0"},
+        )
+        with self.assertRaisesRegex(ValueError, "recorded as 1.0"):
+            game_version.setup_arguments(
+                self.game, {"manifest": "m.json", "version": "1.02"}, "1.0"
+            )
         (self.game / game_version.PATH).unlink()
         self.assertEqual(
             game_version.setup_arguments(self.game, {"manifest": "m.json"}, "1.0"),
