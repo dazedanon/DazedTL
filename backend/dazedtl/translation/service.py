@@ -2775,8 +2775,19 @@ If you won't translate a request, skip it and go on; it stays declined. Use the 
         progress_report.checkpoint(
             self.engine, self.workspace, project_id, project.root, report
         )
+        approved = [
+            job["id"]
+            for job in self.jobs.store.list(project_id)
+            if job["kind"] == "translation" and self.jobs.store.authorized(job)
+        ]
         return progress_report.publish(
-            self.workspace, project_id, self.engine, project.root, options, report
+            self.workspace,
+            project_id,
+            self.engine,
+            project.root,
+            options,
+            report,
+            approved,
         )
 
     def feedback(self, project_id, input_path=None):

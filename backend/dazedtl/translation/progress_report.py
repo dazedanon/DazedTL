@@ -13,6 +13,7 @@ covers a phase reopens it and every phase after it (`reopen`): undoing or
 going back past a phase's checkpoint (`follow`), or a game update, whose new
 text is extracted again."""
 
+import re
 from pathlib import Path
 from typing import Any
 
@@ -108,9 +109,48 @@ def checkpoint(engine, workspace, project_id, source, report=None):
     )
 
 
-def publish(workspace, project_id, engine, source, options, report):
+def _names(text, runs):
+    """Whether `text` names one of `runs` by its ID or a prefix of it, as an
+    assistant shortens it."""
+    words = re.findall(
+        r"\b[0-9a-f]{8,32}\b", text if isinstance(text, str) else "", re.IGNORECASE
+    )
+    return any(run.startswith(word.lower()) for word in words for run in runs)
+
+
+def _answered(report, approved):
+    """`report` without the question the user already answered: a blocker
+    naming a run they approved, which the assistant may report while the run
+    starts or after, before it sees the approval. As when the run starts
+    (`refresh`), the approval answers it; the run's panel says the rest."""
+    if not isinstance(report, dict) or not _names(report.get("blocker"), approved):
+        return report
+    phases = report.get("phases")
+    next_action = report.get("next_action")
+    return {
+        **report,
+        "blocker": "",
+        "next_action": NEXT_ACTION
+        if not next_action or _names(next_action, approved)
+        else next_action,
+        **(
+            {
+                "phases": {
+                    name: "active" if state == "blocked" else state
+                    for name, state in phases.items()
+                }
+            }
+            if isinstance(phases, dict)
+            else {}
+        ),
+    }
+
+
+def publish(workspace, project_id, engine, source, options, report, approved=()):
     """Publishes the assistant's complete report, then keeps it as the one
-    later refreshes build on."""
+    later refreshes build on; a blocker naming one of the runs the user
+    *approved* no longer blocks (`_answered`)."""
+    report = _answered(report, approved)
     with _lock(workspace, project_id):
         value = engine.progress(source, options, report)
         _keep(workspace, project_id, report)

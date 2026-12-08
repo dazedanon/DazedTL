@@ -3125,7 +3125,11 @@ class WorkflowTests(unittest.TestCase):
             )
             self.service.progress(self.identity, path)
 
-        report("Awaiting approval to spend $0.01.", "On approval: start the run.")
+        waiting = f"Run {run['id'][:8]} (Live, about $0.01) waits for approval."
+        approve = f"Approve run {run['id'][:8]} on DazedTL's Progress tab."
+        report(waiting, approve)
+        # Until the user approves it, a report naming the run stays blocked.
+        self.assertEqual(self.engine.reports[-1]["blocker"], waiting)
         helper = assistant_dispatch(
             SimpleNamespace(closing=False, translation=self.service),
             lambda _name, params: self.service.start(**params),
@@ -3153,6 +3157,14 @@ class WorkflowTests(unittest.TestCase):
         progress_report.refresh(
             self.profile, self.identity, self.engine, plan, started=True
         )
+        latest = self.engine.reports[-1]
+        self.assertEqual(
+            (latest["blocker"], latest["next_action"], latest["phases"]["translation"]),
+            ("", progress_report.NEXT_ACTION, "active"),
+        )
+        # The assistant, not having seen the approval yet, reports the wait
+        # again; the approval already answered it, so it blocks nothing.
+        report(waiting, approve)
         latest = self.engine.reports[-1]
         self.assertEqual(
             (latest["blocker"], latest["next_action"], latest["phases"]["translation"]),
