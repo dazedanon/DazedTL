@@ -154,9 +154,7 @@ export function GameVersionRow({
       <ActionList>
         <ActionRow title="Game version" description={description}>
           <Button
-            variant={
-              placeholder || (!recorded && !given) ? "primary" : "default"
-            }
+            variant={!recorded && !given ? "primary" : "default"}
             disabled={disabled}
             aria-label={`${verb} game version`}
             onClick={() => setOpen(true)}
