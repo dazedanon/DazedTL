@@ -393,7 +393,7 @@
 /* The translation state reads as one more field: its legend matches a field
    label and sits as close to its choices as a label to its control. */
 /* After the version field, in Set up and Options' dialog alike. */
-.version-baseline-choice {
+fieldset.version-baseline-choice {
   margin: var(--space-4) 0 0;
 }
 .version-baseline-choice + .field-row {
