@@ -706,7 +706,10 @@ class WorkflowTests(unittest.TestCase):
         )
         prompt = self.service.translator_prompt(self.identity, run)["handoff"]
         self.assertIn("- 1: b/1", prompt)
-        self.assertTrue(prompt.startswith(FICTION_NOTE))
+        # On Windows the setup note goes first (windows_note).
+        self.assertLess(
+            prompt.index(FICTION_NOTE), prompt.index("Translate the requests listed")
+        )
         self.assertIn(f"accept --run {run}", prompt)
         finishing = self.prepared(self.service.finish(self.identity, run))
         self.assertEqual(
