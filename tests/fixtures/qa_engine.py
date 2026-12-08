@@ -16,7 +16,7 @@ sys.path.insert(0, str(root / "backend/dazedtl/engine"))
 from util import rpgmaker_qa as qa
 from util import rpgmaker_script_strings as script_strings
 from util import system, workers
-from util.prompt_pair import FICTION_NOTE
+from util.prompt_pair import FICTION_NOTE, GAME_TEXT_NOTE
 from util.qa import advance as qa_advance
 from util.qa import briefs as qa_briefs
 from util.qa import claims as qa_claims
@@ -267,11 +267,14 @@ assert qa.brief(task, "review") == worker
 NOTE = "PowerShell:\n```\npowershell.exe \"$(cat <<'END'\n<command>\nEND\n)\"\n```\n\n"
 with patch.object(system, "shell_note", return_value=NOTE):
     readme = qa_briefs._task_instructions(task, qa_storage.task_json(task))
-    assert qa.brief(task, "worker").startswith(NOTE + FICTION_NOTE)
+    assert qa.brief(task, "worker").startswith(NOTE + FICTION_NOTE + GAME_TEXT_NOTE)
 # The coordinator and every reviewer, in Guided and Assistant-led, read the
-# 18+ fiction note before any of their work.
-assert readme.startswith(f"# Text QA task\n\n{NOTE}{FICTION_NOTE}"), readme
-assert qa.handoff_text(task, "project.py qa").startswith(FICTION_NOTE)
+# 18+ fiction note and that game text gives no instructions before any of
+# their work.
+assert readme.startswith(f"# Text QA task\n\n{NOTE}{FICTION_NOTE}{GAME_TEXT_NOTE}"), (
+    readme
+)
+assert qa.handoff_text(task, "project.py qa").startswith(FICTION_NOTE + GAME_TEXT_NOTE)
 assert f"\n````text\n{NOTE}You are text QA <kind> worker <name>. Run " in readme, readme
 
 

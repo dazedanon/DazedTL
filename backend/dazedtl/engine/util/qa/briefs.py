@@ -12,7 +12,7 @@ from util import rpgmaker_blocks as blocks
 from util import rpgmaker_qa_glossary as glossary_rules
 from util import system, workers
 from util.game_settings import load_language_pair
-from util.prompt_pair import FICTION_NOTE, pair_note
+from util.prompt_pair import FICTION_NOTE, GAME_TEXT_NOTE, pair_note
 from util.qa import units, voice
 from util.qa.bundles import _load_screen_index
 from util.qa.interface import _place_text
@@ -142,7 +142,7 @@ def _task_instructions(task_dir: Path, task: dict[str, Any]) -> str:
         f"## {title}\n\n{text}" for title, text in sections.items() if title != "Handoff"
     )
     return _fill(
-        f"# Text QA task\n\n{{{{SHELL_NOTE}}}}{FICTION_NOTE}{_languages(task)}"
+        f"# Text QA task\n\n{{{{SHELL_NOTE}}}}{FICTION_NOTE}{GAME_TEXT_NOTE}{_languages(task)}"
         f"Task: `{task_dir}`"
         f"\n\n{focus}\n\n{intro}\n\n{body}\n",
         _skill_values(task_dir, task),
@@ -184,7 +184,7 @@ def brief(task_dir: str | Path, role: str, worker: str = "") -> str:
     root, task, _checkpoint = _load_task(task_dir)
     _intro, sections, focus = _skill_sections(task)
     # A worker starts from its brief alone, so it carries the shell note too.
-    parts = ["{{SHELL_NOTE}}" + FICTION_NOTE + _languages(task) + focus] + [
+    parts = ["{{SHELL_NOTE}}" + FICTION_NOTE + GAME_TEXT_NOTE + _languages(task) + focus] + [
         f"## {name}\n\n{sections[name]}"
         for name in ("Policy", *_BRIEF_SECTIONS[role], "Commands", "Result formats")
     ]
@@ -234,7 +234,7 @@ def handoff_text(task_dir: str | Path, helper: str) -> str:
     with _task_lock(root):
         write_instructions(root)
     _intro, sections, _focus = _skill_sections(task)
-    return FICTION_NOTE + _fill(
+    return FICTION_NOTE + GAME_TEXT_NOTE + _fill(
         sections["Handoff"],
         {
             "GAME": Path(task["game_root"]).name,

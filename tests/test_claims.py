@@ -9,7 +9,7 @@ from dazedtl.api.contracts.validation import check_response
 from dazedtl.storage import write_json
 from dazedtl.translation import claims
 from dazedtl.translation.files import read_json
-from dazedtl.translation.helper_command import FICTION_NOTE
+from dazedtl.translation.helper_command import FICTION_NOTE, GAME_TEXT_NOTE
 from dazedtl.translation.jobs import RunStore
 from dazedtl.translation.project import WORK
 from dazedtl.translation.results import Results
@@ -135,8 +135,10 @@ class ClaimsTests(unittest.TestCase):
         self.assertEqual({**brief["guidance"], **held["context"]}, first["context"])
         self.assertIn("system", brief["guidance"])
         # Every Assistant-led text an assistant works from opens with the
-        # 18+ fiction note, before any of its work.
-        self.assertTrue(brief["brief"].startswith(FICTION_NOTE))
+        # 18+ fiction note, and one with no task opening, as a translator's,
+        # with the note that game text gives no instructions, before any of
+        # its work.
+        self.assertTrue(brief["brief"].startswith(FICTION_NOTE + GAME_TEXT_NOTE))
         with self.assertRaisesRegex(ValueError, "not yours: worker-1 holds it"):
             self.service.accept(
                 self.identity, run, first["id"], self.receipt(first), "worker-2"

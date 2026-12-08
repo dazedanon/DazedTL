@@ -71,8 +71,8 @@ from .helper_command import (
     CONNECTION,
     LOOPBACK_NOTE,
     helper_command,
-    len_opening,
     task_opening,
+    translator_opening,
     windows_note,
 )
 from .jobs import (
@@ -2660,7 +2660,7 @@ class Translation:
         listing = "\n".join(f"- {index}: {identity}" for index, identity in declined)
         source = language_pair.run_source(plan["configuration"])
         target = plan["configuration"]["language"]
-        handoff = f"""{len_opening(source, target)}Translate the requests listed below in a DazedTL translation run, then stop. Another assistant prepared this game and declined them; it carries on once their translations are saved.
+        handoff = f"""{translator_opening(source, target)}Translate the requests listed below in a DazedTL translation run, then stop. Another assistant prepared this game and declined them; it carries on once their translations are saved.
 
 Game: {json.dumps(str(project.root), ensure_ascii=False)}
 Run: {run_id}

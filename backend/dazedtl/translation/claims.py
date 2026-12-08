@@ -51,7 +51,7 @@ from dazedtl import system
 from dazedtl.settings.language_pair import run_source
 
 from .files import MARKER_LIMIT, read_json
-from .helper_command import len_opening
+from .helper_command import translator_opening
 from .jobs import declined_message
 from .organize import AGENT_CHARACTERS, delivered, holders
 from .project import WORK
@@ -993,7 +993,7 @@ def _rules(command, plan, run, name=None, declined_only=False):
     )
     if name is None:
         return (
-            f"{len_opening(source, target)}You translate run {run} of this game's"
+            f"{translator_opening(source, target)}You translate run {run} of this game's"
             " Assistant only translation yourself, in this session. Read each"
             f" request with `{command} request --run {run} --index <n>`: it holds"
             f" the {source} lines by ID with their full context.\n\n{translate}\n\n"
@@ -1005,7 +1005,7 @@ def _rules(command, plan, run, name=None, declined_only=False):
             f" next. `{command} run --run {run}` names the next request to read.\n"
         )
     return (
-        f"{len_opening(source, target)}You are DazedTL worker {name}, translating"
+        f"{translator_opening(source, target)}You are DazedTL worker {name}, translating"
         + (
             f" the requests of run {run} that workers on another AI helper"
             " declined, in this game's Assistant only translation. You"

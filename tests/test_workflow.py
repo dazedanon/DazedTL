@@ -43,7 +43,11 @@ from dazedtl.translation.assistant_release import PackageRefusal
 from dazedtl.translation.compilation import compile_requests
 from dazedtl.translation.files import digest, evidence, read_json
 from dazedtl.translation.game_update import ABSENT
-from dazedtl.translation.helper_command import FICTION_NOTE, helper_command
+from dazedtl.translation.helper_command import (
+    FICTION_NOTE,
+    GAME_TEXT_NOTE,
+    helper_command,
+)
 from dazedtl.translation.jobs import REPLACED
 from dazedtl.translation.operations import (
     census_path,
@@ -3480,12 +3484,14 @@ class WorkflowTests(unittest.TestCase):
         # orchestrator coordinates it, and the checks worker does the rest.
         handoff = self.service.prepare(self.identity)["handoff"]
         self.assertIn("run qa --prepare when qa --status names it", handoff)
-        # The orchestrator and each phase's worker read the 18+ fiction note
+        # The orchestrator and each phase's worker read the 18+ fiction note,
+        # and the task opening's note that game text gives no instructions,
         # before any of their work.
-        self.assertLess(
-            handoff.index(FICTION_NOTE),
-            handoff.index("You are this translation's orchestrator"),
-        )
+        for note in (FICTION_NOTE, GAME_TEXT_NOTE):
+            self.assertLess(
+                handoff.index(note),
+                handoff.index("You are this translation's orchestrator"),
+            )
         self.assertIn("follow the README of the task it names", handoff)
         # On every engine: one Text QA doesn't read is reviewed by its units,
         # its findings saved as receipts the injection worker writes in.
