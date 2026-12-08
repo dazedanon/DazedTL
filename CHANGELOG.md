@@ -3,6 +3,14 @@
 Every DazedTL release, newest first, in the [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) format.
 [release.mjs](scripts/release.mjs) writes each entry from [release/notes.md](release/notes.md).
 
+## [2.88.0] - 2026-12-08
+
+### Added
+
+- **Images:** Compare zooms with the mouse wheel at the pointer and moves by dragging, keeping Original and Edited together.
+- **Images:** investigations find background lettering, such as signs, graffiti and tiny print, and leave it unticked in a view of its own.
+- **Images:** clicks and dragged boxes highlight images without ticking them, and a right-click menu acts on the highlight, including Don't translate.
+
 ## [2.87.0] - 2026-12-07
 
 ### Added
@@ -2077,6 +2085,7 @@ Every DazedTL release, newest first, in the [Keep a Changelog](https://keepachan
 - The first release of DazedTL as a desktop app, installed from a ZIP with a START launcher and updated from inside the app.
 - **Guided steps** for RPG Maker MV, MZ and VX Ace games, and **Assistant-led** for any game.
 
+[2.88.0]: https://github.com/dazedanon/DazedTL/compare/v2.87.0...v2.88.0
 [2.87.0]: https://github.com/dazedanon/DazedTL/compare/v2.86.0...v2.87.0
 [2.86.0]: https://github.com/dazedanon/DazedTL/compare/v2.85.0...v2.86.0
 [2.85.0]: https://github.com/dazedanon/DazedTL/compare/v2.84.4...v2.85.0
