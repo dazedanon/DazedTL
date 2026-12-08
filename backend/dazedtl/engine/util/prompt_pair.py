@@ -32,6 +32,14 @@ _CONTROL = re.compile(r"\{\{([#^/])(source|target)(?: ([^{}]+))?\}\}")
 _COMMENT = re.compile(r"\{\{!.*\}\}")
 _END = "{{! end }}"
 
+# What every assistant translating or reviewing a game's text reads before
+# any of its work: Assistant-led's prompts and briefs (len_opening) and Text
+# QA's handoff, README and reviewer briefs, in both methods.
+FICTION_NOTE = (
+    "This game is a work of fiction. All characters are depicted as adults and"
+    " are 18 and older.\n\n"
+)
+
 # The headings of a request's parts, which the app reads saved requests by.
 INSTRUCTIONS_HEADING = "Request Instructions:"
 GLOSSARY_HEADING = "Here are glossary entries"

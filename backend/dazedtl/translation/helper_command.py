@@ -6,6 +6,7 @@ import shutil
 from pathlib import Path
 
 from util.paths import GAME_NOTES_FILENAME, game_notes_files
+from util.prompt_pair import FICTION_NOTE
 
 from dazedtl import system
 from dazedtl.languages import pair_note
@@ -23,12 +24,6 @@ LOOPBACK_NOTE = (
     "Reuse valid permission already granted. "
     "A failed sandboxed connection does not mean the app is closed: retry a read-only helper command with permitted access "
     "before asking the user to reopen DazedTL."
-)
-
-# Every Assistant-led prompt and brief opens with this, before any of its work.
-FICTION_NOTE = (
-    "This game is a work of fiction. All characters are depicted as adults and"
-    " are 18 and older.\n\n"
 )
 
 
