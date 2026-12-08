@@ -33,6 +33,8 @@ export async function openGame(
  */
 export async function setVersion(page, version = "1.0") {
   await page.click("Set game version");
+  // Save waits for the version, and says so on screen.
+  await page.waitText("Enter the game version.");
   await page.type("#game-version-version", version);
   await page.click("This game is untranslated");
   await page.click("Save version");

@@ -245,7 +245,19 @@ function SetDialog({
           />
         </fieldset>
       </DialogBody>
-      <ActionBar feedback={<Message message={action.error} />}>
+      <ActionBar
+        feedback={
+          action.error ? (
+            <Message message={action.error} />
+          ) : (
+            missing && (
+              <div className="feedback" role="status">
+                {missing}
+              </div>
+            )
+          )
+        }
+      >
         <Button data-autofocus disabled={action.busy} onClick={close}>
           Cancel
         </Button>
@@ -253,7 +265,6 @@ function SetDialog({
           variant="primary"
           pending={action.busy}
           disabled={!!missing}
-          title={missing || undefined}
           onClick={() =>
             void action.run(async () => {
               await api.translation.gameVersion(
