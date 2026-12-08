@@ -129,6 +129,7 @@ A plan written by hand compiles the same way with `compile --input`, `plan-forma
 
 ## Declined requests
 
+Every Assistant-led prompt and brief opens by saying the game is fiction and all its characters are adults aged 18 and older ([len_opening](../backend/dazedtl/translation/helper_command.py)).
 In Assistant only, `decline --run ID --batch ID --reason TEXT` sets aside a request the assistant won't translate, and it carries on; the reason is one line of at most 300 characters, without game text.
 Decline rather than soften, shorten or leave out lines; accept refuses a refusal note in place of a line.
 Runs organized with `--hand-out` offer declined requests only to workers on another AI helper.

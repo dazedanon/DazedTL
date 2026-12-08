@@ -42,7 +42,7 @@ from dazedtl.translation.assistant_release import PackageRefusal
 from dazedtl.translation.compilation import compile_requests
 from dazedtl.translation.files import digest, evidence, read_json
 from dazedtl.translation.game_update import ABSENT
-from dazedtl.translation.helper_command import helper_command
+from dazedtl.translation.helper_command import FICTION_NOTE, helper_command
 from dazedtl.translation.jobs import REPLACED
 from dazedtl.translation.operations import (
     census_path,
@@ -706,6 +706,7 @@ class WorkflowTests(unittest.TestCase):
         )
         prompt = self.service.translator_prompt(self.identity, run)["handoff"]
         self.assertIn("- 1: b/1", prompt)
+        self.assertTrue(prompt.startswith(FICTION_NOTE))
         self.assertIn(f"accept --run {run}", prompt)
         finishing = self.prepared(self.service.finish(self.identity, run))
         self.assertEqual(
@@ -3401,6 +3402,12 @@ class WorkflowTests(unittest.TestCase):
         # orchestrator coordinates it, and the checks worker does the rest.
         handoff = self.service.prepare(self.identity)["handoff"]
         self.assertIn("run qa --prepare when qa --status names it", handoff)
+        # The orchestrator and each phase's worker read the 18+ fiction note
+        # before any of their work.
+        self.assertLess(
+            handoff.index(FICTION_NOTE),
+            handoff.index("You are this translation's orchestrator"),
+        )
         self.assertIn("follow the README of the task it names", handoff)
         # On every engine: one Text QA doesn't read is reviewed by its units,
         # its findings saved as receipts the injection worker writes in.
@@ -3410,6 +3417,10 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn("saves the findings as correction receipts", handoff)
         checks = self.service.phase_brief(self.identity, "checks", worker="checks-1")
         self.assertNotIn("never run qa --prepare", checks["brief"])
+        self.assertLess(
+            checks["brief"].index(FICTION_NOTE),
+            checks["brief"].index("You are DazedTL worker checks-1"),
+        )
         injection = self.service.phase_brief(
             self.identity, "injection", worker="injection-1"
         )["brief"]

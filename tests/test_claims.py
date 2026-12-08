@@ -9,6 +9,7 @@ from dazedtl.api.contracts.validation import check_response
 from dazedtl.storage import write_json
 from dazedtl.translation import claims
 from dazedtl.translation.files import read_json
+from dazedtl.translation.helper_command import FICTION_NOTE
 from dazedtl.translation.jobs import RunStore
 from dazedtl.translation.project import WORK
 from dazedtl.translation.results import Results
@@ -133,6 +134,9 @@ class ClaimsTests(unittest.TestCase):
         # The brief's guidance and the request hold what request prints.
         self.assertEqual({**brief["guidance"], **held["context"]}, first["context"])
         self.assertIn("system", brief["guidance"])
+        # Every Assistant-led text an assistant works from opens with the
+        # 18+ fiction note, before any of its work.
+        self.assertTrue(brief["brief"].startswith(FICTION_NOTE))
         with self.assertRaisesRegex(ValueError, "not yours: worker-1 holds it"):
             self.service.accept(
                 self.identity, run, first["id"], self.receipt(first), "worker-2"
@@ -284,6 +288,7 @@ class ClaimsTests(unittest.TestCase):
             self.identity, run, worker="translator-1", helper="translator-1"
         )
         self.assertEqual(other["request"]["id"], "a/0")
+        self.assertTrue(other["brief"].startswith(FICTION_NOTE))
         first = self.service.request(self.identity, run, 0)["request"]
         reply = self.service.accept(
             self.identity, run, "a/0", self.receipt(first), "translator-1", True
@@ -327,6 +332,7 @@ class ClaimsTests(unittest.TestCase):
             self.identity, run, alone="The user said: work alone."
         )
         self.assertIn("--index 1", alone["next"])
+        self.assertTrue(alone["brief"].startswith(FICTION_NOTE))
         with self.assertRaisesRegex(ValueError, "translated by the session"):
             self.service.next_request(self.identity, run, "worker-1")
         held = self.service.request(self.identity, run, 0)["request"]

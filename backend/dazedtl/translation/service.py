@@ -18,7 +18,6 @@ from dazedtl.compatibility import estimate_prices
 from dazedtl.compatibility.estimate_prices import usage_cost
 from dazedtl.compatibility.translation import gameupdate_offered
 from dazedtl.freshness import Basis, Change, Digests, compare
-from dazedtl.languages import pair_note
 from dazedtl.settings import language_pair
 from dazedtl.settings.execution import (
     batch_reasons,
@@ -71,6 +70,7 @@ from .helper_command import (
     CONNECTION,
     LOOPBACK_NOTE,
     helper_command,
+    len_opening,
     task_opening,
     windows_note,
 )
@@ -2627,7 +2627,7 @@ class Translation:
         listing = "\n".join(f"- {index}: {identity}" for index, identity in declined)
         source = language_pair.run_source(plan["configuration"])
         target = plan["configuration"]["language"]
-        handoff = f"""{pair_note(source, target)}Translate the requests listed below in a DazedTL translation run, then stop. Another assistant prepared this game and declined them; it carries on once their translations are saved.
+        handoff = f"""{len_opening(source, target)}Translate the requests listed below in a DazedTL translation run, then stop. Another assistant prepared this game and declined them; it carries on once their translations are saved.
 
 Game: {json.dumps(str(project.root), ensure_ascii=False)}
 Run: {run_id}

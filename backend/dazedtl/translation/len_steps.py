@@ -23,11 +23,10 @@ from dataclasses import dataclass
 from util.version_update.git_workflow import UNVERSIONED
 
 from dazedtl.compatibility.translation import gameupdate_engine_names
-from dazedtl.languages import pair_note
 
 from . import claims, launch_gate
 from .census import HELP_SEGMENT
-from .helper_command import LOOPBACK_NOTE
+from .helper_command import LOOPBACK_NOTE, len_opening
 from .playtest import game_fixes, layout_check
 from .project import review_focus
 from .result_checks import CHECK_STEP
@@ -247,7 +246,7 @@ Text QA's review is yours too, when orchestrate names it: you are the coordinato
         if review_focus(selected)
         else ""
     )
-    return f"""{pair_note(inputs.source, inputs.target)}{opening}
+    return f"""{len_opening(inputs.source, inputs.target)}{opening}
 
 You are this translation's orchestrator. DazedTL splits it into phases, and each phase is a worker's: a subagent you start, which asks the project helper for its phase's steps and ends with one line saying what it saved or what it needs from the user. Do none of a phase's work and read none of its steps yourself.
 
@@ -346,7 +345,7 @@ def brief(inputs, phase, *, worker=None, alone=None, answer=None):
         if phase == "investigation"
         else ""
     )
-    return f"""{pair_note(inputs.source, inputs.target)}{who}
+    return f"""{len_opening(inputs.source, inputs.target)}{who}
 
 Game: {json.dumps(str(inputs.game), ensure_ascii=False)}
 Skill: {json.dumps(inputs.skill, ensure_ascii=False)}{setup}

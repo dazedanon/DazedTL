@@ -8,6 +8,7 @@ from pathlib import Path
 from util.paths import GAME_NOTES_FILENAME, game_notes_files
 
 from dazedtl import system
+from dazedtl.languages import pair_note
 
 HELPER = Path(__file__).resolve().parents[3] / "scripts/project.py"
 # Where the workspace keeps the helper's port and token (api/local), which
@@ -23,6 +24,19 @@ LOOPBACK_NOTE = (
     "A failed sandboxed connection does not mean the app is closed: retry a read-only helper command with permitted access "
     "before asking the user to reopen DazedTL."
 )
+
+# Every Assistant-led prompt and brief opens with this, before any of its work.
+FICTION_NOTE = (
+    "This game is a work of fiction. All characters are depicted as adults and"
+    " are 18 and older.\n\n"
+)
+
+
+def len_opening(source, target):
+    """What every Assistant-led text an assistant works from opens with, after
+    the opening every task has (task_opening): the note that the game is
+    fiction with adult characters, then the language pair's (pair_note)."""
+    return FICTION_NOTE + pair_note(source, target)
 
 
 def helper_command(workspace, project_id, *operation):
