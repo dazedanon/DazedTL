@@ -3,6 +3,18 @@
 Every DazedTL release, newest first, in the [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) format.
 [release.mjs](scripts/release.mjs) writes each entry from [release/notes.md](release/notes.md).
 
+## [2.93.0] - 2026-12-09
+
+### Added
+
+- **Images:** still GIF images, such as TyranoScript menu buttons, can now be translated and applied; animated GIFs are listed with why they can't be edited.
+
+### Fixed
+
+- **Options:** GameUpdate is now offered for TyranoScript games whose files are packed in `resources/app.asar`.
+- **Release:** the note that QA's runtime evidence is out of date now says why and how your assistant records it again.
+- **Images:** one animated or unreadable image no longer stops the whole image list from loading.
+
 ## [2.92.0] - 2026-12-08
 
 ### Changed
@@ -2113,6 +2125,7 @@ Every DazedTL release, newest first, in the [Keep a Changelog](https://keepachan
 - The first release of DazedTL as a desktop app, installed from a ZIP with a START launcher and updated from inside the app.
 - **Guided steps** for RPG Maker MV, MZ and VX Ace games, and **Assistant-led** for any game.
 
+[2.93.0]: https://github.com/dazedanon/DazedTL/compare/v2.92.0...v2.93.0
 [2.92.0]: https://github.com/dazedanon/DazedTL/compare/v2.91.0...v2.92.0
 [2.91.0]: https://github.com/dazedanon/DazedTL/compare/v2.90.0...v2.91.0
 [2.90.0]: https://github.com/dazedanon/DazedTL/compare/v2.89.0...v2.90.0
