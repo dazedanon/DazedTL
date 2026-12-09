@@ -20,6 +20,7 @@ from dazedtl.compatibility.translation import (
     gameupdate_offered,
     gameupdate_refusal,
 )
+from dazedtl.projects.store import UNRECOGNIZED
 from dazedtl.storage import write_json
 from dazedtl.translation.assistant_release import AssistantRelease, PackageRefusal
 from dazedtl.translation.files import digest, evidence, read_json, size
@@ -52,6 +53,8 @@ from dazedtl.translation.release import (
     write_archive,
 )
 from dazedtl.translation.service import lifecycle_view
+
+from tests.asar_archives import asar
 
 
 class ReleaseTests(unittest.TestCase):
@@ -1087,15 +1090,18 @@ class ReleaseTests(unittest.TestCase):
         del engine.detect
         # A KiriKiri game, which DazedTL knows by its xp3 archives, loads a
         # patch xp3 GameUpdate copies over it, and a Bakin game, known by its
-        # pack, the files its patch's hook lays over what it unpacks.
-        for engine_name, files in (
-            ("KiriKiri", ["Data.xp3"]),
-            ("Bakin", ["data", "data/data.rbpack"]),
+        # pack, the files its patch's hook lays over what it unpacks. An
+        # Electron TyranoScript game may keep tyrano/ packed in its app.asar.
+        tyrano = asar({"index.html": b"", "tyrano/tyrano.js": b""})
+        for engine_name, files, content in (
+            ("KiriKiri", ["Data.xp3"], b""),
+            ("Bakin", ["data", "data/data.rbpack"], b""),
+            ("TyranoScript", ["resources", "resources/app.asar"], tyrano),
         ):
             with self.subTest(engine_name), TemporaryDirectory() as folder:
                 game = Path(folder)
                 (game / files[-1]).parent.mkdir(exist_ok=True)
-                (game / files[-1]).write_bytes(b"")
+                (game / files[-1]).write_bytes(content)
                 self.assertEqual(engine.detect(game), engine_name)
                 self.assertTrue(gameupdate_offered(engine_name))
                 # The stand-in gateway's write is open, as the suite's write
@@ -1146,3 +1152,14 @@ class ReleaseTests(unittest.TestCase):
                     },
                     set(written),
                 )
+        # Another Electron game's archive, or one that isn't an ASAR, is no
+        # TyranoScript game.
+        for content in (
+            asar({"index.html": b"", "js/tyrano.js": b""}),
+            b"\4\0\0\0junk",
+        ):
+            with TemporaryDirectory() as folder:
+                game = Path(folder)
+                (game / "resources").mkdir()
+                (game / "resources/app.asar").write_bytes(content)
+                self.assertEqual(engine.detect(game), UNRECOGNIZED)

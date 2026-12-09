@@ -11,6 +11,7 @@ from tempfile import TemporaryDirectory
 
 from dazedtl.translation import census
 
+from tests.asar_archives import asar
 from tests.engine import engine_package
 
 ruby_marshal = importlib.import_module(
@@ -33,22 +34,6 @@ class Decoders:
 
 def command(code, *parameters):
     return {"code": code, "indent": 0, "parameters": list(parameters)}
-
-
-def asar(files):
-    header = {"files": {}}
-    body, offset = b"", 0
-    for name, data in files.items():
-        node = header
-        *folders, leaf = name.split("/")
-        for folder in folders:
-            node = node["files"].setdefault(folder, {"files": {}})
-        node["files"][leaf] = {"offset": str(offset), "size": len(data)}
-        body += data
-        offset += len(data)
-    raw = json.dumps(header).encode()
-    pickle = struct.pack("<II", len(raw) + 4, len(raw)) + raw
-    return struct.pack("<II", 4, len(pickle)) + pickle + body
 
 
 def xp3(files, scramble=False):

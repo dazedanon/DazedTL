@@ -20,6 +20,12 @@ STATES = {
 }
 
 
+class UntranslatedExport(ValueError):
+    """A report marks Translation complete from a text export in which no
+    unit counts as translated, as an export of the source alone; an adapter
+    may name the export that holds its translations."""
+
+
 def _digest(value: bytes) -> str:
     return hashlib.sha256(value).hexdigest()
 
@@ -315,6 +321,11 @@ def check_progress(project: LenProject, report: dict) -> dict:
         if snapshot["phases"][key] == "complete" and (metric["total"] is None or metric["translated"] != metric["total"]):
             if metric["total"] is None:
                 raise ValueError(f"{PHASES[key]} cannot be complete while the {kind} total is unknown; export every unit with complete set to true.")
+            if kind == "text" and not metric["translated"]:
+                raise UntranslatedExport(
+                    f"Translation cannot be complete while no unit of {report['text']} counts as translated; "
+                    "a unit counts once it has its translation and the translated_from_sha256 of its current source."
+                )
             raise ValueError(
                 f"{PHASES[key]} cannot be complete while {metric['translated']:,} of {metric['total']:,} {kind} units count as translated; "
                 "a unit counts once it has its translation and the translated_from_sha256 of its current source."

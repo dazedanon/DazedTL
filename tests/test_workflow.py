@@ -5136,10 +5136,25 @@ class WorkflowTests(unittest.TestCase):
     def test_runtime_changes_invalidate_delivery_even_if_qa_report_is_unchanged(self):
         with self.assertRaises(ValueError):
             self.service.operation(self.identity, "release_patch", {})
+        # Progress and the helper's state say why QA's evidence isn't
+        # current and that a report with QA complete records it again.
+        self.engine.progress = lambda *_args, **_kwargs: {"phases": {"qa": "complete"}}
+        again = "report progress with QA complete again"
+        [missing] = self.service.state(self.identity)["warnings"]
+        self.assertIn("No runtime QA evidence is recorded", missing)
         path = WORK + "/work/patch-files.json"
         write_json(self.game / path, ["source.json"])
         delivery.record(self.game, path, ["source.json"])
         delivery.verify(self.game, full=True)
+        self.assertEqual(self.service.state(self.identity)["warnings"], [])
         write_json(self.game / "source.json", {"line": "Changed after review"})
-        with self.assertRaises(ValueError):
-            delivery.verify(self.game, full=True)
+        for full in (True, False):
+            with self.assertRaisesRegex(ValueError, "changed after QA.*" + again):
+                delivery.verify(self.game, full=full)
+        [changed] = self.service.state(self.identity)["warnings"]
+        self.assertIn(again, changed)
+        # A runtime file taken away reads as changed, not as an error.
+        (self.game / "source.json").unlink()
+        for full in (True, False):
+            with self.assertRaisesRegex(ValueError, again):
+                delivery.verify(self.game, full=full)
