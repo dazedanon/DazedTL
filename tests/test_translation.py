@@ -3237,6 +3237,29 @@ class TranslationTests(unittest.TestCase):
             bound,
         )
 
+    def test_a_complete_translation_from_a_source_export_names_the_app_export(self):
+        # An assistant reported its extractor's source units as text and was
+        # refused as 0 translated with no word of which export counts.
+        engine = TranslationEngine.__new__(TranslationEngine)
+        source = ".dazedtl/len-method/work/source-units.json"
+        units = {"complete": True, "units": [{"id": "a", "source": "はい"}]}
+        for path in (source, result_files.EXPORT):
+            write_json(self.game / path, units)
+        done = {"phases": {"translation": "complete"}}
+        with self.assertRaisesRegex(
+            ValueError, "If .*source-units.json exports"
+        ) as refused:
+            engine.check_progress(
+                self.game, {"mode": "agent"}, {**done, "text": source}
+            )
+        self.assertIn(result_files.EXPORT, str(refused.exception))
+        # The app's own export with nothing translated names no other.
+        with self.assertRaises(ValueError) as refused:
+            engine.check_progress(
+                self.game, {"mode": "agent"}, {**done, "text": result_files.EXPORT}
+            )
+        self.assertNotIn("If ", str(refused.exception))
+
     def test_project_paths_and_plan_constraints_reject_unsafe_inputs(self):
         for relative in (
             "../outside.json",

@@ -114,6 +114,26 @@ def gameupdate_refusal(engine, files):
     return None
 
 
+@contextmanager
+def _export_named(report):
+    """Names DazedTL's own export of saved translations where a progress
+    report claims Translation complete from a text export with none, such
+    as the extractor's source units."""
+    from util.len_progress import UntranslatedExport
+
+    from dazedtl.translation.results import EXPORT
+
+    try:
+        yield
+    except UntranslatedExport as refusal:
+        if report.get("text") == EXPORT:
+            raise
+        raise UntranslatedExport(
+            f"{refusal} If {report['text']} exports the source alone, report "
+            f"DazedTL's own export of saved translations, {EXPORT}, as text."
+        ) from refusal
+
+
 def _packed_tyrano(root):
     """Whether an Electron game keeps TyranoScript's `tyrano/` folder packed
     in its resources/app.asar, as many do, read from the archive's index."""
@@ -380,17 +400,17 @@ class TranslationEngine:
         from util.len_progress import read_progress, update_progress
 
         project = self.project(source, options)
-        return (
-            update_progress(project, report)
-            if report is not None
-            else read_progress(project, check_hashes=verify)
-        )
+        if report is None:
+            return read_progress(project, check_hashes=verify)
+        with _export_named(report):
+            return update_progress(project, report)
 
     def check_progress(self, source, options, report):
         """Refuses a report progress would refuse, writing nothing."""
         from util.len_progress import check_progress
 
-        check_progress(self.project(source, options), report)
+        with _export_named(report):
+            check_progress(self.project(source, options), report)
 
     def compile(
         self,
