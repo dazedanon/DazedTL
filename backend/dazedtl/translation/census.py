@@ -844,25 +844,53 @@ def read(
 
 def asar_members(data):
     """(name, offset, size) of each file packed in an Electron ASAR archive."""
+    header, base = _asar_index(data)
+    return [
+        (name, base + int(entry.get("offset", 0)), int(entry.get("size", 0)))
+        for name, entry in _asar_files(header)
+        if not entry.get("unpacked")
+    ]
+
+
+def asar_names(path):
+    """The name of each file an Electron ASAR archive at *path* lists,
+    packed or unpacked beside it, read from its index alone, so an archive
+    of any size is cheap to look into."""
+    with open(path, "rb") as archive:
+        head = archive.read(16)
+        if len(head) == 16:
+            head += archive.read(struct.unpack_from("<I", head, 12)[0])
+    header, _base = _asar_index(head)
+    return [name for name, _entry in _asar_files(header)]
+
+
+def _asar_index(data):
+    """An ASAR archive's index and where its file bodies start, from the
+    archive's first bytes."""
     if len(data) < 16 or struct.unpack_from("<I", data, 0)[0] != 4:
         raise ValueError("Not an ASAR archive.")
     header_size = struct.unpack_from("<I", data, 4)[0]
     json_size = struct.unpack_from("<I", data, 12)[0]
+    if len(data) < 16 + json_size:
+        raise ValueError("Not an ASAR archive.")
     header = json.loads(data[16 : 16 + json_size].rstrip(b"\0").decode("utf-8"))
-    base = 8 + header_size
+    if not isinstance(header, dict):
+        raise ValueError("Not an ASAR archive.")
+    return header, 8 + header_size
 
-    def files(node, prefix):
-        for key, entry in (node.get("files") or {}).items():
-            if "files" in entry:
-                yield from files(entry, prefix + key + "/")
-            elif not entry.get("unpacked"):
-                yield (
-                    prefix + key,
-                    base + int(entry.get("offset", 0)),
-                    int(entry.get("size", 0)),
-                )
 
-    return list(files(header, ""))
+def _asar_files(node, prefix=""):
+    """(name, entry) of each file below an ASAR index *node*."""
+    children = node.get("files") or {}
+    if not isinstance(children, dict):
+        raise ValueError("Not an ASAR archive.")
+    for key, entry in children.items():
+        if not isinstance(entry, dict):
+            raise ValueError("Not an ASAR archive.")
+        if "files" in entry:
+            yield from _asar_files(entry, prefix + key + "/")
+        else:
+            yield prefix + key, entry
 
 
 XP3_MAGIC = b"XP3\r\n \n\x1a\x8b\x67\x01"

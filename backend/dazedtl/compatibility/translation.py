@@ -114,6 +114,20 @@ def gameupdate_refusal(engine, files):
     return None
 
 
+def _packed_tyrano(root):
+    """Whether an Electron game keeps TyranoScript's `tyrano/` folder packed
+    in its resources/app.asar, as many do, read from the archive's index."""
+    from dazedtl.translation.census import asar_names
+
+    archive = root / "resources/app.asar"
+    if not archive.is_file():
+        return False
+    try:
+        return any(name.startswith("tyrano/") for name in asar_names(archive))
+    except OSError, ValueError, RecursionError:
+        return False
+
+
 def _tracked(source):
     """The files the game's translation branch tracks."""
     from util.version_update.git_workflow import _run_git
@@ -225,7 +239,11 @@ class TranslationEngine:
         root = Path(source)
         if detect_wolf_layout(root)["engine"] == "WOLF":
             return "WOLF"
-        if (root / "tyrano").is_dir() or (root / "resources/app/tyrano").is_dir():
+        if (
+            (root / "tyrano").is_dir()
+            or (root / "resources/app/tyrano").is_dir()
+            or _packed_tyrano(root)
+        ):
             return "TyranoScript"
         if any(root.glob("*_Data")):
             return "Unity"
