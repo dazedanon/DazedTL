@@ -990,6 +990,17 @@ class ImageTests(unittest.TestCase):
             "ready",
         )
 
+    def test_an_image_it_cannot_read_is_listed_with_why(self):
+        # An animated image has no size, which once failed the whole list.
+        frames = [Image.new("RGB", (4, 4), color) for color in ("red", "blue")]
+        stream = BytesIO()
+        frames[0].save(stream, format="PNG", save_all=True, append_images=frames[1:])
+        write_bytes(self.game / "img/C.png", stream.getvalue())
+        self.scan()
+        listed = self.service.list(self.identity, asset_id="img/C.png")
+        check_response("images_list", listed)
+        self.assertIn("Animated", listed["items"][0]["sourceIssue"])
+
     def test_a_scan_hands_each_task_the_family_of_its_images(self):
         # Without its family, an assistant inpaints a backdrop the image's
         # siblings hold exactly.
