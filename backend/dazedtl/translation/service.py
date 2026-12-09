@@ -660,10 +660,9 @@ class Translation:
         if progress and progress["phases"].get("qa") == "complete":
             try:
                 delivery.verify(project.root)
-            except ValueError, OSError, KeyError, TypeError:
-                warnings.append(
-                    "Runtime QA evidence is missing or stale. Review affected outputs before packaging."
-                )
+            except ValueError as error:
+                # Why QA's evidence isn't current, and what records it again.
+                warnings.append(str(error))
         try:
             git = self.engine.git_status(project.root, selected["options"])
         except Exception:  # noqa: BLE001
