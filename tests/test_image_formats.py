@@ -501,6 +501,42 @@ class BmpAndJpegTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "transparent"):
                     from_png(png(picture(8, 8, 3)), stream.getvalue())
 
+    def test_a_still_gif_keeps_its_transparency_and_is_written_back(self):
+        # A palette GIF whose last color is transparent, as theme buttons are.
+        indexes = np.arange(64, dtype=np.uint8).reshape(8, 8) % 4
+        original = Image.fromarray(indexes, "P")
+        original.putpalette([200, 0, 0, 0, 200, 0, 0, 0, 200, 9, 9, 9])
+        stream = BytesIO()
+        original.save(stream, format="GIF", transparency=3)
+        alpha = pixels_of(stream.getvalue())[:, :, 3]
+        self.assertTrue((alpha == (indexes != 3) * 255).all())
+        # More colors than a palette holds, a transparent pixel and one half
+        # opaque, which a GIF can't keep.
+        edited = picture(16, 32, 2)
+        edited[:, :, 3] = 255
+        edited[0, 0, 3], edited[0, 1, 3] = 0, 127
+        written = from_png(png(edited), stream.getvalue())
+        with Image.open(BytesIO(written)) as image:
+            self.assertEqual(
+                (image.format, image.size, image.n_frames), ("GIF", (32, 16), 1)
+            )
+        result = pixels_of(written).astype(int)
+        self.assertEqual(list(result[0, :3, 3]), [0, 0, 255])
+        opaque = result[:, :, 3] == 255
+        self.assertLessEqual(np.abs(result - edited.astype(int))[opaque].max(), 60)
+        self.assertEqual(from_png(to_png(written), written), written)
+
+    def test_an_animated_gif_is_refused(self):
+        frames = [Image.new("P", (4, 4), index) for index in (0, 1)]
+        for frame in frames:
+            frame.putpalette([0, 0, 0, 255, 255, 255])
+        stream = BytesIO()
+        frames[0].save(stream, format="GIF", save_all=True, append_images=frames[1:])
+        with self.assertRaisesRegex(ValueError, "animated, with 2 frames"):
+            to_png(stream.getvalue())
+        with self.assertRaisesRegex(ValueError, "animated"):
+            from_png(png(picture(4, 4, 1)), stream.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()

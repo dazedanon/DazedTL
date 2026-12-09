@@ -739,6 +739,10 @@ Builder's `[tb_image_show]` and `[individual_image]` wrap a non-base `[image]`
 consumer defaulting to `data/fgimage`; `[button graphic]` defaults to `data/image`.
 Character parts resolve through registration keys. `_clickable_img` is Builder
 metadata, not a rendered load. Preserve filenames, canvas/alpha and hotspots.
+Images edits a still GIF, such as a theme's menu buttons, as a PNG copy and
+writes it back as a GIF of at most 256 colors, each pixel opaque or transparent.
+It lists an animated GIF, such as `tyrano/images/system/nextpage.gif`, with the
+reason it can't edit it; redraw each frame outside Images.
 
 Inventory all shipped images, including animation frames, flattened tutorial
 insets, stock/editor copies and theme overrides. Resolve generated hover names

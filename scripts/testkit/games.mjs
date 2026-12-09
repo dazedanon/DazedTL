@@ -28,7 +28,7 @@ const bases = {
   ace: "The RPG Maker VX Ace fixture game (tests/fixtures/ace).",
   wolf: "A WOLF RPG Editor game whose pictures sit in Data/Picture.wolf, packed by the bundled WolfDawn: a title screen with lettering and two CGs.",
   tyrano:
-    "A TyranoScript game, its runtime a stand-in: data/scenario/first.ks holds a few lines of dialogue, two naming its forest and one an inn's price.",
+    "A TyranoScript game, its runtime a stand-in: data/scenario/first.ks holds a few lines of dialogue, two naming its forest and one an inn's price, and its theme a lettered menu button as a still GIF and a page cursor as an animated one.",
   kirikiri:
     "A KiriKiri game, its runtime a stand-in: an unencrypted data.xp3 holds scenario/first.ks, the TyranoScript game's lines, a title screen with lettering as a BMP, a lettered menu as a TLG and a CG as a PNG.",
   bakin:
@@ -36,6 +36,32 @@ const bases = {
   unity:
     "A Unity game, its runtime a stand-in: Fixture_Data/StreamingAssets/lines.json holds its dialogue by ID, among it Labyrinth City Asylum's quest reward line, which the game fills with string.Format, and a line of punctuation alone.",
 };
+
+/** Draws the TyranoScript game's theme images in the game at argv[1]: a
+ * lettered menu button, a still GIF in a palette with a transparent color,
+ * and a page cursor, an animated GIF. */
+const tyranoTheme = `
+import sys
+from pathlib import Path
+from PIL import Image, ImageDraw
+
+theme = Path(sys.argv[1], "data/others/plugin/theme_kopanda_01/image")
+(theme / "button").mkdir(parents=True)
+(theme / "system").mkdir()
+button = Image.new("P", (70, 30), 0)
+button.putpalette([0, 0, 0, 40, 40, 90, 230, 230, 240, 120, 120, 180])
+draw = ImageDraw.Draw(button)
+draw.rounded_rectangle((1, 1, 68, 28), 6, fill=1, outline=3)
+for left in range(14, 56, 12):
+    draw.rectangle((left, 10, left + 8, 20), fill=2)
+button.save(theme / "button/text_menu.gif", transparency=0)
+frames = [Image.new("P", (24, 24), index) for index in (0, 1)]
+for frame in frames:
+    frame.putpalette([0, 0, 0, 255, 255, 255])
+frames[0].save(
+    theme / "system/nextpage.gif", save_all=True, append_images=frames[1:], loop=0
+)
+`;
 
 /** The Unity game's lines by ID, as its assets hold them. */
 const unityLines = {
@@ -526,6 +552,7 @@ export async function makeGame(names, game, change) {
       path.join(game, "index.html"),
       '<!doctype html><script src="tyrano/tyrano.js"></script>\n',
     );
+    execFileSync(python, ["-I", "-B", "-c", tyranoTheme, game]);
     return {};
   }
   if (base === "unity") {

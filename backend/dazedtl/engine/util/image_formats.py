@@ -1,8 +1,8 @@
 """Image file formats Images edits besides PNG.
 
 Images edits every image as a PNG copy. A game image in another format, such
-as a KiriKiri game's BMP, JPEG or TLG file, is read into that copy here, and
-Apply writes the edited copy back in the format the game's file holds, under
+as a KiriKiri game's BMP, JPEG or TLG file or a TyranoScript theme's still GIF
+button, is read into that copy here, and Apply writes the edited copy back in the format the game's file holds, under
 its own name: KiriKiri picks an image's decoder by its file's extension.
 """
 
@@ -13,7 +13,7 @@ from io import BytesIO
 from pathlib import PurePosixPath
 
 # The loose image files Images lists, by extension in any letter case.
-LOOSE_IMAGE_EXTENSIONS = (".png", ".bmp", ".jpg", ".jpeg", ".tlg")
+LOOSE_IMAGE_EXTENSIONS = (".png", ".bmp", ".jpg", ".jpeg", ".tlg", ".gif")
 _CONVERTED = LOOSE_IMAGE_EXTENSIONS[1:]
 
 _PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
@@ -58,6 +58,8 @@ def image_format(raw: bytes) -> str:
         return "jpeg"
     if raw.startswith((_TLG_SDS, _TLG5, _TLG6)):
         return "tlg"
+    if raw.startswith((b"GIF87a", b"GIF89a")):
+        return "gif"
     return "unknown"
 
 
@@ -73,6 +75,8 @@ def to_png(raw: bytes) -> bytes:
         image = _tlg_image(raw)
     elif kind == "bmp":
         image = _bmp_image(raw)
+    elif kind == "gif":
+        image = _gif_image(raw)
     else:
         with Image.open(BytesIO(raw)) as opened:
             image = opened.convert("RGB")
@@ -89,8 +93,12 @@ def from_png(png: bytes, original: bytes) -> bytes:
         return png
     from PIL import Image
 
+    if kind == "gif":
+        _still_gif(original)
     with Image.open(BytesIO(png)) as opened:
         image = opened.convert("RGBA")
+    if kind == "gif":
+        return _gif_file(image)
     if kind == "tlg":
         return _tlg_file(image, original)
     if kind == "bmp":
@@ -254,6 +262,73 @@ def _paletted_bmp(image, original: bytes, bits: int) -> bytes:
     result.putpalette(palette.tobytes())
     stream = BytesIO()
     result.save(stream, format="BMP")
+    return stream.getvalue()
+
+
+def _still_gif(raw: bytes) -> None:
+    """Refuses an animated GIF: its copy would hold its first frame alone,
+    and writing that back would drop the others."""
+    from PIL import Image
+
+    with Image.open(BytesIO(raw)) as opened:
+        frames = getattr(opened, "n_frames", 1)
+    if frames != 1:
+        raise ValueError(
+            f"The GIF image is animated, with {frames} frames; Images edits still images only."
+        )
+
+
+def _gif_image(raw: bytes):
+    from PIL import Image
+
+    _still_gif(raw)
+    with Image.open(BytesIO(raw)) as opened:
+        transparent = "transparency" in opened.info or "A" in opened.getbands()
+        return opened.convert("RGBA" if transparent else "RGB")
+
+
+def _gif_file(image) -> bytes:
+    """A still GIF of an edited RGBA copy. A GIF pixel is either opaque or
+    transparent, so a pixel at least half opaque is drawn opaque. Its colors
+    are kept exactly when they fit the palette's 256, less one for the
+    transparent pixels; else they are reduced to that many by maximum
+    coverage, which keeps each color nearest the edit's, without dithering,
+    which would speckle lettering. The palette is sorted, so applying the
+    written file's own copy writes the same bytes."""
+    import numpy as np
+    from PIL import Image
+
+    pixels = np.asarray(image, np.uint8)
+    rgb, opaque = pixels[:, :, :3], pixels[:, :, 3] >= 128
+    slots = 256 if opaque.all() else 255
+
+    def palette(colored):
+        """The sorted colors of (n, 3) pixels and each pixel's index in them,
+        each color packed in one number, which sorts many times faster."""
+        wide = colored.astype(np.uint32)
+        codes, inverse = np.unique(
+            wide[:, 0] << 16 | wide[:, 1] << 8 | wide[:, 2], return_inverse=True
+        )
+        return np.stack([codes >> 16, codes >> 8 & 255, codes & 255], axis=1), inverse
+
+    colors, inverse = palette(rgb[opaque])
+    if len(colors) > slots:
+        # The opaque pixels in a row, so the transparent ones take no colors.
+        reduced = Image.fromarray(rgb[opaque][None, :, :], "RGB").quantize(
+            slots, method=Image.Quantize.MAXCOVERAGE, dither=Image.Dither.NONE
+        )
+        colors, inverse = palette(np.asarray(reduced.convert("RGB"), np.uint8)[0])
+    # The transparent pixels take the index after the colors.
+    indexes = np.full(opaque.shape, min(len(colors), 255), np.uint8)
+    indexes[opaque] = inverse
+    result = Image.fromarray(indexes, "P")
+    options = {}
+    if not opaque.all():
+        options["transparency"] = len(colors)
+        colors = np.vstack([colors, [[0, 0, 0]]])
+    result.putpalette(colors.astype(np.uint8).tobytes())
+    stream = BytesIO()
+    result.save(stream, format="GIF", optimize=False, interlace=False, **options)
     return stream.getvalue()
 
 

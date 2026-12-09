@@ -43,7 +43,9 @@ the patch's download holds the image only inside the archive),
 kirikiri-images (unpack a KiriKiri game's data.xp3 with Len's XP3 tool into a
 folder, translate its text_ images, a BMP and a TLG, through the Images steps
 on that folder and pack the applied ones into a patch.xp3, checking each
-stays in its own format),
+stays in its own format), tyrano-images (translate a TyranoScript game's text_
+images, a still GIF button, through the Images steps on its data folder,
+checking each stays in its own format),
 edit-images (answer the image editing task whose request is FILE, of a
 Guided project too, editing each image's working copy and reviewing it, or
 reporting an error for each ID given with --error),
@@ -513,33 +515,12 @@ class Assistant:
         steps on that folder, and the applied images packed into a
         patch.xp3, which KiriKiri reads before data.xp3, and checkpointed.
         Prints what the steps and the patch hold."""
-        from util.image_formats import png_name, to_png
-
         self.report("images")
         decoded = self.game / XP3_DECODED
         self.len_tool("unpack_xp3.py", self.game / "data.xp3", decoded)
-        self.helper("images", "--scan", "--root", XP3_DECODED)
-        self.investigate()
-        step = self.helper("images", "--translate")
-        edit_images(self.game, Path(step["task"]).with_suffix(".json"))
-        applied = self.helper("images", "--apply")
-        if applied["next"] != "done" or applied["problems"]:
-            raise SystemExit("images --apply: " + json.dumps(applied)[:2000])
-        print("Applied:", ", ".join(applied["applied"]))
-        # Each image is applied in its own format, holding the edit.
-        for name in applied["applied"]:
-            raw = (self.game / name).read_bytes()
-            edited = self.game / ".dazedtl/images" / png_name(name)
-            with (
-                Image.open(edited) as copy,
-                Image.open(io.BytesIO(to_png(raw))) as game,
-            ):
-                same = copy.convert("RGBA").tobytes() == game.convert("RGBA").tobytes()
-            if raw.startswith(b"\x89PNG") or not same:
-                raise SystemExit(f"{name} was not applied in its own format")
         names = [
             Path(name).relative_to(XP3_DECODED).as_posix()
-            for name in applied["applied"]
+            for name in self.translate_images("--root", XP3_DECODED)
         ]
         self.len_tool(
             "pack_xp3.py", self.game / "patch.xp3", "--root", decoded, "--flat", *names
@@ -568,6 +549,42 @@ class Assistant:
                     raise SystemExit(f"The patch's patch.xp3 differs at {name}")
         print("patch.xp3:", ", ".join(held))
         self.report("patch")
+
+    def tyrano_images(self):
+        """Translates the lettered GIF menu button of a TyranoScript game's
+        theme through the Images steps on the image folder they suggest,
+        the game's data. Prints what the steps hold."""
+        self.report("images")
+        self.translate_images()
+
+    def translate_images(self, *scan):
+        """Runs the Images steps, scanning with the options `scan`: an
+        investigation recommending each text_ image, the translation task
+        answered by edit_images and apply, checking that each image is
+        applied in its own format and holds the edit. Returns the applied
+        images' game paths."""
+        from util.image_formats import image_format, png_name, to_png
+
+        self.helper("images", "--scan", *scan)
+        self.investigate()
+        step = self.helper("images", "--translate")
+        edit_images(self.game, Path(step["task"]).with_suffix(".json"))
+        applied = self.helper("images", "--apply")
+        if applied["next"] != "done" or applied["problems"]:
+            raise SystemExit("images --apply: " + json.dumps(applied)[:2000])
+        print("Applied:", ", ".join(applied["applied"]))
+        for name in applied["applied"]:
+            raw = (self.game / name).read_bytes()
+            edited = self.game / ".dazedtl/images" / png_name(name)
+            with (
+                Image.open(edited) as copy,
+                Image.open(io.BytesIO(to_png(raw))) as game,
+            ):
+                same = copy.convert("RGBA").tobytes() == game.convert("RGBA").tobytes()
+            own = Path(name).suffix.casefold().removeprefix(".")
+            if image_format(raw) != {"jpg": "jpeg"}.get(own, own) or not same:
+                raise SystemExit(f"{name} was not applied in its own format")
+        return applied["applied"]
 
     def glossary(self, entry):
         """Adds `entry` to the game's own glossary entries, before the base
@@ -1866,6 +1883,7 @@ def main() -> None:
             "images",
             "archived-images",
             "kirikiri-images",
+            "tyrano-images",
             "edit-images",
             "checkpoint",
             "play",

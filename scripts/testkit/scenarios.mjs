@@ -8469,6 +8469,47 @@ export const scenarios = {
       ],
     ],
   },
+  "images-tyrano": {
+    description:
+      "An Assistant-led project on the TyranoScript game: the assistant translates its theme's lettered menu button, a still GIF, through the Images steps on the game's data folder, applied as a GIF; Images lists it applied, and its animated page cursor with the reason it can't be edited.",
+    game: "tyrano",
+    steps: () => [
+      assistantLed[0],
+      assistantLed[1],
+      [
+        "The assistant translates the theme's GIF menu button",
+        async ({ page, state }) => {
+          console.log(
+            `\n  ${(await assistant(page, state, "tyrano-images")).trim().replaceAll("\n", "\n  ")}`,
+          );
+        },
+      ],
+      [
+        "Images lists the GIF button applied and the animated cursor as one it can't edit",
+        async ({ page, state }) => {
+          const theme = "data/others/plugin/theme_kopanda_01/image";
+          const button = await imageRow(page, `${theme}/button/text_menu.gif`);
+          if (button?.state !== "applied" || button.staleReason)
+            throw new Error(
+              `Images reads the button as ${JSON.stringify(button)}.`,
+            );
+          const written = fs.readFileSync(
+            path.join(state.game, theme, "button/text_menu.gif"),
+          );
+          if (written.subarray(0, 6).toString("latin1") !== "GIF89a")
+            throw new Error("The applied button is no longer a GIF.");
+          const cursor = await imageRow(page, `${theme}/system/nextpage.gif`);
+          if (!/animated, with 2 frames/.test(cursor?.sourceIssue ?? ""))
+            throw new Error(
+              `Images reads the cursor as ${JSON.stringify(cursor)}.`,
+            );
+          await page.click(/^Images\b/);
+          await page.waitText("text_menu.gif");
+          await page.waitText("nextpage.gif");
+        },
+      ],
+    ],
+  },
   "assistant-checks-only": {
     description:
       "An Assistant-led project whose Options turn Text QA's review off: Options show the review's size from the census beside the choice, the assistant translates and writes the game, qa --prepare refuses, qa --check checks the RPG Maker game and its hits are answered, the game is played, Progress reads QA as Checks only with no Text QA tab, and the patch packages.",
