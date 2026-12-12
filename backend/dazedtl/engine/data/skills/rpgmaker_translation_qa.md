@@ -94,8 +94,10 @@ The worker prompt, with the worker's kind, `screening` or `review`, in place of 
 6. Record a choice every reviewer must follow, such as narration tense or a quoted label, with
    `{{CLI}} decide --task {{TASK}} --worker <name> --key <topic> --choice <choice>`; add
    `--source <Japanese> --translation <English>` when every correction of that text must use
-   that wording. Workers' briefs list them, and `next` prints those recorded since a worker's
-   last bundle.
+   that wording. When the text holds quotes, write it to a JSON file
+   `{"key":"...","choice":"...","source":"...","translation":"..."}` and give `--file <file>`
+   instead, since Windows PowerShell drops quotes inside arguments. Workers' briefs list them,
+   and `next` prints those recorded since a worker's last bundle.
 7. When a worker reports a defect outside its items in prose instead of an observation, record it with `{{CLI}} observe --task {{TASK}} --worker <name> --identity <line> --category <category> --note <reason>`; QA returns to deep review for it by itself.
 8. When `status` reports `complete`, apply with the project helper's `qa --apply --wait 60`
    from your handoff. It applies every finding, and each question's proposal the user chose, as

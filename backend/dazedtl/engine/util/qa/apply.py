@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from util import system
-from util.paths import unlink_with_retry
+from util.paths import guidance_text, unlink_with_retry
 from util.qa.fitting import (
     APPROVED_NONBLOCKING_MECHANICAL_FLAGS,
     _flag_details,
@@ -109,6 +109,28 @@ def record_decision(
         })
         _atomic_write_json(path, document)
     return _decisions(root)
+
+
+def read_decision(path: str | Path) -> dict[str, str]:
+    """A decision written to a JSON file, {"key", "choice"} with an optional
+    "source" and "translation", as `decide --file` takes it, so its text
+    arrives whole: Windows PowerShell 5.1 drops the double quotes inside an
+    argument it passes to a program. Its bytes read as a guidance file's do,
+    so the UTF-16 that PowerShell's `>` writes reads too."""
+    try:
+        value = json.loads(guidance_text(system.read_bytes(Path(path).expanduser())))
+    except (OSError, ValueError) as error:
+        raise ValueError(f"The decision file can't be read: {error}") from error
+    if (
+        not isinstance(value, dict)
+        or not {"key", "choice"} <= set(value) <= {"key", "choice", "source", "translation"}
+        or not all(isinstance(text, str) for text in value.values())
+    ):
+        raise ValueError(
+            'A decision file holds {"key": "...", "choice": "..."}, and may add '
+            '"source" and "translation"'
+        )
+    return value
 
 
 def correction_map(

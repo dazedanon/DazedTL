@@ -29,6 +29,7 @@ checks = engine_module("util/rpgmaker_qa_checks.py")
 headers = engine_module("util/rpgmaker_header_check.py")
 pronouns = engine_module("util/qa/pronouns.py")
 pace = engine_module("util/qa/pace.py")
+apply = engine_module("util/qa/apply.py")
 
 WORDS = (
     "りんご",
@@ -875,6 +876,18 @@ class QAEngineTests(unittest.TestCase):
             lint.proposals(source, "Today is Lessen① time.", game),
             {"lint:glossary-term": "Today is Lesson① time."},
         )
+
+    def test_a_decision_file_keeps_its_quotes(self):
+        # Windows PowerShell 5.1 drops the double quotes inside an argument,
+        # so decide reads a file, written as its `>` writes one.
+        decision = {"key": "labels", "choice": 'Quote "Recover"', "source": "「回復」"}
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "decision.json"
+            path.write_bytes(json.dumps(decision, ensure_ascii=False).encode("utf-16"))
+            self.assertEqual(apply.read_decision(path), decision)
+            path.write_text('{"key": "labels"}', encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "decision file holds"):
+                apply.read_decision(path)
 
     def test_a_code_argument_is_not_japanese_left_to_translate(self):
         # A plugin code's argument names an asset, never text, so the line

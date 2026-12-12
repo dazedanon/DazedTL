@@ -61,10 +61,16 @@ def main() -> int:
     )
     decide.add_argument("--task", required=True, type=Path)
     decide.add_argument("--worker", required=True)
-    decide.add_argument("--key", required=True)
-    decide.add_argument("--choice", required=True)
+    decide.add_argument("--key", default="")
+    decide.add_argument("--choice", default="")
     decide.add_argument("--source", default="")
     decide.add_argument("--translation", default="")
+    decide.add_argument(
+        "--file",
+        type=Path,
+        help='The decision as a JSON file, {"key", "choice", "source", "translation"}, '
+        "instead of the other options, for text with quotes.",
+    )
     decisions = sub.add_parser("decisions", help="Print the recorded decisions.")
     decisions.add_argument("--task", required=True, type=Path)
     observe = sub.add_parser(
@@ -224,9 +230,18 @@ def run(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
         )
         _print({"task": str(task), "status": state})
     elif args.command == "decide":
-        _print(rpgmaker_qa.record_decision(
-            args.task, args.key, args.choice, args.worker, args.source, args.translation
-        ))
+        given = {
+            "key": args.key,
+            "choice": args.choice,
+            "source": args.source,
+            "translation": args.translation,
+        }
+        if args.file and any(given.values()):
+            parser.error("--file holds the whole decision; give no other decision option")
+        if not args.file and not (args.key and args.choice):
+            parser.error("decide needs --key and --choice, or --file")
+        decision = rpgmaker_qa.read_decision(args.file) if args.file else given
+        _print(rpgmaker_qa.record_decision(args.task, worker=args.worker, **decision))
     elif args.command == "decisions":
         _print(rpgmaker_qa._decisions(Path(args.task).expanduser().resolve()))
     elif args.command == "observe":
