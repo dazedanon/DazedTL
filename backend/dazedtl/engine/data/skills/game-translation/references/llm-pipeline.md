@@ -823,6 +823,7 @@ NUM_RE  = r"(?<![A-Za-z0-9_])[-+]?\d+(?:[.,]\d+)?(?![A-Za-z0-9_])"
 
 Stripping tokens first stops `\C[3]` and `\V[12]` contributing phantom digits.
 NFKC makes a fullwidth `３` equal an ASCII `3`.
+It also folds a circled `①` into a `1` that joins the letter beside it, so `Lesson①` shows no number while `Lesson ①` does: write each circled number as its value with a space on each side before NFKC.
 The lookarounds exempt `3rd` and identifiers such as `EV024`, but not a stat abbreviation: English moves it (`TP24増加` is "Increases TP by 24"), so read `TP24`, `HP100` and `Lv5` as their numbers on both sides.
 Compare **ordered**, so "3 of the 5" becoming "5 of the 3" is caught.
 

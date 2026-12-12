@@ -35,6 +35,15 @@ _CENTER_ALIGNMENT_RE = re.compile(r"\\ac", re.IGNORECASE)
 # may move ("TP24増加" is "Increases TP by 24"); other letters beside digits
 # make an identifier such as EV024, which shows no number.
 _NUMBER_UNIT = r"(?:[HMST]P|EXP|ATK|DEF|MAT|MDF|AGI|LUK|L[Vv]|G)"
+# A circled number, as ① or ❶, is a number of its own wherever it stands,
+# never part of the word or number beside it: "Lesson①" shows the word
+# Lesson and the number 1. Glossary checks read words by it too
+# (util/rpgmaker_qa_glossary).
+CIRCLED_NUMBERS = (
+    "\u2460-\u2473\u24ea-\u24ff\u2776-\u2793\u3248-\u324f"
+    "\u3251-\u325f\u32b1-\u32bf\U0001f10b\U0001f10c"
+)
+_CIRCLED_NUMBER_RE = re.compile(f"[{CIRCLED_NUMBERS}]")
 _VISIBLE_NUMBER_RE = re.compile(
     rf"(?<![A-Za-z0-9_])(?:{_NUMBER_UNIT}(?=\d))?([-+]?\d+(?:[.,]\d+)?)"
     rf"{_NUMBER_UNIT}?(?![A-Za-z0-9_])"
@@ -140,17 +149,23 @@ def _runtime_tokens_match(source: str, live: str) -> bool:
     return row_codes(source) == row_codes(live)
 
 
+def _visible(text: str) -> str:
+    """The text a player reads, for its numbers: without runtime codes, each
+    circled number written as its value apart from its neighbours, in NFKC."""
+    text = _CIRCLED_NUMBER_RE.sub(
+        lambda match: f" {int(unicodedata.numeric(match.group()))} ",
+        _RUNTIME_TOKEN_RE.sub(" ", text),
+    )
+    return unicodedata.normalize("NFKC", text)
+
+
 def evidence(source: str, live: str, code: int | None) -> dict[str, Any]:
     """The flags, runtime codes and visible numbers of a line's source and
     live text."""
     source_tokens = _RUNTIME_TOKEN_RE.findall(source)
     live_tokens = _RUNTIME_TOKEN_RE.findall(live)
-    source_visible = unicodedata.normalize(
-        "NFKC", _RUNTIME_TOKEN_RE.sub(" ", source)
-    )
-    live_visible = unicodedata.normalize(
-        "NFKC", _RUNTIME_TOKEN_RE.sub(" ", live)
-    )
+    source_visible = _visible(source)
+    live_visible = _visible(live)
     source_numbers = [_number(n) for n in _VISIBLE_NUMBER_RE.findall(source_visible)]
     live_numbers = [_number(n) for n in _VISIBLE_NUMBER_RE.findall(live_visible)]
     flags = []

@@ -845,6 +845,37 @@ class QAEngineTests(unittest.TestCase):
         )
         self.assertEqual(evidence["source_visible_numbers"], ["30"])
 
+    def test_a_circled_number_is_a_number_of_its_own(self):
+        # Choices from a report: a space before ① was refused beside Latin
+        # letters only, and a correct Lesson① was flagged.
+        for source, live in (
+            ("SEX①", "Sex ①"),
+            ("SEX①", "Sex①"),
+            ("フェラ①", "Blowjob ①"),
+            ("レッスン①", "Lesson①"),
+        ):
+            evidence = manifest.mechanical.evidence(source, live, 102)
+            self.assertEqual(evidence["live_visible_numbers"], ["1"], live)
+            self.assertNotIn("visible-number-mismatch", evidence["flags"], live)
+        dropped = manifest.mechanical.evidence("SEX①", "Sex", 102)
+        self.assertIn("visible-number-mismatch", dropped["flags"])
+        # The glossary fix read Lesson① as one word and wrote "Lesson" over
+        # it, dropping the ①.
+        source = "今日はレッスン①の時間。"
+        records = [
+            {"file": "Map001.json", "source": source, "live": live, "event_code": 401}
+            for source, live in (
+                (source, "Today is Lesson① time."),
+                ("レッスンを始めよう。", "Let's start the Lesson."),
+            )
+        ]
+        game = lint.game({"clusters": [], "records": records}, "レッスン (Lesson)\n", "English")
+        self.assertEqual(lint.proposals(source, "Today is Lesson① time.", game), {})
+        self.assertEqual(
+            lint.proposals(source, "Today is Lessen① time.", game),
+            {"lint:glossary-term": "Today is Lesson① time."},
+        )
+
     def test_a_code_argument_is_not_japanese_left_to_translate(self):
         # A plugin code's argument names an asset, never text, so the line
         # counts read such a line done (engine util/source_text); Text QA

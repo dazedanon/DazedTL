@@ -34,6 +34,7 @@ from functools import lru_cache
 from typing import Any, Iterable
 
 from util.languages import KANA, KANJI, active_target, target_uses_cjk
+from util.qa.mechanical import CIRCLED_NUMBERS
 from util.source_text import source_left
 
 # Players never read MapInfos.json names; a map shows its own display name.
@@ -73,7 +74,10 @@ _KATAKANA_NAME = re.compile(r"[\u30a1-\u30fa\u30fc-\u30ff\uff66-\uff9f]+")
 _NAME_PARTS = re.compile(r"\s*[·・•]\s*")
 # RPG Maker's control codes, which English words never include.
 _CODE = r"\\+[A-Za-z]+\[[^\]]*\]|\\+[A-Za-z{}|.!><^$]"
-_TOKEN = re.compile(rf"(?P<code>{_CODE})|(?P<word>[^\W_]+(?:['’][^\W_]+)*['’]?)")
+# A letter or digit of a word; a circled number stands apart from the word
+# beside it, so "Lesson①" is the word Lesson (util/qa/mechanical).
+_LETTER = rf"[^\W_{CIRCLED_NUMBERS}]"
+_TOKEN = re.compile(rf"(?P<code>{_CODE})|(?P<word>{_LETTER}+(?:['’]{_LETTER}+)*['’]?)")
 # A choice plugin's condition, written straight after the text it shows, as
 # in "Kelser Fortressif(s[119])".
 _CONDITION = re.compile(r"(?:if|en)\((?:[^()]|\([^()]*\))*\)")
@@ -835,7 +839,9 @@ def _whole(
 
 def _pattern(rendering: str) -> re.Pattern[str]:
     return re.compile(
-        r"(?<!\w)" + r"\s+".join(map(re.escape, rendering.split())) + r"(?!\w)"
+        rf"(?<![^\W{CIRCLED_NUMBERS}])"
+        + r"\s+".join(map(re.escape, rendering.split()))
+        + rf"(?![^\W{CIRCLED_NUMBERS}])"
     )
 
 
