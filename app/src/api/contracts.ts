@@ -804,6 +804,8 @@ export type TextQaStatus = {
   labels?: QaLabel[];
   /** Assistant-led only: never-translated text players can reach in the census's scope, which the assistant translates before apply. */
   untranslated?: number;
+  /** After apply: translated images, by ID, whose editing report says they draw a line QA corrected, in its old wording. */
+  pictures?: string[];
   /** Assistant-led on RPG Maker only: translated units its review leaves out, which qa --check checks before the qa phase is complete. */
   outside?: QaOutside;
   /** Corrections the last apply, undo or apply again that chose them left as they were. */

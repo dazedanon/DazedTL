@@ -160,13 +160,22 @@ class TextQATests(unittest.TestCase):
             guided, _calls = fake_guided(folder, qa)
             service = TextQA(guided)  # type: ignore[arg-type]
             asked = []
-            service.pictures = lambda _id, lines: asked.append(lines) or ["img/Title.png"]
+            service.pictures = lambda _id, lines: (
+                asked.append(lines) or ["img/Title.png"]
+            )
             state = service.run("project", "status")
             self.assertEqual(state["pictures"], ["img/Title.png"])
             self.assertTrue(state["next"].startswith("pictures lists"), state["next"])
             self.assertEqual(
                 asked,
-                [[("レッスン①の時間", "Lesson① hour"), ("a", "A"), ("b", "B"), ("問", "Asked")]],
+                [
+                    [
+                        ("レッスン①の時間", "Lesson① hour"),
+                        ("a", "A"),
+                        ("b", "B"),
+                        ("問", "Asked"),
+                    ]
+                ],
             )
 
     def test_apply_publishes_every_finding_as_one_batch(self):
