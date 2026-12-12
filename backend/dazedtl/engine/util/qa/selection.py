@@ -28,7 +28,13 @@ from util.paths import (
 )
 from util.qa import mechanical, pronouns, units, voice
 from util.qa.fitting import _record_problems
-from util.qa.records import LINE_TARGETS, _decode_pointer, _record_maps, _resolve_parts
+from util.qa.records import (
+    LINE_TARGETS,
+    _decode_pointer,
+    _record_maps,
+    _resolve_parts,
+    lint_proposal_id,
+)
 from util.qa.schema import (
     _JAPANESE_ANCHOR_RE,
     DEFAULT_SCREEN_CHAR_BUDGET,
@@ -856,7 +862,7 @@ def _lint_items(
             if family in lint.AUTOMATIC:
                 continue
             by_family[family].append({
-                "id": "lint-" + _sha256(f"{family}\0{cluster_id}")[:16],
+                "id": lint_proposal_id(family, cluster_id),
                 "cluster_id": cluster_id,
                 "occurrences": len(members),
                 "scene": position[0] if position else members[0]["file"],

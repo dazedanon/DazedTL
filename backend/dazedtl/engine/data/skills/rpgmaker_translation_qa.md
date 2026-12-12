@@ -156,6 +156,8 @@ Review a check bundle like any other, without reading the result it repeats.
 - `risk` values are attention hints, not defects. Compare `same_source_alternatives` for genuine
   inconsistency and `reference_translations` for established wording.
 - A line's `lint` already proposes its mechanical fixes; do not report those again.
+  Each fix reviewers judge shows its proposal ID after its family.
+  Reject one that would harm the line, as a group reviewer would, in the result's `lint_rejections` as `{"id": "lint-...", "note": "<one line: why>"}`, wherever its family is reviewed.
 - A line's `glossary` names the glossary terms its source holds and its English lacks. Report it
   when the line names that character, place or thing another way; an ordinary word written like
   a term, or a name said as "you", is clean.
@@ -269,6 +271,7 @@ refused.
   battle message missing the `%1` that shows its battler's name.
 - A deep item's `lint` names mechanical fixes already accepted for the line; DazedTL applies
   them to your correction too, so write it for meaning and voice.
+  Drop one that would harm your correction or the line by the proposal ID after its family, in the review's `lint_rejections` as `{"id": "lint-...", "note": "<one line: why>"}`; DazedTL then applies it nowhere on the line.
 
 ## Group reviewer
 
@@ -276,7 +279,7 @@ A `lint-family` item lists one mechanical family's exact fixes, and a `sweep-fam
 Check them as a group and reject only the proposals that would harm their line, such as a sentence start, a system label or a style this game deliberately keeps, with a note.
 A `lint:glossary-term` proposal writes the glossary's English over another rendering of a term, and its `WHY` names the term.
 The glossary is authoritative, so accept it where the line names the glossary's character, place or thing; reject it where the Japanese there is an ordinary word, or the proposal replaced other words or reads wrong, and add an observation when the line still names the term another way.
-Every proposal you neither reject nor decline becomes a finding.
+Every proposal you neither reject nor decline becomes a finding, unless a reviewer of its line rejects it.
 
 ## Editorial reviewer
 
@@ -335,13 +338,13 @@ listed occurrences, a sweep candidate or a finding's targets.
 Screen:
 
 ```json
-{"schema":"{{SCREEN_SCHEMA}}","bundle_id":"screen-0001","bundle_sha256":"...","reviewed_all":true,"exceptions":[{"id":"scene-target-...","verdict":"suspect","categories":["meaning"],"note":"short concrete reason"}],"motif_reviews":[{"id":"motif-...","disposition":"preserved","note":"The joke mechanism and why every variant keeps it.","suspect_ids":[]}],"lint_reviews":[{"id":"lint-family-...","rejected":[],"note":""}],"declined":[],"observations":[]}
+{"schema":"{{SCREEN_SCHEMA}}","bundle_id":"screen-0001","bundle_sha256":"...","reviewed_all":true,"exceptions":[{"id":"scene-target-...","verdict":"suspect","categories":["meaning"],"note":"short concrete reason"}],"motif_reviews":[{"id":"motif-...","disposition":"preserved","note":"The joke mechanism and why every variant keeps it.","suspect_ids":[]}],"lint_reviews":[{"id":"lint-family-...","rejected":[],"note":""}],"lint_rejections":[],"declined":[],"observations":[]}
 ```
 
 Deep:
 
 ```json
-{"schema":"{{DEEP_SCHEMA}}","bundle_id":"deep-0001","bundle_sha256":"...","reviews":[{"id":"...","disposition":"actionable","severity":"medium","category":"voice","family_key":"term:...","motif_ids":[],"summary":"One plain sentence for the user.","evidence":"concrete reason","correction":"Corrected text.","apply_identities":[],"editorial_basis":{"defect":"...","source_support":"...","not_preference":true},"sweep":{"find":"exact current text","replace":"exact corrected text","source_has":"optional Japanese"}}],"observations":[]}
+{"schema":"{{DEEP_SCHEMA}}","bundle_id":"deep-0001","bundle_sha256":"...","reviews":[{"id":"...","disposition":"actionable","severity":"medium","category":"voice","family_key":"term:...","motif_ids":[],"summary":"One plain sentence for the user.","evidence":"concrete reason","correction":"Corrected text.","apply_identities":[],"editorial_basis":{"defect":"...","source_support":"...","not_preference":true},"sweep":{"find":"exact current text","replace":"exact corrected text","source_has":"optional Japanese"},"lint_rejections":[]}],"observations":[]}
 ```
 
 A clean review keeps `severity` null, `category` and `family_key` empty and `correction` null.

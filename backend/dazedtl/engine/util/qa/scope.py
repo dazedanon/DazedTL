@@ -20,7 +20,12 @@ from util.qa.bundles import (
     _write_bundles,
 )
 from util.qa.fitting import _record_problems
-from util.qa.records import _latest_deep_reviews, _record_maps, _result_declines
+from util.qa.records import (
+    _latest_deep_reviews,
+    _lint_rejections,
+    _record_maps,
+    _result_declines,
+)
 from util.qa.schema import (
     DEFAULT_SCREEN_CHAR_BUDGET,
     DEFAULT_SCREEN_ITEM_LIMIT,
@@ -524,8 +529,10 @@ def _lint_decisions(
 ) -> dict[str, dict[str, Any]]:
     """The lint families accepted for each cluster, with reviewers' notes:
     the automatic families wherever they fix a line, which needs no reviewer,
-    and the others where reviewers accepted them."""
+    and the others where their family's reviewer accepted them and no
+    reviewer rejected them (_lint_rejections)."""
     accepted: dict[str, dict[str, Any]] = {}
+    rejected = _lint_rejections(checkpoint)
     for cluster_id, fixes in _lint_items(manifest, layout, game)[1].items():
         automatic = {family for family in fixes["families"] if family in lint.AUTOMATIC}
         if automatic:
@@ -538,12 +545,11 @@ def _lint_decisions(
         if not reviews:
             continue
         # Declined proposals were not judged; rejected ones were.
-        declines = _result_declines(result)
+        left_out = rejected | _result_declines(result)
         for item in _read_json(Path(row["path"]))["items"]:
             review = reviews.get(item["id"])
             if item.get("kind") != "lint-family" or review is None:
                 continue
-            left_out = set(review["rejected"]) | declines
             # A note beside rejected proposals says why they were rejected,
             # so it stays off the accepted ones.
             note = "" if review["rejected"] else str(review.get("note") or "").strip()

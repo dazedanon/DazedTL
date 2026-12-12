@@ -10,7 +10,7 @@ from util import system
 from util.qa import units
 from util.qa.acceptance import _accept
 from util.qa.advance import _advance_unlocked, advance
-from util.qa.bundles import _next_number, _screen_digest
+from util.qa.bundles import _load_screen_index, _next_number, _screen_digest
 from util.qa.claims import _decline, _stage_finished
 from util.qa.pace import status
 from util.qa.prepare import _inventory_text, prepare_task
@@ -66,6 +66,7 @@ def rebuild_deep_from_screen(
         raise ValueError("The source task must have a finished screen stage")
 
     reusable_results: dict[str, Path] = {}
+    screen_index = _load_screen_index(source, source_task)
     digests: dict[str, str] = {}
     items: dict[str, list[str]] = {}
     groups: list[list[str]] = []
@@ -92,7 +93,7 @@ def rebuild_deep_from_screen(
         result = _read_json(result_path)
         if result.get("bundle_sha256") != claimed:
             raise ValueError(f"Source screen result checksum is invalid: {row['id']}")
-        _validate_screen_result(bundle, result)
+        _validate_screen_result(bundle, result, screen_index)
         reusable_results[row["id"]] = result_path
     declines = _source_declines(source_rows, items)
 

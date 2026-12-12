@@ -23,6 +23,7 @@ from util.qa.records import (
     _resolve_parts,
     _split_notice,
     header_label,
+    shown_lint,
 )
 from util.qa.schema import (
     DEEP_RESULT_SCHEMA,
@@ -427,9 +428,16 @@ def _render_hints(entry: dict, indent: str) -> list[str]:
     for row in entry.get("reference_translations") or []:
         out.append(indent + "reference: " + _context_text(row.get("translation")))
     if entry.get("lint"):
+        # Each reviewed fix by the proposal ID its reviewer may reject: a
+        # scene line's cluster is given beside it, an item's is its ID.
+        ids = shown_lint(entry["lint"], entry.get("cluster_id") or entry["id"])
         out.append(
-            indent + "lint (" + ", ".join(entry["lint"]["families"]) + "): "
-            + _context_text(entry["lint"]["proposed"])
+            indent + "lint ("
+            + ", ".join(
+                f"{family} {ids[family]}" if family in ids else family
+                for family in entry["lint"]["families"]
+            )
+            + "): " + _context_text(entry["lint"]["proposed"])
         )
     return out
 
@@ -475,7 +483,9 @@ def _render_screen_item(
             command = line["command"] if "command" in line else _command_number(
                 entry["representative_identity"]
             )
-            out += _render_line({**line, "command": command}, mark)
+            out += _render_line(
+                {**line, "command": command, "cluster_id": entry["cluster_id"]}, mark
+            )
         return out
     if kind == "cluster":
         meta = [f"occ={item.get('occurrences', 1)}"]

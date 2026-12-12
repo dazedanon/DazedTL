@@ -34,6 +34,7 @@ from util.qa.records import (
     _show_text_header,
     header_label,
     show_text_fix,
+    shown_lint,
 )
 from util.qa.schema import (
     ADDED_BATTLER_NAME,
@@ -466,14 +467,43 @@ def _read_observations(
     return observations
 
 
-def _validate_screen_result(bundle: dict, result: dict) -> None:
+def _validate_lint_rejections(entries: Any, shown: set[str], where: str) -> None:
+    """A result's `lint_rejections`: each names once a reviewed lint fix its
+    lines show (shown_lint), with a one-line reason."""
+    if not isinstance(entries, list) or not all(
+        isinstance(entry, dict) for entry in entries
+    ):
+        raise QAResultError(f"The lint_rejections of {where} must be a list of objects")
+    named: set[str] = set()
+    for entry in entries:
+        proposal = str(entry.get("id") or "")
+        if proposal in named:
+            raise QAResultError(f"The lint_rejections of {where} name {proposal} twice")
+        if proposal not in shown:
+            raise QAResultError(
+                f"The lint_rejections of {where} name {proposal!r}, which is no lint "
+                f"fix it shows; name one by the ID after its family in a lint it shows"
+            )
+        named.add(proposal)
+        note = str(entry.get("note") or "").strip()
+        if not note or "\n" in note or len(note) > OBSERVATION_NOTE_LIMIT:
+            raise QAResultError(
+                f"A lint rejection needs a one-line reason of at most "
+                f"{OBSERVATION_NOTE_LIMIT} characters: {proposal}"
+            )
+
+
+def _validate_screen_result(
+    bundle: dict, result: dict, screen_index: dict[str, dict[str, str]]
+) -> None:
     if result.get("schema") != SCREEN_RESULT_SCHEMA:
         raise QAResultError("Screen result has the wrong schema")
     if result.get("reviewed_all") is not True:
         raise QAResultError("Screen result must confirm reviewed_all=true")
     # Declined items and units are left out of what the result must review.
     remaining = {"items": _partition(bundle, _declined_items(bundle, result))[1]}
-    allowed = set(_screen_target_map(remaining))
+    targets = _screen_target_map(remaining, screen_index)
+    allowed = set(targets)
     seen: set[str] = set()
     exceptions = result.get("exceptions")
     if not isinstance(exceptions, list):
@@ -554,6 +584,19 @@ def _validate_screen_result(bundle: dict, result: dict) -> None:
             raise QAResultError(
                 f"A lint review that rejects proposals needs a note: {review['id']}"
             )
+    # A fix any line shows may be rejected by its reviewer, beside the review
+    # of its family, which may sit in another bundle.
+    _validate_lint_rejections(
+        result.get("lint_rejections", []),
+        {
+            proposal
+            for target in targets.values()
+            for proposal in shown_lint(
+                target.get("lint"), str(target.get("cluster_id") or "")
+            ).values()
+        },
+        "the screen result",
+    )
 
 
 def _validate_show_text_fix(
@@ -983,7 +1026,7 @@ def _validate_deep_result(
                 review.get(key) for key in (
                     "severity", "category", "family_key", "motif_ids",
                     "evidence", "correction", "apply_identities",
-                    "editorial_basis", "scene_correction",
+                    "editorial_basis", "scene_correction", "lint_rejections",
                 )
             ):
                 raise QAResultError(
@@ -991,6 +1034,13 @@ def _validate_deep_result(
                 )
             continue
         _validate_kept_header_fix(review, bundle_items[identity])
+        # The fixes the item's `lint` lists apply to its correction too,
+        # unless the review rejects them.
+        _validate_lint_rejections(
+            review.get("lint_rejections", []),
+            set(shown_lint(bundle_items[identity].get("lint"), identity).values()),
+            f"the review of {identity}",
+        )
         if disposition in SUMMARY_DISPOSITIONS:
             _validate_summary(review, identity)
         if disposition == "actionable":

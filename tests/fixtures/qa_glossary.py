@@ -1,8 +1,10 @@
 """Text QA's glossary family: which renderings its scan fixes and which it
 leaves, each case taken from a released game, and a QA journey that reviews
-the fixes as a group and applies them."""
+the fixes as a group, lets the reviewers of a line reject its fix, and
+applies the rest."""
 
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -12,6 +14,7 @@ sys.path.insert(0, str(root / "backend/dazedtl/engine"))
 from util import rpgmaker_qa as qa
 from util import rpgmaker_qa_glossary as glossary
 from util import rpgmaker_qa_lint as lint
+from util.qa import ledger as qa_ledger
 from util.vocab import BASE_SEPARATOR
 
 GLOSSARY = f"""# Characters
@@ -164,6 +167,10 @@ commands = [
     # Screen lines name only the terms their English lacks.
     line("存子が笑った。", "Aruko smiled."),
     line("存子、ありがとう。", "Thank you."),
+    # A fix its family's reviewer accepts and the scene's screeners reject.
+    line("存子が来た。", "Sonko came."),
+    # A line deep review corrects, keeping the name the narrator teases with.
+    line("存子は寝ている。", "Sonko sleeps."),
     {"code": 0, "indent": 0, "parameters": []},
 ]
 (data / "Map001.json").write_text(
@@ -172,55 +179,125 @@ commands = [
 )
 (data / "System.json").write_text(json.dumps({"gameTitle": "Test"}), encoding="utf-8")
 task, state = qa.prepare_task(data.parent, data, "release", temporary / "storage")
+TEASED = "The narrator teases her as Sonko."
+
+
+def shown_fix(rendered, fixed):
+    """The proposal ID a printed bundle gives the glossary fix of a line it
+    shows, which a reviewer of that line may reject."""
+    found = re.search(r"lint:glossary-term (lint-\w+)\): " + re.escape(fixed), rendered)
+    assert found, rendered
+    return found[1]
+
+
+def submit(name, value):
+    path = temporary / f"{name}.json"
+    path.write_text(json.dumps(value), encoding="utf-8")
+    qa.accept_result(task, path)
+
+
 reviewed = 0
 hints = {}
-# A second reviewer takes the checks of the first one's bundles.
+# A second reviewer takes the checks of the first one's bundles. The scene's
+# screeners, whose bundles lack the lint family, reject a fix they see on a
+# line they read.
 while row := qa.next_bundle(task, "screen-a") or qa.next_bundle(task, "screen-b"):
+    if not row["id"].startswith("screen"):
+        qa.release_bundle(task, row["id"])
+        break
     bundle = json.loads(Path(row["path"]).read_text(encoding="utf-8"))
     groups = [item for item in bundle["items"] if item["kind"] == "lint-family"]
     for item in bundle["items"]:
         for target in item.get("lines") or []:
             if "id" in target:
                 hints[target["source"]] = target.get("glossary")
+    rendered = qa.render_bundle(task, row["id"])
     if groups:
         assert [item["family"] for item in groups] == ["lint:glossary-term"], groups
-        rendered = qa.render_bundle(task, row["id"])
         assert 'WHY: The glossary gives 分かち谷 as "Dividing Valley".' in rendered
-    result = temporary / f"{row['id']}.json"
-    result.write_text(
-        json.dumps(
-            {
-                "schema": qa.SCREEN_RESULT_SCHEMA,
-                "bundle_id": row["id"],
-                "bundle_sha256": row["sha256"],
-                "reviewed_all": True,
-                "exceptions": [],
-                "motif_reviews": [],
-                "lint_reviews": [
-                    {
-                        "id": item["id"],
-                        "rejected": [
-                            proposal["id"]
-                            for proposal in item["proposals"]
-                            if proposal["current"] == "Sonko is here."
-                        ],
-                        "note": "The narrator teases her as Sonko.",
-                    }
-                    for item in groups
-                ],
-                "declined": [],
-                "observations": [],
-            }
-        ),
-        encoding="utf-8",
+    else:
+        came = shown_fix(rendered, "Aruko came.")
+    submit(
+        row["id"],
+        {
+            "schema": qa.SCREEN_RESULT_SCHEMA,
+            "bundle_id": row["id"],
+            "bundle_sha256": row["sha256"],
+            "reviewed_all": True,
+            "exceptions": [
+                {
+                    "id": target["id"],
+                    "verdict": "suspect",
+                    "categories": ["meaning"],
+                    "note": "The Japanese says she is asleep.",
+                }
+                for item in bundle["items"]
+                for target in item.get("lines") or []
+                if "id" in target and target["source"] == "存子は寝ている。"
+            ],
+            "motif_reviews": [],
+            "lint_reviews": [
+                {
+                    "id": item["id"],
+                    "rejected": [
+                        proposal["id"]
+                        for proposal in item["proposals"]
+                        if proposal["current"] == "Sonko is here."
+                    ],
+                    "note": TEASED,
+                }
+                for item in groups
+            ],
+            "lint_rejections": [] if groups else [{"id": came, "note": TEASED}],
+            "declined": [],
+            "observations": [],
+        },
     )
-    qa.accept_result(task, result)
     reviewed += len(groups)
 assert reviewed == 1, reviewed
 assert hints["存子が笑った。"] is None and hints["存子、ありがとう。"] == [
     ["存子", "Aruko"]
 ], hints
-qa.advance(task)
+# The deep reviewer corrects the flagged line and drops the glossary fix its
+# item lists, which would write over the name the correction keeps; it may
+# reject no fix of another line.
+row = qa.next_bundle(task, "deep-a")
+(item,) = json.loads(Path(row["path"]).read_text(encoding="utf-8"))["items"]
+
+
+def deep_result(rejected):
+    return {
+        "schema": qa.DEEP_RESULT_SCHEMA,
+        "bundle_id": row["id"],
+        "bundle_sha256": row["sha256"],
+        "reviews": [
+            {
+                "id": item["id"],
+                "disposition": "actionable",
+                "severity": "medium",
+                "category": "meaning",
+                "family_key": "",
+                "motif_ids": [],
+                "summary": "The line says she sleeps instead of that she is asleep.",
+                "evidence": "寝ている is her state now.",
+                "correction": "Sonko, asleep at last.",
+                "apply_identities": [],
+                "lint_rejections": [{"id": rejected, "note": TEASED}],
+            }
+        ],
+    }
+
+
+try:
+    submit(row["id"], deep_result(came))
+except qa.QAResultError as error:
+    assert "no lint fix it shows" in str(error), error
+else:
+    raise AssertionError("A deep review rejected another line's lint fix.")
+submit(
+    row["id"],
+    deep_result(shown_fix(qa.render_bundle(task, row["id"]), "Aruko sleeps.")),
+)
 # A decision the reviewers record wins over the glossary row it disputes, so
 # the accepted fix of that term gives way; on Fuuma, the glossary's Demon
 # King's Kunai fought a decision for Demon Lord through every editorial round.
@@ -233,12 +310,33 @@ qa.record_decision(
     translation="Wakachi Valley",
 )
 state = qa.finalize(task)
+while row := qa.next_bundle(task, "editor-a"):
+    submit(
+        row["id"],
+        {
+            "schema": qa.EDITORIAL_RESULT_SCHEMA,
+            "bundle_id": row["id"],
+            "bundle_sha256": row["sha256"],
+            "reviews": [
+                {"id": item["id"], "verdict": "accept", "note": ""}
+                for item in json.loads(Path(row["path"]).read_text(encoding="utf-8"))[
+                    "items"
+                ]
+            ],
+        },
+    )
+assert qa.status(task)["stage"] == "complete"
 findings = json.loads((task / "findings.json").read_text(encoding="utf-8"))["findings"]
 assert [(row["current"], row["correction"], row["category"]) for row in findings] == [
     ("Sonko", "Aruko", "terminology"),
+    ("Sonko sleeps.", "Sonko, asleep at last.", "meaning"),
 ], findings
 # The note explains the rejected proposal, so the accepted one goes without it.
 assert findings[0]["evidence"] == 'The glossary gives 存子 as "Aruko".', findings
+# Later tasks of the same text leave out each fix a reviewer rejected: in its
+# family, on a line or in deep review.
+rejected = qa_ledger._task_ledger(task)["lint_rejected"]
+assert len(rejected) == 3, rejected
 inventory = json.loads((task / "inventory.json").read_text(encoding="utf-8"))
 assert qa.apply_loaded_correction_map(
     task,
@@ -251,8 +349,16 @@ assert qa.apply_loaded_correction_map(
 written = json.loads((data / "Map001.json").read_text(encoding="utf-8"))
 assert [
     command["parameters"][4 if command["code"] == 101 else 0]
-    for command in written["events"][1]["pages"][0]["list"][:3]
-] == ["Aruko", "Sonko is here.", "It's east of Wakachi Valley."], written
+    for command in written["events"][1]["pages"][0]["list"][:-1]
+] == [
+    "Aruko",
+    "Sonko is here.",
+    "It's east of Wakachi Valley.",
+    "Aruko smiled.",
+    "Thank you.",
+    "Sonko came.",
+    "Sonko, asleep at last.",
+], written
 
 
 def lint_proposals(task):

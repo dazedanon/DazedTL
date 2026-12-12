@@ -10,10 +10,12 @@ from pathlib import Path
 from typing import Any
 
 from util import rpgmaker_blocks as blocks
+from util import rpgmaker_qa_lint as lint
 from util import workers
 from util.qa.schema import (
     REVIEW_STAGES,
     QAResultError,
+    _sha256,
     read_breaks,
 )
 from util.qa.storage import _read_json
@@ -170,6 +172,48 @@ def _latest_deep_reviews(
             if review["disposition"] != "declined":
                 latest[review["id"]] = (review, items[review["id"]], row)
     return latest
+
+
+def lint_proposal_id(family: str, cluster_id: str) -> str:
+    """The ID of one reviewed lint family's fix of one line."""
+    return "lint-" + _sha256(f"{family}\0{cluster_id}")[:16]
+
+
+def shown_lint(hint: dict[str, Any] | None, cluster_id: str) -> dict[str, str]:
+    """The reviewed fixes a line's or deep item's `lint` shows, by family,
+    each with the proposal ID its family's item gives it, by which a reviewer
+    of the line may reject it; automatic families need no reviewer."""
+    return {
+        family: lint_proposal_id(family, cluster_id)
+        for family in (hint or {}).get("families") or []
+        if family not in lint.AUTOMATIC
+    }
+
+
+def _lint_rejections(checkpoint: dict[str, Any]) -> set[str]:
+    """The lint proposals reviewers rejected, which no line gets: in their
+    family's review, on a line a screen result read (shown_lint), or in a
+    deep review of the line. A rejection stands for good, so a later deep
+    review of the line, which replaces an earlier one, no longer lists it."""
+    rejected: set[str] = set()
+    for stage in ("screen", "deep"):
+        for row in checkpoint.get(stage, {}).get("bundles", []):
+            if row["status"] != "accepted":
+                continue
+            result = _read_json(Path(row["result_path"]))
+            if stage == "deep":
+                rejected |= {
+                    entry["id"]
+                    for review in result["reviews"]
+                    for entry in review.get("lint_rejections") or []
+                }
+                continue
+            # Declined proposals were not judged.
+            declines = _result_declines(result)
+            for review in result.get("lint_reviews") or []:
+                rejected |= set(review["rejected"]) - declines
+            rejected |= {entry["id"] for entry in result.get("lint_rejections") or []}
+    return rejected
 
 
 def _changes(finding: dict[str, Any]) -> list[dict[str, Any]]:

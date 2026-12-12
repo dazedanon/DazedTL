@@ -165,8 +165,9 @@ def _accept(task_dir: str | Path, result: dict[str, Any]) -> dict[str, Any]:
         if result.get("bundle_sha256") != row["sha256"]:
             raise QAResultError("Result does not match the immutable bundle checksum")
         result = _as_typed(stage, bundle, result)
+        screen_index = _load_screen_index(root, task) if stage == "screen" else {}
         if stage == "screen":
-            _validate_screen_result(bundle, result)
+            _validate_screen_result(bundle, result, screen_index)
         elif stage == "sweep":
             _validate_sweep_result(bundle, result)
         elif stage == "editorial":
@@ -196,12 +197,7 @@ def _accept(task_dir: str | Path, result: dict[str, Any]) -> dict[str, Any]:
             observations = _read_observations(
                 result["observations"],
                 manifest,
-                _own_lines(
-                    stage,
-                    bundle,
-                    _load_screen_index(root, task) if stage == "screen" else {},
-                    _record_maps(manifest)[1],
-                ),
+                _own_lines(stage, bundle, screen_index, _record_maps(manifest)[1]),
             )
         canonical_path = root / "results" / stage / f"{bundle_id}.json"
         if row["status"] == "accepted" and canonical_path.is_file():
@@ -245,9 +241,7 @@ def _accept(task_dir: str | Path, result: dict[str, Any]) -> dict[str, Any]:
             candidate_reasons = checkpoint["deep"].setdefault(
                 "candidate_reasons", {}
             )
-            screen_targets = _screen_target_map(
-                bundle, _load_screen_index(root, task)
-            )
+            screen_targets = _screen_target_map(bundle, screen_index)
             # Whatever either screen reports goes to deep review.
             for exception in result["exceptions"]:
                 review_id = exception["id"]

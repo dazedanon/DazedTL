@@ -14,7 +14,13 @@ from util import rpgmaker_qa_glossary as glossary_rules
 from util import system
 from util.paths import GAME_GLOSSARY_RELATIVE, GAME_QUIRKS_RELATIVE, guidance_text
 from util.qa.fitting import _written
-from util.qa.records import _changes, _record_maps, _result_declines, typed_findings
+from util.qa.records import (
+    _changes,
+    _lint_rejections,
+    _record_maps,
+    _result_declines,
+    typed_findings,
+)
 from util.qa.schema import (
     _JAPANESE_ANCHOR_RE,
     FINDINGS_SCHEMA,
@@ -160,6 +166,7 @@ def _derive_ledger(
     scenes: set[str] = set()
     variants: set[str] = set()
     rejected: set[str] = set()
+    rejections = _lint_rejections(checkpoint)
     cleared: dict[str, set[str]] = defaultdict(set)
     # Each observation's verdict: the latest deep review of its line.
     verdicts: dict[str, str] = {}
@@ -171,7 +178,6 @@ def _derive_ledger(
         result = _read_json(Path(row["result_path"]))
         declined = _result_declines(result)
         motifs = {review["id"]: review for review in result.get("motif_reviews") or []}
-        lints = {review["id"]: review for review in result.get("lint_reviews") or []}
         for item in bundle["items"]:
             if item["id"] in declined:
                 continue
@@ -191,13 +197,13 @@ def _derive_ledger(
                     _pair_key(item["id"], _pair_key(variant["source"], variant["translation"]))
                     for variant in item["variants"] if variant["id"] not in declined
                 )
-            elif kind == "lint-family" and item["id"] in lints:
+            elif kind == "lint-family":
                 rejected.update(
                     _sha256(
                         f"{proposal['source']}\0{proposal['current']}\0{proposal['proposed']}"
                     )[:32]
                     for proposal in item["proposals"]
-                    if proposal["id"] in set(lints[item["id"]]["rejected"]) - declined
+                    if proposal["id"] in rejections
                 )
     for row in checkpoint["deep"]["bundles"]:
         if row["status"] != "accepted":
