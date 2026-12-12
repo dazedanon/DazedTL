@@ -34,6 +34,7 @@ import {
   applyTask,
   buildPatch,
   playtestPanel,
+  selectShown,
 } from "./journey.mjs";
 import { entries } from "../zip.mjs";
 
@@ -2957,7 +2958,7 @@ function releasing({ patch = false } = {}) {
         await page.click("Translation");
         await page.click(/^3Translate/);
         await page.click("Database files");
-        await page.waitText("Reload from game…");
+        await page.waitText("Names, descriptions and interface text.");
         const status = await fileStatus(page, "Actors.json");
         if (status !== "Ready to apply")
           throw new Error(`After the undo Actors.json reads ${status}.`);
@@ -3677,6 +3678,8 @@ const linesLeftOlder = [
       await page.click("Translation");
       await page.click("3Translate");
       await page.click("Maps & events");
+      // Files unchanged in the game reload from Options.
+      await page.click("Options");
       await page.click("Reload from game…");
       await page.click("Reload files");
       await page.waitText("reloaded from the game");
@@ -8094,8 +8097,9 @@ const listDragged = [
 
 /** The many-maps game's Maps & events list after a run of two of its 401
  * maps: sorted by Status, those two lead it and the second click sends them
- * to its end; the status menu counts each status and shows only one, which
- * Select matching then ticks alone; leaving the step starts both over. */
+ * to its end; the status menu counts each status and shows only one, whose
+ * files alone the heading's checkbox then ticks; leaving the step starts both
+ * over. */
 const listSorted = [
   "Translate two maps, then sort and filter the file list by status",
   async ({ page }) => {
@@ -8146,10 +8150,10 @@ const listSorted = [
     };
     await page.click("3Translate");
     await page.click("Maps & events");
-    await page.click("Clear all");
+    await selectShown(page, false);
     for (const name of shown) {
       await search(name.slice(0, 6));
-      await page.click("Select matching");
+      await selectShown(page, true);
     }
     await search("");
     await page.waitText("2 selected");
@@ -8188,9 +8192,9 @@ const listSorted = [
       throw new Error(`The status menu reads ${JSON.stringify(menu)}.`);
     await page.click(/^Not started ?400$/);
     await page.waitText("400 files · 2 selected outside this filter");
-    await page.click("Select matching");
+    await selectShown(page, true);
     await page.waitText("Selected 400 matching files.");
-    await page.click("Clear matching");
+    await selectShown(page, false);
     await page.waitText("Cleared 400 matching files.");
     await page.click(/^Not started/);
     await page.click(/^Ready to apply ?2$/);
@@ -8231,7 +8235,7 @@ export const scenarios = {
   },
   "list-sorted": {
     description:
-      "Set up on the many-maps game, two of its 401 maps translated live: sorted by Status, the Maps & events file list leads with those two and a second click ends with them; its status menu counts each status, shows only one, whose Select matching and Clear matching tick and clear only its files, and the list starts over by name with every status once the step is left and opened again.",
+      "Set up on the many-maps game, two of its 401 maps translated live: sorted by Status, the Maps & events file list leads with those two and a second click ends with them; its status menu counts each status, shows only one, whose files alone the heading's checkbox ticks and clears, and the list starts over by name with every status once the step is left and opened again.",
     game: "many-maps",
     steps: () => [open, ...setup, listSorted],
   },

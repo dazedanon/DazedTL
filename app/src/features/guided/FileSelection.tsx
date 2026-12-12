@@ -68,13 +68,11 @@ export function FileSelection({
   change,
   disabled,
   inline,
-  actions,
 }: {
   state: GuidedState;
   selected: string[];
   change: (names: string[]) => void;
   disabled: boolean;
-  actions?: ReactNode;
   inline?: {
     columns: readonly FileColumn[];
     /** What follows a file's name, such as a link to its lines. */
@@ -166,6 +164,13 @@ export function FileSelection({
     );
   };
   const names = useMemo(() => visible.map(keyOf), [visible]);
+  // The heading's checkbox reads and sets the files the list shows.
+  const shownSelected = visible.filter((file) =>
+    selection.has(file.name),
+  ).length;
+  const allShown = !!visible.length && shownSelected === visible.length;
+  const selectShown =
+    filtered || !inline ? "Select all matching" : "Select all";
   const matchedSelection = shownStatus.filter((file) =>
     selection.has(file.name),
   ).length;
@@ -218,7 +223,7 @@ export function FileSelection({
   const bulk = (add: boolean) => {
     apply(
       selectMatching(selected, names, add),
-      `${add ? "Selected" : "Cleared"} ${add ? names.length : visible.filter((file) => selection.has(file.name)).length} matching files. Other groups are unchanged.`,
+      `${add ? "Selected" : "Cleared"} ${add ? names.length : shownSelected} matching files. Other groups are unchanged.`,
     );
     anchor.current = null;
   };
@@ -357,32 +362,21 @@ export function FileSelection({
             hidden > 0 &&
             ` · ${hidden} selected outside this ${query && !status ? "search" : "filter"}`}
         </span>
-        <div className="actions">
-          <Button
-            variant="quiet"
-            disabled={
-              disabled ||
-              !visible.length ||
-              visible.every((file) => selection.has(file.name))
-            }
-            onClick={() => bulk(true)}
-          >
-            Select {inline && !filtered ? "all" : "matching"}
-          </Button>
-          <Button
-            variant="quiet"
-            disabled={
-              disabled || !visible.some((file) => selection.has(file.name))
-            }
-            onClick={() => bulk(false)}
-          >
-            Clear {inline && !filtered ? "all" : "matching"}
-          </Button>
-        </div>
-        {actions && <div className="file-browser-file-actions">{actions}</div>}
       </div>
-      <div className="file-browser-heading" aria-hidden={!inline}>
-        <span />
+      <div className="file-browser-heading">
+        {/* Checked when every shown file is, mixed when some are; a click
+            selects them all unless all are, then clears them. */}
+        <input
+          type="checkbox"
+          ref={(box) => {
+            if (box) box.indeterminate = !!shownSelected && !allShown;
+          }}
+          aria-label={selectShown}
+          title={selectShown}
+          disabled={disabled || !visible.length}
+          checked={allShown}
+          onChange={() => bulk(!allShown)}
+        />
         {inline ? (
           <>
             {heading("file", "File", ["A to Z", "Z to A"])}

@@ -239,10 +239,6 @@
   padding: var(--space-1) 0;
   color: var(--color-muted);
 }
-.file-browser-inline .file-browser-toolbar button {
-  font-size: var(--font-small);
-  padding: var(--space-1);
-}
 .file-browser-inline .file-browser-heading,
 .file-browser-inline .file-browser-row {
   grid-template-columns: 1.2em minmax(0, 1fr) 7em 10em 5.5em 4.5em;
@@ -721,13 +717,8 @@
   margin: 0 0 var(--space-2);
 }
 @container translation-files (max-width:700px) {
-  .file-browser-inline .file-browser-heading {
-    display: none;
-  }
-  .file-browser-inline .file-browser-toolbar {
-    border-bottom: 1px solid var(--color-border);
-  }
-  .file-browser-inline .file-browser-row {
+  /* The heading keeps its checkbox, File and Status over the narrow rows. */
+  .file-browser-inline :is(.file-browser-heading, .file-browser-row) {
     grid-template-columns: 1.2em minmax(0, 1fr) fit-content(40%);
   }
   .file-browser-inline .translation-file-cost,

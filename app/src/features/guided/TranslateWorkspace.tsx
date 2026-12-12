@@ -43,7 +43,6 @@ export function TranslateWorkspace({
   options,
   runs,
   openLines,
-  fileActions,
   children,
 }: {
   state: GuidedState;
@@ -65,7 +64,6 @@ export function TranslateWorkspace({
   runs: () => void;
   /** Opens a file in Lines, to look over its lines. */
   openLines: (file: string) => void;
-  fileActions?: ReactNode;
   children?: ReactNode;
 }) {
   const languages = useLanguages();
@@ -149,6 +147,7 @@ export function TranslateWorkspace({
       {
         key: "status",
         label: "Status",
+        className: "translation-file-status",
         orders: ["needs attention first", "finished first"],
         rank: (row) => stateRank(shownOf(row.name).state),
         cell: (row) => {
@@ -279,7 +278,6 @@ export function TranslateWorkspace({
             state={{ ...state, files: rows }}
             selected={scoped.map((row) => row.name)}
             disabled={disabled || locked}
-            actions={fileActions}
             change={(names) =>
               change("selected", retainOtherScope(values.selected, rows, names))
             }
