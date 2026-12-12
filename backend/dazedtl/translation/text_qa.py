@@ -871,7 +871,12 @@ class TextQA:
         """Every finding, and each proposal the user chose, as one reviewed
         text batch, once no question waits for the user. After an earlier
         apply, only what QA made since, such as a follow-up round's findings;
-        undone corrections wait for Apply again."""
+        undone corrections wait for Apply again. An apply asked for while
+        one runs, such as the assistant's after the user's in the app, joins
+        it, so its caller waits for that one's result."""
+        operation = self.operation(project_id)
+        if operation and (operation["kind"], operation["status"]) == ("apply", "running"):
+            return
         qa = self.qa(project_id, native)
         if qa.get("unreadable"):
             raise ValueError(_unreadable_step(qa))

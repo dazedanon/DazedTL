@@ -40,6 +40,13 @@ def fake_guided(folder, qa, method="guided"):
         jobs[token + "-job"] = {"status": "complete", "message": ""}
         return {"id": token + "-job"}
 
+    def busy():
+        # Guided refuses a game action while another runs (guided.idle).
+        if guided.backend.operations.active:
+            raise ValueError(
+                "Finish or stop the current run before starting another action."
+            )
+
     guided = SimpleNamespace(
         projects=SimpleNamespace(get=lambda _id: {"backend_id": "native"}),
         record=lambda _id: (
@@ -54,7 +61,9 @@ def fake_guided(folder, qa, method="guided"):
             workflows=SimpleNamespace(folder=lambda _id: Path(folder)),
         ),
         preview=lambda _id, action, _files, options: (
-            calls.append(("preview", action, options)) or {"token": action}
+            busy()
+            or calls.append(("preview", action, options))
+            or {"token": action}
         ),
         execute=execute,
         # The project's records, where no game file is.
@@ -146,6 +155,11 @@ class TextQATests(unittest.TestCase):
             self.assertEqual(
                 service.run("project", "status")["operation"]["status"], "running"
             )
+            # The assistant's apply while the user's from the app still runs
+            # joins it, and its caller waits for that one's result.
+            joined = service.run("project", "apply")
+            self.assertEqual(joined["operation"]["id"], applied["operation"]["id"])
+            self.assertEqual(joined["operation"]["status"], "running")
             guided.backend.operations.active = ""
             # The apply is its own checkpoint; an assistant started before
             # then still saves one, which changes nothing.

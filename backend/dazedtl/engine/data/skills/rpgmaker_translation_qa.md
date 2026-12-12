@@ -99,7 +99,8 @@ The worker prompt, with the worker's kind, `screening` or `review`, in place of 
 7. When a worker reports a defect outside its items in prose instead of an observation, record it with `{{CLI}} observe --task {{TASK}} --worker <name> --identity <line> --category <category> --note <reason>`; QA returns to deep review for it by itself.
 8. When `status` reports `complete`, apply with the project helper's `qa --apply --wait 60`
    from your handoff. It applies every finding, and each question's proposal the user chose, as
-   one reviewed text batch and saves a checkpoint commit. Open playtest or context questions
+   one reviewed text batch and saves a checkpoint commit, or waits for the apply the user
+   started in DazedTL and reports it. Open playtest or context questions
    wait for the user, who answers them in DazedTL's Text QA task; apply follows once every one
    has an answer, so tell the user once and keep waiting. `qa --undo <finding>` puts back one
    applied correction, and `qa --apply-again <finding>` applies an undone one again. Report a
