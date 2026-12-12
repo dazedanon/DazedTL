@@ -1,5 +1,9 @@
 <!-- The next release's notes; see docs/development.md#release-notes. -->
 
+### Added
+
+- **Text QA:** after an apply, the assistant learns which translated pictures still show text QA corrected, so they can be drawn again.
+
 ### Fixed
 
 - **Text QA:** a circled number such as ① beside a word is no longer refused as a changed number or dropped by a glossary fix.
