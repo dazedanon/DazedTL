@@ -32,6 +32,8 @@ from util.qa.records import (
     _decode_pointer,
     _record_maps,
     _show_text_header,
+    header_label,
+    show_text_fix,
 )
 from util.qa.schema import (
     ADDED_BATTLER_NAME,
@@ -558,12 +560,13 @@ def _validate_show_text_fix(
     review: dict[str, Any], item: dict[str, Any], header_check: dict[str, Any]
 ) -> None:
     """A Show Text fix names one occurrence and the header it should have,
-    whose nameplate passes apply's checks."""
+    whose nameplate passes apply's checks. It may come with a correction of
+    the line's text, and then names its occurrence itself."""
     identity = review["id"]
     fix = review["source_fix"]
-    if set(fix) != {"kind", "face_name", "face_index", "name"}:
+    if set(fix) - {"identity"} != {"kind", "face_name", "face_index", "name"}:
         raise QAResultError(
-            f"A Show Text fix is {{kind, face_name, face_index, name}}: {identity}"
+            f"A Show Text fix is {{kind, face_name, face_index, name, identity}}: {identity}"
         )
     if (
         not isinstance(fix["face_name"], str)
@@ -573,23 +576,36 @@ def _validate_show_text_fix(
         or any(len(fix[key]) > 100 or "\n" in fix[key] for key in ("face_name", "name"))
     ):
         raise QAResultError(f"The Show Text fix's face or name is invalid: {identity}")
-    if review.get("correction") is not None:
-        raise QAResultError(
-            f"A Show Text fix keeps the line's text; leave correction null: {identity}"
-        )
-    if _normalize_category(review.get("category")) != "speaker":
-        raise QAResultError(f"A Show Text fix uses the speaker category: {identity}")
+    corrected = review.get("correction") is not None
     targets = review.get("apply_identities") or []
-    locators = {locator["identity"]: locator for locator in item.get("locators") or []}
-    if len(targets) != 1 or locators.get(targets[0], {}).get("event_code") not in {101, 401}:
+    if "identity" in fix:
+        if not corrected and targets:
+            raise QAResultError(
+                f"A Show Text fix without a correction leaves apply_identities empty: "
+                f"{identity}"
+            )
+    elif corrected or len(targets) != 1:
         raise QAResultError(
-            f"A Show Text fix names exactly one message occurrence in "
-            f"apply_identities: {identity}"
+            f"A Show Text fix names its message occurrence in its identity: {identity}"
+        )
+    if not corrected and _normalize_category(review.get("category")) != "speaker":
+        raise QAResultError(f"A Show Text fix uses the speaker category: {identity}")
+    occurrence = show_text_fix(review)["identity"]
+    locators = {locator["identity"]: locator for locator in item.get("locators") or []}
+    code = locators.get(occurrence, {}).get("event_code") if isinstance(occurrence, str) else None
+    if code not in {101, 401}:
+        raise QAResultError(
+            f"A Show Text fix names one message occurrence of the item: {identity}"
+        )
+    if corrected and code == 101:
+        raise QAResultError(
+            f"A name box's Show Text fix writes its name; give the name in the fix, "
+            f"not a correction: {identity}"
         )
     records = header_check["records"]
     try:
         _pointer, parameters, nameplate = _show_text_header(
-            records[targets[0]], header_check["data_root"], records
+            records[occurrence], header_check["data_root"], records
         )
     except QAResultError as error:
         raise QAResultError(f"{error}: {identity}") from error
@@ -600,6 +616,35 @@ def _validate_show_text_fix(
             + "; ".join(problems)
             + "; write the name in the translation's language, as the game's "
             "other headers show it"
+        )
+
+
+def _validate_kept_header_fix(review: dict[str, Any], item: dict[str, Any]) -> None:
+    """A review replaces its item's earlier one whole, so one whose earlier
+    review fixed the Show Text header gives that fix again or withdraws it
+    with the reason, and never drops it unsaid."""
+    identity = review["id"]
+    earlier = (item.get("prior_review") or {}).get("source_fix")
+    withdrawn = review.get("withdraw_source_fix")
+    if earlier is None or show_text_fix(review) is not None:
+        if withdrawn is not None:
+            raise QAResultError(
+                f"withdraw_source_fix withdraws the earlier review's Show Text fix "
+                f"from a review that gives none: {identity}"
+            )
+        return
+    if (
+        not isinstance(withdrawn, str)
+        or not withdrawn.strip()
+        or "\n" in withdrawn
+        or len(withdrawn) > DECLINE_REASON_LIMIT
+    ):
+        header = header_label(earlier["face_name"], earlier["face_index"], earlier["name"])
+        raise QAResultError(
+            f"The earlier review of {identity} fixed the Show Text header of "
+            f"{earlier['identity']} to {header}, and this review replaces it: give "
+            f"that source_fix again, beside any correction, or withdraw it with "
+            f'"withdraw_source_fix": "<one line: why the header is right>"'
         )
 
 
@@ -945,6 +990,7 @@ def _validate_deep_result(
                     f"A declined item carries only its reason: {identity}"
                 )
             continue
+        _validate_kept_header_fix(review, bundle_items[identity])
         if disposition in SUMMARY_DISPOSITIONS:
             _validate_summary(review, identity)
         if disposition == "actionable":
@@ -966,7 +1012,9 @@ def _validate_deep_result(
                 if header_check is None:
                     raise ValueError("A Show Text fix is checked against its header")
                 _validate_show_text_fix(review, item, header_check)
-                continue
+                if review.get("correction") is None:
+                    continue
+                _validate_correction(review, item, None)
             else:
                 _validate_correction(review, item, kind)
         elif review.get("scene_correction") is not None:

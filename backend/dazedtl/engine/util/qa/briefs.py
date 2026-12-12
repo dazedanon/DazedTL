@@ -22,6 +22,7 @@ from util.qa.records import (
     _register_worker,
     _resolve_parts,
     _split_notice,
+    header_label,
 )
 from util.qa.schema import (
     DEEP_RESULT_SCHEMA,
@@ -609,6 +610,13 @@ def _render_deep(bundle: dict) -> list[str]:
                 + _context_text(prior.get("evidence"))
                 + (f" -> {_context_text(prior['correction'])}" if prior.get("correction") else "")
             )
+            fix = prior.get("source_fix")
+            if fix:
+                out.append(
+                    f"  earlier Show Text fix of {fix['identity']}: "
+                    + header_label(fix["face_name"], fix["face_index"], fix["name"])
+                    + " (give it again or withdraw it)"
+                )
         if item.get("scenes"):
             out.append("  scenes: " + ", ".join(item["scenes"]))
         if item.get("motifs"):

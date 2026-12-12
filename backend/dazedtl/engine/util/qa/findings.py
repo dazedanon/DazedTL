@@ -17,6 +17,8 @@ from util.qa.records import (
     _record_maps,
     _result_declines,
     _show_text_header,
+    header_label,
+    show_text_fix,
 )
 from util.qa.schema import (
     ADDED_BATTLER_NAME,
@@ -113,11 +115,15 @@ def _draft_document(
             identity for identity in cluster["identities"]
             if identity not in declined["identities"]
         ]
-        if review["disposition"] == "actionable" and kind == "show-text":
-            if review["apply_identities"][0] not in declined["identities"]:
-                findings.append(_show_text_finding(
-                    review, records, task, faces, row, declined
-                ))
+        header = review["disposition"] == "actionable" and kind == "show-text"
+        if header and show_text_fix(review)["identity"] not in declined["identities"]:
+            findings.append(_show_text_finding(
+                review, records, task, faces, row, declined
+            ))
+        # A header fix may come with a correction of the line's text, which
+        # is a finding of its own.
+        if header and review.get("correction") is None:
+            pass
         elif review["disposition"] == "actionable" and review.get("scene_correction"):
             if scenes is None:
                 scenes = _scene_index(manifest)
@@ -197,10 +203,13 @@ def _draft_document(
     ))
     _number_findings(checkpoint, findings)
     _simulate_apply(findings, records, layout)
-    finding_by_cluster = {
-        item["cluster_id"]: item for item in findings
-        if not item.get("lint_only") and not item.get("sweep_families")
-    }
+    finding_by_cluster = {}
+    for item in findings:
+        if item.get("lint_only") or item.get("sweep_families"):
+            continue
+        # A review's correction speaks for its line over its header fix.
+        if item.get("kind") != "show-text" or item["cluster_id"] not in finding_by_cluster:
+            finding_by_cluster[item["cluster_id"]] = item
     uncertain_ids = {item["id"] for item in uncertain}
     for motif in motif_families:
         variant_ids = set(motif.pop("_variant_ids"))
@@ -349,11 +358,11 @@ def _show_text_finding(
     declined: dict[str, Any],
 ) -> dict[str, Any]:
     """A Show Text header fix: the face and name of the message's own header."""
-    identity = review["apply_identities"][0]
+    fix = show_text_fix(review)
+    identity = fix["identity"]
     if identity in declined["identities"]:
         raise QAResultError(f"A Show Text fix targets a declined line: {review['id']}")
     record = records[identity]
-    fix = review["source_fix"]
     try:
         pointer, parameters, nameplate = _show_text_header(
             record, task["data_root"], records
@@ -370,8 +379,7 @@ def _show_text_finding(
     )
 
     def header_text(values: list) -> str:
-        face = f"{values[0]} {values[1]}" if values[0] else "no face"
-        return f"{values[4] or '(no name)'} · {face}"
+        return header_label(values[0], values[1], values[4])
 
     return {
         "id": "",
@@ -379,7 +387,12 @@ def _show_text_finding(
         "cluster_id": review["id"],
         "severity": review["severity"],
         "category": "speaker",
-        "family_key": _normalize_family_key(review.get("family_key")),
+        # A family a review names is its correction's, when it has one.
+        "family_key": (
+            _normalize_family_key(review.get("family_key"))
+            if review.get("correction") is None
+            else ""
+        ),
         "summary": review["summary"].strip(),
         "evidence": review["evidence"],
         "source": record["source"],

@@ -1015,28 +1015,63 @@ qa.record_observation(
     ["voice"],
     "The urge reads as a gauge here too.",
 )
-# Both open a follow-up deep round before QA completes, which status names.
+# And one on the owner's greeting, whose header an earlier review fixed.
+welcome_at = next(
+    item["identities"][0]
+    for bundle in map(bundle_of, checkpoint()["deep"]["bundles"])
+    for item in bundle["items"]
+    if item["source"] == WELCOME["_original"]
+)
+qa.record_observation(
+    task, "coordinator", welcome_at, ["voice"], "The owner would not say -chan."
+)
+# They open a follow-up deep round before QA completes, which status names.
 row = qa.next_bundle(task, "deep-a")
 state = qa.status(task)
 assert state["stage"] == "deep", state
-assert state["follow_up"] == {"after": "editorial", "observations": 2}, state
+assert state["follow_up"] == {"after": "editorial", "observations": 3}, state
 assert sorted(item["source"] for item in bundle_of(row)["items"]) == sorted(
-    [POWER["_original"], AROUSAL["_original"]]
+    [POWER["_original"], AROUSAL["_original"], WELCOME["_original"]]
 ), bundle_of(row)
-qa.accept_result(
-    task,
-    result_path(
-        row["id"],
-        deep_result(
-            row,
-            {
-                POWER["_original"]: "My power, at a full 100%, is more than enough "
-                "to beat anyone!"
-            },
-            declined={AROUSAL["_original"]},
-        ),
-    ),
+# The greeting comes back with its earlier review's header fix, which its
+# reviewer reads.
+(welcome,) = [
+    item for item in bundle_of(row)["items"] if item["source"] == WELCOME["_original"]
+]
+assert welcome["prior_review"]["source_fix"]["identity"] == welcome_at, welcome
+assert f"earlier Show Text fix of {welcome_at}: Owner · owner 0" in qa.render_bundle(
+    task, row["id"]
 )
+followed = deep_result(
+    row,
+    {POWER["_original"]: "My power, at a full 100%, is more than enough to beat anyone!"},
+    declined={AROUSAL["_original"]},
+)
+(greeting,) = [review for review in followed["reviews"] if review["id"] == welcome["id"]]
+header_fix = greeting["source_fix"]
+# A review that corrects only the text would drop that fix unsaid; it once
+# shipped the wrong speaker.
+greeting.update(
+    category="voice",
+    correction="Welcome, Arina.",
+    apply_identities=[],
+    source_fix=None,
+    summary="The owner speaks, in their own box, without -chan.",
+    editorial_basis={
+        "defect": "A shop owner greeting a stranger uses no -chan.",
+        "source_support": "The scene shows they have just met.",
+        "not_preference": True,
+    },
+)
+try:
+    qa.accept_result(task, result_path("dropped-header", followed))
+except qa.QAResultError as error:
+    assert "fixed the Show Text header" in str(error), error
+else:
+    raise AssertionError("A review dropped the earlier Show Text fix unsaid.")
+# One review carries both, the fix naming its occurrence itself.
+greeting["source_fix"] = {**header_fix, "identity": welcome_at}
+qa.accept_result(task, result_path(row["id"], followed))
 # Nobody reviews the corrected line again, so its earlier review stands.
 (waiting,) = [
     row
@@ -1048,12 +1083,16 @@ qa.accept_result(
     task,
     result_path(row["id"], deep_result(row, {}, declined={AROUSAL["_original"]})),
 )
-# Only its correction gets an editorial round; earlier verdicts stand.
-row = qa.next_bundle(task, "editor-a")
-assert [item["finding"]["source"] for item in bundle_of(row)["items"]] == [
-    POWER["_original"]
-], bundle_of(row)
-editorial(row, {})
+# Only the corrections get an editorial round, the greeting's text among
+# them; earlier verdicts, its header fix's too, stand.
+edited = []
+for _round in range(2):
+    row = qa.next_bundle(task, "editor-a")
+    edited += [item["finding"] for item in bundle_of(row)["items"]]
+    editorial(row, {})
+assert sorted(finding["source"] for finding in edited) == sorted(
+    [POWER["_original"], WELCOME["_original"]]
+), edited
 # With nothing left to review, next completes QA and the engine has timed it.
 # The check whose reviewer declined its line is done, though it compared none.
 assert qa.next_bundle(task, "editor-a") is None
@@ -1081,6 +1120,7 @@ assert sorted(row["correction"] for row in findings["findings"]) == [
     "Rest on the first stratum",
     "The arousal is building…",
     "The arousal won't stop.",
+    "Welcome, Arina.",
 ], findings["findings"]
 
 
@@ -1159,6 +1199,8 @@ def message(source):
 
 
 assert message("よく来たね、アリナちゃん") == "Welcome back."
+# The greeting's text correction applied beside its header fix (below).
+assert message(WELCOME["_original"]) == "Welcome, Arina."
 assert qa.game_text(data, "release") == qa.text_digest(
     qa.build_manifest(data, "release")
 )

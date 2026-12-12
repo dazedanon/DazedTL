@@ -180,7 +180,10 @@ deep bundle prints each scene once after its items, numbering each line by its e
 and marking the lines each item's screen evidence names, and lists at most twelve of an item's
 occurrences. Deep bundles open while
 screening continues; an item whose screen evidence grew after its deep review comes back with
-that `prior_review`, and your review replaces it.
+that `prior_review`, and your review replaces it. When that review fixed the Show Text header,
+give its `source_fix` again, beside any correction, or withdraw it with
+`"withdraw_source_fix":"<one line: why the header is right>"`; a review that drops it unsaid is
+refused.
 
 - `checks` are deterministic findings that escalated the item, each with its evidence:
   `name-collision` (another entry of the same database shows the same English name) and
@@ -345,9 +348,11 @@ A clean review keeps `severity` null, `category` and `family_key` empty and `cor
 A scene correction keeps `correction` null and `apply_identities` empty, and names lines of one of
 the item's scenes by the command numbers the bundle prints:
 `"scene_correction":{"scene":"S1","lines":[{"command":197,"current":"exact current text","correction":"Corrected text."},{"command":210,"current":"exact current text","correction":"Corrected text."}]}`.
-Source fixes are `"source_fix":{"kind":"show-text","face_name":"<a face the game shows>","face_index":0,"name":"<nameplate, empty for narration>"}`
+Source fixes are `"source_fix":{"kind":"show-text","face_name":"<a face the game shows>","face_index":0,"name":"<nameplate, empty for narration>","identity":"<the one message occurrence whose header it fixes>"}`
 (write the nameplate as the game shows it: the header's translation, never its source),
-with category `speaker`, `correction` null and exactly one `apply_identities` entry, or
+beside a `correction` of the line's text when it needs one too, its targets in
+`apply_identities` and one `summary` for both, or with `correction` null, category `speaker` and
+`apply_identities` empty, or
 `"source_fix":{"kind":"database-numbers"}` on a correction that changes a number only to one of
 its locator's `database_values`, or `"source_fix":{"kind":"battler-name"}` on a correction that
 adds only the `%1` an MZ battle message's source lacks.

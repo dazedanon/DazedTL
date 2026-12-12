@@ -137,6 +137,25 @@ def _show_text_header(
     return pointer, parameters, nameplate
 
 
+def show_text_fix(review: dict[str, Any]) -> dict[str, Any] | None:
+    """A deep review's Show Text header fix, with the message occurrence whose
+    header it fixes as its `identity`, or None when it fixes no header. A fix
+    beside a correction names the occurrence itself; one alone may name it as
+    the review's one `apply_identities` entry instead, as every fix did before
+    a review could carry both."""
+    fix = review.get("source_fix")
+    if not isinstance(fix, dict) or fix.get("kind") != "show-text":
+        return None
+    targets = review.get("apply_identities") or [""]
+    return {**fix, "identity": fix.get("identity") or targets[0]}
+
+
+def header_label(face_name: str, face_index: int, name: str) -> str:
+    """A Show Text header as the user and reviewers read it: its name and face."""
+    face = f"{face_name} {face_index}" if face_name else "no face"
+    return f"{name or '(no name)'} · {face}"
+
+
 def _latest_deep_reviews(
     checkpoint: dict[str, Any],
 ) -> dict[str, tuple[dict[str, Any], dict[str, Any], dict[str, Any]]]:

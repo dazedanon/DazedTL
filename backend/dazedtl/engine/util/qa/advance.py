@@ -17,7 +17,7 @@ from util.qa.bundles import (
 from util.qa.fitting import _box, _record_problems, receipt_constraints
 from util.qa.interface import _capture_folder, _fit_checks, _interface_checks
 from util.qa.pace import holds, status
-from util.qa.records import _latest_deep_reviews, _record_maps
+from util.qa.records import _latest_deep_reviews, _record_maps, show_text_fix
 from util.qa.schema import (
     DEFAULT_DEEP_CHAR_BUDGET,
     DEFAULT_DEEP_ITEM_LIMIT,
@@ -339,10 +339,15 @@ def _issue_deep(root: Path, checkpoint: dict[str, Any], final: bool) -> int:
     if not fresh:
         return 0
     latest = _latest_deep_reviews(checkpoint)
+    # A Show Text fix the earlier review gave, which the next one gives again
+    # or withdraws (validation `_validate_kept_header_fix`).
     prior = {
         cluster_id: {
-            key: review.get(key)
-            for key in ("disposition", "severity", "category", "evidence", "correction")
+            **{
+                key: review.get(key)
+                for key in ("disposition", "severity", "category", "evidence", "correction")
+            },
+            **({"source_fix": fix} if (fix := show_text_fix(review)) else {}),
         }
         for cluster_id, (review, _item, _row) in latest.items()
         if cluster_id in fresh
