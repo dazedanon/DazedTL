@@ -1,4 +1,4 @@
-import { useMemo, type ReactNode } from "react";
+import { useCallback, useMemo, type ReactNode } from "react";
 import { TextAlignStart } from "lucide-react";
 import type {
   GuidedOptions,
@@ -8,18 +8,27 @@ import type {
 } from "../../api/contracts";
 import { useLanguages } from "../../app/LanguagesProvider";
 import { Button } from "../../ui/Button";
-import { FileSelection } from "./FileSelection";
+import { FileSelection, type FileColumn } from "./FileSelection";
 import {
   activeRun,
   countedPhase,
   fileWork,
   translationFileRow,
 } from "./translationView";
-import { retainOtherScope } from "./selection";
+import { retainOtherScope, stateRank } from "./selection";
 import { StatusMark } from "../../ui/StatusMark";
 import { SegmentedControl } from "../../ui/SegmentedControl";
 import { ModelMenu } from "../settings/ModelMenu";
 import type { SettingsSection } from "../settings/Settings";
+
+/** Reads each file's value the first time it is asked for, then reuses it. */
+function readOnce<T>(read: (name: string) => T) {
+  const cache = new Map<string, T>();
+  return (name: string) => {
+    if (!cache.has(name)) cache.set(name, read(name));
+    return cache.get(name)!;
+  };
+}
 
 export function TranslateWorkspace({
   state,
@@ -34,7 +43,6 @@ export function TranslateWorkspace({
   options,
   runs,
   openLines,
-  fileActions,
   children,
 }: {
   state: GuidedState;
@@ -56,7 +64,6 @@ export function TranslateWorkspace({
   runs: () => void;
   /** Opens a file in Lines, to look over its lines. */
   openLines: (file: string) => void;
-  fileActions?: ReactNode;
   children?: ReactNode;
 }) {
   const languages = useLanguages();
@@ -72,7 +79,6 @@ export function TranslateWorkspace({
     [state.files, phase],
   );
   const selected = new Set(values.selected);
-  const changedFiles = new Set(state.sourceStatus.changed);
   const scoped = rows.filter((row) => selected.has(row.name));
   // The runs each row shows, read once per row.
   const works = useMemo(
@@ -86,6 +92,127 @@ export function TranslateWorkspace({
     [rows, state.runs, phase, state.sourceStatus.retired],
   );
   const counted = countedPhase(phase);
+  // Each row as the list shows it, read when a row is drawn, or for every
+  // file once the list sorts or filters by what it holds.
+  const shownOf = useMemo(() => {
+    const changedFiles = new Set(state.sourceStatus.changed);
+    return readOnce((name) =>
+      translationFileRow(
+        state,
+        phase,
+        name,
+        languages.source,
+        works.get(name),
+        changedFiles.has(name),
+      ),
+    );
+  }, [state, phase, languages.source, works]);
+  const status = useCallback(
+    (row: { name: string }) => shownOf(row.name).state,
+    [shownOf],
+  );
+  const columns = useMemo((): FileColumn[] => {
+    const metricsOf = (name: string) =>
+      works.get(name)?.changed?.process?.fileMetrics?.[name];
+    // Ranks the files by a value, largest first.
+    const largest =
+      (value: (name: string) => number | undefined) =>
+      (row: { name: string }) => {
+        const amount = value(row.name);
+        return amount === undefined ? undefined : -amount;
+      };
+    return [
+      {
+        key: "lines",
+        label: "Lines",
+        className: "translation-file-lines",
+        title: counted
+          ? `Lines translated of the lines in each file that hold ${languages.source}`
+          : "Lines saved of the lines the latest run prepared",
+        orders: ["most lines first", "fewest lines first"],
+        rank: largest((name) => shownOf(name).amounts.total || undefined),
+        cell: (row) => {
+          const shown = shownOf(row.name);
+          return (
+            <span
+              key="lines"
+              className="translation-file-lines"
+              title={shown.linesTitle}
+            >
+              {shown.lines}
+            </span>
+          );
+        },
+      },
+      {
+        key: "status",
+        label: "Status",
+        className: "translation-file-status",
+        orders: ["needs attention first", "finished first"],
+        rank: (row) => stateRank(shownOf(row.name).state),
+        cell: (row) => {
+          const shown = shownOf(row.name);
+          return (
+            <span
+              key="status"
+              className="translation-file-status"
+              title={shown.detail || undefined}
+            >
+              <StatusMark state={shown.state} size={14} />
+            </span>
+          );
+        },
+      },
+      {
+        key: "cost",
+        label: "Cost",
+        className: "translation-file-cost",
+        orders: ["highest first", "lowest first"],
+        rank: largest((name) => metricsOf(name)?.cost),
+        cell: (row) => {
+          const metrics = metricsOf(row.name);
+          return (
+            <span
+              key="cost"
+              className="translation-file-cost"
+              title={
+                metrics
+                  ? "Engine-reported cost from the last run that changed this file"
+                  : "Cost not recorded"
+              }
+            >
+              {metrics ? `$${metrics.cost.toFixed(4)}` : "-"}
+            </span>
+          );
+        },
+      },
+      {
+        key: "time",
+        label: "Time",
+        className: "translation-file-time",
+        title: "Engine processing time; excludes Batch provider waiting",
+        orders: ["longest first", "shortest first"],
+        rank: largest((name) => metricsOf(name)?.seconds),
+        cell: (row) => {
+          const metricRun = works.get(row.name)?.changed,
+            metrics = metricsOf(row.name);
+          return (
+            <span
+              key="time"
+              className="translation-file-time"
+              title={
+                metrics
+                  ? `${metrics.seconds.toFixed(1)} seconds of engine processing${metricRun?.mode === "batch" ? "; excludes provider waiting" : ""}`
+                  : "Time not recorded"
+              }
+            >
+              {metrics ? `${metrics.seconds.toFixed(1)}s` : "-"}
+            </span>
+          );
+        },
+      },
+    ];
+  }, [counted, languages.source, shownOf, works]);
   return (
     <div className="translation-workspace">
       <div className="translation-toolbar" aria-label="Translation setup">
@@ -151,7 +278,6 @@ export function TranslateWorkspace({
             state={{ ...state, files: rows }}
             selected={scoped.map((row) => row.name)}
             disabled={disabled || locked}
-            actions={fileActions}
             change={(names) =>
               change("selected", retainOtherScope(values.selected, rows, names))
             }
@@ -172,77 +298,8 @@ export function TranslateWorkspace({
                   <TextAlignStart size={15} aria-hidden="true" />
                 </Button>
               ),
-              columns: (
-                <>
-                  <span
-                    className="translation-file-lines"
-                    title={
-                      counted
-                        ? `Lines translated of the lines in each file that hold ${languages.source}`
-                        : "Lines saved of the lines the latest run prepared"
-                    }
-                  >
-                    Lines
-                  </span>
-                  <span>Status</span>
-                  <span className="translation-file-cost">Cost</span>
-                  <span
-                    className="translation-file-time"
-                    title="Engine processing time; excludes Batch provider waiting"
-                  >
-                    Time
-                  </span>
-                </>
-              ),
-              details: (row) => {
-                const work = works.get(row.name)!;
-                const shown = translationFileRow(
-                  state,
-                  phase,
-                  row.name,
-                  languages.source,
-                  work,
-                  changedFiles.has(row.name),
-                );
-                const metricRun = work.changed,
-                  metrics = metricRun?.process?.fileMetrics?.[row.name];
-                return (
-                  <>
-                    <span
-                      className="translation-file-lines"
-                      title={shown.linesTitle}
-                    >
-                      {shown.lines}
-                    </span>
-                    <span
-                      className="translation-file-status"
-                      title={shown.detail || undefined}
-                    >
-                      <StatusMark state={shown.state} size={14} />
-                    </span>
-                    <span
-                      className="translation-file-cost"
-                      title={
-                        metrics
-                          ? "Engine-reported cost from the last run that changed this file"
-                          : "Cost not recorded"
-                      }
-                    >
-                      {metrics ? `$${metrics.cost.toFixed(4)}` : "-"}
-                    </span>
-                    <span
-                      className="translation-file-time"
-                      title={
-                        metrics
-                          ? `${metrics.seconds.toFixed(1)} seconds of engine processing${metricRun?.mode === "batch" ? "; excludes provider waiting" : ""}`
-                          : "Time not recorded"
-                      }
-                    >
-                      {metrics ? `${metrics.seconds.toFixed(1)}s` : "-"}
-                    </span>
-                  </>
-                );
-              },
+              status,
+              columns,
             }}
           />
         </section>

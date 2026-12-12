@@ -34,6 +34,7 @@ import {
   applyTask,
   buildPatch,
   playtestPanel,
+  selectShown,
 } from "./journey.mjs";
 import { entries } from "../zip.mjs";
 
@@ -2957,7 +2958,7 @@ function releasing({ patch = false } = {}) {
         await page.click("Translation");
         await page.click(/^3Translate/);
         await page.click("Database files");
-        await page.waitText("Reload from game…");
+        await page.waitText("Names, descriptions and interface text.");
         const status = await fileStatus(page, "Actors.json");
         if (status !== "Ready to apply")
           throw new Error(`After the undo Actors.json reads ${status}.`);
@@ -3677,6 +3678,8 @@ const linesLeftOlder = [
       await page.click("Translation");
       await page.click("3Translate");
       await page.click("Maps & events");
+      // Files unchanged in the game reload from Options.
+      await page.click("Options");
       await page.click("Reload from game…");
       await page.click("Reload files");
       await page.waitText("reloaded from the game");
@@ -8092,6 +8095,125 @@ const listDragged = [
   },
 ];
 
+/** The many-maps game's Maps & events list after a run of two of its 401
+ * maps: sorted by Status, those two lead it and the second click sends them
+ * to its end; the status menu counts each status and shows only one, whose
+ * files alone the heading's checkbox then ticks; leaving the step starts both
+ * over. */
+const listSorted = [
+  "Translate two maps, then sort and filter the file list by status",
+  async ({ page }) => {
+    const shown = ["Map250.json", "Map318.json"];
+    const search = async (text) => {
+      await page.evaluate(`(() => {
+        const input = document.querySelector('input[aria-label="Search game files"]');
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")
+          .set.call(input, ${JSON.stringify(text)});
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      })()`);
+      await until(`the search to read "${text}"`, () =>
+        page.evaluate(
+          `document.querySelector('input[aria-label="Search game files"]').value === ${JSON.stringify(text)}`,
+        ),
+      );
+    };
+    // The rows drawn at the list's top, or at its end, by file and place.
+    const rows = (end = false) =>
+      page.evaluate(`(async () => {
+        const list = document.querySelector(
+          '.virtual-list[aria-label="Files to include in this pass"]');
+        list.scrollTop = ${end ? "list.scrollHeight" : "0"};
+        await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+        return [...list.querySelectorAll("[data-virtual-key]")].map((row) => ({
+          file: row.dataset.virtualKey,
+          place: Number(row.getAttribute("aria-posinset")),
+          of: Number(row.getAttribute("aria-setsize")),
+          status: row.querySelector(".translation-file-status")?.textContent.trim(),
+        }));
+      })()`);
+    const ends = async (want, end) => {
+      const drawn = await until(
+        `the list's ${end ? "end" : "top"} to show ${want.join(", ")}`,
+        async () => {
+          const all = await rows(end);
+          const edge = end
+            ? all.slice(-want.length)
+            : all.slice(0, want.length);
+          return edge.map((row) => row.file).join() === want.join() && all;
+        },
+      ).catch(async (error) => {
+        throw new Error(
+          `${error.message}; it drew ${JSON.stringify((await rows(end)).slice(end ? -4 : 0, end ? undefined : 4))}`,
+        );
+      });
+      return drawn;
+    };
+    await page.click("3Translate");
+    await page.click("Maps & events");
+    await selectShown(page, false);
+    for (const name of shown) {
+      await search(name.slice(0, 6));
+      await selectShown(page, true);
+    }
+    await search("");
+    await page.waitText("2 selected");
+    await page.click("Live");
+    await page.click("Translate");
+    await page.click("Start Live translation", 5 * 60_000);
+    await until(
+      "the run of two maps to end",
+      async () => /Run finished\b/.test(await page.text()),
+      5 * 60_000,
+    );
+    await page.idle();
+
+    await page.click(/^Sort by status, needs attention first$/);
+    const top = await ends([...shown, "CommonEvents.json"], false);
+    if (top[0].status !== "Ready to apply" || top[2].status !== "Not started")
+      throw new Error(
+        `Sorted by status, the list starts ${JSON.stringify(top.slice(0, 3))}.`,
+      );
+    // Troops.json, with no text to translate, is Done.
+    await page.click(/^Sort by status, finished first$/);
+    await ends(["Troops.json", "CommonEvents.json"], false);
+    const end = await ends(shown, true);
+    if (end.at(-1).place !== 403)
+      throw new Error(
+        `The reversed list ends on file ${end.at(-1).place} of 403.`,
+      );
+
+    await page.click(/^All statuses/);
+    const menu = await page.evaluate(
+      `[...document.querySelectorAll('[role=menu][aria-label="Status shown"] [role=menuitem]')].map((item) => item.innerText.replace(/\\s+/g, " ").trim())`,
+    );
+    if (
+      menu.join() !== "All statuses 403,Ready to apply 2,Not started 400,Done 1"
+    )
+      throw new Error(`The status menu reads ${JSON.stringify(menu)}.`);
+    await page.click(/^Not started ?400$/);
+    await page.waitText("400 files · 2 selected outside this filter");
+    await selectShown(page, true);
+    await page.waitText("Selected 400 matching files.");
+    await selectShown(page, false);
+    await page.waitText("Cleared 400 matching files.");
+    await page.click(/^Not started/);
+    await page.click(/^Ready to apply ?2$/);
+    await page.waitText("2 files");
+    const ready = await rows();
+    if (ready.map((row) => row.file).join() !== shown.join())
+      throw new Error(
+        `Showing Ready to apply, the list holds ${JSON.stringify(ready)}.`,
+      );
+
+    // Away and back, the list opens by name with every status.
+    await page.click("Database files");
+    await page.click("Maps & events");
+    await page.waitText("All statuses");
+    await ends(["CommonEvents.json", "Map001.json"], false);
+    console.log("\n  Sorted and filtered 403 files by status");
+  },
+];
+
 export const scenarios = {
   fresh: {
     description: "An untouched game and an empty profile.",
@@ -8110,6 +8232,12 @@ export const scenarios = {
       "Set up on the many-maps game: the Maps & events file list, opened anew with few of its 403 rows drawn and measured, is dragged by its scroll bar's thumb to the end of its track. The list keeps its length while the thumb is held, every move of the pointer scrolls it, and it ends on its last file, with the thumb held there and once let go.",
     game: "many-maps",
     steps: () => [open, ...setup, listDragged],
+  },
+  "list-sorted": {
+    description:
+      "Set up on the many-maps game, two of its 401 maps translated live: sorted by Status, the Maps & events file list leads with those two and a second click ends with them; its status menu counts each status, shows only one, whose files alone the heading's checkbox ticks and clears, and the list starts over by name with every status once the step is left and opened again.",
+    game: "many-maps",
+    steps: () => [open, ...setup, listSorted],
   },
   translated: {
     description:

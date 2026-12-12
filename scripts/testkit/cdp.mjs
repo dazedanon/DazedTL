@@ -227,7 +227,7 @@ export class Page {
         !element.closest("[inert]") &&
         element.getAttribute("aria-disabled") !== "true";
       const found = [
-        ...document.querySelectorAll("button, a, label, [role=button], [role=tab], [role=radio], [role=option], [role=menuitem]"),
+        ...document.querySelectorAll("button, a, label, input[type=checkbox], [role=button], [role=tab], [role=radio], [role=option], [role=menuitem]"),
       ].find(
         (element) =>
           element.getClientRects().length &&

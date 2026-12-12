@@ -8,6 +8,7 @@ import {
 } from "../../api/contracts.ts";
 import { type DisplayState, displayLabels } from "../../ui/displayStatus.ts";
 import { DEFAULT_LANGUAGES } from "../../app/languages.ts";
+import { formatCount } from "../../ui/displayText.ts";
 
 export const activeRun = (run?: Job | null) =>
   !!run && ["ready", "running", "waiting"].includes(run.status);
@@ -644,9 +645,9 @@ export function translationFileRow(
     amounts,
     lines:
       amounts.running || (!amounts.total && amounts.done)
-        ? `${amounts.done.toLocaleString()} so far`
+        ? `${formatCount(amounts.done)} so far`
         : amounts.total
-          ? `${amounts.done.toLocaleString()} / ${amounts.total.toLocaleString()}`
+          ? `${formatCount(amounts.done)} / ${formatCount(amounts.total)}`
           : amounts.counting
             ? "Counting…"
             : "-",

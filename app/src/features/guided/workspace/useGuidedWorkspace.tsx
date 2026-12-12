@@ -916,6 +916,21 @@ export function useGuidedWorkspace({
     position.step,
     translationFlow.claimed,
   ]);
+  // A reload from this visit reports what it brought in until the next work,
+  // such as translating or applying the reloaded files. Translate shows it in
+  // its footer, since the reload may start from Options or a notice that
+  // closes as it finishes; other steps show it beside the button.
+  const reloadJob = operationJob("refresh_sources");
+  const reloaded =
+    reloadJob?.status === "complete" &&
+    reloadJob.id === started[actionKey("refresh_sources")]?.id &&
+    !workSince(reloadJob, [
+      ...state.runs,
+      ...state.operations,
+      ...translation.jobs,
+    ])
+      ? `${typeof reloadJob.result?.files === "number" ? fileCount(reloadJob.result.files) : "Files"} reloaded from the game.`
+      : "";
   const task = (
     name: GuidedAction,
     label: string,
@@ -987,23 +1002,10 @@ export function useGuidedWorkspace({
           inline
           label={label}
           disabled={disabled || !!blocked}
-          variant="quiet"
+          variant={variant}
           {...feedback(name, active ? "Resyncing files…" : "Preparing resync…")}
           pending={(action.busy && action.key === name) || !!active}
-          notice={
-            !active &&
-            current?.status === "complete" &&
-            current.id === started[name]?.id &&
-            // The next work, such as translating or applying the reloaded
-            // files, ends the reload's news.
-            !workSince(current, [
-              ...state.runs,
-              ...state.operations,
-              ...translation.jobs,
-            ])
-              ? `${typeof current.result?.files === "number" ? fileCount(current.result.files) : "Files"} reloaded from the game.`
-              : ""
-          }
+          notice={position.step === "translate" ? "" : reloaded}
           error={
             (action.key === name && action.error) ||
             (current &&
@@ -1011,7 +1013,11 @@ export function useGuidedWorkspace({
               current.message) ||
             ""
           }
-          onClick={() => review(name, options, files)}
+          onClick={() => {
+            // The review replaces the Options sheet rather than stacking on it.
+            setPanel(null);
+            void review(name, options, files);
+          }}
         />
       );
     // Setup reports its operations in the task's step rows; a build
@@ -1093,6 +1099,19 @@ export function useGuidedWorkspace({
             )
           }
         />
+      </ActionRow>
+      <ActionRow
+        title="Reload from game"
+        description={`Bring in the game's current version of the ${fileCount(phaseFiles.length)} selected, replacing their translation progress.`}
+      >
+        {task(
+          "refresh_sources",
+          "Reload from game…",
+          {},
+          !phaseFiles.length || !!activeOperation,
+          "default",
+          phaseFiles.map((file) => file.name),
+        )}
       </ActionRow>
     </>
   );
@@ -1607,6 +1626,7 @@ export function useGuidedWorkspace({
     scanOptionsDirty,
     widthsDirty,
     changed,
+    reloaded,
     eventFiles,
     enabledCodes,
     advancedReady,

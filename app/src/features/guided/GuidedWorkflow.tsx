@@ -149,6 +149,12 @@ function Workspace(
   // Plugin files and Images bring their own action bar for the shared footer.
   const hostedFooter = taskId === "plugins" || taskId === "images";
   const textTranslation = position.step === "translate" && !hostedFooter;
+  // Files changed in the game are reloaded from this notice, which shows
+  // the reload's progress on its own button.
+  const changedNotice =
+    changed.length > 0 &&
+    ["translate", "check", "release"].includes(position.step) &&
+    !hostedFooter;
   return (
     <PageLayout
       ref={frame}
@@ -213,6 +219,7 @@ function Workspace(
             !localOperation &&
             !(
               position.step === "translate" &&
+              changedNotice &&
               activeOperation.action === "refresh_sources"
             ) &&
             !(
@@ -342,26 +349,23 @@ function Workspace(
                 </Notice>
               )}
             <InterruptedApplies w={w} />
-            {changed.length > 0 &&
-              ["translate", "check", "release"].includes(position.step) &&
-              !hostedFooter && (
-                <Notice tone="warning">
-                  <span>
-                    {fileCount(changed.length)} changed in the game. Reload{" "}
-                    {changed.length === 1 ? "it" : "them"} from the game before
-                    new work.
-                  </span>
-                  {position.step !== "translate" &&
-                    task(
-                      "refresh_sources",
-                      "Reload from game…",
-                      {},
-                      !!activeOperation,
-                      "default",
-                      changed,
-                    )}
-                </Notice>
-              )}
+            {changedNotice && (
+              <Notice tone="warning">
+                <span>
+                  {fileCount(changed.length)} changed in the game. Reload{" "}
+                  {changed.length === 1 ? "it" : "them"} from the game before
+                  new work.
+                </span>
+                {task(
+                  "refresh_sources",
+                  "Reload from game…",
+                  {},
+                  !!activeOperation,
+                  "quiet",
+                  changed,
+                )}
+              </Notice>
+            )}
             {setupNotice && taskId === "names" && (
               <p className="guided-success" role="status">
                 {setupNotice}
