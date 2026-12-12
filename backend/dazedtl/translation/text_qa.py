@@ -875,7 +875,10 @@ class TextQA:
         one runs, such as the assistant's after the user's in the app, joins
         it, so its caller waits for that one's result."""
         operation = self.operation(project_id)
-        if operation and (operation["kind"], operation["status"]) == ("apply", "running"):
+        if operation and (operation["kind"], operation["status"]) == (
+            "apply",
+            "running",
+        ):
             return
         qa = self.qa(project_id, native)
         if qa.get("unreadable"):

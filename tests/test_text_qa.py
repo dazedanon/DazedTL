@@ -61,9 +61,7 @@ def fake_guided(folder, qa, method="guided"):
             workflows=SimpleNamespace(folder=lambda _id: Path(folder)),
         ),
         preview=lambda _id, action, _files, options: (
-            busy()
-            or calls.append(("preview", action, options))
-            or {"token": action}
+            busy() or calls.append(("preview", action, options)) or {"token": action}
         ),
         execute=execute,
         # The project's records, where no game file is.

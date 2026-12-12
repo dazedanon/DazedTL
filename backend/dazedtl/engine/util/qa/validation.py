@@ -590,7 +590,7 @@ def _validate_show_text_fix(
         )
     if not corrected and _normalize_category(review.get("category")) != "speaker":
         raise QAResultError(f"A Show Text fix uses the speaker category: {identity}")
-    occurrence = show_text_fix(review)["identity"]
+    occurrence = (show_text_fix(review) or {}).get("identity")
     locators = {locator["identity"]: locator for locator in item.get("locators") or []}
     code = locators.get(occurrence, {}).get("event_code") if isinstance(occurrence, str) else None
     if code not in {101, 401}:

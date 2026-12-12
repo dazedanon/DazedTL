@@ -115,14 +115,14 @@ def _draft_document(
             identity for identity in cluster["identities"]
             if identity not in declined["identities"]
         ]
-        header = review["disposition"] == "actionable" and kind == "show-text"
-        if header and show_text_fix(review)["identity"] not in declined["identities"]:
+        header = show_text_fix(review) if review["disposition"] == "actionable" else None
+        if header is not None and header["identity"] not in declined["identities"]:
             findings.append(_show_text_finding(
-                review, records, task, faces, row, declined
+                review, header, records, task, faces, row, declined
             ))
         # A header fix may come with a correction of the line's text, which
         # is a finding of its own.
-        if header and review.get("correction") is None:
+        if header is not None and review.get("correction") is None:
             pass
         elif review["disposition"] == "actionable" and review.get("scene_correction"):
             if scenes is None:
@@ -351,14 +351,15 @@ def _face_names(data_root: Path) -> set[str]:
 
 def _show_text_finding(
     review: dict[str, Any],
+    fix: dict[str, Any],
     records: dict[str, dict[str, Any]],
     task: dict[str, Any],
     faces: set[str],
     row: dict[str, Any],
     declined: dict[str, Any],
 ) -> dict[str, Any]:
-    """A Show Text header fix: the face and name of the message's own header."""
-    fix = show_text_fix(review)
+    """A Show Text header fix (records `show_text_fix`): the face and name of
+    the message's own header."""
     identity = fix["identity"]
     if identity in declined["identities"]:
         raise QAResultError(f"A Show Text fix targets a declined line: {review['id']}")
