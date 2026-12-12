@@ -990,6 +990,43 @@ class ImageTests(unittest.TestCase):
             "ready",
         )
 
+    def test_an_image_drawing_a_line_text_qa_corrected_is_named(self):
+        # Corrections to lines an image also drew gave no hint that the image
+        # needed rendering again.
+        self.choose(["img/A.png"])
+        request, _copied = self.request("edit_task")
+        [asset] = request["assets"]
+        candidate = png((2, 3, 4, 100))
+        write_bytes(self.game / ".dazedtl/images/img/A.png", candidate)
+        drawn = [{"source": "レッスン①の時間", "translation": "Lesson① Time"}]
+        row = {
+            "id": "img/A.png",
+            "sourceHash": asset["sourceHash"],
+            "candidateHash": digest(candidate),
+            "status": "edited",
+            "reason": "",
+            "texts": drawn,
+        }
+        self.report(request, [row], True)
+        self.service.list(self.identity, asset_id="img/A.png")
+
+        def named(source, correction):
+            return self.service.pictures_drawing(self.identity, [(source, correction)])
+
+        line = "今日は\\C[2]レッスン①の時間\\C[0]です。"
+        self.assertEqual(named(line, "Today is Lesson① hour."), ["img/A.png"])
+        # An image that already draws the correction, and a line sharing only
+        # a short word, are not named.
+        self.assertEqual(named("レッスン①の時間", "Lesson① time"), [])
+        self.assertEqual(named("時間だ", "Time's up"), [])
+        # Texts not listed as pairs are not saved, and that is reported.
+        row["texts"] = ["レッスン①の時間"]
+        self.report(request, [row], True)
+        self.service.list(self.identity, asset_id="img/A.png")
+        self.assertEqual(named(line, "Today is Lesson① hour."), [])
+        errors = self.service.state(self.identity)["editing"]["errors"]
+        self.assertTrue(any("texts lists" in error for error in errors), errors)
+
     def test_an_image_it_cannot_read_is_listed_with_why(self):
         # An animated image has no size, which once failed the whole list.
         frames = [Image.new("RGB", (4, 4), color) for color in ("red", "blue")]

@@ -247,7 +247,8 @@ uncertainty.
 
 ### 6. Transcribe and translate
 
-List each visible source string with its role and location. Use this precedence:
+List each visible source string with its role and location, and give each with the text you draw for it under the editing report's `texts`, so Text QA can name the image when it later corrects a game line holding that string.
+Use this precedence:
 
 1. Authoritative project glossary.
 2. Existing approved translations.

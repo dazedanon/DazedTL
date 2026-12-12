@@ -495,6 +495,12 @@ class TextQaStatus(TypedDict):
             "Assistant-led only: never-translated text players can reach in the census's scope, which the assistant translates before apply.",
         ]
     ]
+    pictures: NotRequired[
+        Annotated[
+            list[str],
+            "After apply: translated images, by ID, whose editing report says they draw a line QA corrected, in its old wording.",
+        ]
+    ]
     outside: NotRequired[
         Annotated[
             QaOutside,

@@ -123,6 +123,7 @@ class Application:
         self.image_editor = ImageEditor(self.images)
         self.image_native = ImageNativeTranslation(self.images, self.image_editor)
         self.translation.image_units = self.images.progress_units
+        self.text_qa.pictures = self.images.pictures_drawing
         self.translation.review_state = self.review_step
         self.translation.qa_outside = self.text_qa.outside_saved
         self.translation.qa_unfinished = self.text_qa.unfinished

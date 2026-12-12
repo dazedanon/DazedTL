@@ -116,6 +116,59 @@ class TextQATests(unittest.TestCase):
                 )
                 self.assertIn('LAUNCH --step final --problem "<sentence>"', closing[0])
 
+    def test_status_after_apply_names_images_drawing_a_corrected_line(self):
+        # Corrections to lines an image also drew gave the assistant no hint
+        # that the image needed rendering again.
+        with TemporaryDirectory() as folder:
+            qa = {
+                "task": str(Path(folder) / "task"),
+                "current": True,
+                "applied": True,
+                "message": "",
+                "findings": [
+                    {
+                        "id": "QA-0001",
+                        "source": "レッスン①の時間",
+                        "correction": "Lesson① hour",
+                        "state": "applied",
+                    },
+                    # A header fix changes no text an image draws.
+                    {
+                        "id": "QA-0002",
+                        "kind": "source",
+                        "source": "いらっしゃい",
+                        "correction": "Owner · owner 0",
+                        "state": "applied",
+                    },
+                    {
+                        "id": "QA-0003",
+                        "source": "a\nb",
+                        "correction": "A\nB",
+                        "lines": [
+                            {"source": "a", "current": "", "correction": "A"},
+                            {"source": "b", "current": "", "correction": "B"},
+                        ],
+                        "state": "applied",
+                    },
+                    {"id": "QA-0004", "source": "未", "correction": "Not yet"},
+                ],
+                "questions": [
+                    {"id": "Q", "source": "問", "proposal": "Asked", "state": "applied"}
+                ],
+                "status": {"stage": "complete"},
+            }
+            guided, _calls = fake_guided(folder, qa)
+            service = TextQA(guided)  # type: ignore[arg-type]
+            asked = []
+            service.pictures = lambda _id, lines: asked.append(lines) or ["img/Title.png"]
+            state = service.run("project", "status")
+            self.assertEqual(state["pictures"], ["img/Title.png"])
+            self.assertTrue(state["next"].startswith("pictures lists"), state["next"])
+            self.assertEqual(
+                asked,
+                [[("レッスン①の時間", "Lesson① hour"), ("a", "A"), ("b", "B"), ("問", "Asked")]],
+            )
+
     def test_apply_publishes_every_finding_as_one_batch(self):
         # The assistant once applied corrections with engine commands that
         # wrote the game directly, so History could not restore them.

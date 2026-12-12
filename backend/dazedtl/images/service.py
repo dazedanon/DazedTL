@@ -6,6 +6,7 @@ import json
 import sqlite3
 import threading
 import time
+import unicodedata
 import uuid
 from contextlib import closing
 from copy import deepcopy
@@ -13,6 +14,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path, PurePosixPath
 
 from util.guidance_documents import HANDOFF, REQUEST_WORK
+from util.runtime_text import without_control_codes
 
 from dazedtl import foreign_work, system
 from dazedtl.compatibility.images import ImageCompatibility
@@ -99,6 +101,36 @@ def text(value, label, maximum=4000):
     if not isinstance(value, str) or len(value) > maximum:
         raise ValueError(label + " must be text within the supported length.")
     return value
+
+
+# A picture draws a line's text when the text it translates and the line's
+# source hold one another, at least this many characters long, so a short
+# label such as はい draws no line.
+DRAWN_TEXT_MIN = 4
+# The texts an editing report may list for one image.
+DRAWN_TEXTS_LIMIT = 200
+
+
+def _drawn(value):
+    """Text as a picture draws it: without control codes, spaces or case."""
+    value = unicodedata.normalize("NFKC", without_control_codes(value))
+    return "".join(value.split()).casefold()
+
+
+def _draws(texts, source, correction):
+    """Whether a picture's *texts* draw a line Text QA corrected from
+    *source* to *correction*, with its old wording: one text's source and
+    the line's hold one another, and its translation lacks the correction."""
+    line = _drawn(source)
+    for entry in texts:
+        drawn = _drawn(entry["source"])
+        if (
+            min(len(drawn), len(line)) >= DRAWN_TEXT_MIN
+            and (drawn in line or line in drawn)
+            and _drawn(correction) not in _drawn(entry["translation"])
+        ):
+            return True
+    return False
 
 
 # Stored report records also bind their report file, hash and counts, which
@@ -1693,6 +1725,22 @@ class ImageService:
         images themselves."""
         return _stopped(value) or _investigated(value, self._index(project_id).counts())
 
+    def pictures_drawing(self, project_id, lines):
+        """The images, by ID, whose editing report says they draw one of
+        *lines*, each a (source, correction) pair Text QA corrected, in its
+        old wording (`_draws`), so they need rendering again. Images edited
+        before reports listed their texts are never named."""
+        with self.lock:
+            value = self._load(project_id)
+            if not self._profile(project_id, value)["supported"]:
+                return []
+            return sorted(
+                row["id"]
+                for row in self._index(project_id).rows()
+                if (texts := (row.get("editResult") or {}).get("texts"))
+                and any(_draws(texts, *line) for line in lines)
+            )
+
     def progress_units(self, project_id):
         """The Images flow as Len image progress records: each image in the
         list, or already applied, counts until it is applied, except one its
@@ -2227,6 +2275,12 @@ class ImageService:
                     "candidateHash": "SHA-256 of the final editable PNG, not the request's editableHash",
                     "status": "edited",
                     "reason": "",
+                    "texts": [
+                        {
+                            "source": "a text the original image shows, as it shows it",
+                            "translation": "what the final image draws for it",
+                        }
+                    ],
                     "review": {
                         "version": REVIEW_VERSION,
                         "visual": True,
@@ -2254,6 +2308,7 @@ class ImageService:
                 )
                 + "do not call image-generation/paid services without separate authorization. "
                 "Record edited/unchanged/skipped/needs_review/error for each asset; copy its sourceHash and give the final PNG's hash as candidateHash, which binds your review to those exact files. "
+                "List under texts each text an edited image draws with the original text it translates, so Text QA can name the image when it corrects a game line holding that text. "
                 "Review original/candidate appearance, alpha, protected artwork and runtime layout. Do not assert checks you have not performed. "
                 "Save each changed image's recipe in the resource manifest (methodology section 15a) and check the request with the validator before saving your report: "
                 + self._validator(path)
@@ -2487,6 +2542,32 @@ class ImageService:
                     "reason": reason,
                     "saved": now(),
                 }
+                texts = result.get("texts")
+                if texts is not None:
+                    if (
+                        isinstance(texts, list)
+                        and len(texts) <= DRAWN_TEXTS_LIMIT
+                        and all(
+                            isinstance(entry, dict)
+                            and set(entry) == {"source", "translation"}
+                            for entry in texts
+                        )
+                    ):
+                        row["editResult"]["texts"] = [
+                            {
+                                "source": text(entry["source"], "Image text"),
+                                "translation": text(
+                                    entry["translation"], "Image text translation"
+                                ),
+                            }
+                            for entry in texts
+                        ]
+                    else:
+                        errors.append(
+                            identity
+                            + ': texts lists up to 200 {"source", "translation"} pairs; '
+                            "they were not saved."
+                        )
                 review = result.get("review") or {}
                 if result.get("candidateHash") != row.get(
                     "candidateHash"
