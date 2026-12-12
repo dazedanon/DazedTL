@@ -3,6 +3,16 @@
 Every DazedTL release, newest first, in the [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) format.
 [release.mjs](scripts/release.mjs) writes each entry from [release/notes.md](release/notes.md).
 
+## [2.94.0] - 2026-12-12
+
+### Added
+
+- **Translate:** sort the file list by clicking a column heading, and show only the files of one status from the menu beside the search.
+
+### Changed
+
+- **Translate:** a checkbox in the file list's heading selects or clears the shown files, and Reload from game moved to Options and the changed-files notice.
+
 ## [2.93.1] - 2026-12-12
 
 ### Fixed
@@ -2131,6 +2141,7 @@ Every DazedTL release, newest first, in the [Keep a Changelog](https://keepachan
 - The first release of DazedTL as a desktop app, installed from a ZIP with a START launcher and updated from inside the app.
 - **Guided steps** for RPG Maker MV, MZ and VX Ace games, and **Assistant-led** for any game.
 
+[2.94.0]: https://github.com/dazedanon/DazedTL/compare/v2.93.1...v2.94.0
 [2.93.1]: https://github.com/dazedanon/DazedTL/compare/v2.93.0...v2.93.1
 [2.93.0]: https://github.com/dazedanon/DazedTL/compare/v2.92.0...v2.93.0
 [2.92.0]: https://github.com/dazedanon/DazedTL/compare/v2.91.0...v2.92.0
