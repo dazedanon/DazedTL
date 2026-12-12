@@ -438,6 +438,23 @@ def validate_unmasked_control_codes(source, translated, codes):
     )
 
 
+def added_control_codes(source, translated):
+    """The control codes *translated* holds of a spelling *source* lacks, in
+    order, read as validate_unmasked_control_codes reads a game's text that
+    reads backslash codes: the source's own codes are masked first, so
+    ``\\vcThat`` after a source's ``\\vc`` adds nothing. A typed ``\\n``
+    before a word, as in ``\\nWhat``, is such a code, which the game reads
+    as a code and leaves out with its word. Another copy of a code the
+    source holds, such as a row-start ``\\>`` repeated on a wrapped row, is
+    no added code."""
+    source, translated = str(source), str(translated)
+    held = split_protected_codes(source)[1::2]
+    masked, _missing = _mask_mapped_control_codes(
+        translated, dict(enumerate(held)), True
+    )
+    return [code for code in _CHECKED_CODE_RE.findall(masked) if code not in held]
+
+
 def protect_script_codes(text):
     """
     Replace script codes (like \\SE[タイプライター]) with unique placeholders before translation.

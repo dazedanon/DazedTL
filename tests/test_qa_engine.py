@@ -983,6 +983,51 @@ class QAEngineTests(unittest.TestCase):
                 "runtime-token-mismatch" in evidence["flags"], flagged, live
             )
 
+    def test_a_typed_line_break_before_a_word_is_refused(self):
+        # A reviewer typed "\n" for a line break in a Show Text correction;
+        # Text QA wrote it, and the game read "\nWhat" as a code, hiding the
+        # word and joining the rows. A real break, a code the source holds
+        # and a repeated row-start code still pass.
+        from util.qa.fitting import correction_problems
+
+        def problems(source, live, correction):
+            return correction_problems(
+                source,
+                live,
+                correction,
+                401,
+                ["/list/1/parameters/0"],
+                "identity",
+                box={"wraps": True, "rows": 4, "width": 54},
+            )
+
+        source, live = "誰だ？\n何をしている？", "Who's there?\nWhat are you doing?"
+        self.assertEqual(
+            problems(source, live, "Who are you?\\nWhat are you doing here?"),
+            [
+                (
+                    "holds \\nWhat, which the game reads as a code and does not "
+                    "show; start a new line with a line break, not a typed \\n"
+                )
+            ],
+        )
+        self.assertEqual(
+            problems(source, live, "Who are you?\nWhat are you doing here?"), []
+        )
+        # A name window code is the source's; a typed break after it is not.
+        named = "\\n<アリス>誰だ？", "\\n<Alice>Who's there?"
+        self.assertEqual(problems(*named, "\\n<Alice>Who are you?"), [])
+        self.assertEqual(len(problems(*named, "\\n<Alice>Who are you?\\nWhat?")), 1)
+        banner = "\\>\\C[27]解放条件:\\C[0]イベント2を見る。"
+        self.assertEqual(
+            problems(
+                banner,
+                "\\>\\C[27]Unlock:\\C[0]See Event 2.",
+                "\\>\\C[27]Unlock Condition:\\C[0] See\n\\>the Generic Event 2.",
+            ),
+            [],
+        )
+
     def test_header_check_flags_slips_but_not_the_games_conventions(self):
         game = header_game()
         with tempfile.TemporaryDirectory() as folder:

@@ -34,6 +34,7 @@ from util.rpgmaker_qa_manifest import (
     resolve_pointer,
 )
 from util.rpgmaker_rewrap import rendered_rows, widest_line
+from util.runtime_text import added_control_codes
 
 APPROVED_NONBLOCKING_MECHANICAL_FLAGS = frozenset({"suspicious-length-ratio"})
 
@@ -172,6 +173,17 @@ _SCRIPT_QUOTES = {transform: quote for quote, transform in SCRIPT_STRINGS.items(
 # such as \n[1] or \n<name>, once written as "\n" (see
 # rpgmaker_script_strings.BREAK).
 _BREAK_BEFORE_CODE = re.compile(rf"\n(?={script_strings.NAME_CODE})")
+# A code of letters alone, with no argument: QA's own runtime-token rule
+# (mechanical) weighs the codes with an argument and the symbol codes.
+_BARE_CODE = re.compile(r"[\\]+[A-Za-z_][A-Za-z0-9_]*")
+
+
+def _as_read(value: str, transform: str) -> str:
+    """*value*, a text as its game file holds it, as the game reads it: a
+    script string's text unescaped (rpgmaker_script_strings `text`), where
+    a typed "\\n" is written as a line break; any other as it is."""
+    quote = _SCRIPT_QUOTES.get(transform)
+    return script_strings.text(value, quote) if quote else value
 
 
 def _as_written(
@@ -360,6 +372,26 @@ def correction_problems(
         problems.append(
             'a line break right before "[" or "<" reads as a name code in a '
             "script string; move or drop the break"
+        )
+    typed = [
+        code
+        for code in added_control_codes(
+            _as_read(source, live_transform), _as_read(written, live_transform)
+        )
+        if _BARE_CODE.fullmatch(code)
+    ]
+    if typed and constraints is None:
+        # The game reads a typed backslash before a word, such as "\nWhat"
+        # for a line break, as a code it leaves out with the word. A unit's
+        # line gets accept's code check (_translation_problems).
+        problems.append(
+            f"holds {', '.join(typed)}, which the game reads as a code and "
+            "does not show"
+            + (
+                "; start a new line with a line break, not a typed \\n"
+                if any(code.lstrip("\\")[:1] in "nN" for code in typed)
+                else ""
+            )
         )
     if live_transform == "quoted-string":
         # The text sits between quote marks in a script parameter whose
