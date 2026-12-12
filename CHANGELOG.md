@@ -3,6 +3,20 @@
 Every DazedTL release, newest first, in the [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) format.
 [release.mjs](scripts/release.mjs) writes each entry from [release/notes.md](release/notes.md).
 
+## [2.95.0] - 2026-12-12
+
+### Added
+
+- **Text QA:** after an apply, the assistant learns which translated pictures still show text QA corrected, so they can be drawn again.
+
+### Fixed
+
+- **Text QA:** a correction with a typed `\n` for a line break is now refused, instead of hiding words and joining lines in the game.
+- **Text QA:** a circled number such as ① beside a word is no longer refused as a changed number or dropped by a glossary fix.
+- **Text QA:** the assistant's apply no longer fails with "Finish or stop the current run" while your own apply from the app is still running.
+- **Text QA:** a line reviewed again no longer silently loses its Show Text speaker fix when its text is also corrected.
+- **Text QA:** any reviewer of a line can now reject a wrong glossary fix on it, so it is no longer applied anyway.
+
 ## [2.94.0] - 2026-12-12
 
 ### Added
@@ -2141,6 +2155,7 @@ Every DazedTL release, newest first, in the [Keep a Changelog](https://keepachan
 - The first release of DazedTL as a desktop app, installed from a ZIP with a START launcher and updated from inside the app.
 - **Guided steps** for RPG Maker MV, MZ and VX Ace games, and **Assistant-led** for any game.
 
+[2.95.0]: https://github.com/dazedanon/DazedTL/compare/v2.94.0...v2.95.0
 [2.94.0]: https://github.com/dazedanon/DazedTL/compare/v2.93.1...v2.94.0
 [2.93.1]: https://github.com/dazedanon/DazedTL/compare/v2.93.0...v2.93.1
 [2.93.0]: https://github.com/dazedanon/DazedTL/compare/v2.92.0...v2.93.0
