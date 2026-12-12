@@ -1383,32 +1383,34 @@ def _frozen(plan):
         except ValueError as exc:
             raise ValueError(str(exc)) from exc
         # A line the user edited by hand keeps their text: its correction
-        # is left out, with why, and the others apply.
-        mine = (
-            hand_edits.kept_from(
+        # is left out, with why, and the others apply. Findings that agree
+        # on a line share one operation (correction_map), so the map made
+        # without one is read again for the next.
+        mine: dict = {}
+        while action == "qa_apply" and (
+            more := hand_edits.kept_from(
                 plan, selected["operations"], task_root / "inventory.json"
             )
-            if action == "qa_apply"
-            else {}
-        )
-        if mine:
-            left_out = [
-                {"id": identity, "reason": hand_edits.kept_reason(mine[identity])}
-                for identity in sorted(mine)
-            ]
+        ):
+            mine.update(more)
             # A batch that leaves every correction out still names their
             # files, as the game holds them.
             for name in {
                 row["file"]
                 for row in selected["operations"]
-                if row["finding_id"] in mine
+                if row["finding_id"] in more
             }:
                 candidates[(prefix / name).as_posix()] = project_path(
                     root, (prefix / name).as_posix()
                 ).read_bytes()
-            chosen = [value for value in chosen if value not in mine]
-            proposals = [value for value in proposals if value not in mine]
+            chosen = [value for value in chosen if value not in more]
+            proposals = [value for value in proposals if value not in more]
             selected = qa.correction_map(task_root, chosen, proposals)
+        if mine:
+            left_out = [
+                {"id": identity, "reason": hand_edits.kept_reason(mine[identity])}
+                for identity in sorted(mine)
+            ]
         corrected = chosen + proposals
         with system.staging_folder(folder, "qa-candidates-") as staging:
             scratch = staging / "data"

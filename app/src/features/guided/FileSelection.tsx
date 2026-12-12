@@ -6,14 +6,20 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from "react";
+import { ArrowDown, ArrowUp, ChevronDown } from "lucide-react";
 import type { GuidedFile, GuidedState } from "../../api/contracts";
 import { Button } from "../../ui/Button";
+import type { DisplayState } from "../../ui/displayStatus";
+import { Menu, MenuItem } from "../../ui/Menu";
+import { StatusMark } from "../../ui/StatusMark";
 import { VirtualList } from "../../ui/VirtualList";
 import {
   fileGroup,
   filterFiles,
+  orderFiles,
   selectMatching,
   sortFiles,
+  stateCounts,
   type FileGroup,
 } from "./selection";
 import {
@@ -40,30 +46,47 @@ const groupCount = (group: string, count: number) =>
   `${count} ${groupNouns[group][count === 1 ? 0 : 1]}`;
 const keyOf = (file: GuidedFile) => file.name;
 
+/** A column of the inline list, after the file's name. */
+export type FileColumn = {
+  key: string;
+  label: string;
+  title?: string;
+  className?: string;
+  /** Where a file comes when the list sorts by this column, lowest first on
+   * the first click; files without one come last. A column without it
+   * doesn't sort. */
+  rank?: (file: GuidedFile) => number | undefined;
+  /** How the first and second click order the list, such as "highest
+   * first" and "lowest first". */
+  orders?: readonly [string, string];
+  cell: (file: GuidedFile) => ReactNode;
+};
+
 export function FileSelection({
   state,
   selected,
   change,
   disabled,
   inline,
-  actions,
 }: {
   state: GuidedState;
   selected: string[];
   change: (names: string[]) => void;
   disabled: boolean;
-  actions?: ReactNode;
   inline?: {
-    columns: ReactNode;
+    columns: readonly FileColumn[];
     /** What follows a file's name, such as a link to its lines. */
     after?: (file: GuidedFile) => ReactNode;
-    details: (file: GuidedFile) => ReactNode;
+    /** Each file's state, which the list can show one of. */
+    status?: (file: GuidedFile) => DisplayState;
   };
 }) {
   const [query, setQuery] = useState("");
   const [group, setGroup] = useState<FileGroup>("all");
   const [selectedOnly, setSelectedOnly] = useState(false);
   const [changedOnly, setChangedOnly] = useState(false);
+  const [status, setStatus] = useState<DisplayState | null>(null);
+  const [sort, setSort] = useState({ key: "file", reversed: false });
   const [notice, setNotice] = useState("");
   const [focusName, setFocusName] = useState<string | null>(null);
   const anchor = useRef<string | null>(null);
@@ -83,12 +106,72 @@ export function FileSelection({
       ),
     [files, group, query, changedOnly, changed],
   );
-  const visible = useMemo(
-    () => matches.filter((file) => !selectedOnly || selection.has(file.name)),
-    [matches, selectedOnly, selection],
+  const stateOf = inline?.status;
+  const sorted = inline?.columns.find((column) => column.key === sort.key);
+  // The files the search and the status shown match, in name order.
+  const shownStatus = useMemo(
+    () =>
+      status && stateOf
+        ? matches.filter((file) => stateOf(file) === status)
+        : matches,
+    [matches, status, stateOf],
   );
+  const visible = useMemo(() => {
+    const shown = shownStatus.filter(
+      (file) => !selectedOnly || selection.has(file.name),
+    );
+    return sorted?.rank
+      ? orderFiles(shown, sorted.rank, sort.reversed)
+      : sort.reversed
+        ? shown.reverse()
+        : shown;
+  }, [shownStatus, selectedOnly, selection, sorted, sort.reversed]);
+  const states = useMemo(
+    () => (stateOf ? stateCounts(files.map(stateOf)) : []),
+    [files, stateOf],
+  );
+  const filtered = !!query || !!status;
+  const heading = (
+    key: string,
+    label: string,
+    orders: readonly [string, string],
+    title?: string,
+    className?: string,
+  ) => {
+    const current = sort.key === key;
+    const next = current && !sort.reversed ? orders[1] : orders[0];
+    return (
+      <button
+        key={key}
+        type="button"
+        className={`file-browser-sort${className ? ` ${className}` : ""}`}
+        data-sorted={current || undefined}
+        aria-label={`Sort by ${label.toLowerCase()}, ${next}`}
+        title={title ? `${title}\nSort ${next}` : `Sort ${next}`}
+        onClick={() => {
+          setSort({ key, reversed: current && !sort.reversed });
+          resetFilter();
+        }}
+      >
+        <span>{label}</span>
+        {current &&
+          (sort.reversed ? (
+            <ArrowDown size={12} aria-hidden="true" />
+          ) : (
+            <ArrowUp size={12} aria-hidden="true" />
+          ))}
+      </button>
+    );
+  };
   const names = useMemo(() => visible.map(keyOf), [visible]);
-  const matchedSelection = matches.filter((file) =>
+  // The heading's checkbox reads and sets the files the list shows.
+  const shownSelected = visible.filter((file) =>
+    selection.has(file.name),
+  ).length;
+  const allShown = !!visible.length && shownSelected === visible.length;
+  const selectShown =
+    filtered || !inline ? "Select all matching" : "Select all";
+  const matchedSelection = shownStatus.filter((file) =>
     selection.has(file.name),
   ).length;
   const selectedChanges = selected.filter((name) => changed.has(name)).length;
@@ -140,7 +223,7 @@ export function FileSelection({
   const bulk = (add: boolean) => {
     apply(
       selectMatching(selected, names, add),
-      `${add ? "Selected" : "Cleared"} ${add ? names.length : visible.filter((file) => selection.has(file.name)).length} matching files. Other groups are unchanged.`,
+      `${add ? "Selected" : "Cleared"} ${add ? names.length : shownSelected} matching files. Other groups are unchanged.`,
     );
     anchor.current = null;
   };
@@ -189,6 +272,51 @@ export function FileSelection({
             resetFilter();
           }}
         />
+        {inline && states.length > 0 && (
+          <Menu
+            label="Status shown"
+            align="start"
+            className="file-browser-status"
+            data-chosen={status !== null || undefined}
+            title="Show files of one status"
+            trigger={
+              <>
+                {status ? (
+                  <StatusMark state={status} />
+                ) : (
+                  <span>All statuses</span>
+                )}
+                <ChevronDown size={16} aria-hidden="true" />
+              </>
+            }
+          >
+            <MenuItem
+              className="file-browser-status-item"
+              current={status === null}
+              onSelect={() => {
+                setStatus(null);
+                resetFilter();
+              }}
+            >
+              <span>All statuses</span>
+              <span className="muted">{files.length.toLocaleString()}</span>
+            </MenuItem>
+            {states.map((item) => (
+              <MenuItem
+                key={item.state}
+                className="file-browser-status-item"
+                current={item.state === status}
+                onSelect={() => {
+                  setStatus(item.state);
+                  resetFilter();
+                }}
+              >
+                <StatusMark state={item.state} />
+                <span className="muted">{item.count.toLocaleString()}</span>
+              </MenuItem>
+            ))}
+          </Menu>
+        )}
         <Button
           aria-pressed={selectedOnly}
           onClick={() => {
@@ -230,46 +358,58 @@ export function FileSelection({
           {inline
             ? `${visible.length} ${visible.length === 1 ? "file" : "files"}`
             : `${visible.length} ${visible.length === 1 ? "match" : "matches"}`}
-          {inline && hidden > 0 && ` · ${hidden} selected outside this search`}
+          {inline &&
+            hidden > 0 &&
+            ` · ${hidden} selected outside this ${query && !status ? "search" : "filter"}`}
         </span>
-        <div className="actions">
-          <Button
-            variant="quiet"
-            disabled={
-              disabled ||
-              !visible.length ||
-              visible.every((file) => selection.has(file.name))
-            }
-            onClick={() => bulk(true)}
-          >
-            Select {inline && !query ? "all" : "matching"}
-          </Button>
-          <Button
-            variant="quiet"
-            disabled={
-              disabled || !visible.some((file) => selection.has(file.name))
-            }
-            onClick={() => bulk(false)}
-          >
-            Clear {inline && !query ? "all" : "matching"}
-          </Button>
-        </div>
-        {actions && <div className="file-browser-file-actions">{actions}</div>}
       </div>
-      <div className="file-browser-heading" aria-hidden="true">
-        <span />
-        <span>File</span>
+      <div className="file-browser-heading">
+        {/* Checked when every shown file is, mixed when some are; a click
+            selects them all unless all are, then clears them. */}
+        <input
+          type="checkbox"
+          ref={(box) => {
+            if (box) box.indeterminate = !!shownSelected && !allShown;
+          }}
+          aria-label={selectShown}
+          title={selectShown}
+          disabled={disabled || !visible.length}
+          checked={allShown}
+          onChange={() => bulk(!allShown)}
+        />
         {inline ? (
-          inline.columns
+          <>
+            {heading("file", "File", ["A to Z", "Z to A"])}
+            {inline.columns.map((column) =>
+              column.rank ? (
+                heading(
+                  column.key,
+                  column.label,
+                  column.orders ?? ["ascending", "descending"],
+                  column.title,
+                  column.className,
+                )
+              ) : (
+                <span
+                  key={column.key}
+                  className={column.className}
+                  title={column.title}
+                >
+                  {column.label}
+                </span>
+              ),
+            )}
+          </>
         ) : (
           <>
+            <span>File</span>
             <span>Map / contents</span>
             <span>Source</span>
           </>
         )}
       </div>
       <VirtualList
-        key={`${group}:${query}:${selectedOnly}:${changedOnly}`}
+        key={`${group}:${query}:${selectedOnly}:${changedOnly}:${status}:${sort.key}:${sort.reversed}`}
         items={visible}
         itemKey={keyOf}
         label="Files to include in this pass"
@@ -295,6 +435,7 @@ export function FileSelection({
                   setQuery("");
                   setSelectedOnly(false);
                   setChangedOnly(false);
+                  setStatus(null);
                   resetFilter();
                 }}
               >
@@ -345,7 +486,7 @@ export function FileSelection({
               {inline && file.title && <small>{file.title}</small>}
             </span>
             {inline ? (
-              inline.details(file)
+              inline.columns.map((column) => column.cell(file))
             ) : (
               <>
                 <span className="file-browser-title">

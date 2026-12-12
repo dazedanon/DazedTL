@@ -142,6 +142,32 @@ export async function connect(page, url, provider = "custom", chosen = model) {
 const nothingToSend = "No new translation requests";
 
 /**
+ * Ticks or clears every file a Guided file list shows, with the checkbox in
+ * its heading as a user does: a click on a mixed one ticks them all first.
+ * @param {Page} page
+ * @param {boolean} on
+ */
+export async function selectShown(page, on) {
+  const read = () =>
+    page.evaluate(`(() => {
+      const box = document.querySelector(".file-browser-heading input[type=checkbox]");
+      return box.indeterminate ? "mixed" : box.checked;
+    })()`);
+  for (let click = 0; (await read()) !== on; click++) {
+    if (click === 2)
+      throw new Error(
+        `The file list's heading checkbox reads ${await read()}.`,
+      );
+    const before = await read();
+    await page.click(/^Select all( matching)?$/);
+    await until(
+      "the heading checkbox to change",
+      async () => (await read()) !== before,
+    );
+  }
+}
+
+/**
  * Runs one Guided translation task live: estimate, approve, wait for the run.
  * With `failed`, a run that fails, as one with lines the provider refuses
  * does, ends the step too. Returns how the run ended, or "No new translation
@@ -153,8 +179,7 @@ export async function translateTask(page, task, { failed = false } = {}) {
   await page.click(task);
   // A task whose files hold no line count yet, such as an Ace game's, starts
   // with none selected.
-  if (/(^|\n)0 selected/.test(await page.text()))
-    await page.click("Select all");
+  if (/(^|\n)0 selected/.test(await page.text())) await selectShown(page, true);
   await page.click("Live");
   await page.click("Translate");
   const estimate = await until(

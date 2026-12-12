@@ -43,13 +43,13 @@ export function phaseView(w: GuidedWorkspace): TaskView {
     openLines,
     baseline,
     changed,
+    reloaded,
     enabledCodes,
     advancedReady,
     mode,
     phase,
     phaseFiles,
     currentEstimate,
-    activeOperation,
     edit,
     translationFlow,
     disabled,
@@ -169,14 +169,6 @@ export function phaseView(w: GuidedWorkspace): TaskView {
       options={() => setPanel("translation-context")}
       runs={() => openProject("runs")}
       openLines={openLines}
-      fileActions={task(
-        "refresh_sources",
-        "Reload from game…",
-        {},
-        !selectedNames.length || !!activeOperation,
-        "default",
-        selectedNames,
-      )}
     >
       {!baseline && (
         <p className="translation-error">
@@ -281,6 +273,7 @@ export function phaseView(w: GuidedWorkspace): TaskView {
   const footerGuidance =
     (runNotices.includes(action.key) && action.notice) ||
     translationFlow.notice ||
+    reloaded ||
     guidance;
   // The speaker notice links to the Context task that sets speakers up.
   const speakersShown = !!speakers && footerGuidance === speakers;
