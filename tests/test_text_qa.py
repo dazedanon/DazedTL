@@ -1062,6 +1062,109 @@ class TextQATests(unittest.TestCase):
                     threading.Event().wait(0.01)
             self.assertEqual(size["focuses"]["dialogue"], {"lines": 1, "scenes": 1})
 
+    def test_apply_leaves_out_every_finding_that_writes_a_hand_edited_line(self):
+        # Findings that agree on a place share one operation, the first's
+        # (correction_map): an apply that left only that one out, for the
+        # user's edit of a header's name, would make the second's operation
+        # and write over the edit.
+        import shutil
+        from types import ModuleType
+        from unittest.mock import patch
+
+        from dazedtl.compatibility import text
+        from dazedtl.translation import hand_edits, publication
+        from util.qa import schema
+        from util.rpgmaker_qa_manifest import build_manifest
+
+        from tests.engine import replaced_modules
+
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            game = root / "game"
+            shutil.copytree(Path(__file__).parent / "fixtures/mz-game", game)
+            folder = root / "workspace"
+            task = folder / "task"
+            inventory = build_manifest(game / "data", "release")
+            held = ["", 0, 0, 2, "村長"]
+            twins = [
+                {
+                    "id": identity,
+                    "kind": "show-text",
+                    "file": "Map001.json",
+                    "pointer": "/events/1/pages/0/list/0/parameters",
+                    "current_parameters": held,
+                    "parameters": [*held[:4], "Chief"],
+                    "nameplate_identity": "",
+                }
+                for identity in ("QA-0001", "QA-0002")
+            ]
+            for name, value in (
+                ("inventory.json", inventory),
+                (
+                    "task.json",
+                    {
+                        "schema": schema.TASK_SCHEMA,
+                        "rules_version": schema.QA_RULES_VERSION,
+                        "manifest_sha256": inventory["content_sha256"],
+                        "focus": "release",
+                        "game_root": str(game),
+                        "data_root": str(game / "data"),
+                    },
+                ),
+                (
+                    "checkpoint.json",
+                    {"schema": schema.CHECKPOINT_SCHEMA, "stage": "complete"},
+                ),
+                ("findings.json", {"findings": twins}),
+            ):
+                path = task / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(json.dumps(value, ensure_ascii=False), "utf-8")
+            plan = {
+                "project": {
+                    "source": str(game),
+                    "data": str(game / "data"),
+                    "engine": "MVMZ",
+                },
+                "folder": str(folder),
+                "action": "qa_apply",
+                "options": {
+                    "task": str(task),
+                    "findings": [row["id"] for row in twins],
+                },
+            }
+            # Both were undone, so they apply again whatever else changed.
+            state = {
+                "task": str(task),
+                "current": False,
+                "message": "",
+                "findings": [{"id": row["id"], "state": "undone"} for row in twins],
+                "questions": [],
+            }
+            actions = ModuleType("desktop.backend.workflow_actions")
+            actions.validate_plan = lambda _plan: None
+            with (
+                replaced_modules({actions.__name__: actions}),
+                patch.object(text, "qa_state", return_value=state),
+                # The user edited the header's name on Lines.
+                patch.object(
+                    hand_edits,
+                    "kept_from",
+                    side_effect=lambda _plan, operations, _inventory: {
+                        row["finding_id"]: "Elder" for row in operations
+                    },
+                ),
+            ):
+                rows = text.prepare_publication(plan)["publication"]
+            [batch] = publication.records(folder)
+            self.assertEqual(
+                [row["id"] for row in batch["left_out"]], ["QA-0001", "QA-0002"]
+            )
+            self.assertEqual(
+                [(row["path"], row["before"] == row["after"]) for row in rows],
+                [("data/Map001.json", True)],
+            )
+
     def test_writes_after_qa_keep_the_corrections_the_game_holds(self):
         # Text QA's apply writes its corrections into the game's files alone,
         # and a later write of the translation, such as Assistant-led's

@@ -1190,6 +1190,63 @@ headers = [
 assert ["owner", 0, 0, 2, "Owner"] in headers[2:], headers
 
 
+def owner_headers(findings):
+    """How many headers show the owner once *findings* are undone, then
+    applied again."""
+    counts = []
+    for undo in (True, False):
+        assert apply(qa.correction_map(task, findings, undo=undo))
+        counts.append(
+            sum(
+                command["parameters"] == ["owner", 0, 0, 2, "Owner"]
+                for command in json.loads((data / "Map001.json").read_text())["events"][
+                    1
+                ]["pages"][0]["list"]
+            )
+        )
+    return counts
+
+
+# Two findings that fix one header the same way, each from another line of its
+# message, write it once: the second would find the header the first left.
+report = task / "findings.json"
+reported = report.read_bytes()
+header_fix = next(
+    row for row in json.loads(reported)["findings"] if row["kind"] == "show-text"
+)
+lines = {record["identity"]: record for record in inventory["records"]}
+other_line = next(
+    identity
+    for identity, record in lines.items()
+    if record["source"] == AROUSAL["_original"]
+)
+assert (
+    qa_records._show_text_header(lines[other_line], data, lines)[0]
+    == header_fix["pointer"]
+)
+twin = {**header_fix, "id": "header-twin", "line_identity": other_line}
+
+
+def report_with(finding):
+    document = json.loads(reported)
+    document["findings"].append(finding)
+    report.write_text(json.dumps(document, ensure_ascii=False), encoding="utf-8")
+    return [header_fix["id"], finding["id"]]
+
+
+assert owner_headers(report_with(twin)) == [1, 2]
+# Two that disagree about the header are refused, neither left out.
+try:
+    qa.correction_map(
+        task, report_with({**twin, "parameters": ["owner", 1, 0, 2, "Owner"]})
+    )
+except ValueError as error:
+    assert "conflicting corrections" in str(error), error
+else:
+    raise AssertionError("Two different fixes of one header made one map.")
+report.write_bytes(reported)
+
+
 def resigned(document, operation):
     """*document* with only *operation*, checksummed again."""
     document = {**document, "operations": [operation]}
