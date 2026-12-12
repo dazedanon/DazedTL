@@ -42,6 +42,8 @@ export function engineLabel(code: string) {
 // One formatter, as toLocaleString builds one per call, which a status poll
 // pays for every run in a long history.
 const counts = new Intl.NumberFormat();
+/** A count with its thousands marks, as toLocaleString writes it: "1,204". */
+export const formatCount = (count: number) => counts.format(count);
 /** A count and its noun, plural unless one: "1 image", "1,204 images". */
 export const plural = (count: number, word: string) =>
   `${counts.format(count)} ${word}${count === 1 ? "" : "s"}`;
