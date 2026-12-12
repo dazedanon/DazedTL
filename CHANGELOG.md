@@ -3,6 +3,12 @@
 Every DazedTL release, newest first, in the [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) format.
 [release.mjs](scripts/release.mjs) writes each entry from [release/notes.md](release/notes.md).
 
+## [2.93.1] - 2026-12-12
+
+### Fixed
+
+- **Text QA:** Apply no longer stops with "Expected Show Text header changed" when two findings make the same fix to one message's name or face.
+
 ## [2.93.0] - 2026-12-09
 
 ### Added
@@ -2125,6 +2131,7 @@ Every DazedTL release, newest first, in the [Keep a Changelog](https://keepachan
 - The first release of DazedTL as a desktop app, installed from a ZIP with a START launcher and updated from inside the app.
 - **Guided steps** for RPG Maker MV, MZ and VX Ace games, and **Assistant-led** for any game.
 
+[2.93.1]: https://github.com/dazedanon/DazedTL/compare/v2.93.0...v2.93.1
 [2.93.0]: https://github.com/dazedanon/DazedTL/compare/v2.92.0...v2.93.0
 [2.92.0]: https://github.com/dazedanon/DazedTL/compare/v2.91.0...v2.92.0
 [2.91.0]: https://github.com/dazedanon/DazedTL/compare/v2.90.0...v2.91.0
