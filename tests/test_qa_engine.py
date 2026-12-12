@@ -870,7 +870,9 @@ class QAEngineTests(unittest.TestCase):
                 ("レッスンを始めよう。", "Let's start the Lesson."),
             )
         ]
-        game = lint.game({"clusters": [], "records": records}, "レッスン (Lesson)\n", "English")
+        game = lint.game(
+            {"clusters": [], "records": records}, "レッスン (Lesson)\n", "English"
+        )
         self.assertEqual(lint.proposals(source, "Today is Lesson① time.", game), {})
         self.assertEqual(
             lint.proposals(source, "Today is Lessen① time.", game),

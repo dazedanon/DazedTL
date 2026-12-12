@@ -1044,10 +1044,16 @@ assert f"earlier Show Text fix of {welcome_at}: Owner · owner 0" in qa.render_b
 )
 followed = deep_result(
     row,
-    {POWER["_original"]: "My power, at a full 100%, is more than enough to beat anyone!"},
+    {
+        POWER[
+            "_original"
+        ]: "My power, at a full 100%, is more than enough to beat anyone!"
+    },
     declined={AROUSAL["_original"]},
 )
-(greeting,) = [review for review in followed["reviews"] if review["id"] == welcome["id"]]
+(greeting,) = [
+    review for review in followed["reviews"] if review["id"] == welcome["id"]
+]
 header_fix = greeting["source_fix"]
 # A review that corrects only the text would drop that fix unsaid; it once
 # shipped the wrong speaker.
