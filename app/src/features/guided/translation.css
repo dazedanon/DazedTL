@@ -260,6 +260,47 @@
   color: inherit;
   font-size: inherit;
 }
+/* A heading that sorts by its column; the arrow marks the one in use and
+   leads a right-aligned heading, so its word stays over the values. */
+.file-browser-sort {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--space-1);
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.file-browser-sort:is(:hover, :focus-visible, [data-sorted]) {
+  color: var(--color-text);
+}
+.file-browser-sort:is(
+  .translation-file-lines,
+  .translation-file-cost,
+  .translation-file-time
+) {
+  flex-direction: row-reverse;
+}
+/* The one status the list shows, beside each status's files in its menu. */
+.ui-button.file-browser-status {
+  flex: none;
+  gap: var(--space-2);
+}
+.ui-button.file-browser-status[data-chosen] {
+  border-color: var(--color-accent);
+  background: var(--color-accent-subtle);
+}
+.menu-item.file-browser-status-item {
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+.file-browser-status-item > .muted {
+  font-variant-numeric: tabular-nums;
+}
 /* Cost and time columns appear once any listed file has run metrics. */
 .translation-files[data-metrics="false"]
   :is(.file-browser-heading, .file-browser-row) {
