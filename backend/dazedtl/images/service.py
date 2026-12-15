@@ -978,10 +978,14 @@ class ImageService:
         ) and row.get("sourceHash") == (row.get("applied") or {}).get("runtimeHash"):
             row["state"], row["blockedReason"] = "applied", ""
         # Only the translation's own skip makes an image skipped; a discovery
-        # finding, an exclusion included, only leaves the image unticked. The
+        # finding, an exclusion included, only leaves the image unticked. An
+        # image the translation kept unchanged on purpose is skipped too. The
         # user's review of this exact edit outranks the skip, so the user can
         # apply an image the assistant left out.
-        elif not row["userReviewed"] and reported.get("status") == "skipped":
+        elif not row["userReviewed"] and (
+            reported.get("status") == "skipped"
+            or (reported.get("status") == "unchanged" and not row["changed"])
+        ):
             row["state"], row["blockedReason"] = "skipped", ""
         elif not row.get("hasEditable"):
             row["state"], row["blockedReason"] = (
@@ -2679,9 +2683,9 @@ class ImageService:
     @staticmethod
     def _answer(value, request, asset, result, row):
         """A note this request sent is answered once the report gives its
-        image a new edited copy or skips it; it then leaves the notes for
-        the image's revision history. A note edited since it was sent waits
-        for a task that sends it."""
+        image a new edited copy, skips it or keeps it unchanged; it then
+        leaves the notes for the image's revision history. A note edited
+        since it was sent waits for a task that sends it."""
         note = _notes(value).get(asset["id"])
         if (
             not note
@@ -2689,7 +2693,7 @@ class ImageService:
             or asset.get("revisionNotes") != note["text"]
         ):
             return
-        if result["status"] != "skipped" and not (
+        if result["status"] not in {"skipped", "unchanged"} and not (
             result["status"] != "error"
             and row.get("candidateHash")
             and result.get("candidateHash") == row["candidateHash"]
