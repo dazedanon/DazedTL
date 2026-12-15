@@ -90,7 +90,7 @@ test("a later event-code task cannot inherit completion from map outputs or an o
   assert.equal(
     fileStatus("Map001.json", { ...maps, partialOutputs: ["Map001.json"] })
       .label,
-    "Needs review",
+    "Ready to apply",
   );
   const rejected = {
     ...maps,
@@ -102,7 +102,9 @@ test("a later event-code task cannot inherit completion from map outputs or an o
       errors: [],
     },
   };
-  assert.equal(fileStatus("Map001.json", rejected).state, "needs_review");
+  // Rejected lines leave the file reading its saved work; the detail says why.
+  assert.equal(fileStatus("Map001.json", rejected).state, "ready");
+  assert.match(fileStatus("Map001.json", rejected).detail, /rejected/);
   assert.equal(fileStatus("Map002.json", rejected).label, "Blocked");
   assert.equal(
     fileStatus("Map001.json", { ...rejected, retiredFiles: ["Map001.json"] })
@@ -154,7 +156,7 @@ test("a later event-code task cannot inherit completion from map outputs or an o
     fileStatus("Map001.json", partial).detail,
   );
   // A Live file still being written, such as one with nothing to send, is
-  // partial until it finishes but only rejected lines need review meanwhile.
+  // partial until it finishes, rejected lines included.
   const writing = {
     ...maps,
     mode: "translate",
@@ -165,7 +167,7 @@ test("a later event-code task cannot inherit completion from map outputs or an o
   assert.equal(fileStatus("Map001.json", writing).label, "Working");
   assert.equal(
     fileStatus("Map001.json", { ...writing, process: rejected.process }).label,
-    "Needs review",
+    "Working",
   );
   // Requests a run never sent, such as a refused Batch, leave the file untouched.
   const unsent = {
@@ -194,7 +196,7 @@ test("a later event-code task cannot inherit completion from map outputs or an o
         files: { "Map001.json": requested(["failed", "rejected"]) },
       },
     }).state,
-    "needs_review",
+    "not_started",
   );
   // Legacy dismissal flags no longer hide the latest attempt.
   assert.equal(
@@ -263,17 +265,36 @@ test("main-text tasks read each file's own lines, whatever ran or is selected", 
     },
     preferences: { values: { selected: [] } },
   } as unknown as GuidedState;
+  // Lines left, here choice help, never keep a task open once its files'
+  // saved work is in the game: a file stuck with lines no Translate sends
+  // kept its required task unfinished for good.
   for (const selected of [[], ["Items.json"], ["Map001.json"]]) {
     state.preferences.values.selected = selected;
     assert.equal(translationTaskComplete(state, "database"), true);
-    assert.equal(translationTaskComplete(state, "dialogue"), false);
+    assert.equal(translationTaskComplete(state, "dialogue"), true);
   }
   const lines = state.sourceStatus.lines!;
+  assert.equal(
+    translationTaskComplete(
+      {
+        ...state,
+        sourceStatus: {
+          ...state.sourceStatus,
+          lines: {
+            ...lines,
+            "Items.json": { lines: 4, translated: 3, notes: 1 },
+          },
+        },
+      } as GuidedState,
+      "database",
+    ),
+    true,
+  );
   for (const [file, value] of [
-    // A line left, such as a refusal note, keeps the task open.
-    ["Items.json", { lines: 4, translated: 3, notes: 1 }],
-    // So does a file the backend could not read.
+    // A file the backend could not read keeps the task open, and so does
+    // one no run translated anything of.
     ["Items.json", undefined],
+    ["Actors.json", { lines: 2, translated: 0 }],
   ] as const)
     assert.equal(
       translationTaskComplete(
@@ -530,11 +551,13 @@ test("Database files and Maps & events rows read the file's lines and state", ()
     ],
   );
   assert.equal(unsure.label, "Needs review");
+  // A file with lines left reads its saved work, never Needs review: no
+  // action in Translate clears such a review.
   const partial = row(
     state({ "Map001.json": { lines: 13, translated: 11, help: 2 } }),
   );
   assert.deepEqual(partial.lines, { done: 11, total: 13 });
-  assert.equal(partial.label, "Needs review");
+  assert.equal(partial.label, "Ready to apply");
   assert.match(partial.detail, /2 lines of choice help .*Comment text/);
   const noted = row(
     state({ "Map001.json": { lines: 13, translated: 10, notes: 1 } }),
@@ -546,8 +569,45 @@ test("Database files and Maps & events rows read the file's lines and state", ()
   // A file whose only line left holds a refusal note was translated before.
   assert.equal(
     row(state({ "Map001.json": { lines: 1, translated: 0, notes: 1 } })).label,
-    "Needs review",
+    "Ready to apply",
   );
+  // A check after the run that found nothing to send (as for speaker tags
+  // over punctuation alone) settles the lines left: an applied file reads
+  // Applied and an untouched one Done, and neither says Translate sends them.
+  const checked = (value: GuidedState) =>
+    ({
+      ...value,
+      runs: value.runs.map((run) => ({ ...run, created: "2026-12-15T22:00" })),
+      sourceStatus: {
+        ...value.sourceStatus,
+        noRequests: {
+          dialogue: {
+            "Map001.json": "2026-12-15T22:32",
+            "Map167.json": "2026-12-15T22:32",
+          },
+        },
+      },
+    }) as GuidedState;
+  const stuck = row(
+    checked(
+      state(
+        { "Map001.json": { lines: 271, translated: 259 } },
+        [live],
+        ["Map001.json"],
+      ),
+    ),
+  );
+  assert.equal(stuck.label, "Applied");
+  assert.match(
+    stuck.detail,
+    /12 lines still in Japanese\. Translate found nothing to send/,
+  );
+  const untouched167 = row(
+    checked(state({ "Map167.json": { lines: 1, translated: 0 } }, [])),
+    "Map167.json",
+  );
+  assert.equal(untouched167.label, "Done");
+  assert.match(untouched167.detail, /1 line still in Japanese/);
   // Nothing left: in the game when its translated copy is, or when it has
   // no translated copy of its own; nothing in scope reads Done.
   const done = { "Map001.json": { lines: 13, translated: 13 } };
@@ -1262,24 +1322,24 @@ test("an Other event text pass without requests reads Done only for files none o
   );
   assert.equal(reloadBeforeRunApply(rerun, ["Items.json"]), false);
   // A refusal note an earlier run saved in its event text leaves the file
-  // to translate again, however finished its run reads.
-  assert.equal(
-    fileStatus("Map001.json", rerun, false, false, 2).label,
-    "Needs review",
-  );
+  // reading its saved work, with the detail saying Translate sends it again,
+  // and never keeps the task open.
+  const noted = fileStatus("Map001.json", rerun, false, false, 2);
+  assert.equal(noted.label, fileStatus("Map001.json", rerun).label);
+  assert.match(noted.detail, /2 lines hold a refusal note/);
   assert.equal(
     translationTaskComplete(
       {
-        ...state,
+        ...applied,
         sourceStatus: {
-          ...state.sourceStatus,
+          ...applied.sourceStatus,
           lines: { "Map001.json": { lines: 0, translated: 0, otherNotes: 2 } },
         },
       },
       "advanced",
       ["Map001.json", "Troops.json"],
     ),
-    false,
+    true,
   );
   // Saved translation counts leave out the game's own copy, unless its own
   // lines are translated.
@@ -1519,7 +1579,8 @@ test("file status follows active and automatically monitored Batch work before r
   // refused requests waits at the provider; a stopped one left them unwritten.
   assert.equal(fileStatus("Items.json", received).label, "Working");
   const unwritten = { ...received, status: "stopped" };
-  assert.equal(fileStatus("Items.json", unwritten).label, "Needs review");
+  // Its saved checkpoint still reads; the detail says lines were not saved.
+  assert.equal(fileStatus("Items.json", unwritten).label, "Ready to apply");
   // After a restart, the app's monitor waits for the clarification and saves.
   assert.equal(
     fileStatus("Items.json", {
@@ -1586,7 +1647,7 @@ test("file status follows active and automatically monitored Batch work before r
   );
   assert.equal(
     fileStatus("Items.json", { ...checkpoint, process: { errors: [] } }).label,
-    "Needs review",
+    "Ready to apply",
   );
   const completed = {
     ...checkpoint,
@@ -1995,7 +2056,7 @@ test("Live file progress follows current receipts without Batch controls", () =>
     );
     assert.equal(
       fileStatus("Items.json", { ...betweenRequests, status }).label,
-      "Needs review",
+      "Not started",
     );
   }
   // Moving to another file must not revive the last completed file's activity.
@@ -2005,7 +2066,7 @@ test("Live file progress follows current receipts without Batch controls", () =>
     progress: { file: "Items.json", current: 1, total: 2 },
     itemProgress: { file: "Armors.json", current: 0, total: 20 },
   };
-  assert.equal(fileStatus("Items.json", nextFile).label, "Needs review");
+  assert.equal(fileStatus("Items.json", nextFile).label, "Not started");
   assert.equal(fileStatus("Armors.json", nextFile).label, "Working");
   assert.equal(
     fileStatus("Items.json", {
@@ -2049,11 +2110,11 @@ test("Live file progress follows current receipts without Batch controls", () =>
         partialOutputs: ["Items.json"],
         process: { errors: [], files: rejected },
       };
-      assert.equal(fileStatus("Items.json", partial).label, "Needs review");
-      assert.equal(fileStatus("Items.json", partial).state, "needs_review");
+      assert.equal(fileStatus("Items.json", partial).label, "Ready to apply");
+      assert.match(fileStatus("Items.json", partial).detail, /rejected/);
       assert.equal(
         fileStatus("Items.json", { ...partial, availableOutputs: [] }).label,
-        "Needs review",
+        "Not started",
       );
     }
   // A clarification sent for a rejected reply is the request's latest attempt.

@@ -494,23 +494,13 @@ export function translationTaskComplete(
       );
     });
   return names.every((name) => {
-    // A file still counted reads Counting by its row's rule below.
-    const notes = notesOf(fileCounts(state, name));
-    if (
-      state.sourceStatus.changed.includes(name) ||
-      (notes !== "counting" && !!notes)
-    )
-      return false;
+    // A file still counted reads Counting by its row's rule below; its
+    // refusal notes, like lines left, never keep the task open.
+    if (state.sourceStatus.changed.includes(name)) return false;
     const run = work(name);
     if (settledWithoutRequests(state, phase, name, run))
       return finished(translationFileStatus(state, phase, name, run));
-    if (
-      !run ||
-      run.temporary ||
-      activeWorker(run) ||
-      run.partialOutputs?.includes(name)
-    )
-      return false;
+    if (!run || run.temporary || activeWorker(run)) return false;
     // Completion remains conservative even when a retained file can be shown
     // normally while an interrupted Batch still has unfinished run work.
     if (
@@ -704,8 +694,9 @@ const fileState = (state: DisplayState, detail = "") => ({
 const count = (amount: number, one: string, many = one + "s") =>
   `${amount.toLocaleString()} ${amount === 1 ? one : many}`;
 /** Why a file's lines are left, for its status tooltip, in the game's
- * *source* language. */
-export function linesLeft(counted: FileLines, source: string) {
+ * *source* language; `settled` when the newest check of the file found
+ * nothing to send for them (settledWithoutRequests). */
+export function linesLeft(counted: FileLines, source: string, settled = false) {
   const notes = counted.notes ?? 0,
     help = counted.help ?? 0,
     // Sent or not: a line the model gave back unchanged reads the same.
@@ -716,9 +707,11 @@ export function linesLeft(counted: FileLines, source: string) {
       `${count(help, "line")} of choice help ${help === 1 ? "is" : "are"} still in ${source}; Comment text now translates ${help === 1 ? "it" : "them"}.`,
     notes > 0 &&
       `${count(notes, "line holds", "lines hold")} a refusal note an earlier run saved instead of a translation.`,
-    counted.lines - counted.translated === 1
-      ? "Translate sends it; Lines lists it."
-      : "Translate sends them; Lines lists them.",
+    settled
+      ? "Translate found nothing to send for them; Lines lists them."
+      : counted.lines - counted.translated === 1
+        ? "Translate sends it; Lines lists it."
+        : "Translate sends them; Lines lists them.",
   ]
     .filter(Boolean)
     .join(" ");
@@ -726,10 +719,14 @@ export function linesLeft(counted: FileLines, source: string) {
 /**
  * A Database files or Maps & events file's state: a run's work while it is
  * still in progress for the file, else what the file's newest copy holds.
- * Lines left read Not started until any is translated or holds a refusal
- * note; a file with none left is in the game when its translated copy is,
- * or when it has no translated copy of its own; one the backend is still
- * counting is Working. Its detail names the game's *source* language.
+ * Untouched lines read Not started until any is translated or holds a
+ * refusal note, or Done once a check found nothing to send for them. Any
+ * other file reads its saved work, lines left or not, so no state asks the
+ * user for a review no action clears: in the game when its translated copy
+ * is, or when it has no translated copy of its own, else Ready to apply.
+ * Lines left go in its detail, which names the game's *source* language,
+ * and its count. Needs review is only a submission that may still be at
+ * the provider; one the backend is still counting is Working.
  */
 export function countedFileStatus(
   state: Pick<GuidedState, "runs" | "sourceStatus" | "readiness">,
@@ -746,34 +743,39 @@ export function countedFileStatus(
     return fileState("blocked", "This file could not be read as game data.");
   if (!counted.lines)
     return fileState("done", "Nothing to translate in this file.");
-  if (counted.translated < counted.lines) {
+  const left = counted.translated < counted.lines;
+  const settled = left && settledWithoutRequests(state, phase, name, run);
+  const why = left ? linesLeft(counted, source, settled) : undefined;
+  if (left) {
     const unsure = unconfirmedFile(name, run);
     if (unsure) return unsure;
-    if (counted.translated || counted.notes)
-      return fileState("needs_review", linesLeft(counted, source));
     // Untouched, the file reads Not started, with why when the run did send
     // its requests or its help lines are left.
-    return fileState(
-      "not_started",
-      run && requestsFailed(name, run)
-        ? failedRequests
-        : counted.help
-          ? linesLeft(counted, source)
-          : "",
-    );
+    if (!counted.translated && !counted.notes)
+      return settled
+        ? fileState("done", why)
+        : fileState(
+            "not_started",
+            run && requestsFailed(name, run)
+              ? failedRequests
+              : counted.help
+                ? why
+                : "",
+          );
   }
   return !state.readiness.outputs.includes(name) ||
     state.readiness.applied.includes(name)
-    ? fileState("applied")
-    : fileState("ready");
+    ? fileState("applied", why)
+    : fileState("ready", why);
 }
 /**
  * Other event text's file state from its run's receipts and verified output;
  * run diagnostics go in Save diagnostics. `untranslated` says no run translated the
  * file (translatedFiles), so a run that sent nothing for it leaves nothing to
  * apply. `notes` counts the file's refusal notes outside its Database files
- * or Maps & events lines (otherNotes), which leave a finished file needing
- * review until a run sends them; "counting" while they are unknown.
+ * or Maps & events lines (otherNotes), which a finished file's detail names
+ * until a run sends them, as lines left are read (countedFileStatus);
+ * "counting" while they are unknown.
  */
 export function fileStatus(
   name: string,
@@ -787,20 +789,30 @@ export function fileStatus(
     return status;
   if (notes === "counting") return countingState();
   return fileState(
-    "needs_review",
+    status.state,
     `${count(notes, "line holds", "lines hold")} a refusal note an earlier run saved instead of a translation. Translate sends ${notes === 1 ? "it" : "them"} again.`,
   );
 }
-/** A file whose lines are not all saved while a run's request for it may
- * still be at the provider (uncertainSubmission) reads Needs review, in every
- * task: sending it again may pay twice. */
+/** A file whose run's request for it may still be at the provider
+ * (uncertainSubmission), or was sent in a Batch whose results were not saved
+ * (needsSubmissionReview), reads Needs review in every task: sending it again
+ * may pay twice. It is the only Needs review a run leaves on a file; lines
+ * left or rejected read the file's saved work with the reason. */
 const unconfirmedFile = (name: string, run?: Job) =>
-  run && uncertainSubmission(name, run)
-    ? fileState(
-        "needs_review",
-        "Its submission could not be confirmed. Check the provider before sending it again.",
-      )
-    : undefined;
+  !run
+    ? undefined
+    : uncertainSubmission(name, run)
+      ? fileState(
+          "needs_review",
+          "Its submission could not be confirmed. Check the provider before sending it again.",
+        )
+      : needsSubmissionReview(run) &&
+          run.process?.files?.[name]?.states?.includes("submitted")
+        ? fileState(
+            "needs_review",
+            "Its requests were sent, but their results were not saved. Check the submission before sending them again.",
+          )
+        : undefined;
 /** Why an untouched file reads Not started when its requests failed
  * (requestsFailed). */
 const failedRequests =
@@ -855,8 +867,6 @@ function runActivity(name: string, run?: Job) {
     (issue) => issue.file === name,
   );
   const partial = run.partialOutputs?.includes(name) || invalid;
-  const rejected =
-    invalid || states.some((state) => ["rejected", "failed"].includes(state));
   if (working && run.approval) return awaiting;
   // Submitted requests, grouped by the Batch receipts holding their latest
   // attempt (a clarification sits under the original request).
@@ -900,9 +910,9 @@ function runActivity(name: string, run?: Job) {
     // including after rejection; progress.file is the last finished file.
     if (working && run.mode !== "batch" && run.itemProgress?.file === name)
       return progress;
-    // A file stays partial until the worker finishes writing it, so only
-    // rejected or failed lines need review before then.
-    if (working && run.mode !== "batch" && saved && !rejected) return progress;
+    // A file stays partial until the worker finishes writing it, rejected
+    // or failed lines included.
+    if (working && run.mode !== "batch" && saved) return progress;
   }
   // A Live run reaches the file's queued or failed requests in turn.
   if (
@@ -944,17 +954,22 @@ function runFileStatus(
   if (activity || run.temporary) return activity || idle;
   const states = run.process?.files?.[name]?.states || [];
   // A submission without a provider receipt may still be at the provider, so
-  // its reason is checking before sending again, not rejected lines.
-  const incomplete =
-    unconfirmedFile(name, run) ||
-    fileState(
-      "needs_review",
-      "Some lines were rejected or not saved; Lines shows which.",
-    );
+  // its reason is checking before sending again, not rejected lines. Lines
+  // rejected or not saved leave the file reading its saved work, as
+  // Database files and Maps & events read lines left (countedFileStatus).
+  const unsure = unconfirmedFile(name, run);
+  const rejected = "Some lines were rejected or not saved; Lines shows which.";
   const partial =
     run.partialOutputs?.includes(name) ||
     run.process?.validationIssues?.some((issue) => issue.file === name);
-  if (saved && partial) return incomplete;
+  if (saved && partial)
+    return (
+      unsure ||
+      fileState(
+        run.appliedOutputs?.includes(name) ? "applied" : "ready",
+        rejected,
+      )
+    );
   if (saved)
     return run.appliedOutputs?.includes(name) ? fileState("applied") : complete;
   if (run.outputs?.[name])
@@ -962,7 +977,7 @@ function runFileStatus(
   // Requests still in the local queue were never sent, and a failed request
   // returned no lines, so either way the run left the file untouched.
   if (partial || states.some((state) => !["queued", "failed"].includes(state)))
-    return incomplete;
+    return unsure || fileState("not_started", rejected);
   if (requestsFailed(name, run))
     return fileState("not_started", failedRequests);
   return idle;
