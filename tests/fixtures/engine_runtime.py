@@ -1384,6 +1384,51 @@ try:
                     )
             configure_states({"engine": "MVMZ"}, temporary, policy)
 
+            # A \n<Name> tag on a message of punctuation alone, such as
+            # \n<花>・・・・・・・, has its name written from the glossary and
+            # its text kept. Sent as "[Hana]: ・・・・・・・", the line held no
+            # Japanese, came back as sent and kept its whole row, name and
+            # all: the file read lines left that no Translate would send.
+            def unchanged(text, history, *args, **_places):
+                calls.append((deepcopy(text), history))
+                return [
+                    [
+                        "[Hana]: Hello."
+                        if re.search(r"[ぁ-んァ-ン一-龯]", value)
+                        else value
+                        for value in text
+                    ],
+                    [0, 0],
+                ]
+
+            with patch.object(parser, "translateAI", extensions.point(unchanged)):
+                for row, written in (
+                    (r"\n<花>・・・・・・・", r"\n<Hana>・・・・・・・"),
+                    (
+                        r"\n<花>（・・・・・・・・・）",
+                        r"\n<Hana>（・・・・・・・・・）",
+                    ),
+                    (r"\n<花>", r"\n<Hana>"),
+                ):
+                    result = parse(
+                        [
+                            name(""),
+                            command(401, [row]),
+                            name(""),
+                            command(401, ["こんにちは"]),
+                        ]
+                    )
+                    assert result[1]["parameters"] == [written], result[1]
+                    assert result[1]["_original"] == row, result[1]
+                    assert result[3]["parameters"] == ["Hello."], result[3]
+                    assert set(names) == {"花"}, names
+                    # Handed to translateAI as before, so its requests and
+                    # their saved replies stay as they were.
+                    sent = row.replace(r"\n<花>", "")
+                    assert calls == [
+                        (([f"[Hana]: {sent}"] if sent else []) + ["こんにちは"], "")
+                    ], calls
+
             tutorial = r"[道具屋の\C[6]「回復のお守り」\C[0]を持っていれば攻撃を一回だけ防げる]"
             result = parse(
                 [

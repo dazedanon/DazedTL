@@ -3734,6 +3734,19 @@ def _keep_sent_sources(commands, anchor) -> None:
         )
 
 
+def _write_name_alone(commands, anchor, match, name: str, source: str, rows: int):
+    """Writes the translated *name* into the \\n<Name> tag *match* found in a
+    message whose text needs no translation, empty or punctuation alone
+    such as ・・・・・・・, keeping the text as the game has it: no reply
+    writes this message, so the name is all the run writes of it."""
+    commands[anchor]["parameters"][0] = commands[anchor]["parameters"][0].replace(
+        match.group(2), name
+    )
+    _apply_original(commands[anchor], source)
+    # Its name written, the text's rows hold it.
+    _record_rows(commands[anchor], rows)
+
+
 def _record_rows(command, rows: int) -> None:
     """Record on *command*, the first row of a text the run wrote, the *rows*
     it wrote it over (util/rpgmaker_blocks `record_rows`), where the run
@@ -4585,10 +4598,14 @@ def _searchCodes(page, pbar, jobList, filename):
                             if textSend is not None and setData:
                                 # Written on pass 1 too (`_keep_block_sources`).
                                 _keep_block_sources(codeList, groupStart)
-                            codeList[groupStart]["parameters"][0] = codeList[groupStart]["parameters"][0].replace(match.group(2), tledSpeaker)
-                            _apply_original(codeList[groupStart], oldjaString)
-                            # Its name written, the text's rows hold it.
-                            _record_rows(codeList[groupStart], len(sentText.rows))
+                            _write_name_alone(
+                                codeList,
+                                groupStart,
+                                match,
+                                tledSpeaker,
+                                oldjaString,
+                                len(sentText.rows),
+                            )
                         i += 1
                         continue
 
@@ -4622,7 +4639,21 @@ def _searchCodes(page, pbar, jobList, filename):
                             nametag = ""
                         elif len(list401) > 0 and list401[0] is None:
                             # Left untranslated (reply_to_write), its rows
-                            # stay as the game has them.
+                            # stay as the game has them, except a name tag
+                            # over text of punctuation alone, which no reply
+                            # translates: its name is written as an empty
+                            # text's is. Pass 1 still handed it to
+                            # translateAI, so the requests and their saved
+                            # replies stay as they were.
+                            if match and not holds_source(finalJAString):
+                                _write_name_alone(
+                                    codeList,
+                                    groupStart,
+                                    match,
+                                    tledSpeaker,
+                                    oldjaString,
+                                    len(sentText.rows),
+                                )
                             syncIndex = i + 1
                             reduceWidthFlag = False
                             speaker = ""
