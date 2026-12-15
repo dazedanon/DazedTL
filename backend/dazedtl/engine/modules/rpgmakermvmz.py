@@ -1552,16 +1552,36 @@ def _write_122(cmd, part, translatedText) -> None:
     _apply_original(cmd, part.value)
 
 
+# Runs whose frozen policy sends a plugin command's text on the rows the game
+# draws it on (util/rpgmaker_code_text plugin_text) send its line breaks.
+# Older runs send it on one row, its breaks as spaces, as they were approved.
+PLUGIN_BREAKS = False
+
+
+def _357_sent(part) -> str:
+    """The text the first pass sends of a plugin command's *part*: its rows,
+    or by a run frozen without PLUGIN_BREAKS its rows joined by spaces."""
+    if PLUGIN_BREAKS or part.path == ("parameters", 2):
+        return part.sent
+    return part.value.replace("\n", " ").replace("\\ac ", " ").replace("\\ac", "")
+
+
 def _write_357(cmd, part, translatedText) -> None:
     """Sets a plugin command's argument, or KN_StillManager's gallery label
     in parameters[2], to *translatedText*: without characters that may
-    break the plugin's script, centred again where it was, and in the
-    registered plugin's font size where it gives one."""
+    break the plugin's script, on the reply's own rows but never more than
+    the source's, which the game's picture was laid out for, centred again
+    where it was, and in the registered plugin's font size where it gives
+    one."""
     if part.path == ("parameters", 2):
         cmd["parameters"][2] = translatedText.replace('"', "")
         return
-    for char in ['"', "\n"]:
-        translatedText = translatedText.replace(char, "")
+    rows = translatedText.replace('"', "").split("\n")
+    kept = part.value.count("\n")
+    if len(rows) > kept + 1:
+        last = " ".join(row.strip() for row in rows[kept:] if row.strip())
+        rows = [*rows[:kept], last]
+    translatedText = "\n".join(rows)
     translatedText = re.sub(r"[\\]+\*item", r"\\\\*item", translatedText)
     if "\\ac" in part.value:
         translatedText = f"\\ac {translatedText.replace('\n', '\n\\ac ')}"
@@ -4821,7 +4841,7 @@ def _searchCodes(page, pbar, jobList, filename):
                 # KN_StillManager's gallery label (util/rpgmaker_code_text).
                 for part in code_text.parts(codeList, i, codeText):
                     if setData:
-                        list357.append(part.sent, _place(codeList[i]))
+                        list357.append(_357_sent(part), _place(codeList[i]))
                     elif (translatedText := _next_reply(list357)) is not None:
                         _write_357(codeList[i], part, translatedText)
 

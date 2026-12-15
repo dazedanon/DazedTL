@@ -4149,15 +4149,18 @@ const linesCodeBatch = [
       await page.idle();
       const { code } = await codeLines(page, null);
       // A command two built-in handlers read holds the last one's reply,
-      // which the engine writes over the first's.
+      // which the engine writes over the first's. The earlier version sent a
+      // plugin command's rows on one row, as its run was approved.
       const command = (row) => /#.*\/list\/\d+\//.exec(row.id)[0];
       const wrong = code.filter(
         (row) =>
           !code.some(
             (other) =>
               command(other) === command(row) &&
-              ` ${words(row.translation)} `.includes(
-                ` ${words(standInWord(state, other.source))} `,
+              [other.source, other.source.replaceAll("\n", " ")].some((sent) =>
+                ` ${words(row.translation)} `.includes(
+                  ` ${words(standInWord(state, sent))} `,
+                ),
               ),
           ),
       );

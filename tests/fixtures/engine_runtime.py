@@ -3310,6 +3310,65 @@ try:
             sent += [last, ["はい", f"未{newline}訳"]]
             assert galge_sent == sent, (arguments, galge_sent)
 
+        # A plugin command's text, such as a DTextPicture status picture,
+        # was sent with its line breaks as spaces, and every break of the
+        # reply was deleted, joining its rows' words. Under the plugin-breaks
+        # policy its rows are sent, and a reply is written on its own rows,
+        # never more than the source has, centred again where it was; a run
+        # frozen without it sends the text on one row, as it was approved.
+        picture_english = {
+            "体力：満タン\n気分：平静\n興奮：0": "HP: Full\nMood: Calm\nArousal: 0",
+            "勝利！": "You\nwin!",
+            "中央\n寄せ": "Centred\ntext\nhere",
+            "体力：満タン 気分：平静 興奮：0": "HP: Full\nMood: Calm Arousal: 0",
+            " 中央  寄せ": "Centred\ntext\nhere",
+        }
+        picture_sent = []
+
+        def picture_reply(text, *_args, **_kwargs):
+            picture_sent.extend(text)
+            return [[picture_english[line] for line in text], [0, 0]]
+
+        def text_picture(text):
+            return command(357, ["DTextPicture", "dText", "", {"text": text}])
+
+        pictures = [
+            text_picture("体力：満タン\n気分：平静\n興奮：0"),
+            text_picture("勝利！"),
+            text_picture("\\ac 中央\n\\ac 寄せ"),
+        ]
+        for breaks, sent, texts in (
+            (
+                True,
+                ["体力：満タン\n気分：平静\n興奮：0", "勝利！", "中央\n寄せ"],
+                [
+                    "HP: Full\nMood: Calm\nArousal: 0",
+                    "You win!",
+                    "\\ac Centred\n\\ac text here",
+                ],
+            ),
+            (
+                False,
+                ["体力：満タン 気分：平静 興奮：0", "勝利！", " 中央  寄せ"],
+                [
+                    "HP: Full\nMood: Calm Arousal: 0",
+                    "You win!",
+                    "\\ac Centred\n\\ac text here",
+                ],
+            ),
+        ):
+            picture_sent.clear()
+            written, mismatched, _marked = mv_page(
+                pictures,
+                picture_reply,
+                CODE357=True,
+                ENABLED_PLUGINS_357={"DTextPicture"},
+                PLUGIN_BREAKS=breaks,
+            )
+            assert picture_sent == sent, (breaks, picture_sent)
+            assert [row[3]["text"] for row in written] == texts, (breaks, written)
+            assert mismatched == [], mismatched
+
         # A final save over a folder "succeeded": RPG Maker's own atomic
         # write fell back to moving the save into the folder. It saves
         # through write_output now, which fails the file with OutputNotSaved.
