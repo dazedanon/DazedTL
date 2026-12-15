@@ -118,6 +118,13 @@ def wine(prefix):
             [str(server), "30"], env={**os.environ, "WINEPREFIX": prefix}
         )
         try:
+            # Popen returns as the server's exec begins, before /proc gives
+            # its new name and environment, which a busy machine shows late.
+            deadline = time.monotonic() + 5
+            while prefix not in _hidden.wine_sessions():
+                if time.monotonic() > deadline:
+                    raise AssertionError(f"The Wine session {prefix} never showed.")
+                time.sleep(0.01)
             yield
         finally:
             process.kill()
