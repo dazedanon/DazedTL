@@ -1029,6 +1029,35 @@ class QAEngineTests(unittest.TestCase):
                 "runtime-token-mismatch" in evidence["flags"], flagged, live
             )
 
+    def test_a_correction_may_keep_the_japanese_its_line_holds(self):
+        # CBR_EroStatus draws a script line's text after its Japanese key,
+        # テキスト-, which the translation keeps; Text QA refused every
+        # correction of such a line as leftover Japanese. Japanese the line
+        # does not hold, a whole untranslated line's included, is still
+        # refused, as is a unit's line, which apply's receipt check reads.
+        from util.qa.fitting import correction_problems
+
+        def problems(source, live, correction, constraints=None):
+            return correction_problems(
+                source,
+                live,
+                correction,
+                355,
+                ["/list/1/parameters/0"],
+                "identity",
+                box=None,
+                constraints=constraints,
+            )
+
+        source, live = "テキスト-体力が満タンだ", "テキスト-Stamina is full"
+        self.assertEqual(problems(source, live, "テキスト-Your stamina is full"), [])
+        for correction in ("テキスト-体力 is full", "テキスト-Full テキスト"):
+            self.assertEqual(len(problems(source, live, correction)), 1, correction)
+        self.assertEqual(len(problems(source, source, "テキスト-体力 is full")), 1)
+        self.assertEqual(
+            len(problems(source, live, "テキスト-Your stamina is full", {})), 1
+        )
+
     def test_a_typed_line_break_before_a_word_is_refused(self):
         # A reviewer typed "\n" for a line break in a Show Text correction;
         # Text QA wrote it, and the game read "\nWhat" as a code, hiding the

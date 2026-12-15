@@ -277,16 +277,20 @@ def _options(args):
     return background.Options(**values)
 
 
-def _analyse(args, images, labels):
-    """Analyse the family, naming members by ID or path in a conflict."""
+def _named(labels, call, *values):
+    """Run a family call, naming the members a refusal lists by ID or path."""
     background = _modules()[3]
     try:
-        return background.analyse(images, _options(args))
+        return call(*values)
     except background.FamilyError as exc:
-        culprits = exc.details.get("membersOffConsensus")
-        if culprits:
-            exc.details["membersOffConsensus"] = {labels[int(index)]: count for index, count in culprits.items()}
+        for key in ("membersOffConsensus", "membersWithArtwork"):
+            if exc.details.get(key):
+                exc.details[key] = {labels[int(index)]: count for index, count in exc.details[key].items()}
         raise
+
+
+def _analyse(args, images, labels):
+    return _named(labels, _modules()[3].analyse, images, _options(args))
 
 
 def _list(args) -> dict:
@@ -309,7 +313,7 @@ def _solve(args) -> int:
     confidence_path = output.with_name(output.stem + ".confidence.png")
     for path in (output, method_path, confidence_path):
         _guard(args, path, labels)
-    solution = background.solve(_analyse(args, images, labels), target, _region(args.region))
+    solution = _named(labels, background.solve, _analyse(args, images, labels), target, _region(args.region))
     digest = _save(Image, solution.pixels, mode, output)
     palette = Image.fromarray(solution.method, mode="P")
     palette.putpalette([channel for colour in background.PALETTE for channel in colour])

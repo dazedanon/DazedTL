@@ -440,9 +440,26 @@ def correction_problems(
             "refusal" in reason and "refusal" in found
             or "Source-language" in reason and "source-language-residue" in found
             or "control codes" in reason and "runtime-token-mismatch" in found
+            or "Source-language" in reason and constraints is None
+            and _keeps_only_live_source(source, live, correction)
         )
     ]
     return problems
+
+
+def _keeps_only_live_source(source: str, live: str, correction: str) -> bool:
+    """Whether every run of source text *correction* holds is one the *live*
+    text holds as often (util/source_text `source_left`), such as a plugin's
+    key that the game reads, like CBR_EroStatus's テキスト- before the text
+    it draws: the correction leaves no more to translate than the game holds
+    now, as the regression's own rule reads an introduced residue. A unit's
+    receipt is checked again when apply saves it (Translation
+    `correct_lines`), so its line is held to accept's rule instead."""
+    from util.source_text import source_left
+
+    return not Counter(source_left(correction, source)) - Counter(
+        source_left(live, source)
+    )
 
 
 def _translation_problems(
