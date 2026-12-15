@@ -20,7 +20,6 @@ from dazedtl.movies.service import MovieService
 from dazedtl.projects.store import Projects
 from dazedtl.storage import write_bytes, write_json
 from dazedtl.translation.files import read_json
-
 from util import movie_subtitles
 
 from tests import budget_share
