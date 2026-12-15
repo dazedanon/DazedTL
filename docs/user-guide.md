@@ -122,7 +122,7 @@ For a Chinese or Japanese target, measure **Line widths** before you apply anyth
 **Plugin files**: copy the task, and your assistant translates the text in the game's plugins, or in a VX Ace game its scripts' menus and messages.
 Click **Apply to game** when it's done.
 
-**Images** has four steps, and the filled button is always the next one:
+**Images** has four steps; the filled button is the next one:
 
 1. **Investigate** (optional): your assistant recommends the images with text players read.
 2. **Choose** the images to translate.
@@ -130,8 +130,8 @@ Click **Apply to game** when it's done.
 4. **Apply**: check the results and click **Apply to game**.
 
 To letter an image yourself, tick it and choose **More > Edit text…**.
-To ask for changes, write **Revision notes** in **Compare images**; they stay with the image, even one in the game, until your assistant's results answer them.
-The **Notes** view lists the noted images; **Copy revision task** sends one from Compare images, or all from the footer.
+To ask for changes, write **Revision notes** in **Compare images**; they stay until your assistant's results answer them.
+**Copy revision task** sends one from Compare images, or all from the footer.
 
 A run's status and buttons show beside the task's title.
 
@@ -183,6 +183,10 @@ Your assistant translates the whole game from one starting prompt.
 
 Your assistant also runs [Text QA](#4-check), and for RPG Maker games fits the text to the game's windows, with the playtest for MV and MZ games; the **Text QA** and **Playtest** tabs show the results.
 To try again from scratch, stop your assistant and choose **Start over…** on **Progress**; the old attempt stays under Checkpoints.
+
+**Images > Movies** subtitles movies in the same four steps as [Images](#3-translate).
+MV and MZ games show the subtitles; others get them drawn in.
+Listening first downloads a 1.7 GB speech model.
 
 Your assistant uses its own plan in every mode, so on a limited plan pick a smaller model or lower reasoning effort.
 
@@ -364,14 +368,14 @@ Text inside pictures is the **Images** task.
 
 **The assistant can't see the game folder or reach DazedTL.**
 Open the game folder in your editor, give your assistant access to the DazedTL folder, and start a new chat.
-If it says the local DazedTL request failed while DazedTL is open, its sandbox is blocking the connection: approve the helper command when your assistant asks for permission.
+If its DazedTL request fails while DazedTL is open, approve the helper command when your assistant asks for permission.
 
 ## When something goes wrong
 
-Click **Report a problem** in the sidebar and paste the report on [Discord](https://discord.gg/StsRWHPupu).
-It fills in your DazedTL version, system, open game and recent errors; add what happened, with any message on screen, and the steps that led to it.
+Click **Report a problem** in the sidebar and paste it on [Discord](https://discord.gg/StsRWHPupu).
+It fills in your DazedTL version, system, open game and recent errors; add what happened, any message on screen, and the steps that led to it.
 If something is stuck, copy the report while it's still stuck.
-If you're asked for more detail, **Settings > Updates** has **Copy full diagnostics**.
+For more detail, **Settings > Updates** has **Copy full diagnostics**.
 Apart from the game's name, it never includes API keys or game text.
 A run's **…** menu has **Save diagnostics…** for its requests and replies, without keys.
 

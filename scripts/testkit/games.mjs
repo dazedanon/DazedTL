@@ -576,8 +576,20 @@ export async function makeGame(names, game, change) {
     return {};
   }
   if (base === "kirikiri") {
-    if (rest.length)
-      throw new Error("No variant applies to the KiriKiri game.");
+    // Only a variant that adds files of its own applies, such as a loose
+    // movie: the others edit the MZ game's database, maps and plugins.
+    if (
+      rest.some(
+        (name) =>
+          !fs.existsSync(path.join(overlays, name)) ||
+          Object.keys(readJson(path.join(overlays, name, "variant.json"))).some(
+            (key) => key !== "description",
+          ),
+      )
+    )
+      throw new Error(
+        "Only variants that add files of their own apply to the KiriKiri game.",
+      );
     if (change) throw new Error("The KiriKiri game has no database to edit.");
     fs.mkdirSync(game, { recursive: true });
     // KiriKiri picks an image's decoder by its extension.
@@ -591,6 +603,7 @@ export async function makeGame(names, game, change) {
       }),
     );
     fs.writeFileSync(path.join(game, "Game.exe"), "Game.exe stand-in");
+    for (const name of rest) addVariant(game, name);
     return {};
   }
   if (base === "ace") {

@@ -60,6 +60,15 @@ from dazedtl.api.contracts.images import (
     ImagePixels,
     ImageView,
 )
+from dazedtl.api.contracts.movies import (
+    MovieActionResult,
+    MovieAssistantResult,
+    MovieAssistantStep,
+    MovieChange,
+    MoviePlayable,
+    MoviePoster,
+    MovieState,
+)
 from dazedtl.api.contracts.plugins import (
     PluginActionResult,
     PluginCapture,
@@ -299,6 +308,24 @@ class TranslationImagesRequest(TypedDict):
     step: ImageAssistantStep
     # With the scan, the folder the assistant decoded the image archives into.
     root: NotRequired[str]
+
+
+class TranslationMoviesRequest(TypedDict):
+    project_id: str
+    step: MovieAssistantStep
+    # The movie --listen and --stills work on, and how often a still is saved.
+    movie: NotRequired[str]
+    every: NotRequired[float]
+
+
+class MoviesUpdateRequest(TypedDict):
+    project_id: str
+    changes: dict[str, MovieChange]
+
+
+class MovieRequest(TypedDict):
+    project_id: str
+    movie: str
 
 
 class TranslationQaRequest(TypedDict):
@@ -1301,6 +1328,7 @@ METHODS: dict[str, Method] = {
     ),
     "translation_identify": Method(TranslationIdentifyRequest, Saved),
     "translation_images": Method(TranslationImagesRequest, ImageAssistantStepResult),
+    "translation_movies": Method(TranslationMoviesRequest, MovieAssistantResult),
     "translation_qa": Method(TranslationQaRequest, TextQaStatus),
     "translation_qa_check": Method(
         TranslationQaCheckRequest, TextQaCheck, refresh=False
@@ -1341,6 +1369,12 @@ METHODS: dict[str, Method] = {
     "images_editor_translation_action": Method(
         ImagesEditorTranslationActionRequest, ImageNativeTranslationActionResult
     ),
+    # Movies
+    "movies_state": Method(ProjectRequest, MovieState, refresh=False),
+    "movies_update": Method(MoviesUpdateRequest, MovieState, during_close=True),
+    "movies_action": Method(ActionRequest, MovieActionResult),
+    "movies_poster": Method(MovieRequest, MoviePoster, refresh=False),
+    "movies_playable": Method(MovieRequest, MoviePlayable, refresh=False),
     # Plugins
     "plugins_state": Method(ProjectRequest, PluginState, refresh=False),
     "plugins_capture": Method(PluginsCaptureRequest, PluginCapture, refresh=False),

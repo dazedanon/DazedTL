@@ -46,6 +46,9 @@ on that folder and pack the applied ones into a patch.xp3, checking each
 stays in its own format), tyrano-images (translate a TyranoScript game's text_
 images, a still GIF button, through the Images steps on its data folder,
 checking each stays in its own format),
+movies (subtitle the game's movies through the movie steps: save each one's
+stills, report the one named op... as holding words and the way the task
+says the game shows subtitles, time the opening's lines and apply them),
 edit-images (answer the image editing task whose request is FILE, of a
 Guided project too, editing each image's working copy and reviewing it, or
 reporting an error for each ID given with --error),
@@ -135,6 +138,31 @@ XP3_TOOLS = (
 # Where an assistant keeps its image recipes and the scripts they run.
 RESOURCES = ".dazedtl/image_translation_resources"
 RENDERER = f"{RESOURCES}/scripts/render.py"
+# A movie opening's timed lines as the subtitle task asks for them, within
+# the movie variants' four seconds: its printed title, then the song.
+OPENING_LINES = [
+    {
+        "start": 0.5,
+        "end": 1.5,
+        "source": "きらめく朝に 目を覚まして",
+        "translation": "Waking up to a sparkling morning",
+        "heard": False,
+    },
+    {
+        "start": 1.8,
+        "end": 2.8,
+        "source": "新しい扉を開こう",
+        "translation": "Let's open a brand-new door",
+        "heard": False,
+    },
+    {
+        "start": 3.0,
+        "end": 3.6,
+        "source": "夢のかけらを集めて",
+        "translation": "Gathering the pieces of a dream",
+        "heard": True,
+    },
+]
 
 
 def sha256(raw):
@@ -549,6 +577,86 @@ class Assistant:
                     raise SystemExit(f"The patch's patch.xp3 differs at {name}")
         print("patch.xp3:", ", ".join(held))
         self.report("patch")
+
+    def movies(self):
+        """Subtitles the game's movies as the movie tasks say: lists them,
+        follows the investigation task, saving every movie's stills and
+        reporting each whose name starts with op as holding words and the
+        rest none, shown by the game where the task asks it to check the
+        game's plugins and none plays movies its own way, else drawn in;
+        then follows the subtitle task with OPENING_LINES and applies them,
+        waiting while they are drawn in. Prints what each step left."""
+        self.helper("movies", "--scan")
+        step = self.helper("movies", "--investigate")
+        task = Path(step["task"])
+        text = task.read_text(encoding="utf-8")
+        listed = json.loads(task.with_suffix(".json").read_text(encoding="utf-8"))
+        if "--stills <movie>" not in text:
+            raise SystemExit("The investigation task names no stills.")
+        stills = {}
+        for movie in listed["movies"]:
+            saved = self.helper("movies", "--stills", movie)
+            folder = self.game / saved["folder"]
+            if not saved["stills"] or not all(
+                (folder / name).is_file() for name in saved["stills"]
+            ):
+                raise SystemExit(f"movies --stills {movie}: {json.dumps(saved)}")
+            stills[movie] = len(saved["stills"])
+        own_player = re.compile(r"_?playVideo|Video\.play|command261")
+        plugins = [
+            path
+            for path in self.game.glob("js/plugins/*.js")
+            if not path.name.startswith("DazedTL_")
+        ]
+        shown = (
+            "game"
+            if 'report shown "game"' in text
+            and not any(
+                own_player.search(path.read_text(encoding="utf-8")) for path in plugins
+            )
+            else "drawn"
+        )
+        report = {
+            "requestId": listed["id"],
+            "method": {
+                "shown": shown,
+                "reason": "No plugin replaces the engine's movie player."
+                if shown == "game"
+                else "The task says this engine's movies are drawn into.",
+            },
+            "movies": {
+                movie: {"words": "both", "reason": "A printed title over a song."}
+                if Path(movie).name.startswith("op")
+                else {"words": "none", "reason": "A logo without words."}
+                for movie in listed["movies"]
+            },
+            "complete": True,
+        }
+        (self.game / step["report"]).write_text(json.dumps(report), encoding="utf-8")
+        status = self.helper("movies", "--status")
+        if status["problems"] or status["shown"] != shown:
+            raise SystemExit("movies --status: " + json.dumps(status)[:2000])
+        step = self.helper("movies", "--translate")
+        task = Path(step["task"])
+        listed = json.loads(task.with_suffix(".json").read_text(encoding="utf-8"))
+        report = {
+            "requestId": listed["id"],
+            "movies": {movie: {"lines": OPENING_LINES} for movie in listed["movies"]},
+            "complete": True,
+        }
+        (self.game / step["report"]).write_text(
+            json.dumps(report, ensure_ascii=False), encoding="utf-8"
+        )
+        status = self.helper("movies", "--status")
+        if status["problems"] or status["next"] != "apply":
+            raise SystemExit("movies --status: " + json.dumps(status)[:2000])
+        applied = self.helper("movies", "--apply")
+        if applied["problems"] or applied["next"] != "done" or applied.get("drawing"):
+            raise SystemExit("movies --apply: " + json.dumps(applied)[:2000])
+        print("Stills:", json.dumps(stills))
+        print("Shown:", shown)
+        print("Subtitled:", ", ".join(listed["movies"]))
+        print("Applied:", ", ".join(applied["applied"]))
 
     def tyrano_images(self):
         """Translates the lettered GIF menu button of a TyranoScript game's
@@ -1884,6 +1992,7 @@ def main() -> None:
             "archived-images",
             "kirikiri-images",
             "tyrano-images",
+            "movies",
             "edit-images",
             "checkpoint",
             "play",

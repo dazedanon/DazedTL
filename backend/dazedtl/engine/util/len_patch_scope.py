@@ -86,19 +86,25 @@ def _held(root: Path, relative: str) -> bool:
     return path.is_file()
 
 
-def setup_files(root: Path) -> list[str]:
-    """The runtime files of DazedTL's own that Set up installed in the game:
-    GameUpdate's launchers and scripts, and the MV/MZ plugins for the update
-    check, the window title and Forge, which the game stops at boot without
-    once its plugins.js loads them."""
+def _own_plugins() -> tuple[str, ...]:
+    """DazedTL's own MV/MZ plugins that its plugins.js entry loads and every
+    patch of a game holding one carries: the update check, the window
+    title, Forge and the movie subtitles."""
     from util.forge.config import PLUGIN_BY_ENGINE
+    from util.movie_subtitles import NAME as MOVIE_SUBTITLES
     from util.translation_update_check.installer import PLUGIN_NAME
     from util.window_title import PLUGIN_NAME as WINDOW_TITLE
 
+    return (PLUGIN_NAME, WINDOW_TITLE, *PLUGIN_BY_ENGINE.values(), MOVIE_SUBTITLES)
+
+
+def setup_files(root: Path) -> list[str]:
+    """The runtime files of DazedTL's own installed in the game: GameUpdate's
+    launchers and scripts, and DazedTL's own MV/MZ plugins (`_own_plugins`),
+    which the game stops at boot without once its plugins.js loads them."""
     template = PROJECT_ROOT / "gameupdate"
     skip = RPG_GAMEUPDATE_COPY_SKIP_NAMES if rpgmaker_layout(root) else GAMEUPDATE_COPY_SKIP_NAMES
-    names = [f"{web}js/plugins/{name}.js" for web in ("www/", "")
-             for name in (PLUGIN_NAME, WINDOW_TITLE, *PLUGIN_BY_ENGINE.values())]
+    names = [f"{web}js/plugins/{name}.js" for web in ("www/", "") for name in _own_plugins()]
     for path in template.rglob("*"):
         relative = path.relative_to(template)
         # The installation README is repository metadata, handled separately.
@@ -144,16 +150,13 @@ def _plugin_refusal(root: Path, scope: Collection[str], original: Iterable[str],
     Windows loads them, and DazedTL's own plugins never count as the original
     game's: Git set up on a prepared game records them, but no release has
     them."""
-    from util.forge.config import PLUGIN_BY_ENGINE
     from util.rpgmaker_plugin_registry import PluginRegistryError, plugin_entries
     from util.tl_inspector.installer import PLUGIN_NAME as INSPECTOR
-    from util.translation_update_check.installer import PLUGIN_NAME
-    from util.window_title import PLUGIN_NAME as WINDOW_TITLE
 
     registries = [registry for registry in _PLUGIN_REGISTRIES if registry in scope]
     if not registries:
         return None
-    own = {name.casefold() for name in (PLUGIN_NAME, WINDOW_TITLE, INSPECTOR, FIXES_PLUGIN, *PLUGIN_BY_ENGINE.values())}
+    own = {name.casefold() for name in (*_own_plugins(), INSPECTOR, FIXES_PLUGIN)}
     patch = {path.casefold() for path in scope}
     known = {path.casefold() for path in original}
     for registry in registries:

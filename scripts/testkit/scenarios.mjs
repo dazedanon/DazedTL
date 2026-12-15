@@ -5,8 +5,9 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
-import { execFile, execFileSync, spawn } from "node:child_process";
+import { execFile, execFileSync, spawn, spawnSync } from "node:child_process";
 import { python } from "../dependencies.mjs";
+import { electronOf } from "./app.mjs";
 import { Page, until } from "./cdp.mjs";
 import {
   contentFolder,
@@ -8217,6 +8218,617 @@ const listSorted = [
   },
 ];
 
+// ------------------------------------------------------------------ movies
+
+/** The system's ffmpeg on the PATH, which the movie scenarios give the app
+ * as IMAGEIO_FFMPEG_EXE, so it reads and draws movies with it and never
+ * downloads its own, and read the game's movies with. */
+function systemFfmpeg() {
+  const name = process.platform === "win32" ? "ffmpeg.exe" : "ffmpeg";
+  for (const folder of (process.env.PATH || "").split(path.delimiter)) {
+    const file = path.join(folder, name);
+    if (folder && fs.statSync(file, { throwIfNoEntry: false })?.isFile())
+      return file;
+  }
+  throw new Error(
+    "The movie scenarios need ffmpeg on the PATH, which the app reads and draws movies with instead of downloading its own.",
+  );
+}
+
+/** What ffmpeg reads of the movie at `file`: its video format, picture
+ * size and length in seconds. */
+function movieInfo(file) {
+  const { stderr } = spawnSync(systemFfmpeg(), ["-hide_banner", "-i", file], {
+    encoding: "utf8",
+  });
+  const length = /Duration: (\d+):(\d+):(\d+(?:\.\d+)?)/.exec(stderr);
+  const video = /Stream #[^\n]*?: Video: (\w+)[^\n]*?, (\d+)x(\d+)/.exec(
+    stderr,
+  );
+  if (!length || !video)
+    throw new Error(`ffmpeg can't read ${file}: ${stderr.trim()}`);
+  return {
+    codec: video[1],
+    size: `${video[2]}x${video[3]}`,
+    duration: Number(length[1]) * 3600 + Number(length[2]) * 60 + +length[3],
+  };
+}
+
+/** How many pixels of the bottom third of the frames at `at` seconds of
+ * the movies `a` and `b` differ by more than a quarter of their range, as
+ * a drawn subtitle's do and encoding the picture again doesn't. */
+function bottomPixelsChanged(a, b, at) {
+  // The frame's brightness, a byte a pixel, row by row.
+  const frame = (file) =>
+    execFileSync(
+      systemFfmpeg(),
+      ["-v", "error", "-i", file, "-ss", String(at), "-frames:v", "1"].concat([
+        "-f",
+        "rawvideo",
+        "-pix_fmt",
+        "gray",
+        "-",
+      ]),
+      { maxBuffer: 64 * 1024 * 1024 },
+    );
+  const [before, after] = [frame(a), frame(b)];
+  let changed = 0;
+  for (
+    let index = Math.floor((before.length * 2) / 3);
+    index < before.length;
+    index++
+  )
+    if (Math.abs(before[index] - after[index]) > 64) changed += 1;
+  return changed;
+}
+
+/** The movie variants' file `name` as the game had it before DazedTL. */
+const originalMovie = (state, variant, name) =>
+  fs.readFileSync(
+    path.join(state.root, "tests/fixtures/game-variants", variant, name),
+  );
+
+/** The open project's movie `movie` as the Movies view reads it. */
+async function movieRow(page, movie) {
+  const project_id = (await page.call("workspace_snapshot")).application.project
+    .id;
+  const state = await page.call("movies_state", { project_id });
+  return state.movies.find((row) => row.path === movie);
+}
+
+/** The Movies view's tiles as they read: each movie's name, length, status
+ * and whether its poster shows. */
+const movieTiles = (page) =>
+  page.evaluate(`[...document.querySelectorAll(".movie-grid .movie-tile")].map((tile) => ({
+    name: tile.querySelector(".image-tile-name")?.textContent || "",
+    length: tile.querySelector(".movie-tile-length")?.textContent || "",
+    status: tile.querySelector(".image-tile-status")?.getAttribute("aria-label") || "",
+    poster: (tile.querySelector(".movie-tile-preview img")?.naturalWidth || 0) > 0,
+  }))`);
+
+/** Opens the Movies view beside Images and waits until it lists the movies
+ * `names` with their posters; returns its tiles. */
+async function openMovies(page, names) {
+  await page.click(/^Images\b/);
+  await page.click("Movies");
+  return until(
+    `Movies to list ${names.join(", ")} with their posters`,
+    async () => {
+      const tiles = await movieTiles(page);
+      return (
+        tiles.map((tile) => tile.name).join() === names.join() &&
+        tiles.every((tile) => tile.poster) &&
+        tiles
+      );
+    },
+  );
+}
+
+/** What a movie player in `scope` shows: its address, whether its picture
+ * is loaded, its time and the subtitle over it. */
+const playerShows = (page, scope) =>
+  page.evaluate(`(() => {
+    const video = document.querySelector(${JSON.stringify(`${scope} .movie-stage:not(.movie-stage-original) video`)});
+    return video && {
+      src: video.src,
+      loaded: video.readyState >= 2 && !video.error && !video.seeking,
+      metadata: video.readyState >= 1,
+      time: video.currentTime,
+      caption: document.querySelector(${JSON.stringify(`${scope} .movie-caption`)})?.textContent || "",
+    };
+  })()`);
+
+/**
+ * Previews the movie `name` from its tile and moves its player to the
+ * middle of `line`, once it has loaded the movie through the app's movie
+ * protocol; fails unless the picture loads there with the line's
+ * translation over it. Returns the preview's lines and status as they read.
+ */
+async function previewMovie(page, name, line) {
+  const tile = await page.evaluate(`(() => {
+    if (document.querySelector(".movie-viewer-footer .file-name")?.textContent === ${JSON.stringify(name)})
+      return null;
+    const tile = [...document.querySelectorAll(".movie-grid .movie-tile")]
+      .find((item) => item.querySelector(".image-tile-name")?.textContent === ${JSON.stringify(name)});
+    tile.scrollIntoView({ block: "center" });
+    const preview = tile.querySelector(".movie-tile-preview");
+    const box = preview.getBoundingClientRect();
+    const x = box.x + box.width / 2;
+    const y = box.y + box.height / 2;
+    const top = document.elementFromPoint(x, y);
+    return { x, y, shown: !!top && preview.contains(top) };
+  })()`);
+  // Unless it is previewed already, a user clicks its tile, which shows
+  // whole once scrolled to, not cut off by a grid squeezed to nothing.
+  if (tile && !tile.shown)
+    throw new Error(`The tile of ${name} is out of reach in the grid.`);
+  if (tile) await clickAt(page, tile);
+  // A movie the player can't play waits for its copy first.
+  await until(
+    `the preview of ${name} to load it`,
+    async () => (await playerShows(page, ".movie-viewer"))?.metadata,
+    2 * 60_000,
+  );
+  const at = (line.start + line.end) / 2;
+  await page.evaluate(
+    `document.querySelector(".movie-viewer video").currentTime = ${at}`,
+  );
+  const shown = await until(
+    `the preview to show ${name} at ${at} s`,
+    async () => {
+      const seen = await playerShows(page, ".movie-viewer");
+      return seen?.loaded && Math.abs(seen.time - at) < 0.05 && seen;
+    },
+  );
+  if (
+    !shown.src.startsWith("dazedtl-movie://") ||
+    shown.caption !== line.translation
+  )
+    throw new Error(`The preview of ${name} shows ${JSON.stringify(shown)}.`);
+  return page.evaluate(`({
+    lines: [...document.querySelectorAll(".movie-viewer .movie-lines li")].map((item) =>
+      [...item.querySelectorAll(".movie-line-text > span")].map((part) => part.textContent)),
+    status: document.querySelector(".movie-viewer-status")?.textContent || "",
+  })`);
+}
+
+/**
+ * Fails unless the app's movie protocol answers a range of the movie
+ * `movie` as that range, 206 with its place in the file, as the player
+ * asks for it when it seeks; a whole-file answer leaves a movie longer
+ * than the player buffered unseekable.
+ */
+async function moviePlaysInRanges(page, state, movie) {
+  const project = (await page.call("workspace_snapshot")).application.project
+    .id;
+  const url = `dazedtl-movie://play/${encodeURIComponent(project)}/${encodeURIComponent(movie)}`;
+  const main = await Page.connect(state.app.inspect, {
+    root: state.root,
+    node: true,
+  });
+  let answer;
+  try {
+    answer = await main.evaluate(`(async () => {
+      const { net } = process.mainModule.require("electron");
+      const response = await net.fetch(${JSON.stringify(url)}, { headers: { Range: "bytes=100-199" } });
+      return {
+        status: response.status,
+        range: response.headers.get("content-range"),
+        bytes: (await response.arrayBuffer()).byteLength,
+      };
+    })()`);
+  } finally {
+    main.close();
+  }
+  if (
+    answer.status !== 206 ||
+    !/^bytes 100-199\/\d+$/.test(answer.range ?? "") ||
+    answer.bytes !== 100
+  )
+    throw new Error(
+      `The movie protocol answers bytes 100-199 of ${movie} with ${JSON.stringify(answer)}.`,
+    );
+}
+
+/** Opens Compare for the previewed movie, plays `line` from its row and
+ * waits until both pictures show its start, the line over the subtitled
+ * one only; leaves the dialog open. */
+async function compareMovie(page, line) {
+  // The preview's own Compare, not the sidebar's page of that name.
+  const compare = await page.evaluate(`(() => {
+    const button = [...document.querySelectorAll(".movie-viewer-footer button")]
+      .find((item) => item.textContent === "Compare");
+    const box = button.getBoundingClientRect();
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  })()`);
+  await clickAt(page, compare);
+  await page.waitText("With subtitles");
+  // A user scrolls the dialog to the line's Play line, which then shows
+  // whole, not cut off by a table squeezed to nothing.
+  const play = await until("the line's Play line", () =>
+    page.evaluate(`(() => {
+      const row = [...document.querySelectorAll(".movie-compare-lines [role=row]")]
+        .find((item) => item.querySelector("input")?.value === ${JSON.stringify(line.translation)});
+      const button = [...(row?.querySelectorAll("button") ?? [])]
+        .find((item) => item.textContent === "Play line");
+      if (!button) return null;
+      button.scrollIntoView({ block: "center" });
+      const box = button.getBoundingClientRect();
+      const x = box.x + box.width / 2;
+      const y = box.y + box.height / 2;
+      const top = document.elementFromPoint(x, y);
+      return {
+        x, y,
+        shown: !!top && (top === button || button.contains(top)),
+        table: Math.round(document.querySelector(".movie-compare-lines").getBoundingClientRect().height),
+      };
+    })()`),
+  );
+  if (!play.shown)
+    throw new Error(
+      `Compare's Play line is out of reach, its lines ${play.table} px tall.`,
+    );
+  await clickAt(page, play);
+  await until(`Compare to show both pictures at ${line.start} s`, async () => {
+    const [subtitled, original] = await Promise.all([
+      playerShows(page, ".movie-compare"),
+      page.evaluate(`(() => {
+        const video = document.querySelector(".movie-compare .movie-stage-original video");
+        return video && video.readyState >= 2 && !video.seeking && video.currentTime;
+      })()`),
+    ]);
+    return (
+      subtitled?.loaded &&
+      Math.abs(subtitled.time - line.start) < 0.05 &&
+      Math.abs(original - line.start) < 0.05 &&
+      subtitled.caption === line.translation
+    );
+  });
+}
+
+/** Saves the Movies view previewing the movie `name` at `line`, and Compare
+ * playing that line, at the window's size and at the smallest window, as
+ * <work>/logs/movies-preview.png, movies-compare-900x520.png and so on. */
+async function movieShots(page, state, name, line) {
+  for (const small of [false, true]) {
+    if (small)
+      await page.resize(900, 520, {
+        root: state.root,
+        inspect: state.app.inspect,
+      });
+    const shot = (what) =>
+      path.join(
+        state.work,
+        "logs",
+        `movies-${what}${small ? "-900x520" : ""}.png`,
+      );
+    await previewMovie(page, name, line);
+    await page.shot(shot("preview"));
+    await compareMovie(page, line);
+    await page.shot(shot("compare"));
+    await page.click("Done");
+    await until(
+      "Compare to close",
+      async () =>
+        !(await page.evaluate(`!!document.querySelector(".movie-compare")`)),
+    );
+  }
+}
+
+/** The movie scenarios' app reads and draws movies with the system's
+ * ffmpeg. */
+const movieEnv = () => ({ IMAGEIO_FFMPEG_EXE: systemFfmpeg() });
+
+const subtitleMovies = [
+  "The assistant subtitles the game's movies through the movie steps, saving each one's stills first",
+  async ({ page, state }) => {
+    console.log(
+      `\n  ${(await assistant(page, state, "movies")).trim().replaceAll("\n", "\n  ")}`,
+    );
+  },
+];
+
+/** The movies game's subtitled movie and the one without words. */
+const opening = "movies/opening.webm";
+const logo = "movies/logo.webm";
+
+const shownByGame = [
+  [
+    "The game shows the opening's lines through DazedTL's plugin, which plugins.js loads; the movie stays as it was, and the checkpoint holds both",
+    async ({ page, state }) => {
+      const { lines, status } = await movieRow(page, opening);
+      if (status !== "applied" || lines.length !== 3)
+        throw new Error(`The opening is ${status} with ${lines.length} lines.`);
+      const unworded = await movieRow(page, logo);
+      if (unworded.chosen || unworded.lines.length)
+        throw new Error("The logo, without words, was subtitled.");
+      const vtt = fs.readFileSync(
+        path.join(state.game, "movies/opening.vtt"),
+        "utf8",
+      );
+      // WebVTT's time, such as 00:00:01.500.
+      const time = (seconds) =>
+        new Date(seconds * 1000).toISOString().slice(11, 23);
+      if (
+        !vtt.startsWith("WEBVTT") ||
+        !lines.every((line) =>
+          vtt.includes(
+            `${time(line.start)} --> ${time(line.end)}\n${line.translation}\n`,
+          ),
+        )
+      )
+        throw new Error(`movies/opening.vtt reads:\n${vtt}`);
+      if (fs.existsSync(path.join(state.game, "movies/logo.vtt")))
+        throw new Error("The logo got subtitles.");
+      const plugin = "js/plugins/DazedTL_MovieSubtitles.js";
+      if (
+        !fs
+          .readFileSync(path.join(state.game, plugin))
+          .equals(
+            fs.readFileSync(
+              path.join(
+                state.root,
+                "backend/dazedtl/engine/util/movie_subtitles/DazedTL_MovieSubtitles.js",
+              ),
+            ),
+          )
+      )
+        throw new Error(`${plugin} is not DazedTL's plugin.`);
+      const registry = fs.readFileSync(
+        path.join(state.game, "js/plugins.js"),
+        "utf8",
+      );
+      const loaded = JSON.parse(
+        registry.slice(registry.indexOf("["), registry.lastIndexOf("]") + 1),
+      );
+      if (
+        !loaded.some(
+          (entry) => entry.name === "DazedTL_MovieSubtitles" && entry.status,
+        )
+      )
+        throw new Error("js/plugins.js doesn't load the movie subtitles.");
+      if (
+        !fs
+          .readFileSync(path.join(state.game, opening))
+          .equals(originalMovie(state, "movies", opening))
+      )
+        throw new Error("Applying changed the movie file.");
+      const git = (...args) =>
+        execFileSync("git", ["-C", state.game, ...args], { encoding: "utf8" });
+      const commit = git(
+        "log",
+        "-1",
+        "--format=%H %s",
+        "--",
+        "movies/opening.vtt",
+      );
+      const changed = git(
+        "show",
+        "--name-only",
+        "--format=",
+        commit.split(" ")[0],
+      ).split("\n");
+      for (const file of ["movies/opening.vtt", plugin, "js/plugins.js"])
+        if (!changed.includes(file))
+          throw new Error(`The checkpoint ${commit.trim()} lacks ${file}.`);
+      console.log(`\n  Checkpoint: ${commit.trim()}`);
+    },
+  ],
+  [
+    "Movies lists both movies with their length, the opening applied, previews it with its lines and plays it from the app's movie protocol with each line over it",
+    async ({ page, state }) => {
+      const { lines } = await movieRow(page, opening);
+      const tiles = await openMovies(page, ["logo.webm", "opening.webm"]);
+      if (
+        tiles.map((tile) => `${tile.name} ${tile.length}`).join() !==
+          "logo.webm 0:03,opening.webm 0:04" ||
+        tiles[0].status === "Applied" ||
+        tiles[1].status !== "Applied"
+      )
+        throw new Error(`Movies reads ${JSON.stringify(tiles)}.`);
+      await moviePlaysInRanges(page, state, opening);
+      const preview = await previewMovie(page, "opening.webm", lines[1]);
+      if (
+        JSON.stringify(preview.lines) !==
+          JSON.stringify(
+            lines.map((line) => [line.source, line.translation]),
+          ) ||
+        preview.status !== "Applied"
+      )
+        throw new Error(`The preview shows ${JSON.stringify(preview)}.`);
+      await movieShots(page, state, "opening.webm", lines[1]);
+    },
+  ],
+  [
+    "RPG Maker MV's engine plays the opening through its Play Movie event with each line over it at its time, gone once the movie ends",
+    async ({ page, state }) => {
+      const { lines } = await movieRow(page, opening);
+      const played = spawnSync(
+        electronOf(state.root),
+        [path.join(import.meta.dirname, "movie.cjs"), state.game, "opening"],
+        {
+          encoding: "utf8",
+          env: { ...process.env, ...state.display?.env },
+          timeout: 3 * 60_000,
+        },
+      );
+      if (played.status !== 0)
+        throw new Error(
+          `The game did not play the movie: ${played.stderr.trim().split("\n").slice(-10).join("\n")}`,
+        );
+      const seen = JSON.parse(played.stdout.trim().split("\n").at(-1));
+      const { samples } = seen;
+      // A line shows within a few frames of its start and leaves within a
+      // few frames of its end, and nothing shows between lines.
+      const near = (time, mark) => time >= mark - 0.05 && time <= mark + 0.25;
+      for (const line of lines) {
+        const at = samples.findIndex((item) => item.text === line.translation);
+        if (
+          at < 0 ||
+          !near(samples[at].t, line.start) ||
+          !near(samples[at + 1]?.t ?? seen.duration, line.end)
+        )
+          throw new Error(
+            `"${line.translation}" (${line.start} to ${line.end} s) showed as ${JSON.stringify(samples)}.`,
+          );
+      }
+      const stray = samples.filter(
+        (item) =>
+          item.text &&
+          !lines.some(
+            (line) =>
+              line.translation === item.text &&
+              item.t >= line.start - 0.05 &&
+              item.t < line.end,
+          ),
+      );
+      if (stray.length || seen.after.box || seen.errors.length)
+        throw new Error(`The game showed ${JSON.stringify(seen)}.`);
+      console.log(
+        `\n  ${samples.map((item) => `${item.t.toFixed(2)} s ${item.text || "-"}`).join("; ")}`,
+      );
+    },
+  ],
+  [
+    "Select's Untick all shown unticks both movies and Tick all shown ticks both",
+    async ({ page }) => {
+      const ticks = async () =>
+        [
+          (await movieRow(page, logo)).chosen,
+          (await movieRow(page, opening)).chosen,
+        ].join();
+      for (const [item, expected] of [
+        ["Tick all shown (2)", "true,true"],
+        ["Untick all shown", "false,false"],
+        ["Tick all shown (2)", "true,true"],
+      ]) {
+        await page.click("Select");
+        await page.click(item);
+        await until(
+          `${item} to leave the movies ticked ${expected}`,
+          async () => (await ticks()) === expected,
+          10_000,
+        ).catch(async (error) => {
+          throw new Error(`${error.message} They read ${await ticks()}.`);
+        });
+      }
+    },
+  ],
+  [
+    "A quick click on Compare's Copy revision task right after typing a note saves the note and copies the task with it",
+    async ({ page, state }) => {
+      const { lines } = await movieRow(page, opening);
+      await previewMovie(page, "opening.webm", lines[1]);
+      await compareMovie(page, lines[1]);
+      const note = "Say the second line more softly.";
+      await page.type(".movie-compare-note textarea", note);
+      // Press and release at once, as a touchpad tap, still in the note.
+      await page.click("Copy revision task");
+      const requests = path.join(state.game, ".dazedtl/movies/requests");
+      await until(
+        "a revision task holding the note",
+        () =>
+          fs
+            .readdirSync(requests)
+            .some(
+              (name) =>
+                name.endsWith(".md") &&
+                fs
+                  .readFileSync(path.join(requests, name), "utf8")
+                  .includes(note),
+            ),
+        10_000,
+      );
+      if ((await movieRow(page, opening)).note !== note)
+        throw new Error("The note was not saved.");
+      await page.click("Done");
+    },
+  ],
+];
+
+/** The loose-movie game's opening, which the app's player can't play. */
+const looseMovie = "video/op.mpg";
+
+const drawnIn = [
+  [
+    "The opening's lines are drawn into a copy that replaced video/op.mpg: MPEG-1 of the same picture and length, changed at the bottom only during a line",
+    async ({ page, state }) => {
+      const { lines, status } = await movieRow(page, looseMovie);
+      if (status !== "applied") throw new Error(`video/op.mpg is ${status}.`);
+      const original = path.join(state.work, "op-original.mpg");
+      fs.writeFileSync(
+        original,
+        originalMovie(state, "loose-movie", looseMovie),
+      );
+      const drawn = path.join(state.game, looseMovie);
+      if (fs.readFileSync(drawn).equals(fs.readFileSync(original)))
+        throw new Error("The movie is the original still.");
+      const [before, after] = [movieInfo(original), movieInfo(drawn)];
+      if (
+        after.codec !== "mpeg1video" ||
+        after.size !== before.size ||
+        Math.abs(after.duration - before.duration) > 0.2
+      )
+        throw new Error(
+          `The drawn copy is ${JSON.stringify(after)}, the original ${JSON.stringify(before)}.`,
+        );
+      const during = lines.map((line) =>
+        bottomPixelsChanged(original, drawn, (line.start + line.end) / 2),
+      );
+      // Between the first two lines.
+      const between = bottomPixelsChanged(
+        original,
+        drawn,
+        (lines[0].end + lines[1].start) / 2,
+      );
+      if (during.some((count) => count < 100) || between > 10)
+        throw new Error(
+          `The bottom third changed in ${during.join(", ")} pixels during the lines and ${between} between them.`,
+        );
+      console.log(
+        `\n  Changed pixels at the bottom: ${during.join(", ")} during the lines, ${between} between them`,
+      );
+    },
+  ],
+  [
+    "Movies reads it applied and plays it from a copy the app's player can play, the line over it",
+    async ({ page, state }) => {
+      const { lines } = await movieRow(page, looseMovie);
+      const tiles = await openMovies(page, ["op.mpg"]);
+      if (tiles[0].length !== "0:03" || tiles[0].status !== "Applied")
+        throw new Error(`Movies reads ${JSON.stringify(tiles)}.`);
+      const preview = await previewMovie(page, "op.mpg", lines[1]);
+      // The copy it plays, once made.
+      await moviePlaysInRanges(page, state, looseMovie);
+      if (preview.status !== "Applied" || preview.lines.length !== lines.length)
+        throw new Error(`The preview shows ${JSON.stringify(preview)}.`);
+      await page.shot(path.join(state.work, "logs/movies-drawn-preview.png"));
+    },
+  ],
+  [
+    "Taking the subtitles out of the game puts the original movie back",
+    async ({ page, state }) => {
+      await page.click("More");
+      await page.click("Take the subtitles out of the game");
+      await until(
+        "the movie to be ready to apply again",
+        async () => (await movieRow(page, looseMovie)).status === "ready",
+      );
+      if (
+        !fs
+          .readFileSync(path.join(state.game, looseMovie))
+          .equals(originalMovie(state, "loose-movie", looseMovie))
+      )
+        throw new Error("Restore left the drawn copy in the game.");
+      await until("the tile to read Ready to apply", async () =>
+        (await movieTiles(page)).every(
+          (tile) => tile.status === "Ready to apply",
+        ),
+      );
+    },
+  ],
+];
+
 export const scenarios = {
   fresh: {
     description: "An untouched game and an empty profile.",
@@ -8640,6 +9252,25 @@ export const scenarios = {
         },
       ],
     ],
+  },
+  movies: {
+    description:
+      "An Assistant-led project on the MV-playable game with two movies, its app reading them with the system's ffmpeg: the assistant saves their stills, reports the opening with words and the game able to show subtitles, times three lines and applies them, which puts a .vtt beside the movie and DazedTL's plugin in the game in one checkpoint, the movie as it was; Movies lists both with their lengths, previews the applied opening with its lines and plays it with each line over it, and RPG Maker MV's engine plays it through its Play Movie event with each line on screen at its time.",
+    game: "movies+playable",
+    env: movieEnv,
+    steps: () => [
+      assistantLed[0],
+      assistantLed[1],
+      subtitleMovies,
+      ...shownByGame,
+    ],
+  },
+  "movies-drawn": {
+    description:
+      "An Assistant-led project on the KiriKiri game with a loose MPEG-1 opening, its app reading and drawing it with the system's ffmpeg: the assistant reports the subtitles drawn in, times three lines and applies them once they are drawn into a copy, which replaces the movie, still MPEG-1 of the same picture and length; Movies reads it applied and plays it from a copy its player can play, and taking the subtitles out puts the original back.",
+    game: "kirikiri+loose-movie",
+    env: movieEnv,
+    steps: () => [assistantLed[0], assistantLed[1], subtitleMovies, ...drawnIn],
   },
   "assistant-checks-only": {
     description:

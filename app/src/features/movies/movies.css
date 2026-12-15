@@ -1,0 +1,310 @@
+/* The Movies view is the Image Manager's layout (images.css) with movie
+   tiles, a player for the preview and Compare's two pictures. */
+.movie-method {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--color-text);
+  font-size: var(--font-small);
+}
+.movie-method > svg {
+  flex-shrink: 0;
+  margin-top: var(--space-half);
+  color: var(--color-muted);
+}
+.movie-views {
+  /* Images' filter fills its toolbar's row; this one is a row of the
+     column, so it keeps its own height. */
+  flex: none;
+  align-self: flex-start;
+  margin-bottom: var(--space-2);
+}
+/* Movies are few, so their grid lays out whole and scrolls. */
+.movie-grid-viewport {
+  padding: 0 var(--space-2) var(--space-2);
+}
+.movie-grid {
+  display: grid;
+  gap: var(--space-2);
+}
+.movie-tile {
+  margin: var(--space-2) 0 0;
+}
+.movie-tile-preview {
+  aspect-ratio: 16 / 9;
+  flex: none;
+  background: var(--color-movie-backdrop);
+}
+.movie-tile-preview img {
+  object-fit: cover;
+}
+.movie-tile-preview > svg {
+  color: var(--color-muted);
+}
+.movie-tile-length {
+  position: absolute;
+  right: var(--space-1);
+  bottom: var(--space-1);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-half);
+  padding: 0 var(--space-half);
+  border-radius: var(--control-radius);
+  background: var(--color-canvas-overlay);
+  color: var(--color-text);
+  font-size: var(--font-small);
+  font-variant-numeric: tabular-nums;
+}
+.movie-viewer {
+  gap: 0;
+}
+/* In a short window the picture gives up height, so some lines show, and
+   the task, toolbar and grid scroll together, so the grid keeps room for a
+   row of movies. */
+@media (max-height: 640px) {
+  .movie-viewer .movie-stage {
+    aspect-ratio: auto;
+    height: var(--movie-stage-short);
+  }
+  .movie-manager .image-manager-work {
+    overflow: auto;
+  }
+  .movie-manager .image-browser {
+    flex: none;
+    height: var(--movie-grid-short);
+  }
+}
+.movie-player {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+}
+.movie-stage-row {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+}
+/* The picture keeps its shape; the subtitle sits at its bottom, white with
+   a black outline, as the game's add-on and a drawn copy show it. */
+.movie-stage {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  display: grid;
+  place-items: center;
+  background: var(--color-movie-backdrop);
+  container: movie-stage / inline-size;
+  overflow: hidden;
+}
+.movie-stage video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.movie-stage-note {
+  color: var(--color-muted);
+  font-size: var(--font-small);
+}
+.movie-caption {
+  position: absolute;
+  left: 5%;
+  right: 5%;
+  bottom: 6%;
+  color: var(--color-movie-caption);
+  font-weight: var(--weight-bold);
+  font-size: var(--font-movie-caption);
+  line-height: 1.25;
+  text-align: center;
+  white-space: pre-line;
+  text-shadow: var(--movie-caption-outline);
+  pointer-events: none;
+}
+.movie-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  border-bottom: 1px solid var(--color-border);
+}
+.movie-time {
+  flex-shrink: 0;
+  color: var(--color-muted);
+  font-size: var(--font-small);
+  font-variant-numeric: tabular-nums;
+}
+/* The lines show as marks along the track behind its slider. */
+.movie-track {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+}
+.movie-track input {
+  position: relative;
+  width: 100%;
+  margin: 0;
+}
+.movie-track-line {
+  position: absolute;
+  top: 50%;
+  height: var(--space-1);
+  translate: 0 -50%;
+  border-radius: var(--control-radius);
+  background: var(--color-control-border);
+}
+.movie-lines {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+.movie-lines li + li {
+  border-top: 1px solid var(--color-border);
+}
+.movie-lines button {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: var(--space-3);
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.movie-lines button:hover {
+  background: var(--color-inset);
+}
+.movie-lines li[data-current] button {
+  background: var(--color-accent-subtle);
+}
+.movie-line-time {
+  color: var(--color-muted);
+  font-size: var(--font-small);
+  font-variant-numeric: tabular-nums;
+}
+.movie-line-text {
+  display: grid;
+  gap: var(--space-half);
+  font-size: var(--font-small);
+}
+.movie-heard {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-half);
+  color: var(--color-warning);
+  font-size: var(--font-small);
+  white-space: nowrap;
+}
+.movie-lines-empty {
+  flex: 1;
+  display: grid;
+  place-content: center;
+  margin: 0;
+  padding: var(--space-3);
+  color: var(--color-muted);
+  font-size: var(--font-small);
+  text-align: center;
+}
+.movie-viewer-footer {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3);
+  border-top: 1px solid var(--color-border);
+  font-size: var(--font-control);
+}
+.movie-viewer-footer > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+.movie-viewer-status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  white-space: nowrap;
+}
+@container image-viewer (width < 360px) {
+  .movie-viewer-footer .muted {
+    display: none;
+  }
+}
+/* Compare scrolls between its header and footer in a short window; its
+   parts keep their own padding. */
+.movie-compare-body {
+  padding: 0;
+}
+.movie-compare-status {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-4);
+  border-block: 1px solid var(--color-border);
+  font-size: var(--font-small);
+}
+.movie-compare-heads {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-4) var(--space-1);
+  font-weight: var(--weight-semibold);
+}
+.movie-compare .movie-player {
+  padding-inline: var(--space-4);
+}
+.movie-compare .movie-bar {
+  padding-inline: 0;
+  border-bottom: 0;
+}
+.movie-compare-lines {
+  max-height: 16rem;
+  margin: var(--space-2) var(--space-4) 0;
+  overflow: auto;
+  font-size: var(--font-small);
+}
+.movie-compare-lines > [role="row"] {
+  display: grid;
+  grid-template-columns: 4rem minmax(0, 1fr) minmax(0, 1.2fr) 11rem;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  border-bottom: 1px solid var(--color-border);
+}
+.movie-compare-lines > [role="row"][data-current] {
+  background: var(--color-accent-subtle);
+}
+.movie-compare-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--color-surface);
+  color: var(--color-muted);
+}
+.movie-compare-lines input {
+  width: 100%;
+}
+.movie-compare-actions {
+  display: flex;
+  white-space: nowrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+.movie-compare-note {
+  display: grid;
+  gap: var(--space-1);
+  margin: var(--space-3) var(--space-4);
+}
+.movie-compare-note textarea {
+  width: 100%;
+  resize: vertical;
+}
