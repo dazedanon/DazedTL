@@ -98,12 +98,12 @@ export function assistantRunState(
  * The phase strip has one current phase: the one the assistant reports
  * working in, or else its furthest active one. A phase it left unfinished,
  * such as translation while it works on images during an API run, reads as
- * started. Images shows only when the project includes image text, and QA
- * follows its task once the assistant prepares one, and for MV/MZ its final
- * check (finalCheckOpen). QA reported done but still checking is current
- * unless the assistant reports working in another phase. With Text QA's
- * review off in Options (`checksOnly`), QA reads as its checks only, never
- * as reviewed.
+ * started. Images shows only when the project includes image text or movie
+ * subtitles, and QA follows its task once the assistant prepares one, and for
+ * MV/MZ its final check (finalCheckOpen). QA reported done but still checking
+ * is current unless the assistant reports working in another phase. With
+ * Text QA's review off in Options (`checksOnly`), QA reads as its checks
+ * only, never as reviewed.
  */
 export function phaseStates(
   progress: TranslationProgress | null,

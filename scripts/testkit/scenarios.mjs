@@ -9272,6 +9272,156 @@ export const scenarios = {
     env: movieEnv,
     steps: () => [assistantLed[0], assistantLed[1], subtitleMovies, ...drawnIn],
   },
+  "movies-orchestrated": {
+    description:
+      "An Assistant-led project on the MV-playable game with two movies, Movie subtitles ticked and Text in images unticked on Options, whose description gives the download while the speech model is missing: orchestrate starts the images worker beside the translation, its brief carrying only the movie steps, and it subtitles and applies the opening; Progress reads Images done with 1 of 1 movies subtitled, and the patch ZIP holds the opening's subtitles and DazedTL's plugin.",
+    game: "movies+playable",
+    env: movieEnv,
+    steps: () => [
+      [
+        "Open the game Assistant-led, tick Movie subtitles and untick Text in images on Options, then copy the starting prompt",
+        async (context) => {
+          await assistantLed[0][1](context);
+          const { page, state } = context;
+          const project_id = (await page.call("workspace_snapshot")).application
+            .project.id;
+          const current = await page.call("translation_state", { project_id });
+          if (current.options.include_movies)
+            throw new Error("A new project subtitles its movies.");
+          // The window adopts the mode saved above on its next look, which a
+          // click made sooner would miss, refused as an older revision.
+          await page.evaluate("window.dazedtlBeforeReload = true");
+          await page.send("Page.reload");
+          await until("the window to load again", () =>
+            page
+              .evaluate(
+                "!window.dazedtlBeforeReload && document.body.innerText.includes('App ready')",
+              )
+              .catch(() => false),
+          );
+          await page.click("Translation");
+          await page.idle();
+          await page.click("Options");
+          const description = await until(
+            "the Movie subtitles option to show",
+            () =>
+              page.evaluate(
+                `document.querySelector("#translation-movies-description")?.textContent || ""`,
+              ),
+          );
+          const download = (
+            await page.call("translation_state", { project_id })
+          ).movieDownload;
+          if (
+            download
+              ? !description.endsWith(`The first use downloads ${download}.`)
+              : description.includes("downloads")
+          )
+            throw new Error(
+              `Movie subtitles reads "${description}" with ${download || "nothing"} to download.`,
+            );
+          await page.click("Movie subtitles");
+          await page.click("Text in images");
+          await page.evaluate(
+            `document.querySelector("#translation-movies").scrollIntoView({ block: "center" })`,
+          );
+          await page.shot(path.join(state.work, "logs", "options-movies.png"));
+          await page.click("Save project options");
+          await until("the choices to be saved", async () => {
+            const { options } = await page.call("translation_state", {
+              project_id,
+            });
+            return options.include_movies && !options.include_images;
+          });
+          // Text QA's checks only, for the shortest job.
+          const saved = await page.call("translation_state", { project_id });
+          await page.call("translation_save", {
+            project_id,
+            revision: saved.revision,
+            values: { ...saved.options, text_qa: "checks" },
+          });
+          await page.call("translation_prepare", { project_id });
+        },
+      ],
+      orchestratedSetup,
+      [
+        "The images worker subtitles the opening beside the translation, from a brief with only the movie steps, and the injection worker writes the text",
+        async ({ page, state }) => {
+          const { phases, said } = await orchestrator(
+            page,
+            state,
+            "--until",
+            "checks",
+            "--complete",
+          );
+          if (
+            named(phases).join() !== "extraction,translation,injection,checks"
+          )
+            throw new Error(`orchestrate named ${named(phases).join(", ")}.`);
+          const brief = fs.readFileSync(
+            path.join(state.game, ".dazedtl/len-method/work/brief-images.txt"),
+            "utf8",
+          );
+          if (
+            !brief.includes("movies --apply") ||
+            brief.includes("images --scan")
+          )
+            throw new Error(
+              "The images brief doesn't carry only the movie steps.",
+            );
+          const counts = JSON.parse(said.images?.[0] || "{}").movies;
+          console.log(`\n  Images worker: ${JSON.stringify(counts)}`);
+          if (counts?.applied !== 1 || counts.chosen !== 1)
+            throw new Error(
+              `The images worker left ${JSON.stringify(counts)}.`,
+            );
+          const { status } = await movieRow(page, opening);
+          if (status !== "applied")
+            throw new Error(`The opening is ${status}.`);
+        },
+      ],
+      [
+        "Progress reads Images done with 1 of 1 movies subtitled",
+        async ({ page, state }) => {
+          await page.click("Progress");
+          await page.waitText("1 of 1 movies subtitled");
+          const images = await page.evaluate(`(() => {
+            const step = [
+              ...document.querySelectorAll("[aria-label='Assistant phases'] > li"),
+            ].find((item) => item.querySelector("span")?.firstChild?.textContent === "Images");
+            return step?.dataset.state || "";
+          })()`);
+          if (images !== "done")
+            throw new Error(`Progress reads Images ${images || "missing"}.`);
+          await page.shot(path.join(state.work, "logs", "progress-movies.png"));
+        },
+      ],
+      [
+        "The patch worker packages the patch, which holds the opening's subtitles and DazedTL's plugin, and orchestrate says the translation is delivered",
+        async ({ page, state }) => {
+          const { reply } = await orchestrator(page, state);
+          if (reply.phase !== null)
+            throw new Error(`orchestrate names ${reply.phase}: ${reply.next}`);
+          const project_id = (await page.call("workspace_snapshot")).application
+            .project.id;
+          const patch = (
+            await page.call("translation_state", { project_id })
+          ).release?.artifacts.find((item) => item.kind === "patch");
+          const files = [...entries(fs.readFileSync(patch.path))]
+            .filter((entry) => entry.type === "file")
+            .map((entry) => entry.path);
+          for (const wanted of [
+            "movies/opening.vtt",
+            "js/plugins/DazedTL_MovieSubtitles.js",
+          ])
+            if (!files.some((name) => name.endsWith(wanted)))
+              throw new Error(
+                `The patch ZIP lacks ${wanted}: ${files.join(", ")}`,
+              );
+        },
+      ],
+    ],
+  },
   "assistant-checks-only": {
     description:
       "An Assistant-led project whose Options turn Text QA's review off: Options show the review's size from the census beside the choice, the assistant translates and writes the game, qa --prepare refuses, qa --check checks the RPG Maker game and its hits are answered, the game is played, Progress reads QA as Checks only with no Text QA tab, and the patch packages.",

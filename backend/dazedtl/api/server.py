@@ -127,6 +127,7 @@ class Application:
         self.image_editor = ImageEditor(self.images)
         self.image_native = ImageNativeTranslation(self.images, self.image_editor)
         self.translation.image_units = self.images.progress_units
+        self.translation.movie_units = self.movies.progress_units
         self.text_qa.pictures = self.images.pictures_drawing
         self.translation.review_state = self.review_step
         self.translation.qa_outside = self.text_qa.outside_saved
@@ -674,7 +675,7 @@ class Application:
             )
         result = self.images.assistant(project_id, step, root)
         try:
-            self.translation.sync_images(project_id)
+            self.translation.sync_media(project_id)
         except ValueError as exc:
             result["problems"].append("Progress was not updated: " + str(exc))
         return result
@@ -685,7 +686,13 @@ class Application:
         record, _project = self.translation.project(project_id)
         if record.get("method") != "len":
             raise ValueError("The helper's movie steps are for Assistant-led projects.")
-        return self.movies.assistant(project_id, step, movie, every)
+        result = self.movies.assistant(project_id, step, movie, every)
+        if movie is None:
+            try:
+                self.translation.sync_media(project_id, if_new=True)
+            except ValueError as exc:
+                result["problems"].append("Progress was not updated: " + str(exc))
+        return result
 
     def translation_qa(
         self,

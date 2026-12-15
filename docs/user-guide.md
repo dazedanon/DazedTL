@@ -184,9 +184,8 @@ Your assistant translates the whole game from one starting prompt.
 Your assistant also runs [Text QA](#4-check), and for RPG Maker games fits the text to the game's windows, with the playtest for MV and MZ games; the **Text QA** and **Playtest** tabs show the results.
 To try again from scratch, stop your assistant and choose **Start over…** on **Progress**; the old attempt stays under Checkpoints.
 
-**Images > Movies** subtitles movies in the same four steps as [Images](#3-translate).
-MV and MZ games show the subtitles; others get them drawn in.
-Listening first downloads a 1.7 GB speech model.
+**Images > Movies** subtitles movies in the four steps of [Images](#3-translate); with **Movie subtitles** ticked on **Options**, your assistant does them.
+MV and MZ games show them; others get them drawn in.
 
 Your assistant uses its own plan in every mode, so on a limited plan pick a smaller model or lower reasoning effort.
 

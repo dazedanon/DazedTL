@@ -20,6 +20,8 @@ class TranslationOptions(TypedDict):
     mode: Literal["agent", "live", "batch"]
     instructions: str
     include_images: bool
+    # Whether the assistant's job subtitles the game's movies too.
+    include_movies: bool
     include_glossary_base: bool
     install_forge: bool
     install_gameupdate: bool
@@ -205,6 +207,8 @@ class ProgressMetric(TypedDict):
 class ProgressMetrics(TypedDict):
     text: ProgressMetric
     images: ProgressMetric
+    # Only while the project's options include movie subtitles.
+    movies: NotRequired[ProgressMetric]
 
 
 class ActiveTime(TypedDict):
@@ -746,6 +750,9 @@ class TranslationState(ProjectOptions):
     gameUpdate: GameUpdateStatus
     # Whether GameUpdate installs in this game's engine, so Options offers it.
     gameUpdateOffered: bool
+    # What subtitling movies still downloads, such as "1.7 GB", or "" once
+    # its tools are here, which the Movie subtitles option says.
+    movieDownload: str
     # Whether its owner is still to be set in Settings, as the Options choice says.
     gameUpdateNeedsOwner: bool
     lifecycle: Lifecycle

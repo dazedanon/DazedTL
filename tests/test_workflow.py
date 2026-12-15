@@ -77,7 +77,7 @@ from dazedtl.translation.run_compiler import (
     coverage_path,
     inventory_path,
 )
-from dazedtl.translation.service import IMAGE_UNITS, Translation
+from dazedtl.translation.service import IMAGE_UNITS, MOVIE_UNITS, Translation
 from dazedtl.translation.skill_users import for_batch
 from util import provider_costs
 from util.version_update.git_workflow import GitWorkflowError
@@ -2718,9 +2718,74 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(read_json(self.game / IMAGE_UNITS), records)
         # Applying images republishes the last report with the new counts.
         records = {"complete": True, "units": []}
-        self.service.sync_images(self.identity)
+        self.service.sync_media(self.identity)
         self.assertEqual(read_json(self.game / IMAGE_UNITS), records)
         self.assertEqual(self.engine.reports[-1]["phase"], "translation")
+
+    def test_movie_subtitles_reopen_the_images_phase_and_hold_the_patch(self):
+        # Catches turning Movie subtitles on after the job ended leaving its
+        # movies undone, as orchestrate read the images phase and the patch
+        # done, the report missing the movie steps' counts, and a patch
+        # packaged before the movies are in.
+        def reopened():
+            record = read_json(phases._path(self.profile, self.identity))["phases"]
+            return {
+                name for name in ("images", "patch") if record[name].get("reopened")
+            }
+
+        for phase in ("images", "patch"):
+            phases.take(
+                self.profile,
+                self.identity,
+                phase,
+                {**self.project.read()["options"], "include_images": True},
+                worker=phase,
+            )
+            phases.finish(
+                self.profile,
+                self.identity,
+                phase,
+                self.project.read()["options"],
+                worker=phase,
+            )
+        selected = self.project.read()
+        self.assertFalse(selected["options"]["include_movies"])
+        saved = self.service.save(
+            self.identity,
+            selected["revision"],
+            {**selected["options"], "include_images": False},
+        )
+        self.assertEqual(reopened(), set())
+        records = {"complete": False, "units": []}
+        self.service.movie_units = lambda _identity: records
+        saved = self.service.save(
+            self.identity,
+            saved["revision"],
+            {**saved["options"], "include_movies": True},
+        )
+        self.assertEqual(reopened(), {"images", "patch"})
+        path = WORK + "/work/report.json"
+        write_json(self.game / path, {"phase": "translation"})
+        self.service.progress(self.identity, path)
+        self.assertEqual(self.engine.reports[-1]["movies"], MOVIE_UNITS)
+        self.assertEqual(read_json(self.game / MOVIE_UNITS), records)
+        # The patch waits for the movies, which the report counts unknown.
+        manifest = WORK + "/work/patch-files.json"
+        write_json(
+            lifecycle_path(self.profile, self.identity),
+            {**lifecycle(self.profile, self.identity), "runtime_manifest": manifest},
+        )
+        metric = {"total": 1, "translated": 1, "reviewed": 0}
+        self.engine.progress = lambda *_args, **_kwargs: {
+            "phases": {"qa": "complete"},
+            "metrics": {"text": metric, "images": {**metric, "total": None}},
+        }
+        self.engine.setup_mismatch = lambda *_args: None
+        reasons = [refusal.reason for refusal in self.service.unfinished(self.identity)]
+        self.assertIn(
+            "Your assistant finishes translating the game's text and subtitling its movies first.",
+            reasons,
+        )
 
     def test_a_refused_report_changes_nothing_and_never_blocks_the_patch(self):
         # The assistant sent the app's copy of its last report, kept in the
@@ -2760,18 +2825,18 @@ class WorkflowTests(unittest.TestCase):
             self.service.progress(self.identity, path)
         self.assertEqual((len(self.engine.reports), self.engine.checkpoints), published)
         self.assertEqual((self.game / delivery.RELATIVE).stat().st_mtime_ns, evidence)
-        self.service.sync_images(self.identity)
+        self.service.sync_media(self.identity)
         self.assertEqual(self.engine.reports[-1]["phases"]["patch"], "active")
         # An earlier app's copy in the game is read once, kept if it passes.
         kept = progress_report.kept(self.profile, self.identity)
         kept.unlink()
         count = len(self.engine.reports)
-        self.service.sync_images(self.identity)
+        self.service.sync_media(self.identity)
         write_json(self.game / path, active)
-        self.service.sync_images(self.identity)
+        self.service.sync_media(self.identity)
         self.assertEqual(len(self.engine.reports), count)
         kept.unlink()
-        self.service.sync_images(self.identity)
+        self.service.sync_media(self.identity)
         self.assertEqual(self.engine.reports[-1]["phases"]["patch"], "active")
 
     def test_the_users_patch_builds_without_the_checks_its_review_listed(self):

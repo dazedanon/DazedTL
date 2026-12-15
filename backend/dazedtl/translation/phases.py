@@ -67,7 +67,7 @@ from dazedtl.storage import exclusive
 from . import claims
 from .files import read_json
 from .len_steps import BRIEFED, PROGRESS
-from .project import review_focus
+from .project import media, review_focus
 
 VERSION = 1
 # The phases in the order orchestrate names them.
@@ -125,11 +125,12 @@ def phase_work(name):
 
 def scope(options, update):
     """The phases a job of *options* goes through, in order: an official
-    update's task starts at extraction, and images and Text QA's review only
-    as the options choose."""
+    update's task starts at extraction, the images phase only with the
+    game's images or movies to do, and Text QA's review only as the options
+    choose."""
     left_out = {
         *(("preparation", "investigation") if update else ()),
-        *(() if options["include_images"] else ("images",)),
+        *(() if media(options) else ("images",)),
         *(() if review_focus(options) else ("review",)),
     }
     return [phase for phase in ORDER if phase not in left_out]

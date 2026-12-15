@@ -289,6 +289,13 @@ export function OptionsPanel({
           checked={options.include_images}
           onChange={(checked) => edit("include_images", checked)}
         />
+        <CheckField
+          id="translation-movies"
+          label="Movie subtitles"
+          description={`Your assistant also subtitles the game's movies, from the words on screen and a speech model on your computer that hears them.${state.movieDownload ? ` The first use downloads ${state.movieDownload}.` : ""}`}
+          checked={options.include_movies}
+          onChange={(checked) => edit("include_movies", checked)}
+        />
         <BaseGlossaryField options={options} edit={edit} />
       </CheckGroup>
       {/* Your assistant installs or takes out each tool when it prepares

@@ -401,6 +401,9 @@ class MovieService:
     def _step(self, value, counts):
         if not value["scanned"]:
             return "scan"
+        if not value["movies"]:
+            # A game without movies needs nothing more.
+            return "done"
         # Ticking movies before an investigation chooses them instead.
         ticked = any(entry.get("chosen") is True for entry in value["movies"].values())
         if value["investigation"]["status"] not in {"done", "stopped"} and not ticked:
@@ -412,6 +415,33 @@ class MovieService:
         if counts["ready"]:
             return "apply"
         return "done"
+
+    def progress_units(self, project_id):
+        """The movie steps as the records an Assistant-led progress report
+        counts: each chosen movie counts until its subtitles are in the game,
+        except one its subtitling skipped, and the list is complete once the
+        movies to subtitle are chosen."""
+        state = self.state(project_id)
+        units = []
+        for movie in state["movies"]:
+            if not movie["chosen"] or movie["status"] == "skipped":
+                continue
+            unit = {"id": movie["path"], "source": movie["path"], "translation": None}
+            if movie["status"] == "applied":
+                unit.update(
+                    translation="\n".join(
+                        f"{line['start']}-{line['end']} {line['translation']}"
+                        for line in movie["lines"]
+                    ),
+                    translated_from_sha256=hashlib.sha256(
+                        movie["path"].encode("utf-8")
+                    ).hexdigest(),
+                )
+            units.append(unit)
+        return {
+            "complete": state["step"] not in {"scan", "investigate"},
+            "units": units,
+        }
 
     # -------------------------------------------------------------- changes
 

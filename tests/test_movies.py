@@ -4,6 +4,7 @@ them in the game, shown by the game's add-on or drawn into a copy.
 ffmpeg's own reading and drawing is stood in for here (media), so the suite
 needs no ffmpeg; the service decides everything around it."""
 
+import hashlib
 import json
 import threading
 import time
@@ -19,8 +20,12 @@ from dazedtl.movies import addon, media, subtitles
 from dazedtl.movies.service import MovieService
 from dazedtl.projects.store import Projects
 from dazedtl.storage import write_bytes, write_json
+from dazedtl.translation import len_steps, phases
 from dazedtl.translation.files import read_json
+from dazedtl.translation.project import DEFAULTS, ProjectWorkspace, scope
 from util import movie_subtitles
+from util.len_progress import update_progress
+from util.len_translation import LenProject
 
 from tests import budget_share
 from tests.game_writes import game_write
@@ -247,10 +252,21 @@ class Shown(MovieGame, unittest.TestCase):
         self.assertEqual((state["step"], state["counts"]["ready"]), ("apply", 1))
         movie = self.game / "movies/op.webm"
         before = movie.read_bytes()
+        # The progress report counts the chosen movie, not done until applied.
+        records = self.service.progress_units(self.project)
+        self.assertEqual(
+            (records["complete"], [unit["id"] for unit in records["units"]]),
+            (True, ["movies/op.webm"]),
+        )
+        self.assertIsNone(records["units"][0]["translation"])
 
         result = self.service.action(self.project, "apply")["result"]
 
         self.assertEqual(result["applied"], ["movies/op.webm"])
+        self.assertIn(
+            "Waking up",
+            self.service.progress_units(self.project)["units"][0]["translation"],
+        )
         self.assertEqual(movie.read_bytes(), before)
         self.assertIn("Waking up", (self.game / "movies/op.vtt").read_text("utf-8"))
         self.assertEqual(
@@ -304,6 +320,139 @@ class Shown(MovieGame, unittest.TestCase):
         )
         self.assertTrue(state["scanned"])
         self.assertEqual(state["step"], "investigate")
+
+    def test_a_game_without_movies_needs_nothing(self):
+        # Catches the images phase of a job with Movie subtitles on waiting
+        # forever on a game without movies, whose investigation is refused.
+        for name in self.movies:
+            (self.game / name).unlink()
+        records = self.service.progress_units(self.project)
+        self.assertFalse(records["complete"])
+        self.service.action(self.project, "scan")
+        self.wait()
+        self.assertEqual(self.state()["step"], "done")
+        self.assertEqual(
+            self.service.progress_units(self.project), {"complete": True, "units": []}
+        )
+
+
+class Option(unittest.TestCase):
+    """Movie subtitles in an Assistant-led project's Options: the images
+    phase's worker subtitles the movies, and its progress counts them."""
+
+    def test_the_option_is_off_and_never_dates_a_run(self):
+        # Catches a project saved before the option failing to read, or
+        # turning it on making an organized run and its estimate outdated.
+        with TemporaryDirectory() as folder:
+            workspace = ProjectWorkspace(folder)
+            saved = {
+                key: value for key, value in DEFAULTS.items() if key != "include_movies"
+            }
+            write_json(workspace.path, {"version": 1, "options": saved})
+            selected = workspace.read()["options"]
+            self.assertFalse(selected["include_movies"])
+            on = workspace.save(
+                workspace.read()["revision"], {**selected, "include_movies": True}
+            )
+            self.assertTrue(on["options"]["include_movies"])
+            self.assertEqual(scope(selected), scope(on["options"]))
+
+    def test_the_images_brief_carries_the_movie_steps(self):
+        # Catches the option doing nothing, its job never naming a worker
+        # for the movies, or a job without it subtitling them.
+        def images(**changes):
+            selected = {**DEFAULTS, "mode": "agent", **changes}
+            if "images" not in phases.scope(selected, None):
+                return None
+            inputs = len_steps.Inputs(
+                command="helper",
+                game="game",
+                options=selected,
+                skill="SKILL.md",
+                setup="setup.md",
+                source="Japanese",
+                target="English",
+                update="1.1",
+            )
+            return len_steps.brief(inputs, "images", worker="images-1")
+
+        movies = images(include_images=False, include_movies=True)
+        self.assertIn("movies --apply", movies)
+        self.assertIn("Game update: run movies --scan first", movies)
+        self.assertNotIn("images --scan", movies)
+        both = images(include_movies=True)
+        self.assertIn("run images --scan and movies --scan first", both)
+        self.assertLess(both.index("images --apply"), both.index("movies --apply"))
+        self.assertNotIn("movies --", images())
+        self.assertIsNone(images(include_images=False))
+
+    def test_progress_holds_the_images_phase_until_the_movies_are_in(self):
+        # Catches Progress reading the images phase done, or out of scope,
+        # while chosen movies have no subtitles in the game.
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            work = ".dazedtl/len-method/work"
+            source = "はい"
+            write_json(
+                root / work / "text.json",
+                {
+                    "complete": True,
+                    "units": [
+                        {
+                            "id": "a",
+                            "source": source,
+                            "translation": "Yes",
+                            "translated_from_sha256": hashlib.sha256(
+                                source.encode()
+                            ).hexdigest(),
+                        }
+                    ],
+                },
+            )
+            report = {
+                "phase": "translation",
+                "text": f"{work}/text.json",
+                "movies": f"{work}/movies.json",
+                "phases": {"preparation": "complete", "extraction": "complete"},
+            }
+            project = LenProject(root, include_images=False, include_movies=True)
+
+            def snapshot(units, complete=True, **changes):
+                write_json(
+                    root / work / "movies.json", {"complete": complete, "units": units}
+                )
+                return update_progress(project, {**report, **changes})
+
+            self.assertEqual(
+                snapshot([], complete=False)["phases"]["images"], "pending"
+            )
+            # As a report copies it from Progress shown before the option.
+            copied = {**report["phases"], "images": "out_of_scope"}
+            self.assertEqual(
+                snapshot([], complete=False, phases=copied)["phases"]["images"],
+                "pending",
+            )
+            movie = {
+                "id": "movies/op.webm",
+                "source": "movies/op.webm",
+                "translation": None,
+            }
+            self.assertEqual(snapshot([movie])["phases"]["images"], "active")
+            with self.assertRaisesRegex(ValueError, "0 of 1 chosen movies"):
+                snapshot([movie], phases={**report["phases"], "images": "complete"})
+            applied = {
+                **movie,
+                "translation": "1-2 Hello",
+                "translated_from_sha256": hashlib.sha256(
+                    movie["id"].encode()
+                ).hexdigest(),
+            }
+            done = snapshot([applied])
+            self.assertEqual(done["phases"]["images"], "complete")
+            self.assertEqual(done["metrics"]["movies"]["translated"], 1)
+            # Without the option, movie records are refused.
+            with self.assertRaisesRegex(ValueError, "Movies are outside"):
+                update_progress(LenProject(root, include_images=False), report)
 
 
 class Drawn(MovieGame, unittest.TestCase):

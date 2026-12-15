@@ -13,6 +13,7 @@ from util.len_translation import BUNDLED_SKILL
 OPTIONS = {
     "mode": "agent",
     "include_images": False,
+    "include_movies": False,
     "thorough_investigation": False,
     "text_qa": "release",
     "instructions": "",

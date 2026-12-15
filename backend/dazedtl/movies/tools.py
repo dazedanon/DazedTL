@@ -76,6 +76,13 @@ def size(kind: str) -> str:
     return resources.human(resources.estimate(missing(kind)))
 
 
+def download() -> str:
+    """What subtitling movies still downloads, as people read it, such as
+    "1.7 GB", or "" once both tools are here."""
+    parts = [*([] if _named() else missing("ffmpeg")), *missing("speech")]
+    return resources.human(resources.estimate(parts)) if parts else ""
+
+
 def ensure(kind: str, log=print) -> None:
     """Fetches whatever of `kind` isn't here yet, saying what it fetches."""
     parts = missing(kind)
@@ -88,14 +95,20 @@ def ffmpeg() -> str:
     """The ffmpeg program, fetched the first time it's needed, unless
     IMAGEIO_FFMPEG_EXE names one, as imageio-ffmpeg itself reads it, such
     as a test scenario's system ffmpeg."""
-    named = os.environ.get("IMAGEIO_FFMPEG_EXE", "")
-    if named and Path(named).is_file():
+    named = _named()
+    if named:
         return named
     ensure("ffmpeg", log=lambda _line: None)
     # Fetched on first use (ensure), so not installed with the app.
     import imageio_ffmpeg  # pyright: ignore[reportMissingImports]
 
     return imageio_ffmpeg.get_ffmpeg_exe()
+
+
+def _named() -> str:
+    """The ffmpeg IMAGEIO_FFMPEG_EXE names, if it is there."""
+    named = os.environ.get("IMAGEIO_FFMPEG_EXE", "")
+    return named if named and Path(named).is_file() else ""
 
 
 def _parts(kind: str) -> tuple[Resource, ...]:

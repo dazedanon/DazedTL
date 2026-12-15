@@ -19,6 +19,7 @@ DEFAULTS = {
     "mode": "batch",
     "instructions": "",
     "include_images": True,
+    "include_movies": False,
     "include_glossary_base": True,
     "install_forge": True,
     "install_gameupdate": True,
@@ -28,6 +29,7 @@ DEFAULTS = {
 }
 # Options added after workflow.json shipped, which older files and drafts lack.
 ADDED = {
+    "include_movies": False,
     "install_gameupdate": True,
     "install_tl_inspector": False,
     "thorough_investigation": False,
@@ -37,15 +39,28 @@ ADDED = {
 # only the mechanical checks (CHECKS). Only engines Text QA reads offer it.
 TEXT_QA = ("release", "database", "dialogue", "risky-codes")
 CHECKS = "checks"
-# How the assistant works or what it installs rather than what it translates,
-# so changing one keeps saved runs and their quotes current.
+# How the assistant works, what it installs or what it does outside the text
+# runs, such as subtitling movies, rather than what they translate, so
+# changing one keeps saved runs and their quotes current.
 METHOD = {
     "mode",
+    "include_movies",
     "install_gameupdate",
     "install_tl_inspector",
     "thorough_investigation",
     "text_qa",
 }
+
+
+# The images phase's work: the game's images and its movies, each by the
+# option that includes it.
+MEDIA = {"images": "include_images", "movies": "include_movies"}
+
+
+def media(selected):
+    """The kinds of work the images phase does under the project's
+    *selected* options, in order; none leaves the phase out."""
+    return tuple(kind for kind, key in MEDIA.items() if selected[key])
 
 
 def review_focus(selected):
@@ -70,6 +85,7 @@ def options(value):
         type(value[key]) is not bool
         for key in (
             "include_images",
+            "include_movies",
             "include_glossary_base",
             "install_forge",
             "install_gameupdate",

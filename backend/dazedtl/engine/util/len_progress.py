@@ -184,22 +184,32 @@ def _count_records(project, relative, kind, evidence):
             "corpus_sha256": corpus}
 
 
-def _image_phase(project: LenProject, metric: dict) -> str:
-    """Images are a phase of their own. A report that leaves the phase out
-    gets it from the image records, which the app keeps for its Images steps."""
-    if not project.include_images:
+def _media(project: LenProject) -> tuple[str, ...]:
+    """The records the images phase covers: the game's images and its
+    movies, each as the project's options include it."""
+    return tuple(kind for kind, included in (("images", project.include_images), ("movies", project.include_movies))
+                 if included)
+
+
+def _image_phase(project: LenProject, metrics: dict) -> str:
+    """Images, and movie subtitles, are a phase of their own. A report that
+    leaves the phase out gets it from their records, which the app keeps for
+    its Images and Movies steps: done once each kind it includes is."""
+    found = [metric if isinstance(metric := metrics.get(kind), dict) else {} for kind in _media(project)]
+    if not found:
         return "out_of_scope"
-    if metric.get("total") is not None and metric.get("translated") == metric["total"]:
+    if all(metric.get("total") is not None and metric.get("translated") == metric["total"] for metric in found):
         return "complete"
-    return "active" if metric.get("discovered") or metric.get("translated") else "pending"
+    return "active" if any(metric.get("discovered") or metric.get("translated") for metric in found) else "pending"
 
 
 def empty_progress(project: LenProject) -> dict:
     return {
         "schema": 1, "updated_at": None, "scope_sha256": _scope(project), "phase": None,
         "phases": {**dict.fromkeys(PHASES, "pending"),
-                   **({} if project.include_images else {"images": "out_of_scope"})},
-        "metrics": {key: {"total": None, "translated": 0, "reviewed": 0} for key in ("text", "images")},
+                   **({} if _media(project) else {"images": "out_of_scope"})},
+        "metrics": {key: {"total": None, "translated": 0, "reviewed": 0}
+                    for key in ("text", "images", *(("movies",) if project.include_movies else ()))},
         "blocker": "", "next_action": "", "evidence": [],
         "timing": {}, "history": [], "estimates": {},
     }
@@ -224,7 +234,7 @@ def _validate_snapshot(value):
         raise ValueError("Invalid progress phase states.")
     if not isinstance(value.get("metrics"), dict):
         raise ValueError("Missing progress metrics.")
-    for kind in ("text", "images"):
+    for kind in ("text", "images", *(("movies",) if "movies" in value["metrics"] else ())):
         metric = value.get("metrics", {}).get(kind)
         if not isinstance(metric, dict) or {"total", "translated", "reviewed"} - metric.keys():
             raise ValueError("Missing progress counts.")
@@ -278,7 +288,7 @@ def check_progress(project: LenProject, report: dict) -> dict:
     """The snapshot update_progress would write for one complete report,
     refusing it by the same rules, without writing anything."""
     _validate_project(project)
-    allowed = {"phase", "phases", "text", "images", "inputs", "blocker", "next_action", "timing", "estimates"}
+    allowed = {"phase", "phases", "text", "images", "movies", "inputs", "blocker", "next_action", "timing", "estimates"}
     if not isinstance(report, dict) or report.keys() - allowed:
         raise ValueError("Progress reports accept phase, phases, text, images, inputs, blocker, next_action, timing and estimates.")
     snapshot = empty_progress(project)
@@ -307,18 +317,30 @@ def check_progress(project: LenProject, report: dict) -> dict:
     for relative in inputs:
         _read_artifact(project.game_root, relative, evidence)
     snapshot["metrics"]["text"] = _count_records(project, report.get("text"), "text", evidence)
-    if project.include_images:
-        snapshot["metrics"]["images"] = _count_records(project, report.get("images"), "images", evidence)
-    elif report.get("images") is not None:
-        raise ValueError("Images are outside the selected project scope.")
-    if not project.include_images:
+    media = _media(project)
+    for kind in ("images", "movies"):
+        if kind in media:
+            snapshot["metrics"][kind] = _count_records(project, report.get(kind), kind, evidence)
+        elif report.get(kind) is not None:
+            raise ValueError(f"{kind.capitalize()} are outside the selected project scope.")
+    if not media:
         if phase == "images" or phases.get("images", "out_of_scope") != "out_of_scope":
             raise ValueError("Images are outside the selected project scope.")
-    elif "images" not in phases and phase != "images":
-        snapshot["phases"]["images"] = _image_phase(project, snapshot["metrics"]["images"])
-    for key, kind in (("translation", "text"), ("images", "images")):
+    elif phases.get("images", "out_of_scope") == "out_of_scope" and phase != "images":
+        # Left out, or out of scope as a report copied it from Progress
+        # before the options included it: the options decide the scope.
+        snapshot["phases"]["images"] = _image_phase(project, snapshot["metrics"])
+    for key, kind in (("translation", "text"), *(("images", kind) for kind in media)):
         metric = snapshot["metrics"][kind]
         if snapshot["phases"][key] == "complete" and (metric["total"] is None or metric["translated"] != metric["total"]):
+            if kind == "movies":
+                # The app keeps these records from the movie steps.
+                raise ValueError(
+                    f"{PHASES[key]} cannot be complete while "
+                    + ("the movies to subtitle are not chosen yet" if metric["total"] is None else
+                       f"{metric['translated']:,} of {metric['total']:,} chosen movies have their subtitles in the game")
+                    + "; movies --status says which step comes next."
+                )
             if metric["total"] is None:
                 raise ValueError(f"{PHASES[key]} cannot be complete while the {kind} total is unknown; export every unit with complete set to true.")
             if kind == "text" and not metric["translated"]:
@@ -364,8 +386,7 @@ def read_progress(project: LenProject, *, check_hashes=True) -> dict:
     phases, metrics = (value.get("phases"), value.get("metrics")) if isinstance(value, dict) else (None, None)
     if isinstance(phases, dict) and "images" not in phases:
         # Reports from before images became a phase of their own.
-        metric = metrics.get("images") if isinstance(metrics, dict) else None
-        phases["images"] = _image_phase(project, metric if isinstance(metric, dict) else {})
+        phases["images"] = _image_phase(project, metrics if isinstance(metrics, dict) else {})
     _validate_snapshot(value)
     warnings = []
     if value["updated_at"] and value["scope_sha256"] != _scope(project):

@@ -101,6 +101,7 @@ export function ProgressPanel({
   const status = assistantRunState(progress, !!activity, finalCheck, stop);
   const text = progress?.metrics.text;
   const images = progress?.metrics.images;
+  const movies = progress?.metrics.movies;
   const attempt = attemptJobs(state);
   const run = latestApiRun(attempt);
   const declined = declinedRun(attempt);
@@ -208,7 +209,7 @@ export function ProgressPanel({
           steps={phaseStates(
             progress,
             !!activity,
-            options.include_images,
+            options.include_images || options.include_movies,
             qa,
             finalCheck,
             checksOnly,
@@ -219,7 +220,8 @@ export function ProgressPanel({
           state.coverage ||
           text?.translated ||
           text?.reviewed ||
-          images?.translated
+          images?.translated ||
+          movies?.translated
         ) && (
           <p className="translation-metrics">
             {state.coverage && <CoverageNote coverage={state.coverage} />}
@@ -246,6 +248,14 @@ export function ProgressPanel({
                 {images.total === null
                   ? " images translated"
                   : ` of ${images.total.toLocaleString()} images translated`}
+              </span>
+            )}
+            {options.include_movies && !!movies?.translated && (
+              <span>
+                <strong>{movies.translated.toLocaleString()}</strong>
+                {movies.total === null
+                  ? " movies subtitled"
+                  : ` of ${movies.total.toLocaleString()} movies subtitled`}
               </span>
             )}
           </p>

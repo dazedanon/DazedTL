@@ -239,6 +239,7 @@ class TranslationEngine:
                 key: options[key]
                 for key in (
                     "include_images",
+                    "include_movies",
                     "instructions",
                     "include_glossary_base",
                     "install_forge",

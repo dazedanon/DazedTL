@@ -18,6 +18,7 @@ from dazedtl.compatibility import estimate_prices
 from dazedtl.compatibility.estimate_prices import usage_cost
 from dazedtl.compatibility.translation import gameupdate_offered
 from dazedtl.freshness import Basis, Change, Digests, compare
+from dazedtl.movies import tools as movie_tools
 from dazedtl.settings import language_pair
 from dazedtl.settings.execution import (
     batch_reasons,
@@ -105,6 +106,7 @@ from .project import (
     review_focus,
     scope,
 )
+from .project import media as included_media
 from .requests import (
     LINE_KEYS,
     counted,
@@ -307,8 +309,10 @@ LAUNCH_OPERATIONS = {
     ),
 }
 
-# The Image Manager's progress as Len image records, which the app writes.
+# The Image Manager's progress as Len image records, and the movie steps' as
+# movie records, which the app writes.
 IMAGE_UNITS = WORK + "/work/image-units.json"
+MOVIE_UNITS = WORK + "/work/movie-units.json"
 
 # Started only from the app's own controls; the project helper cannot reach
 # these, so an assistant can never start its own project over.
@@ -352,8 +356,10 @@ class Translation:
         self.contact_lock = threading.Lock()
         # The API server installs handlers for the retained legacy run actions.
         self.legacy_actions: dict[str, Callable[..., Any]] = {}
-        # And the Image Manager's progress for Assistant-led image records.
+        # And the Image Manager's progress for Assistant-led image records,
+        # and the movie steps' for its movie records.
         self.image_units: Callable[[str], dict | None] | None = None
+        self.movie_units: Callable[[str], dict | None] | None = None
         # And where Text QA's review stands, which orchestrate reads.
         self.review_state: Callable[[str], dict | None] | None = None
         # And the units an RPG Maker game's run translated that Text QA's
@@ -541,8 +547,21 @@ class Translation:
     def save(self, project_id, revision, values):
         self.idle(project_id)
         _record, project = self.project(project_id)
+        before = self.options(project)["options"]
         saved = project.save(revision, values, self.default_mode())
         self.draft(project_id, "options", None)
+        if set(included_media(saved["options"])) - set(included_media(before)):
+            # Work the images phase now includes, which its last end report
+            # never did, and the patch that is to carry it.
+            phases.reopened(
+                self.workspace, project_id, ["images", "patch"], unreported=True
+            )
+            try:
+                self.sync_media(project_id)
+            except ValueError:
+                # The last report no longer passes its checks; the next one
+                # counts the records.
+                pass
         return saved
 
     def documents(self, project_id):
@@ -721,6 +740,7 @@ class Translation:
             else None,
             "gameUpdate": game_update,
             "gameUpdateOffered": gameupdate_offered(detected),
+            "movieDownload": movie_tools.download(),
             "gameUpdateNeedsOwner": self.game_update.needs_owner(game_update),
             "lifecycle": lifecycle_view(saved_lifecycle),
             "release": self.releases.view(project_id, project.root, saved_lifecycle)
@@ -1745,7 +1765,7 @@ class Translation:
         manifest = self.patch_manifest(project_id)
         unmet = []
         try:
-            self.sync_images(project_id)
+            self.sync_media(project_id)
         except ValueError:
             # The last report no longer passes its checks, as after a scope
             # change: its snapshot stands, and the evidence checked next says
@@ -1759,20 +1779,26 @@ class Translation:
                     "The patch waits for your assistant's QA.",
                 )
             )
-        images = selected["include_images"]
+        media = included_media(selected)
         if any(
             counts["total"] is None or counts["translated"] != counts["total"]
             for counts in (
-                progress["metrics"][metric]
-                for metric in (("text", "images") if images else ("text",))
+                progress["metrics"].get(metric) or {"total": None}
+                for metric in ("text", *media)
             )
         ):
             unmet.append(
                 PackageRefusal(
                     "Finish the audited translation scope before packaging; unknown totals are not complete.",
-                    "Your assistant finishes translating the game's text and images first."
-                    if images
-                    else "Your assistant finishes translating the game first.",
+                    "Your assistant finishes translating the game"
+                    + (
+                        "'s text"
+                        + (" and images" if "images" in media else "")
+                        + (" and subtitling its movies" if "movies" in media else "")
+                        if media
+                        else ""
+                    )
+                    + " first.",
                 )
             )
         try:
@@ -2732,31 +2758,52 @@ If you won't translate a request, skip it and go on; it stays declined. Use the 
     def refresh_progress(self, project_id, plan):
         progress_report.refresh(self.workspace, project_id, self.engine, plan)
 
-    def image_progress(self, project_id):
-        """Saves the Image Manager's progress as the image records an
-        Assistant-led report counts. None when the assistant keeps its own
-        image records, as for an engine the Image Manager can't read."""
-        _record, project = self.project(project_id)
-        if not project.read()["options"]["include_images"] or not self.image_units:
-            return None
-        value = self.image_units(project_id)
-        if value is None:
-            return None
-        # Rewriting the same records would read as changed to Progress, which
-        # compares their timestamp.
-        path = project_path(project.root, IMAGE_UNITS, exists=False)
-        try:
-            unchanged = path.is_file() and read_json(path) == value
-        except ValueError:
-            unchanged = False
-        if not unchanged:
-            write_json(path, value)
-        return IMAGE_UNITS
+    def media_progress(self, project_id):
+        """Saves the Image Manager's progress as the image records, and the
+        movie steps' as the movie records, an Assistant-led report counts,
+        each only as the project's options include it. Returns the report's
+        keys for them with their paths; images are left out when the
+        assistant keeps its own image records, as for an engine the Image
+        Manager can't read."""
+        return {
+            kind: relative for kind, (relative, _new) in self._media(project_id).items()
+        }
 
-    def sync_images(self, project_id):
-        """Republishes the last report with the Image Manager's current counts."""
-        images = self.image_progress(project_id)
-        if not images:
+    def _media(self, project_id):
+        """media_progress's records, each with whether it was new."""
+        _record, project = self.project(project_id)
+        included = included_media(project.read()["options"])
+        found = {}
+        for kind, units, relative in (
+            ("images", self.image_units, IMAGE_UNITS),
+            ("movies", self.movie_units, MOVIE_UNITS),
+        ):
+            value = units(project_id) if kind in included and units else None
+            if value is None:
+                continue
+            # Rewriting the same records would read as changed to Progress,
+            # which compares their timestamp.
+            path = project_path(project.root, relative, exists=False)
+            try:
+                unchanged = path.is_file() and read_json(path) == value
+            except ValueError:
+                unchanged = False
+            if not unchanged:
+                write_json(path, value)
+            found[kind] = (relative, not unchanged)
+        return found
+
+    def sync_media(self, project_id, *, if_new=False):
+        """Republishes the last report with the current counts of the Image
+        Manager and the movie steps; *if_new*, only when their records
+        changed, for a step that may change nothing else the report reads,
+        such as a movie step, which the helper repeats while it waits."""
+        records = self._media(project_id)
+        if (
+            not records
+            or if_new
+            and not any(new for _relative, new in records.values())
+        ):
             return
         _record, project = self.project(project_id)
         progress_report.update(
@@ -2765,7 +2812,9 @@ If you won't translate a request, skip it and go on; it stays declined. Use the 
             self.engine,
             project.root,
             project.read()["options"],
-            lambda report: report.update(images=images),
+            lambda report: report.update(
+                {kind: relative for kind, (relative, _new) in records.items()}
+            ),
         )
 
     def progress(self, project_id, input_path):
@@ -2774,9 +2823,9 @@ If you won't translate a request, skip it and go on; it stays declined. Use the 
         self.idle(project_id, "operation")
         _record, project = self.project(project_id)
         report = read_json(project.artifact(input_path))
-        images = self.image_progress(project_id)
-        if images and isinstance(report, dict):
-            report = {**report, "images": images}
+        records = self.media_progress(project_id)
+        if records and isinstance(report, dict):
+            report = {**report, **records}
         # A refused report changes nothing: it is checked before QA's runtime
         # evidence is recorded and its work checkpointed.
         options = project.read()["options"]

@@ -1492,6 +1492,7 @@ export type TranslationOptions = {
   mode: "agent" | "live" | "batch";
   instructions: string;
   include_images: boolean;
+  include_movies: boolean;
   include_glossary_base: boolean;
   install_forge: boolean;
   install_gameupdate: boolean;
@@ -1632,6 +1633,7 @@ export type ProgressMetric = {
 export type ProgressMetrics = {
   text: ProgressMetric;
   images: ProgressMetric;
+  movies?: ProgressMetric;
 };
 
 /** Cumulative active seconds the helper reported. */
@@ -2095,6 +2097,7 @@ export type TranslationState = ProjectOptions & {
   gameVersion: GameVersion | null;
   gameUpdate: GameUpdateStatus;
   gameUpdateOffered: boolean;
+  movieDownload: string;
   gameUpdateNeedsOwner: boolean;
   lifecycle: Lifecycle;
   release: AssistantRelease | null;
