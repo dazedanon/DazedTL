@@ -1209,6 +1209,41 @@ class ImageTests(unittest.TestCase):
         self.service.action(self.identity, "apply", {"token": preview["token"]})
         self.assertEqual(item()["state"], "applied")
 
+    def test_an_image_the_report_keeps_unchanged_reads_skipped_with_its_reason(self):
+        # The assistant kept a splash logo as it is on purpose: it must not
+        # stay "No edited output is saved yet", hide the reason, hold the
+        # Assistant-led image step open or keep its note waiting.
+        self.choose(["img/A.png"])
+        self.service.action(self.identity, "prepare")
+        notes = {"img/A.png": "Translate the logo."}
+        self.service.update(
+            self.identity,
+            self.service.state(self.identity)["revision"],
+            {"notes": notes},
+        )
+        request, _ = self.request("revision_task")
+        editable = (self.game / ".dazedtl/images/img/A.png").read_bytes()
+        self.report(
+            request,
+            [
+                {
+                    "id": "img/A.png",
+                    "sourceHash": request["assets"][0]["sourceHash"],
+                    "candidateHash": digest(editable),
+                    "status": "unchanged",
+                    "reason": "The logo is the studio's mark.",
+                }
+            ],
+            True,
+        )
+        item = self.service.list(self.identity)["items"][0]
+        self.assertEqual(
+            (item["state"], item["skipReason"]),
+            ("skipped", "The logo is the studio's mark."),
+        )
+        self.assertEqual(self.service.progress_units(self.identity)["units"], [])
+        self.assertEqual(self.service.state(self.identity)["notes"], {})
+
     def test_an_applied_image_is_revised_from_its_saved_note_and_applied_again(self):
         self.reviewed_candidate()
         preview = self.service.action(self.identity, "preview_apply")["preview"]

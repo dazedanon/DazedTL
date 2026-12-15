@@ -11,3 +11,4 @@
 - **Check:** Text QA no longer refuses a correction that keeps a plugin's Japanese key, such as テキスト- before a status picture's text.
 - **Images:** a translated picture no longer loses its speech bubbles, cards or icons when the assistant rebuilds it from similar pictures.
 - **Maps & events:** a translated choice such as Open(the door) no longer breaks in games whose choice plugin reads if( or en( as a condition.
+- **Images:** a picture the assistant keeps unchanged on purpose now reads Skipped with its reason instead of staying unfinished.
