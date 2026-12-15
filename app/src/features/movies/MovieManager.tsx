@@ -20,7 +20,12 @@ import {
   Volume2,
   VolumeX,
 } from "lucide-react";
-import type { Movie, MovieLine, MovieState } from "../../api/contracts";
+import type {
+  Movie,
+  MovieChange,
+  MovieLine,
+  MovieState,
+} from "../../api/contracts";
 import { moviesApi, movieUrl } from "../../api/movies";
 import { messageOf } from "../../api/errors";
 import { useAction } from "../../state/useAction";
@@ -140,10 +145,17 @@ export function MovieManager({
   const viewed = movies.find((movie) => movie.path === current) || null;
   const compared = movies.find((movie) => movie.path === comparing) || null;
 
-  const perform = async (name: string, options = {}) => {
+  /** Runs the movie action `name`, saving `changes` first when given, in
+   * one action, so a save already running can't drop the action. */
+  const perform = async (
+    name: string,
+    options = {},
+    changes?: Record<string, MovieChange>,
+  ) => {
     let copied = false;
     const result = await action.run(
       async () => {
+        if (changes) setState(await moviesApi.update(projectId, changes));
         const reply = await moviesApi.action(projectId, name, options);
         setState(reply.state);
         if (reply.text) {
@@ -524,7 +536,15 @@ export function MovieManager({
             void change(compared.path, { translations: { [index]: text } })
           }
           onNote={(note) => void change(compared.path, { note })}
-          onRevise={() => void perform("subtitle_task")}
+          onRevise={(note) =>
+            void perform(
+              "subtitle_task",
+              {},
+              note === compared.note
+                ? undefined
+                : { [compared.path]: { note } },
+            )
+          }
         />
       )}
     </section>
@@ -916,7 +936,8 @@ function MovieCompare({
   onClose: () => void;
   onEdit: (index: number, text: string) => void;
   onNote: (note: string) => void;
-  onRevise: () => void;
+  /** Copies the revision task, saving `note` first when it changed. */
+  onRevise: (note: string) => void;
 }) {
   const [time, setTime] = useState(0);
   const [seekTo, setSeekTo] = useState<{ at: number } | null>(null);
@@ -1034,10 +1055,11 @@ function MovieCompare({
           disabledReason={
             note.trim() ? "" : "Write a revision note for your assistant first."
           }
-          onClick={() => {
-            if (note !== movie.note) onNote(note);
-            onRevise();
-          }}
+          // Keeps the press from leaving the note, whose save on leaving
+          // would disable this button before the release; the click saves
+          // the note itself.
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => onRevise(note)}
         />
         <Button variant="primary" onClick={onClose}>
           Done

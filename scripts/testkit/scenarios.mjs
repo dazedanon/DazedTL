@@ -8714,6 +8714,36 @@ const shownByGame = [
       }
     },
   ],
+  [
+    "A quick click on Compare's Copy revision task right after typing a note saves the note and copies the task with it",
+    async ({ page, state }) => {
+      const { lines } = await movieRow(page, opening);
+      await previewMovie(page, "opening.webm", lines[1]);
+      await compareMovie(page, lines[1]);
+      const note = "Say the second line more softly.";
+      await page.type(".movie-compare-note textarea", note);
+      // Press and release at once, as a touchpad tap, still in the note.
+      await page.click("Copy revision task");
+      const requests = path.join(state.game, ".dazedtl/movies/requests");
+      await until(
+        "a revision task holding the note",
+        () =>
+          fs
+            .readdirSync(requests)
+            .some(
+              (name) =>
+                name.endsWith(".md") &&
+                fs
+                  .readFileSync(path.join(requests, name), "utf8")
+                  .includes(note),
+            ),
+        10_000,
+      );
+      if ((await movieRow(page, opening)).note !== note)
+        throw new Error("The note was not saved.");
+      await page.click("Done");
+    },
+  ],
 ];
 
 /** The loose-movie game's opening, which the app's player can't play. */
