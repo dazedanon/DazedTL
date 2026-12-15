@@ -248,7 +248,9 @@ async function build(name) {
     name,
     work,
     root: version.root,
-    env: version.env,
+    // Variables a scenario's app runs with, such as the system ffmpeg the
+    // movie scenarios give it.
+    env: { ...version.env, ...scenario.env?.() },
     from: from || null,
     tag: `scenario-${crypto.randomBytes(6).toString("hex")}`,
     game: "",
