@@ -8689,6 +8689,31 @@ const shownByGame = [
       );
     },
   ],
+  [
+    "Select's Untick all shown unticks both movies and Tick all shown ticks both",
+    async ({ page }) => {
+      const ticks = async () =>
+        [
+          (await movieRow(page, logo)).chosen,
+          (await movieRow(page, opening)).chosen,
+        ].join();
+      for (const [item, expected] of [
+        ["Tick all shown (2)", "true,true"],
+        ["Untick all shown", "false,false"],
+        ["Tick all shown (2)", "true,true"],
+      ]) {
+        await page.click("Select");
+        await page.click(item);
+        await until(
+          `${item} to leave the movies ticked ${expected}`,
+          async () => (await ticks()) === expected,
+          10_000,
+        ).catch(async (error) => {
+          throw new Error(`${error.message} They read ${await ticks()}.`);
+        });
+      }
+    },
+  ],
 ];
 
 /** The loose-movie game's opening, which the app's player can't play. */

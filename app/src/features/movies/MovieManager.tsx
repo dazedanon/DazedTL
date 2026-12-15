@@ -157,10 +157,21 @@ export function MovieManager({
     if (result.ok && copied)
       action.succeed("Copied. Paste it into your coding assistant.", name);
   };
-  const change = async (path: string, value: Record<string, unknown>) => {
+  /** Changes the movie `path`, or every movie in it when it lists several,
+   * in one update: a second update while the first runs would be dropped. */
+  const change = async (
+    path: string | string[],
+    value: Record<string, unknown>,
+  ) => {
+    const paths = typeof path === "string" ? [path] : path;
     await action.run(
       async () =>
-        setState(await moviesApi.update(projectId, { [path]: value })),
+        setState(
+          await moviesApi.update(
+            projectId,
+            Object.fromEntries(paths.map((item) => [item, value])),
+          ),
+        ),
       "",
       "update",
     );
@@ -387,8 +398,9 @@ export function MovieManager({
             >
               <MenuItem
                 onSelect={() =>
-                  void Promise.all(
-                    shown.map((movie) => change(movie.path, { chosen: true })),
+                  void change(
+                    shown.map((movie) => movie.path),
+                    { chosen: true },
                   )
                 }
               >
@@ -396,8 +408,9 @@ export function MovieManager({
               </MenuItem>
               <MenuItem
                 onSelect={() =>
-                  void Promise.all(
-                    shown.map((movie) => change(movie.path, { chosen: false })),
+                  void change(
+                    shown.map((movie) => movie.path),
+                    { chosen: false },
                   )
                 }
               >
