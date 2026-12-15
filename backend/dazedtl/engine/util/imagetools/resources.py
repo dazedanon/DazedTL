@@ -72,9 +72,10 @@ PIP_SIZES = {
     "pypatchmatch": 650_000,
     "rapidocr-onnxruntime": 15_000_000,
     # Movie subtitles' tools (dazedtl.movies.tools): ffmpeg, and the speech
-    # model's runtime with CTranslate2, PyAV and onnxruntime.
+    # model's runtime with CTranslate2 and onnxruntime, and PyAV.
     "imageio-ffmpeg": 31_000_000,
-    "faster-whisper": 110_000_000,
+    "faster-whisper": 75_000_000,
+    "av": 35_000_000,
 }
 
 #: Microsoft's permanent link to the newest x64 Visual C++ Redistributable.

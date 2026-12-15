@@ -48,9 +48,11 @@ SPEECH = tuple(
         label="Speech model",
         detail="Whisper large-v3-turbo, which hears a movie's Japanese on this computer",
         # Its voice detection runs on onnxruntime, which needs Microsoft's
-        # C++ runtime on Windows.
-        pips=("faster-whisper==1.2.1",) if index == 0 else (),
-        modules=("faster_whisper",) if index == 0 else (),
+        # C++ runtime on Windows. PyAV, which decodes the movie's sound, is
+        # pinned too: faster-whisper leaves it open, and PyAV 19 refuses the
+        # keyword faster-whisper 1.2.1 opens a movie with.
+        pips=("faster-whisper==1.2.1", "av==16.1.0") if index == 0 else (),
+        modules=("faster_whisper", "av") if index == 0 else (),
         cpp_runtime=index == 0,
         url=resources.HUGGINGFACE.format(
             repo=SPEECH_REPOSITORY, revision=SPEECH_REVISION, filename=name
