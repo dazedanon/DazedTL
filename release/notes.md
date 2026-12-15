@@ -17,3 +17,4 @@
 - **Check:** Text QA's advance now moves on once the sweep or editorial review is done, as next does, instead of leaving QA at that stage.
 - **Check:** the playtest now reports text cut off at the bottom of a window that can't scroll, such as a quest's brief.
 - **Check:** the playtest no longer reports text past a window's right edge when only the spaces after it cross it.
+- **Check:** a playtest stop the assistant adds for a common event now plays that event instead of reporting done without it.
