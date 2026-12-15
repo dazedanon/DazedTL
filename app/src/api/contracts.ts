@@ -3302,6 +3302,160 @@ export type ImageAssistantStepResult = {
   applied: string[];
 };
 
+export type MovieWords = "speech" | "printed" | "both" | "none";
+
+export type MovieStatus = "not_started" | "ready" | "applied" | "skipped";
+
+export type MovieShown = "game" | "drawn";
+
+export type MovieStep =
+  "scan" | "investigate" | "choose" | "translate" | "apply" | "done";
+
+export type MovieAssistantStep =
+  | "status"
+  | "scan"
+  | "investigate"
+  | "translate"
+  | "apply"
+  | "listen"
+  | "stills";
+
+export type MovieInfo = {
+  duration: number;
+  width: number;
+  height: number;
+  codec: string;
+  fps: number;
+  audio: boolean;
+};
+
+export type MovieLine = {
+  start: number;
+  end: number;
+  source: string;
+  translation: string;
+  heard: boolean;
+};
+
+export type Movie = {
+  path: string;
+  folder: string;
+  info: MovieInfo | null;
+  words: MovieWords | null;
+  reason: string;
+  recommended: boolean;
+  chosen: boolean;
+  status: MovieStatus;
+  skipped: string;
+  lines: MovieLine[];
+  heard: number;
+  note: string;
+  poster: boolean;
+  drawing: boolean;
+};
+
+export type MovieCounts = {
+  movies: number;
+  recommended: number;
+  chosen: number;
+  notStarted: number;
+  ready: number;
+  applied: number;
+  skipped: number;
+  noted: number;
+};
+
+export type MovieTask = {
+  status: "idle" | "waiting" | "partial" | "done" | "stopped";
+  request?: string;
+  report?: string;
+  read?: number;
+  errors?: string[];
+};
+
+/** The long movie work running and waiting, and why work failed. */
+export type MovieWork = {
+  running: string;
+  waiting: string[];
+  errors: Record<string, string>;
+};
+
+export type MovieLanguages = {
+  source: string;
+  target: string;
+};
+
+export type MovieSpeech = {
+  missing: boolean;
+  size: string;
+};
+
+export type MovieState = {
+  scanned: string;
+  movies: Movie[];
+  counts: MovieCounts;
+  shown: MovieShown;
+  shownChecked: boolean;
+  shownReason: string;
+  addon: boolean;
+  investigation: MovieTask;
+  subtitling: MovieTask;
+  step: MovieStep;
+  work: MovieWork;
+  languages: MovieLanguages;
+  speech: MovieSpeech;
+};
+
+export type MovieChange = {
+  chosen?: boolean;
+  note?: string;
+  translations?: Record<string, string>;
+};
+
+export type MovieActionResult = {
+  state: MovieState;
+  text?: string;
+  result?: Record<string, string[]>;
+};
+
+export type MoviePoster = {
+  data: string;
+};
+
+export type MoviePlayable = {
+  path: string;
+};
+
+export type MovieAssistantMovie = {
+  path: string;
+  words: MovieWords | null;
+  chosen: boolean;
+  status: MovieStatus;
+  skipped: string;
+  note: string;
+  lines: MovieLine[];
+  length: string;
+};
+
+/** Where the movie steps stand after one, or a movie tool's result. */
+export type MovieAssistantResult = {
+  next?: MovieStep;
+  work?: MovieWork;
+  shown?: MovieShown;
+  counts?: MovieCounts;
+  problems?: string[];
+  movies?: MovieAssistantMovie[];
+  task?: string;
+  report?: string;
+  applied?: string[];
+  drawing?: string[];
+  movie?: string;
+  running?: boolean;
+  heard?: Record<string, unknown>[];
+  folder?: string;
+  stills?: string[];
+};
+
 export type PluginFileReview = {
   path: string;
   destination: string;
@@ -3852,6 +4006,23 @@ export type TranslationImagesRequest = {
   project_id: string;
   step: "status" | "scan" | "investigate" | "translate" | "apply";
   root?: string;
+};
+
+export type TranslationMoviesRequest = {
+  project_id: string;
+  step: MovieAssistantStep;
+  movie?: string;
+  every?: number;
+};
+
+export type MoviesUpdateRequest = {
+  project_id: string;
+  changes: Record<string, MovieChange>;
+};
+
+export type MovieRequest = {
+  project_id: string;
+  movie: string;
 };
 
 export type TranslationQaRequest = {
@@ -4893,6 +5064,10 @@ export type RpcContract = {
     request: TranslationImagesRequest;
     response: ImageAssistantStepResult;
   };
+  translation_movies: {
+    request: TranslationMoviesRequest;
+    response: MovieAssistantResult;
+  };
   translation_qa: { request: TranslationQaRequest; response: TextQaStatus };
   translation_qa_check: {
     request: TranslationQaCheckRequest;
@@ -4950,6 +5125,11 @@ export type RpcContract = {
     request: ImagesEditorTranslationActionRequest;
     response: ImageNativeTranslationActionResult;
   };
+  movies_state: { request: ProjectRequest; response: MovieState };
+  movies_update: { request: MoviesUpdateRequest; response: MovieState };
+  movies_action: { request: ActionRequest; response: MovieActionResult };
+  movies_poster: { request: MovieRequest; response: MoviePoster };
+  movies_playable: { request: MovieRequest; response: MoviePlayable };
   plugins_state: { request: ProjectRequest; response: PluginState };
   plugins_capture: { request: PluginsCaptureRequest; response: PluginCapture };
   plugins_action: { request: ActionRequest; response: PluginActionResult };

@@ -27,6 +27,7 @@ from dazedtl.images import ImageService
 from dazedtl.images.editor import ImageEditor
 from dazedtl.images.native_translation import ImageNativeTranslation
 from dazedtl.languages import reading_game
+from dazedtl.movies.service import MovieService
 from dazedtl.plugins import PluginService
 from dazedtl.plugins.service import receipt_label
 from dazedtl.projects import location
@@ -102,6 +103,9 @@ class Application:
         self.manual = Manual(self.translation)
         self.exchange = Exchange(self.translation, self.guided)
         self.images = ImageService(
+            self.projects, self.translation, self.settings, self.backend
+        )
+        self.movies = MovieService(
             self.projects, self.translation, self.settings, self.backend
         )
         self.text_qa = TextQA(self.guided)
@@ -674,6 +678,14 @@ class Application:
         except ValueError as exc:
             result["problems"].append("Progress was not updated: " + str(exc))
         return result
+
+    def translation_movies(self, project_id, step, movie=None, every=None):
+        """One movie step, or a movie tool, for an Assistant-led project's
+        assistant."""
+        record, _project = self.translation.project(project_id)
+        if record.get("method") != "len":
+            raise ValueError("The helper's movie steps are for Assistant-led projects.")
+        return self.movies.assistant(project_id, step, movie, every)
 
     def translation_qa(
         self,
@@ -1316,6 +1328,15 @@ def routes(app):
         app.translation_images,
         lambda value, _params: value,
     )
+    methods["translation_movies"] = (
+        app.translation_movies,
+        lambda value, _params: value,
+    )
+    for name in ("state", "update", "action", "poster", "playable"):
+        methods["movies_" + name] = (
+            getattr(app.movies, name),
+            lambda value, _params: value,
+        )
     methods["translation_qa"] = (app.translation_qa, lambda value, _params: value)
     methods["translation_qa_check"] = (
         app.translation_qa_check,
@@ -1585,6 +1606,7 @@ def serve(args, diagnostics):
         original_record.close()
         derived.close()
         app.images.close()
+        app.movies.close()
         try:
             app.backend.close()
         finally:

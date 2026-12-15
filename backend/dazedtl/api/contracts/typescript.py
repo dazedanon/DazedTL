@@ -23,6 +23,7 @@ MODULES = (
     "translation",
     "settings",
     "images",
+    "movies",
     "plugins",
     "compare",
     "workspace",

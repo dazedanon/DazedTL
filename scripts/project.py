@@ -128,6 +128,32 @@ def awaiting_answers(workspace, params, minutes):
         pause = min(pause * 2, 15)
 
 
+def settle_movies(workspace, params, result):
+    """Waits while DazedTL works on movies: hearing or saving the stills of
+    the movie a tool names, else reading and drawing the movies, then takes
+    the step again, which saves its task or applies once that work is done."""
+    tool = params["step"] in {"listen", "stills"}
+
+    def busy(result):
+        if tool:
+            return result.get("running")
+        work = result.get("work") or {}
+        return work.get("running") or work.get("waiting") or result.get("drawing")
+
+    waited = False
+    while busy(result):
+        time.sleep(2)
+        waited = True
+        result = call(
+            workspace,
+            "translation_movies",
+            params if tool else {**params, "step": "status"},
+        )
+    if waited and not tool and params["step"] not in {"status", "scan"}:
+        result = call(workspace, "translation_movies", params)
+    return result
+
+
 def settle_qa(workspace, params, result):
     """Waits for the QA step the app started; an apply, undo or apply again
     is its own checkpoint."""
@@ -374,6 +400,51 @@ def main():
         metavar="FOLDER",
         help="With --scan: the game-relative folder you decoded the game's image archives into, "
         "which the Images steps then read and write",
+    )
+    movies = commands.add_parser(
+        "movies",
+        help="An Assistant-led project's movie subtitles: their steps, and listening to "
+        "a movie or saving its stills",
+    )
+    movie_step = movies.add_mutually_exclusive_group()
+    for step, text in (
+        (
+            "status",
+            "Where the movie steps stand, which comes next, and each movie's lines",
+        ),
+        ("scan", "List and read the game's movies, and wait until DazedTL has"),
+        (
+            "investigate",
+            "Save the task that finds the movies with words, as a file to follow",
+        ),
+        (
+            "translate",
+            "Save the task that writes the chosen movies' timed lines and translation",
+        ),
+        (
+            "apply",
+            "Put the subtitles in the game, waiting while they are drawn into movies",
+        ),
+    ):
+        movie_step.add_argument(
+            "--" + step, dest="movie_step", action="store_const", const=step, help=text
+        )
+    movie_step.add_argument(
+        "--listen",
+        metavar="MOVIE",
+        help="Print the lines a speech model on this computer hears in MOVIE, with their times; "
+        "the first use downloads the model",
+    )
+    movie_step.add_argument(
+        "--stills",
+        metavar="MOVIE",
+        help="Save still frames of MOVIE in a folder and print where",
+    )
+    movies.add_argument(
+        "--every",
+        type=float,
+        metavar="SECONDS",
+        help="With --stills: save a still every SECONDS (2 unless given)",
     )
     qa = commands.add_parser(
         "qa",
@@ -910,6 +981,20 @@ def main():
                     params["step"] = args.image_step
                 if args.root:
                     params["root"] = args.root
+            if args.command == "movies":
+                if args.every is not None and not args.stills:
+                    parser.error("--every goes with --stills")
+                params["step"] = (
+                    "listen"
+                    if args.listen
+                    else "stills"
+                    if args.stills
+                    else args.movie_step or "status"
+                )
+                if args.listen or args.stills:
+                    params["movie"] = args.listen or args.stills
+                if args.every is not None:
+                    params["every"] = args.every
             if args.command == "window-title" and args.title is not None:
                 params["title"] = args.title
             if args.command == "launch-check":
@@ -1263,6 +1348,8 @@ def main():
                 result = wait_playtest(args.workspace, params, result, args.wait)
             if args.command == "plugins" and args.capture and args.wait > 0:
                 result = wait_capture(args.workspace, params, result, args.wait)
+            if args.command == "movies":
+                result = settle_movies(args.workspace, params, result)
             if getattr(args, "image_step", None) == "scan":
                 while result["scan"] == "running":
                     time.sleep(2)

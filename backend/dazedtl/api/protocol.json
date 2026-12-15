@@ -1,5 +1,5 @@
 {
-  "version": "5563a2d1c26ae067",
+  "version": "424ee802e0b561a6",
   "methods": {
     "workspace_snapshot": {
       "refresh": false,
@@ -557,6 +557,10 @@
       "refresh": true,
       "duringClose": false
     },
+    "translation_movies": {
+      "refresh": true,
+      "duringClose": false
+    },
     "translation_qa": {
       "refresh": true,
       "duringClose": false
@@ -639,6 +643,26 @@
     },
     "images_editor_translation_action": {
       "refresh": true,
+      "duringClose": false
+    },
+    "movies_state": {
+      "refresh": false,
+      "duringClose": false
+    },
+    "movies_update": {
+      "refresh": true,
+      "duringClose": true
+    },
+    "movies_action": {
+      "refresh": true,
+      "duringClose": false
+    },
+    "movies_poster": {
+      "refresh": false,
+      "duringClose": false
+    },
+    "movies_playable": {
+      "refresh": false,
       "duringClose": false
     },
     "plugins_state": {
