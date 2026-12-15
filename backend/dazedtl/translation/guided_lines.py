@@ -909,7 +909,7 @@ class GuidedLines(LineReader):
         ]
 
     def problems(self, translations):
-        from util.rpgmaker_blocks import conditions
+        from util.rpgmaker_blocks import same_conditions
 
         from .unit_results import import_problems
 
@@ -927,8 +927,7 @@ class GuidedLines(LineReader):
                 for identity, text in translations.items()
                 if identity not in problems
                 and units[identity]["choice"] is not None
-                and sorted(conditions(text))
-                != sorted(conditions(units[identity]["source"]))
+                and not same_conditions(text, units[identity]["source"])
             }
         )
         checked = {

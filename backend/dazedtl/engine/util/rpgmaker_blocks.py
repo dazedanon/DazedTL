@@ -271,6 +271,13 @@ def conditions(value: str) -> list[str]:
     return _READ_CONDITION.findall(value)
 
 
+def same_conditions(value: str, source: str) -> bool:
+    """Whether a choice plugin reads the same condition clauses in a
+    choice's translation *value* as in its *source*, which a translation
+    must keep (`conditions`)."""
+    return sorted(conditions(value)) == sorted(conditions(source))
+
+
 def split_choice(value: str) -> Choice:
     """A choice's *value* split into its label and condition clauses: a
     leading lowercase ``if(...)``/``en(...)`` clause, and trailing ones,
