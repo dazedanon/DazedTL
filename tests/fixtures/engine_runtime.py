@@ -1271,6 +1271,34 @@ try:
                 ), result
                 assert result[7] == commands[7], result
 
+            # A name box whose name holds text outside its 【】, such as
+            # 剣士の【勇者】, is sent whole, so its translation replaces it whole.
+            # Written inside the 【】 alone it read 剣士の【Swordsman Hero】: Needs
+            # review for the Japanese left, with nothing for Translate to
+            # send, since the name was translated. A run after that writes it
+            # again from its source, sending nothing.
+            def hero(value, **_kwargs):
+                names.append(value)
+                return ["Swordsman Hero", [0, 0]]
+
+            with patch.object(parser, "getSpeaker", hero):
+                for named, written in (
+                    (name("剣士の【勇者】"), "Swordsman Hero"),
+                    (name(r"\C[2]剣士の【勇者】\C[0]"), r"\C[2]Swordsman Hero\C[0]"),
+                    (name(r"剣士の【勇者】\F[tt07]"), r"Swordsman Hero\F[tt07]"),
+                    (
+                        name("剣士の【Swordsman Hero】", _original="剣士の【勇者】"),
+                        "Swordsman Hero",
+                    ),
+                ):
+                    source = named.get("_original", named["parameters"][4])
+                    result = parse(
+                        [named, command(401, ["Hello."], _original="こんにちは")]
+                    )
+                    assert result[0]["parameters"][4] == written, result[0]
+                    assert result[0]["_original"] == source, result[0]
+                    assert names == ["剣士の【勇者】"] and calls == [], (names, calls)
+
             tutorial = r"[道具屋の\C[6]「回復のお守り」\C[0]を持っていれば攻撃を一回だけ防げる]"
             result = parse(
                 [

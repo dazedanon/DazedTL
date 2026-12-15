@@ -2023,18 +2023,21 @@ def _replace_speaker_in_param(param_str: str, source_name: str, translated_name:
     """Replace a speaker name inside a 401/101 parameter while keeping colour/bracket wrappers."""
     if not param_str or not translated_name:
         return param_str
+    # The name as it was sent, where the parameter holds it: one with text
+    # outside its 【】, such as 剣士の【勇者】, is replaced whole. Prefer the
+    # display name so trailing plugin codes like \F[tt07] stay put.
+    display = _speaker_display_name(source_name) if source_name else ""
+    for sent in (display, source_name):
+        if sent and sent in param_str:
+            return param_str.replace(sent, translated_name, 1)
+    # A parameter that holds another name, such as an earlier translation:
+    # the name its wrappers hold.
     m = COLOURED_NAME_RE.match(param_str)
     if m:
         return param_str.replace(m.group(1), translated_name, 1)
     bracket_disp = re.findall(r"【(.+?)】", param_str)
     if bracket_disp:
         return param_str.replace(bracket_disp[0], translated_name, 1)
-    # Prefer the display name so trailing plugin codes like \F[tt07] stay put.
-    display = _speaker_display_name(source_name) if source_name else ""
-    if display and display in param_str:
-        return param_str.replace(display, translated_name, 1)
-    if source_name and source_name in param_str:
-        return param_str.replace(source_name, translated_name, 1)
     return param_str
 
 
@@ -5146,9 +5149,10 @@ def _searchCodes(page, pbar, jobList, filename):
                     # Validate Speaker is not empty
                     if len(speaker) > 0:
                         paramIdx = 0 if isVar else 4
-                        paramStr = codeList[i]["parameters"][paramIdx]
+                        # Written from the field's source, which holds the
+                        # name sent, whatever an earlier run left in it.
                         codeList[i]["parameters"][paramIdx] = _replace_speaker_in_param(
-                            paramStr, sourceName, speaker
+                            rawName, sourceName, speaker
                         )
                         _apply_original(codeList[i], rawName)
                         isVar = False

@@ -1,0 +1,20 @@
+{
+  "description": "The chief's new message, whose name box holds text outside its 【】, 剣士の【勇者】: the name is sent whole, and the stand-in answers it Swordsman Hero as a model does, without the 【】, which the name box must then read alone.",
+  "provider": {
+    "reply": {
+      "剣士の【勇者】": "Swordsman Hero"
+    }
+  },
+  "chief": [
+    {
+      "code": 101,
+      "indent": 0,
+      "parameters": ["", 0, 0, 2, "剣士の【勇者】"]
+    },
+    {
+      "code": 401,
+      "indent": 0,
+      "parameters": ["この村を守るのは私だ。"]
+    }
+  ]
+}
