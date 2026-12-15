@@ -334,6 +334,22 @@ test("the playtest records rows cut off below a list only when it can't scroll",
   );
 });
 
+test("the playtest measures a row's right edge by its last visible glyph", async () => {
+  const { playtest, sent, show, Window_Base } = game();
+  // A row padded with spaces past the window's edge, as a brief padded for
+  // a plugin that wraps by character is: nothing visible crosses the edge.
+  show(new Window_Base()).drawTextEx(`Brief${" ".repeat(40)}`, 0, 0);
+  // Glyphs past the edge still overflow, spaces after them or not.
+  show(new Window_Base()).drawTextEx(`${"x".repeat(41)}   `, 0, 0);
+  await playtest.look();
+  assert.deepEqual(
+    sent
+      .filter((event) => event.type === "overflow")
+      .map((event) => [event.value.edge, event.value.x]),
+    [["right", 410]],
+  );
+});
+
 test("the playtest names the event command whose text a window draws", async () => {
   // A translated message and its choices, then the help a plugin shows in
   // the message window for each choice, as MPP_ChoiceEX does, from an

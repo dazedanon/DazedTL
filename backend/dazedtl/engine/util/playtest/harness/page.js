@@ -622,6 +622,19 @@
     }
   }
 
+  /** Where the last visible glyph of `text` ends, with the text drawn up to
+   * `x`: spaces after it, such as a row padded for a plugin that wraps by
+   * character, show nothing past it. `x` where they can't be measured. */
+  function inkRight(bitmap, text, x) {
+    const visible = text.replace(/\s+$/, "");
+    if (visible === text) return x;
+    try {
+      return x - bitmap.measureTextWidth(text) + bitmap.measureTextWidth(visible);
+    } catch {
+      return x;
+    }
+  }
+
   /** Text a window drew past its contents; `text` is what it drew, and
    * nothing drawn, as at a closing line break, can't run past them. */
   function checkBounds(textState, drew, text) {
@@ -630,7 +643,9 @@
     const height = this.contentsHeight();
     // A window too small for a line only stands in for drawing elsewhere.
     if (width < 24 || height < 12) return;
-    if (textState.x > width + 2) overflow(this, textState, "right");
+    const right = inkRight(this.contents, text, textState.x);
+    if (right > width + 2)
+      overflow(this, { ...textState, x: right }, "right");
     // A list that scrolls shows its rows below the window when the player
     // scrolls to them, and a message goes on in a new page; a list that
     // can't scroll, such as a plugin's brief, cuts them off.
