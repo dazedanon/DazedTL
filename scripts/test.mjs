@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { spawn } from "node:child_process";
 import { root, runtime, requireNode } from "./dependencies.mjs";
-import { commonDir, gitIn } from "./land-lock.mjs";
+import { gitIn, sharingCheckouts } from "./land-lock.mjs";
 
 // One deadline covers discovery, both runtimes, fixtures, and teardown. CI's
 // slower runners set their own in DAZEDTL_TEST_BUDGET, in seconds. This is
@@ -23,17 +23,16 @@ const deadline = Date.now() + Math.floor(budget - elapsed());
 // control: compiling them again took a second of every run, and each probe's.
 const bytecode = path.join(runtime, "test-bytecode");
 // Each module's time in the last run, so the slowest start first. A new
-// worktree has none, so its first run took the modules whole in name order,
-// and the slow tests.test_workflow, started last, ran past the deadline; it
-// starts from the times of the main checkout it shares Git with, which ran
-// the same suite on this machine.
+// worktree or clone has none, so its first run took the modules whole in name
+// order, and the slow tests.test_workflow, started last, ran past the
+// deadline; it starts from the times of a checkout it shares Git with, which
+// ran the same suite on this machine.
 const times = path.join(runtime, "test-times.json");
 if (!fs.existsSync(times)) {
-  const common = commonDir(gitIn(root), root);
-  const seed = path.join(path.dirname(common), ".runtime", "test-times.json");
-  // Without Git, or outside a repository, there is no `.git` to go by.
-  if (path.basename(common) === ".git" && fs.existsSync(seed))
-    fs.copyFileSync(seed, times);
+  const seed = sharingCheckouts(gitIn(root), root)
+    .map((checkout) => path.join(checkout, ".runtime", "test-times.json"))
+    .find((file) => fs.existsSync(file));
+  if (seed) fs.copyFileSync(seed, times);
 }
 
 // Both runtimes run at once; the frontend's report waits for Python's, which

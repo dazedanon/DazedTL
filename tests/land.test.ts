@@ -14,6 +14,7 @@ import {
   platformSensitive,
   releaseLock,
   riskPaths,
+  sharingCheckouts,
 } from "../scripts/land-lock.mjs";
 import { spawnSync } from "node:child_process";
 import {
@@ -1235,4 +1236,35 @@ test("a platform-sensitive branch lands on its local checks once its record name
     gitIn(github)(["for-each-ref", "--format=%(refname)"]).stdout,
     "refs/heads/dev\n",
   );
+});
+
+test("a worktree or a shared clone finds the checkout whose Git it shares, a clone of its own none", (t) => {
+  // The suite's first run in a new checkout starts from that checkout's
+  // times (scripts/test.mjs): the Discord intake's copy for checks, a
+  // --shared clone, ran every module whole and past the deadline.
+  const dir = fs.realpathSync(
+    fs.mkdtempSync(path.join(os.tmpdir(), "dazedtl-sharing-")),
+  );
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const main = path.join(dir, "main");
+  fs.mkdirSync(main);
+  const git = gitIn(main);
+  git(["init", "-q", "-b", "dev"]);
+  git(["config", "user.email", "test@example.com"]);
+  git(["config", "user.name", "Test"]);
+  git(["commit", "-q", "--allow-empty", "-m", "feat: base"]);
+  const worktree = path.join(dir, "worktree");
+  git(["worktree", "add", "-q", "-b", "work", worktree]);
+  const clone = (name: string, ...options: string[]) => {
+    const target = path.join(dir, name);
+    git(["clone", "-q", ...options, main, target]);
+    return target;
+  };
+  const shared = clone("shared", "--shared");
+  const own = clone("own", "--no-local");
+  const sharing = (top: string) => sharingCheckouts(gitIn(top), top);
+  assert.deepEqual(sharing(main), []);
+  assert.deepEqual(sharing(worktree), [main]);
+  assert.deepEqual(sharing(shared), [main]);
+  assert.deepEqual(sharing(own), []);
 });

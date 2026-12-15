@@ -287,6 +287,46 @@ export function commonDir(git, top) {
   );
 }
 
+/**
+ * The other checkouts whose Git the checkout at `top` shares, which ran the
+ * same code on this machine: a worktree's main checkout, and the checkout
+ * whose objects a clone made with `--shared` borrows, as the Discord intake's
+ * copy for rerunning a hand-off's checks does.
+ * @param {Git} git runs Git at `top`
+ * @param {string} top
+ */
+export function sharingCheckouts(git, top) {
+  const common = commonDir(git, top);
+  // Without Git, or outside a repository, there is no `.git` to go by.
+  if (path.basename(common) !== ".git") return [];
+  const objects = path.join(common, "objects");
+  let borrowed = "";
+  try {
+    borrowed = fs.readFileSync(
+      path.join(objects, "info", "alternates"),
+      "utf8",
+    );
+  } catch {
+    // Its objects are its own.
+  }
+  const gitDirs = [
+    common,
+    // Each line names an objects folder, relative to this one's when not
+    // absolute.
+    ...borrowed
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter((line) => line && !line.startsWith("#"))
+      .map((line) => path.dirname(path.resolve(objects, line))),
+  ];
+  const checkouts = gitDirs
+    .filter((dir) => path.basename(dir) === ".git")
+    .map((dir) => path.dirname(dir));
+  return [...new Set(checkouts)].filter(
+    (checkout) => checkout !== path.resolve(top),
+  );
+}
+
 /** This process's PID namespace, so a sandboxed holder's PID is not misread. */
 export function pidNamespace() {
   try {
