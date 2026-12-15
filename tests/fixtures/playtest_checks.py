@@ -31,6 +31,7 @@ from util.playtest.run import (
     layout_probes,
     merge,
     observations,
+    read_stops,
     read_widths,
 )
 from util.rpgmaker_fonts import fallback_glyphs
@@ -878,6 +879,12 @@ for wrong in ({"width": "55"}, {"width": 0}, {"messageRows": 4}):
     except ValueError:
         continue
     raise AssertionError(f"{wrong} was accepted")
+
+# A common event's stop keeps the event's number, given as `id`, beside the
+# id that names the stop: one that lost it ran nothing and reported done.
+assert read_stops([{"do": "common-event", "id": 341, "title": "Status"}]) == [
+    {"do": "common-event", "id": "stop-1", "common": 341, "title": "Status"}
+]
 
 # A width fits only with headroom: on RJ01590593 59 characters drew 768 of
 # 780 pixels, under one character spare, and the user kept three.

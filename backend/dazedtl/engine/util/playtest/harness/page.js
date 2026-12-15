@@ -2638,7 +2638,12 @@
         };
       event.start();
     } else if (step.do === "common-event") {
-      $gameTemp.reserveCommonEvent(step.id);
+      if (!$dataCommonEvents[step.common])
+        return {
+          status: "failed",
+          note: `The game has no common event ${step.common}.`,
+        };
+      $gameTemp.reserveCommonEvent(step.common);
     } else if (step.do === "battle") {
       backdrop(options);
       startBattle(step.troop);

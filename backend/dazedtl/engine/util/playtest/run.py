@@ -126,6 +126,10 @@ def read_stops(value: Any) -> list[dict[str, Any]]:
         title = str(stop.get("title") or "").strip()
         if not title:
             raise ValueError(f"Stop {number} needs a title that says where it goes.")
+        # The stop's own id names it in the report, so a common event's
+        # number, which the assistant gives as `id`, moves to `common`.
+        if stop["do"] == "common-event":
+            stop = {**stop, "common": stop["id"]}
         stops.append({**stop, "id": f"stop-{number}", "title": title[:80]})
     return stops
 
