@@ -28,7 +28,7 @@ import { ActionControl } from "../../ui/ActionControl";
 import { ActionSlot } from "../../ui/ActionSlot";
 import { AssistantTask, type AssistantTaskState } from "../../ui/AssistantTask";
 import { Button } from "../../ui/Button";
-import { DialogHeader } from "../../ui/Dialog";
+import { DialogBody, DialogHeader } from "../../ui/Dialog";
 import { Message } from "../../ui/Feedback";
 import { FileName } from "../../ui/FileName";
 import { Menu, MenuItem } from "../../ui/Menu";
@@ -923,85 +923,87 @@ function MovieCompare({
       onDismiss={onClose}
     >
       <DialogHeader title="Compare movies" description={movie.path} />
-      <div className="movie-compare-status">
-        <StatusIcon status={displayMarks[display]} size={14} />
-        <span>{displayLabels[display]}</span>
-        <span className="muted">
-          {plural(movie.lines.length, "line")}
-          {heard ? `, ${heard} heard only` : ""}
-        </span>
-      </div>
-      <div className="movie-compare-heads">
-        <span>Original</span>
-        <span>With subtitles</span>
-      </div>
-      <MoviePlayer
-        projectId={projectId}
-        movie={movie}
-        time={time}
-        onTime={setTime}
-        seekTo={seekTo}
-        onPlaying={setPlaying}
-        follower={original}
-      />
-      <div className="movie-compare-lines" role="table" aria-label="Lines">
-        <div role="row" className="movie-compare-head">
-          <span role="columnheader">Time</span>
-          <span role="columnheader">{languages.source}</span>
-          <span role="columnheader">{languages.target}</span>
-          <span role="columnheader" />
+      <DialogBody className="movie-compare-body">
+        <div className="movie-compare-status">
+          <StatusIcon status={displayMarks[display]} size={14} />
+          <span>{displayLabels[display]}</span>
+          <span className="muted">
+            {plural(movie.lines.length, "line")}
+            {heard ? `, ${heard} heard only` : ""}
+          </span>
         </div>
-        {movie.lines.map((line, index) => (
-          <div
-            role="row"
-            key={index}
-            data-current={lineAt(movie.lines, time) === line || undefined}
-          >
-            <span role="cell" className="movie-line-time">
-              {stamp(line.start)}
-            </span>
-            <span role="cell">{line.source}</span>
-            <span role="cell">
-              <input
-                aria-label={`${languages.target} at ${stamp(line.start)}`}
-                defaultValue={line.translation}
-                maxLength={300}
-                disabled={busy}
-                onBlur={(event) =>
-                  event.target.value.trim() !== line.translation &&
-                  event.target.value.trim() &&
-                  onEdit(index, event.target.value.trim())
-                }
-              />
-            </span>
-            <span role="cell" className="movie-compare-actions">
-              {line.heard && (
-                <span className="movie-heard">
-                  <Ear size={14} aria-hidden="true" />
-                  Heard only
-                </span>
-              )}
-              <Button
-                variant="link"
-                onClick={() => setSeekTo({ at: line.start })}
-              >
-                Play line
-              </Button>
-            </span>
-          </div>
-        ))}
-      </div>
-      <label className="movie-compare-note">
-        Revision notes
-        <textarea
-          rows={3}
-          maxLength={4000}
-          placeholder="Describe the change for your coding assistant…"
-          value={note}
-          onChange={(event) => setNote(event.target.value)}
-          onBlur={() => note !== movie.note && onNote(note)}
+        <div className="movie-compare-heads">
+          <span>Original</span>
+          <span>With subtitles</span>
+        </div>
+        <MoviePlayer
+          projectId={projectId}
+          movie={movie}
+          time={time}
+          onTime={setTime}
+          seekTo={seekTo}
+          onPlaying={setPlaying}
+          follower={original}
         />
-      </label>
+        <div className="movie-compare-lines" role="table" aria-label="Lines">
+          <div role="row" className="movie-compare-head">
+            <span role="columnheader">Time</span>
+            <span role="columnheader">{languages.source}</span>
+            <span role="columnheader">{languages.target}</span>
+            <span role="columnheader" />
+          </div>
+          {movie.lines.map((line, index) => (
+            <div
+              role="row"
+              key={index}
+              data-current={lineAt(movie.lines, time) === line || undefined}
+            >
+              <span role="cell" className="movie-line-time">
+                {stamp(line.start)}
+              </span>
+              <span role="cell">{line.source}</span>
+              <span role="cell">
+                <input
+                  aria-label={`${languages.target} at ${stamp(line.start)}`}
+                  defaultValue={line.translation}
+                  maxLength={300}
+                  disabled={busy}
+                  onBlur={(event) =>
+                    event.target.value.trim() !== line.translation &&
+                    event.target.value.trim() &&
+                    onEdit(index, event.target.value.trim())
+                  }
+                />
+              </span>
+              <span role="cell" className="movie-compare-actions">
+                {line.heard && (
+                  <span className="movie-heard">
+                    <Ear size={14} aria-hidden="true" />
+                    Heard only
+                  </span>
+                )}
+                <Button
+                  variant="link"
+                  onClick={() => setSeekTo({ at: line.start })}
+                >
+                  Play line
+                </Button>
+              </span>
+            </div>
+          ))}
+        </div>
+        <label className="movie-compare-note">
+          Revision notes
+          <textarea
+            rows={3}
+            maxLength={4000}
+            placeholder="Describe the change for your coding assistant…"
+            value={note}
+            onChange={(event) => setNote(event.target.value)}
+            onBlur={() => note !== movie.note && onNote(note)}
+          />
+        </label>
+      </DialogBody>
       <ActionBar feedback={<Message message={error} />}>
         <Button
           disabled={busy || !note.trim()}

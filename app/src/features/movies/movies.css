@@ -222,6 +222,11 @@
     display: none;
   }
 }
+/* Compare scrolls between its header and footer in a short window; its
+   parts keep their own padding. */
+.movie-compare-body {
+  padding: 0;
+}
 .movie-compare-status {
   display: flex;
   align-items: center;
