@@ -4,6 +4,7 @@ them in the game, shown by the game's add-on or drawn into a copy.
 ffmpeg's own reading and drawing is stood in for here (media), so the suite
 needs no ffmpeg; the service decides everything around it."""
 
+import json
 import threading
 import time
 import unittest
@@ -143,7 +144,10 @@ class MovieGame:
 
     def report(self, kind, body):
         value = read_json(self.game / ".dazedtl/movies/state.json")[kind]
-        write_json(self.game / value["report"], {"requestId": value["request"], **body})
+        # As an assistant's shell writes it, into the folder the task names.
+        (self.game / value["report"]).write_text(
+            json.dumps({"requestId": value["request"], **body}), encoding="utf-8"
+        )
 
     def investigate(self, shown):
         self.service.action(self.project, "scan")

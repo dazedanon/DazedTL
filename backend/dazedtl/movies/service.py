@@ -534,6 +534,8 @@ class MovieService:
                 "created": now(),
             }
             write_json(self._work(root, f"requests/{request_id}.json"), request)
+            # The assistant saves its report there.
+            self._work(root, "reports").mkdir(parents=True, exist_ok=True)
             value[kind] = {"status": "waiting", "request": request_id, "report": report}
             self._save(project_id, value)
         text = (
