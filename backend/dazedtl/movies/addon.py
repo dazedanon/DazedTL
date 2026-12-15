@@ -11,12 +11,10 @@ own player is shown to let an add-on draw over it.
 
 from __future__ import annotations
 
-import json
 from pathlib import Path, PurePosixPath
 
-from util.movie_subtitles import NAME, SOURCE
+from util.movie_subtitles import NAME, SOURCE, registry
 
-DESCRIPTION = "Movie subtitles from DazedTL"
 # The engines DazedTL has an add-on for, by a project's engine name.
 ENGINES = {"MVMZ"}
 
@@ -34,7 +32,7 @@ def plugin(prefix: str) -> str:
     return f"{prefix}js/plugins/{NAME}.js"
 
 
-def registry(prefix: str) -> str:
+def registry_path(prefix: str) -> str:
     return f"{prefix}js/plugins.js"
 
 
@@ -56,25 +54,16 @@ def files(root: Path, prefix: str, on: bool) -> dict[str, bytes | None]:
     """The add-on's files as the game holds them with it `on` or taken out:
     its script, None for removed, and plugins.js, loading it after the
     game's own plugins or not at all."""
-    from util.rpgmaker_plugin_registry import PluginRegistryError, update_plugin_entry
+    from util.rpgmaker_plugin_registry import PluginRegistryError
 
-    path = root / registry(prefix)
-    content = path.read_bytes().decode("utf-8-sig")
-    newline = "\r\n" if "\r\n" in content else "\n"
-    entry = (
-        json.dumps(
-            {"name": NAME, "status": True, "description": DESCRIPTION, "parameters": {}}
-        )
-        if on
-        else None
-    )
+    content = (root / registry_path(prefix)).read_bytes().decode("utf-8-sig")
     try:
-        updated = update_plugin_entry(content, NAME, entry, newline)
+        updated = registry(content, on)
     except PluginRegistryError as exc:
         raise ValueError(
-            f"DazedTL can't add its movie subtitles to {registry(prefix)}: {exc}."
+            f"DazedTL can't add its movie subtitles to {registry_path(prefix)}: {exc}."
         ) from exc
     return {
         plugin(prefix): SOURCE.read_bytes() if on else None,
-        registry(prefix): updated.encode("utf-8"),
+        registry_path(prefix): updated.encode("utf-8"),
     }

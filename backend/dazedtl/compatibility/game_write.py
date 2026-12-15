@@ -328,6 +328,7 @@ def write_game(
         pending = game.touched
         if point is not None and not restores:
             _window_title(root, game, status, log)
+            _movie_subtitles(root, game, log)
         if ace:
             game._settle()
             _packed(native, folder, game, log, subject)
@@ -351,6 +352,18 @@ def _window_title(root, game, status, log):
         window_title.sync(root, game.put, status, log)
     except (OSError, ValueError) as error:
         log(f"Window title not updated: {error}")
+
+
+def _movie_subtitles(root, game, log):
+    """Keeps a game that shows movie subtitles loading DazedTL's plugin for
+    them ([movie_subtitles](../engine/util/movie_subtitles/__init__.py)); a
+    failure leaves it for the next write and never fails this one."""
+    from util import movie_subtitles
+
+    try:
+        movie_subtitles.sync(root, game.put, log)
+    except (OSError, ValueError) as error:
+        log(f"Movie subtitles not kept loading: {error}")
 
 
 def _packed(native, folder, game, log, subject):
