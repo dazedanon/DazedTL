@@ -2838,6 +2838,7 @@ try:
                     menus.clear()
                     parse([command(401, ["こんにちは"]), menu])
                     assert len(menus) == visits, (generation, menus)
+
             # MPP_ChoiceEX reads if(...) or en(...) anywhere in a choice as a
             # condition, so a reply ending a word in one, such as "Open(the
             # door)", is written with a space that keeps it text, while the
