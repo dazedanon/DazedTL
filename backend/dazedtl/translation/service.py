@@ -554,7 +554,11 @@ class Translation:
             # Work the images phase now includes, which its last end report
             # never did, and the patch that is to carry it.
             phases.reopened(
-                self.workspace, project_id, ["images", "patch"], unreported=True
+                self.workspace,
+                project_id,
+                ["images", "patch"],
+                unreported=True,
+                chosen=True,
             )
             try:
                 self.sync_media(project_id)

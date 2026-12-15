@@ -2758,12 +2758,28 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(reopened(), set())
         records = {"complete": False, "units": []}
         self.service.movie_units = lambda _identity: records
+        # A worker at work on a later phase never made this change, so the
+        # images phase reopens all the same.
+        phases.take(
+            self.profile, self.identity, "injection", saved["options"], worker="w"
+        )
         saved = self.service.save(
             self.identity,
             saved["revision"],
             {**saved["options"], "include_movies": True},
         )
         self.assertEqual(reopened(), {"images", "patch"})
+        phases.finish(
+            self.profile, self.identity, "injection", saved["options"], worker="w"
+        )
+        facts = phases.Facts(
+            saved["options"],
+            {"images": "pending"},
+            {"state": "done", "mode": "agent", "run": "r"},
+            lambda: {"step": "done"},
+        )
+        record = read_json(phases._path(self.profile, self.identity))
+        self.assertFalse(phases._done(record, "images", facts))
         path = WORK + "/work/report.json"
         write_json(self.game / path, {"phase": "translation"})
         self.service.progress(self.identity, path)

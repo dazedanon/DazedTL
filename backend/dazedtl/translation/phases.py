@@ -146,18 +146,20 @@ def copied(workspace, project_id, update, *, by_user):
             record["copied"] = workers.now()
 
 
-def reopened(workspace, project_id, names, *, unreported=False):
+def reopened(workspace, project_id, names, *, unreported=False, chosen=False):
     """Reopens *names*, phases whose work no longer covers the game, so a
     worker does them again: only after a done report, which a later one
     then replaces. A phase before one whose worker is at work stays done,
-    since that worker made the change and carries it through. An
-    *unreported* reopening is one the progress report does not mirror, such
-    as an update's of images or Text QA's apply's of the checks, so only an
-    end report ends it, even for a job begun before the end reports."""
+    since that worker made the change and carries it through, unless the
+    change is *chosen*: work an option the user turned on adds, which no
+    worker carries. An *unreported* reopening is one the progress report
+    does not mirror, such as an update's of images or Text QA's apply's of
+    the checks, so only an end report ends it, even for a job begun before
+    the end reports."""
     with _held(workspace, project_id) as record:
         phases = record["phases"]
         held = [name for name in ORDER if (phases.get(name) or {}).get("holder")]
-        last = max((ORDER.index(name) for name in held), default=-1)
+        last = -1 if chosen else max((ORDER.index(name) for name in held), default=-1)
         for name in names:
             if ORDER.index(name) < last:
                 continue
