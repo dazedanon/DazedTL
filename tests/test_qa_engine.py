@@ -1039,8 +1039,14 @@ class QAEngineTests(unittest.TestCase):
 
         def problems(source, live, correction, constraints=None):
             return correction_problems(
-                source, live, correction, 355, ["/list/1/parameters/0"],
-                "identity", box=None, constraints=constraints,
+                source,
+                live,
+                correction,
+                355,
+                ["/list/1/parameters/0"],
+                "identity",
+                box=None,
+                constraints=constraints,
             )
 
         source, live = "テキスト-体力が満タンだ", "テキスト-Stamina is full"
