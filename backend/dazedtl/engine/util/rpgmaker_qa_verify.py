@@ -21,6 +21,7 @@ from util import rpgmaker_blocks as blocks
 from util.rpgmaker_code_text import HEADER_MAPPINGS_357
 from util.qa import mechanical
 from util.qa.schema import QA_RULES_VERSION, read_texts
+from util.speakers import name_box_name
 
 SCHEMA = "rpgmaker-qa-manifest-v1"
 DIALOGUE = {101, 102, 401, 405}
@@ -242,15 +243,9 @@ def _speaker_from_document(document: Any, source_pointer: str, code: int) -> dic
     else:
         face = params[0] if params and isinstance(params[0], str) else ""
         display = ""
-    display = re.sub(r"^(?:[\\]+[cC]\[\d+\]\s*)+", "", display.strip())
-    bracketed = re.match(r"^【\s*([^】]+?)\s*】", display)
-    display = (
-        bracketed.group(1).strip()
-        if bracketed
-        else re.split(r"[\\]", display, maxsplit=1)[0].strip()
-    )
     return {
-        "display_name": display,
+        # As the manifest names it (rpgmaker_qa_manifest _visible_name).
+        "display_name": name_box_name(display, titles=False),
         "face_name": face,
         "provenance": "code-101" if owner == index else "adjacent-code-101",
     }

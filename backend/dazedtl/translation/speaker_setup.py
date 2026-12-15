@@ -13,8 +13,9 @@ REPORT = ".dazedtl/guided/speaker-findings.json"
 # Raise when the same game files, findings and settings would scan to
 # different speakers. Scans saved before 2.25 hold none and read as 1; 2
 # reads a name past a code whose name ends in a number, as \F1[name]; 3
-# collects a name the game marks, such as 【スライム？】, whatever it holds.
-SCAN_VERSION = 3
+# collects a name the game marks, such as 【スライム？】, whatever it holds; 4
+# collects a name box's whole name, as 【極光剣】ゾルディアク.
+SCAN_VERSION = 4
 KEYS = (
     "NAMES",
     "FIRSTLINESPEAKERS",

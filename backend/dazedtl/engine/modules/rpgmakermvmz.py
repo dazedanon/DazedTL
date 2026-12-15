@@ -53,10 +53,12 @@ from util.speakers import (
     display_name as _speaker_display_name,
     inferred_name,
     message_speakers,
+    name_box_name,
     plausible_speaker as _is_plausible_speaker,
     speaker_translated,
     standalone_speaker,
     strip_speaker_prefix,
+    titled_name,
     to_prefixed,
 )
 from util import actor_names, battle_users, custom_patterns, extensions, rpgmaker_qa_lint, word_spacing
@@ -1668,19 +1670,9 @@ def _101_name_current(cmd, is_var: bool) -> str:
 
 
 def _101_speaker_name(raw_name: str) -> str:
-    """Return the translatable name inside a code-101 display wrapper.
-
-    Parameter 4 may use ``【Name】`` as its visible name-window styling.  Those
-    brackets belong in the 101 field, not in the ``[Speaker]:`` transport prefix
-    temporarily attached to the following 401 dialogue.
-    """
-    name = str(raw_name or "").strip()
-    name = re.sub(r"^(?:[\\]+[cC]\[\d+\]\s*)+", "", name)
-    bracketed = re.match(r"^【\s*([^】]+?)\s*】", name)
-    if bracketed:
-        return bracketed.group(1).strip()
-    plain = re.match(r"^([^\\]+)", name)
-    return plain.group(1).strip() if plain else ""
+    """The name a code-101 name box holds, as this run reads it
+    (util/speakers name_box_name, NAME_BOX_TITLES)."""
+    return name_box_name(raw_name, NAME_BOX_TITLES)
 
 
 def _facename101_speaker(cmd) -> str | None:
@@ -3663,6 +3655,13 @@ SAME_LINE_SPEAKERS = False
 # (util/speakers MessageSpeakers.guessed). Frozen per run: older runs check
 # every name, as their speaker step did when approved.
 MARKED_NAMES = False
+
+# A name box with more of its name beside its 【】, such as
+# 【極光剣】ゾルディアク, is one name: collected, sent and written whole
+# (util/speakers name_box_name), and its reply keeps all its words
+# (_normalize_speaker_nameplate). Frozen per run: older runs send what the
+# 【】 hold and write it back inside them.
+NAME_BOX_TITLES = False
 
 # A Name\m[N]\z[N] line is a nameplate only when a name comes before the
 # codes, so a message opening with them sends its first line. Frozen per run:
@@ -6675,8 +6674,9 @@ def searchSystem(data, pbar):
 
     return totalTokens
 
-def _normalize_speaker_nameplate(translated: str) -> str:
-    """Normalize a model TL into a short dialogue nameplate."""
+def _normalize_speaker_nameplate(translated: str, source: str = "") -> str:
+    """Normalize a model TL into a short dialogue nameplate, the reply to
+    *source*."""
     out = (translated or "").strip()
     out = re.sub(r"^(speaker:\s*)", "", out, flags=re.IGNORECASE)
     out = out.strip("'\"“”‘’「」")
@@ -6692,8 +6692,12 @@ def _normalize_speaker_nameplate(translated: str) -> str:
         out = out.split(",", 1)[0].strip()
     out = re.sub(r"\s+", " ", out).strip()
     words = out.split()
+    # A name with a title beside it, such as 【鮮血の女帝】ヴィルカ, is as
+    # long as both: cut to three words it lost the name itself.
+    if NAME_BOX_TITLES and titled_name(source):
+        pass
     # Descriptive expansions often start with filler; keep the trailing role words.
-    if len(words) > 3 and re.match(
+    elif len(words) > 3 and re.match(
         r"^(JUST|ONLY|THE|A|AN|YOUR|SOME|ANY|THIS|THAT)\b", words[0], re.I
     ):
         words = words[-2:]
@@ -6880,14 +6884,14 @@ def getSpeaker(speaker: str, guessed: bool = False):
                 pass
 
     response = _translate_nameplate_once()
-    translated = _normalize_speaker_nameplate(response[0])
+    translated = _normalize_speaker_nameplate(response[0], speaker)
 
     # Retry once when the model echoes source or leaves the wrong script.
     # Do not cache failures: a poisoned Japanese nameplate would stick for the
     # rest of the run (common for FIRSTLINESPEAKERS short katakana names).
     if not _speaker_translation_valid(speaker, translated):
         response = _translate_nameplate_once()
-        translated = _normalize_speaker_nameplate(response[0])
+        translated = _normalize_speaker_nameplate(response[0], speaker)
 
     if not _speaker_translation_valid(speaker, translated):
         return [speaker, response[1]]
@@ -7354,7 +7358,7 @@ def _reference_speaker_names(vocab_path, names):
         best = max(counts, key=counts.get)
         if counts[best] / sum(counts.values()) < REFERENCE_NAME_SHARE:
             continue
-        translation = _normalize_speaker_nameplate(best)
+        translation = _normalize_speaker_nameplate(best, source)
         if _speaker_translation_valid(source, translation):
             found[source] = (translation, titles[best])
     return found
@@ -7440,7 +7444,7 @@ def finalizeSpeakerParse():
 
             translated_pairs = []
             for orig, tl in zip(to_translate, tl_list):
-                norm = _normalize_speaker_nameplate(tl)
+                norm = _normalize_speaker_nameplate(tl, orig)
                 if not _speaker_translation_valid(orig, norm):
                     return False
                 translated_pairs.append((orig, norm))

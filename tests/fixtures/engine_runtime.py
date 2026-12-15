@@ -416,6 +416,7 @@ try:
             CODE_NAMEPLATES,
             LEFT_ROWS,
             MARKED_NAMES,
+            NAME_BOX_TITLES,
             PAGE_PACKING,
             SAME_LINE_SPEAKERS,
             SOURCE_TEXT,
@@ -1298,6 +1299,74 @@ try:
                     assert result[0]["parameters"][4] == written, result[0]
                     assert result[0]["_original"] == source, result[0]
                     assert names == ["剣士の【勇者】"] and calls == [], (names, calls)
+
+            # A name box that goes on after its 【】, such as
+            # 【極光剣】ゾルディアク, is one name: collected and sent whole, and
+            # written over all of it, from its source when an earlier run left
+            # it half written. Read by its 【】 alone it was written
+            # 【Aurora Sword】ゾルディアク, and its file read translated. A box
+            # holding 【Name】 alone keeps its 【】, and a run frozen without
+            # the policy sends and writes as it did when approved.
+            def sword(value, **_kwargs):
+                names.append(value)
+                short = {"極光剣": "Aurora Sword", "勇者": "Hero"}
+                return [short.get(value, "Aurora Sword Zoldiak"), [0, 0]]
+
+            sword_name = "【極光剣】ゾルディアク"
+            half = name("【Aurora Sword】ゾルディアク", _original=sword_name)
+            titled = {**policy, "nameBoxTitles": NAME_BOX_TITLES}
+            with patch.object(parser, "getSpeaker", sword):
+                for generation, named, sent, written in (
+                    (titled, name(sword_name), [sword_name], "Aurora Sword Zoldiak"),
+                    (
+                        titled,
+                        name(rf"\C[2]{sword_name}\C[0]"),
+                        [sword_name],
+                        r"\C[2]Aurora Sword Zoldiak\C[0]",
+                    ),
+                    (
+                        titled,
+                        name(rf"{sword_name}\F[tt07]"),
+                        [sword_name],
+                        r"Aurora Sword Zoldiak\F[tt07]",
+                    ),
+                    (titled, half, [sword_name], "Aurora Sword Zoldiak"),
+                    (titled, name("【勇者】"), ["勇者"], "【Hero】"),
+                    (
+                        policy,
+                        name(sword_name),
+                        ["極光剣"],
+                        "【Aurora Sword】ゾルディアク",
+                    ),
+                    ({}, name(sword_name), ["極光剣"], "【Aurora Sword】ゾルディアク"),
+                    (policy, half, [], "【Aurora Sword】ゾルディアク"),
+                ):
+                    configure_states({"engine": "MVMZ"}, temporary, generation)
+                    source = named.get("_original", named["parameters"][4])
+                    result = parse(
+                        [named, command(401, ["Hello."], _original="こんにちは")]
+                    )
+                    assert result[0]["parameters"][4] == written, result[0]
+                    assert result[0]["_original"] == source, result[0]
+                    assert names == sent and calls == [], (names, calls)
+            for generation, collected in (
+                ({**titled, "markedNames": MARKED_NAMES}, [sword_name, "勇者"]),
+                ({**policy, "markedNames": MARKED_NAMES}, ["極光剣", "勇者"]),
+            ):
+                configure_states({"engine": "MVMZ"}, temporary, generation)
+                parser._speakerCache.clear()
+                with patch.multiple(
+                    parser,
+                    getSpeaker=scan_speaker,
+                    SPEAKER_PARSE_MODE=True,
+                    SPEAKER_COLLECTED=[],
+                ):
+                    parse([name(sword_name), name("【勇者】")])
+                    assert parser.SPEAKER_COLLECTED == collected, (
+                        generation,
+                        parser.SPEAKER_COLLECTED,
+                    )
+            configure_states({"engine": "MVMZ"}, temporary, policy)
 
             tutorial = r"[道具屋の\C[6]「回復のお守り」\C[0]を持っていれば攻撃を一回だけ防げる]"
             result = parse(
@@ -3311,6 +3380,34 @@ try:
             ("ボブ", "Bob"),
         )
         assert finalize(platform.replace, names=marked) == (True, [])
+
+        # A name box's whole name (NAME_BOX_TITLES) is as long as its title
+        # and name together, so its reply keeps every word and its own 【】,
+        # and the run reads it back from the glossary by its whole source. A
+        # run frozen without the policy cuts a long reply to three words:
+        # 【鮮血の女帝】ヴィルカ lost the name itself.
+        titled = (
+            ("【鮮血の女帝】ヴィルカ", "Empress of Fresh Blood Vilka"),
+            ("【極光剣】ゾルディアク", "【aurora sword】zoldiak"),
+            ("鹵獲された【勇者】", "The Hero Who Was Captured"),
+        )
+        for whole, written in (
+            (
+                True,
+                [
+                    "Empress Of Fresh Blood Vilka",
+                    "【Aurora Sword】Zoldiak",
+                    "The Hero Who Was Captured",
+                ],
+            ),
+            (False, ["Empress Of Fresh", "【Aurora Sword】Zoldiak", "Was Captured"]),
+        ):
+            speaker_glossary.write_text("# Game Characters\n", "utf-8")
+            with patch.multiple(parser, NAME_BOX_TITLES=whole, SOURCE_TEXT=4):
+                assert finalize(platform.replace, names=titled) == (True, [])
+                with patch.object(parser, "VOCAB", speaker_glossary.read_text("utf-8")):
+                    read = [parser._vocab_speaker_lookup(name) for name, _ in titled]
+            assert read == written, (whole, read)
 
         # New lines get the QA lint fixes that need no reviewer, keeping codes,
         # line breaks and a dakuten apostrophe; a collect pass's untranslated
@@ -5442,17 +5539,28 @@ try:
         assert not holds_source(r"\rb[Demon King,まおう]!")
         # Other scripts and private-use icon glyphs are not Japanese.
         assert not holds_source("안녕  ꞌ")
-        # A name box counts the name the engine translates, not what follows.
-        for value in (
-            "村長",
-            "【開放条件】\n・レベル：1",
-            r"\C[16]【スキル初期化】\C[0]" + "\n説明",
-            r"ミカ\C[2]",
-            "",
+        # A name box counts the name a new run translates, not what follows:
+        # all of a name with more of it beside its 【】.
+        for value, named in (
+            ("村長", "村長"),
+            ("【開放条件】\n・レベル：1", "開放条件"),
+            (r"\C[16]【スキル初期化】\C[0]" + "\n説明", "スキル初期化"),
+            (r"ミカ\C[2]", "ミカ"),
+            ("", ""),
+            ("【勇者】：", "勇者"),
+            ("剣士の【勇者】", "剣士の【勇者】"),
+            ("【極光剣】ゾルディアク", "【極光剣】ゾルディアク"),
+            (
+                r"\C[2]【Aurora Sword】ゾルディアク\F[tt07]",
+                "【Aurora Sword】ゾルディアク",
+            ),
         ):
-            assert file_lines.speaker_name(value) == parser._101_speaker_name(value), (
-                value
-            )
+            with patch.object(parser, "NAME_BOX_TITLES", True):
+                assert (
+                    file_lines.speaker_name(value)
+                    == parser._101_speaker_name(value)
+                    == named
+                ), value
 
         def stand_in(value):
             # Like a model, it keeps control codes and their arguments.

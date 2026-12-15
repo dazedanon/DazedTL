@@ -18,6 +18,7 @@ from util import rpgmaker_blocks as blocks
 from util.rpgmaker_code_text import HEADER_MAPPINGS_357
 from util.qa import mechanical
 from util.qa.schema import QA_RULES_VERSION, read_texts
+from util.speakers import name_box_name
 
 SCHEMA = "rpgmaker-qa-manifest-v1"
 EXTRACTOR = "dazedtl-rpgmaker-qa-extractor-v1"
@@ -140,14 +141,9 @@ def _visible_name(command: dict[str, Any]) -> tuple[str, str]:
     else:
         display = ""
         face = params[0] if params and isinstance(params[0], str) else ""
-    raw = display.strip()
-    raw = re.sub(r"^(?:[\\]+[cC]\[\d+\]\s*)+", "", raw)
-    match = re.match(r"^【\s*([^】]+?)\s*】", raw)
-    if match:
-        raw = match.group(1).strip()
-    else:
-        raw = re.split(r"[\\]", raw, maxsplit=1)[0].strip()
-    return raw, face
+    # The speaker a record names is the name its box's 【】 hold, whatever
+    # follows them, as its rules have read it since their first version.
+    return name_box_name(display, titles=False), face
 
 
 def _speaker(command_list: list[Any], index: int, code: int) -> dict[str, str]:

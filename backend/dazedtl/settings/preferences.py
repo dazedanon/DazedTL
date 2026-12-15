@@ -57,6 +57,13 @@ SAME_LINE_SPEAKERS = "event-same-line-speakers-v1"
 # a Batch kept those in Japanese, Needs review with nothing for Translate to
 # send.
 MARKED_NAMES = "marked-names-v1"
+# A name box with more of its name beside its 【】, such as
+# 【極光剣】ゾルディアク, is one name (engine util/speakers name_box_name):
+# the speaker step collects it whole, a run sends it whole and writes its
+# translation over all of it, with every word of the reply. A run frozen
+# without it sends what the 【】 hold and writes it back inside them, leaving
+# ゾルディアク in Japanese, Needs review with nothing for Translate to send.
+NAME_BOX_TITLES = "name-box-titles-v1"
 # A line holding a plugin's \m[N]\z[N] codes is a nameplate only when a name
 # comes before them. A message opening with the codes, as in
 # \m[2]\z[1454]あら…, read as an empty nameplate, so its first line was never
@@ -231,6 +238,7 @@ FROZEN_POLICIES = {
     "speakerContext": SPEAKER_CONTEXT,
     "sameLineSpeakers": SAME_LINE_SPEAKERS,
     "markedNames": MARKED_NAMES,
+    "nameBoxTitles": NAME_BOX_TITLES,
     "codeNameplates": CODE_NAMEPLATES,
     "leftRows": LEFT_ROWS,
     "pagePacking": PAGE_PACKING,

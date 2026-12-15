@@ -40,19 +40,13 @@ _MAP = re.compile(r"Map\d+\.json")
 _MAP_INFOS = "MapInfos.json"
 
 
-# A 101's name window may wrap its name in colour codes and 【】, and hold
-# more after it; the engine translates only the name (rpgmakermvmz
-# _101_speaker_name).
-_NAME_COLOURS = re.compile(r"^(?:[\\]+[cC]\[\d+\]\s*)+")
-_BRACKETED_NAME = re.compile(r"^【\s*([^】]+?)\s*】")
-_PLAIN_NAME = re.compile(r"^([^\\]+)")
-
-
 def speaker_name(value: Any) -> str:
-    """The part of a 101's name window the engine translates."""
-    name = _NAME_COLOURS.sub("", str(value or "").strip())
-    found = _BRACKETED_NAME.match(name) or _PLAIN_NAME.match(name)
-    return found.group(1).strip() if found else ""
+    """The part of a 101's name window a new run translates: its name,
+    without the colour codes and 【】 that may wrap it or the codes after it
+    (engine util/speakers `name_box_name`)."""
+    from util.speakers import name_box_name
+
+    return name_box_name(value)
 
 
 class Line(NamedTuple):
@@ -649,7 +643,7 @@ class Copy:
 # section names too (`counts_section`). System.json's counts are kept under
 # the drawn variables they read too (guided_inputs line_counts). Never reuse
 # a value a build kept counts under: 3 was a development build's.
-COUNT_VERSION = 5
+COUNT_VERSION = 6
 
 
 def counts_section() -> str:

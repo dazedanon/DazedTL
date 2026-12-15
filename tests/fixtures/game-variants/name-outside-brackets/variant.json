@@ -1,8 +1,10 @@
 {
-  "description": "The chief's new message, whose name box holds text outside its 【】, 剣士の【勇者】: the name is sent whole, and the stand-in answers it Swordsman Hero as a model does, without the 【】, which the name box must then read alone.",
+  "description": "The chief's new messages, whose name boxes hold more of the name beside their 【】, 剣士の【勇者】 and 【鮮血の女帝】ヴィルカ: each is sent whole, and the stand-in answers as a model does, without the 【】, Swordsman Hero and the five-word Empress of Fresh Blood Vilka. A version that sends only what the second's 【】 hold gets Empress of Fresh Blood.",
   "provider": {
     "reply": {
-      "剣士の【勇者】": "Swordsman Hero"
+      "剣士の【勇者】": "Swordsman Hero",
+      "【鮮血の女帝】ヴィルカ": "Empress of Fresh Blood Vilka",
+      "鮮血の女帝": "Empress of Fresh Blood"
     }
   },
   "chief": [
@@ -15,6 +17,16 @@
       "code": 401,
       "indent": 0,
       "parameters": ["この村を守るのは私だ。"]
+    },
+    {
+      "code": 101,
+      "indent": 0,
+      "parameters": ["", 0, 0, 2, "【鮮血の女帝】ヴィルカ"]
+    },
+    {
+      "code": 401,
+      "indent": 0,
+      "parameters": ["血の匂いがするわね。"]
     }
   ]
 }

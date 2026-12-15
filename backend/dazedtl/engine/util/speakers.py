@@ -283,6 +283,43 @@ def standalone_speaker(name: str, holds: Callable[[str], bool] = holds_source) -
     )
 
 
+# A code 101 name box: the colour codes it may open with, the 【】 its name
+# may stand in, and its text up to the first code.
+_BOX_COLOURS = re.compile(r"^(?:[\\]+[cC]\[\d+\]\s*)+")
+_BOX_BRACKETS = re.compile(r"^【\s*([^】]+?)\s*】")
+_BOX_TEXT = re.compile(r"^([^\\]+)")
+# More of the name after its 【】: text on their line, before any code.
+_BOX_NAMED = re.compile(r"[^\\\n]*\w")
+_BRACKETS = re.compile(r"【[^】]*】")
+
+
+def titled_name(name: str) -> bool:
+    """Whether *name* holds a 【】 part and more of the name outside it, as
+    剣士の【勇者】 and 【極光剣】ゾルディアク do."""
+    return bool(_BRACKETS.search(name) and re.search(r"\w", _BRACKETS.sub("", name)))
+
+
+def name_box_name(value, titles: bool = True) -> str:
+    """The name a code 101 name box holds: the part of it that is translated.
+
+    The colour codes a box opens with and everything from the first code
+    after its name are styling. So are the 【】 of a box holding 【Name】
+    alone, which names what they hold and stay in the field, as do those of
+    a box whose text goes on below them, 【開放条件】 over its conditions. A
+    box with more of the name beside its 【】, as 剣士の【勇者】 or
+    【極光剣】ゾルディアク, names all of it, 【】 included.
+
+    Without *titles* (settings/preferences NAME_BOX_TITLES), a box opening
+    with 【】 names only what they hold, 極光剣, whatever follows them.
+    """
+    name = _BOX_COLOURS.sub("", str(value or "").strip())
+    bracketed = _BOX_BRACKETS.match(name)
+    if bracketed and not (titles and _BOX_NAMED.match(name, bracketed.end())):
+        return bracketed.group(1).strip()
+    plain = _BOX_TEXT.match(name)
+    return plain.group(1).strip() if plain else ""
+
+
 _CODE_NAMEPLATE = re.compile(r"(.*?)[\\]+m\[\d+?\][\\]+z\[\d+?\]")
 # A name between colour codes, such as \C[2]【アリス】\C[0].
 COLOURED_NAME_RE = re.compile(
