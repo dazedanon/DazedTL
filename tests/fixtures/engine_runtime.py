@@ -2838,6 +2838,25 @@ try:
                     menus.clear()
                     parse([command(401, ["こんにちは"]), menu])
                     assert len(menus) == visits, (generation, menus)
+
+            # MPP_ChoiceEX reads if(...) or en(...) anywhere in a choice as a
+            # condition, so a reply ending a word in one, such as "Open(the
+            # door)", is written with a space that keeps it text, while the
+            # game's own clauses stay as they were.
+            def opening(text, *_args, **_places):
+                return [
+                    ["Open(the door)" if "扉" in line else "Leave" for line in text],
+                    [0, 0],
+                ]
+
+            with patch.multiple(
+                parser, CODE102=True, translateAI=extensions.point(opening)
+            ):
+                configure_states({"engine": "MVMZ"}, temporary, policy)
+                written = parse(
+                    [command(102, [["扉を開ける（鍵）", "if(s[1])去る"], 1, 0, 2, 0])]
+                )[0]["parameters"][0]
+                assert written == ["Open (the door)", "if(s[1])Leave"], written
             # Small event pages of a file share one labelled request; a page
             # of more than 10 entries keeps its own, so no other scene bleeds
             # into a conversation. Choice menus travel with their page in

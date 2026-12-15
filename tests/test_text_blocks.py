@@ -76,6 +76,17 @@ class TextBlockTests(unittest.TestCase):
         ]:
             with self.subTest(value):
                 self.assertEqual(source.restored(value), restored)
+        # A model's word ending in if( or en( keeps showing as text, a
+        # bracket inside one included, and the label's own clauses stay.
+        for value, label, written in [
+            ("Open(the door)", "扉を開ける", "Open (the door)"),
+            ("Golden(Ken(1))", "金", "Golden (Ken (1))"),
+            ("Yes if(s[2]) now", "はい if(s[2]) 今", "Yes if(s[2]) now"),
+            ("Open(it) if(s[2])", "開ける if(s[2])", "Open (it) if(s[2])"),
+        ]:
+            with self.subTest(value):
+                self.assertEqual(blocks.unread_conditions(value, label), written)
+                self.assertTrue(blocks.same_conditions(written, label))
         # A list holding commands no block reads restores nothing of them.
         malformed = [None, {"code": 102, "parameters": {"0": 1}}, {"code": 0}]
         self.assertEqual(blocks.restore_conditions({"list": malformed}), [])

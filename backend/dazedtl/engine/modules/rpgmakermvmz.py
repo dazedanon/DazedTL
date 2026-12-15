@@ -1470,6 +1470,9 @@ def _apply_choices(cmd, job, translated):
 
         # Apply formatting
         conditionPrefix, conditionSuffix = job["conditions"][idx]
+        translatedText = rpgmaker_blocks.unread_conditions(
+            translatedText, job["choices"][idx]
+        )
         if translatedText != "":
             translatedText = (
                 conditionPrefix

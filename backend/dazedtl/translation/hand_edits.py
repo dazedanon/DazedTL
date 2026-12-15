@@ -212,7 +212,7 @@ def refusal(root, identity, source, text, *, breaks, choice=False, constraints=N
             ),
             [],
         )
-    if choice and sorted(blocks.conditions(text)) != sorted(blocks.conditions(source)):
+    if choice and not blocks.same_conditions(text, source):
         return (
             (
                 "Not saved. A choice plugin reads if(...) or en(...) in a "
