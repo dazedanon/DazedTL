@@ -289,6 +289,22 @@ class Shown(MovieGame, unittest.TestCase):
         )
         self.assertEqual(movie.read_bytes(), before)
 
+    def test_a_movie_ffmpeg_cant_read_is_left_out(self):
+        def probe(path):
+            if Path(path).name == "logo.webm":
+                raise media.MediaError("logo.webm is not a movie ffmpeg can read")
+            return media.Info(10.0, 640, 360, "vp8", 30.0, True)
+
+        with patch.object(media, "probe", probe):
+            self.service.action(self.project, "scan")
+            self.wait()
+        state = self.state()
+        self.assertEqual(
+            [movie["path"] for movie in state["movies"]], ["movies/op.webm"]
+        )
+        self.assertTrue(state["scanned"])
+        self.assertEqual(state["step"], "investigate")
+
 
 class Drawn(MovieGame, unittest.TestCase):
     """A game with no add-on of DazedTL's: its lines are drawn into copies."""

@@ -258,11 +258,16 @@ class MovieService:
             current = _hash(path)
             applied = entry.get("applied") or {}
             if current not in {entry.get("original"), applied.get("hash")}:
-                # A new movie, or one the game changed: read it again.
+                # A new movie, or one the game changed: read it again. One
+                # ffmpeg can't read is left out, so the rest still list.
+                try:
+                    info = media.probe(path).view()
+                except media.MediaError:
+                    continue
                 entry = {
                     **entry,
                     "original": current,
-                    "info": media.probe(path).view(),
+                    "info": info,
                     "applied": None,
                 }
                 if not entry.get("lines"):
