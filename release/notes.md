@@ -15,3 +15,4 @@
 - **Check:** Text QA now reviews the note text players read, such as a glossary's entries, once Translate has written it.
 - **Images:** a picture held in Needs review is checked again once the assistant fixes its recipe, even when no new report names it.
 - **Check:** Text QA's advance now moves on once the sweep or editorial review is done, as next does, instead of leaving QA at that stage.
+- **Check:** the playtest now reports text cut off at the bottom of a window that can't scroll, such as a quest's brief.
