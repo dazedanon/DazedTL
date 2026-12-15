@@ -734,6 +734,22 @@ try:
                     "favored by strongmen\n\u3000\nHas the following\n"
                     "special effects\n・TP +25 every turn>"
                 ), weapons[1]["note"]
+                # The note keeps its source, so Text QA reviews the text the
+                # tag shows players; it kept none, and QA's inventory left
+                # every translated note out.
+                from util.rpgmaker_qa_manifest import document_inventory
+
+                assert weapons[1]["_original"]["note"] == (
+                    f"<NameColor:23>\n<dPlnText:{detail}>"
+                ), weapons[1]
+                records, _unresolved = document_inventory(
+                    deepcopy(weapons), "Weapons.json", "release"
+                )
+                assert {
+                    record["live"]
+                    for record in records
+                    if record["source_pointer"] == "/1/_original/note"
+                } == {weapons[1]["note"]}, records
                 # A help window has the source's rows; text that needs more
                 # of them with its lines kept flows instead.
                 assert weapons[2]["description"] == (

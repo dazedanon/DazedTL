@@ -3184,6 +3184,8 @@ def searchNames(data, pbar, context, filename, saved=None):
             else:
                 translated = rpgmaker_rewrap.wrap_lines(translated, NOTEWIDTH)
             translated = translated.replace('"', "")
+        # Text QA reads the note its tags were translated in against its source.
+        _apply_entry_field_original(data[idx], "note", data[idx]["note"])
         # Use a safe literal match for the replacement (no re.escape, just str.replace)
         data[idx]["note"] = data[idx]["note"].replace(match_text, translated, 1)
         note_insert_idx += 1
@@ -6205,6 +6207,8 @@ def searchSS(state, pbar):
             if tag.wrapped:
                 translated = rpgmaker_rewrap.wrap_lines(translated, NOTEWIDTH)
                 translated = translated.replace('"', "")
+            # Text QA reads the note its tags were translated in against its source.
+            _apply_entry_field_original(state, "note", state["note"])
             # Replace only the matched text in the note using a literal replacement
             # Avoid re.sub here because replacement strings with backslashes (e.g., \I)
             # are interpreted as escapes and can raise re.PatternError.
