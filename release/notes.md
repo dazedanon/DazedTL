@@ -13,3 +13,4 @@
 - **Images:** a picture the assistant keeps unchanged on purpose now reads Skipped with its reason instead of staying unfinished.
 - **Plugin files:** a hand edit to js/plugins.js no longer asks again about every text it kept in Japanese; only new or changed text is asked.
 - **Check:** Text QA now reviews the note text players read, such as a glossary's entries, once Translate has written it.
+- **Images:** a picture held in Needs review is checked again once the assistant fixes its recipe, even when no new report names it.
