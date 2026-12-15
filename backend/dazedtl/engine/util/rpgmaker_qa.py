@@ -116,11 +116,12 @@ from util.qa.pace import (
     refresh_kept,
     status,
 )
-from util.qa.advance import advance, EARLY_DEEP_BATCH
+from util.qa.advance import EARLY_DEEP_BATCH
 from util.qa.findings import SOURCE_FIX_ALLOWED_FLAGS
 from util.qa.editorial import (
     EDITORIAL_CONFLICT_ROUNDS,
     EDITORIAL_VERDICTS,
+    advance,
     finalize,
     _judged_findings,
 )
