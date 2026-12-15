@@ -7,7 +7,7 @@ from pathlib import Path
 
 from util.paths import SKILLS_DIR, runtime_data_file
 from util.rpgmaker_markers import SUPPORTED_CODE408_MARKERS
-from util.rpgmaker_rewrap import WRAPPED_NOTE_TAGS
+from util.rpgmaker_notes import WRAPPED_NOTE_TAGS
 
 _ENGINE_MARKERS = {
     "rpgmaker": ("<!-- engine:rpgmaker -->", "<!-- /engine:rpgmaker -->"),

@@ -6,6 +6,7 @@ import re
 import util.dazedwrap as dazedwrap
 from util.languages import ENGLISH, english, source_pattern
 from util import line_places, original_values, rpgmaker_blocks, rpgmaker_rewrap, rpgmaker_scope
+from util import rpgmaker_notes
 from util import rpgmaker_code_text as code_text
 from util.rpgmaker_code_text import HEADER_MAPPINGS_357
 from util import rpgmaker_script_strings as script_strings
@@ -2723,38 +2724,6 @@ def parseNames(data, filename, context):
         # Avoid deep copy - just count fields directly
         count = 0
         try:
-            note_regexes = [
-                (r"<note:(.*?)>", False),
-                (r"<PE拡張:(.*?)>", False),
-                (r"<[Hh]int:(.*?)>", False),
-                (r"<SGDescription:(.*?)>", False),
-                (r"<SG説明:\n?(.*?)>", True),
-                (r"<SG説明2:\n?(.*?)>", False),
-                (r"<SG説明3:\n?(.*?)>", False),
-                (r"<SG説明4:\n?(.*?)>", False),
-                (r"<SG説明:.+?Client\s?:.+?\n\n(.*?)>", True),
-                (r"<SGカテゴリ:(.*?)>", False),
-                (r"<Switch Shop Description>\n(.*)\n", False),
-                (r"<MapText:(.*?)>", False),
-                (r"WATs:(.+?)>", False),
-                (r"ADTs?:(.+?)>", False),
-                (r"<detail:(.*?)>", False),
-                (r"<Name:(.*?)>", False),
-                (r"<sub_1:([^>]+)", True),
-                (r"<sub_2:([^>]+)", True),
-                (r"<sub_3:([^>]+)", True),
-                (r"<infowindow:(.*?)>", True),
-                (r"<dPlnText:(.*?)>", True),
-                (r"<ExtendDesc:(.*?)>", True),
-                (r"<desc\d:(.*?)>", False),
-                (r"<拡張説明:(.+?)>", False),
-                (r"<STS DESC>\n(.+?)\n<", False),
-                (r"text:(.+)>", False),
-                (r"<Skill\d+:(?:\d+,)?([^,>\d][^,>]*)", False),
-                (r"<ClassMessage>\n?(.*?)</ClassMessage>", False),
-                (r"<コメント:\n?(.*?)>", True),
-            ]
-
             for entry in entries:
                 if not entry:
                     continue
@@ -2780,19 +2749,7 @@ def parseNames(data, filename, context):
                 # Notes counting
                 note = entry.get("note") or ""
                 if isinstance(note, str) and note:
-                    for regex, _ww in note_regexes:
-                        try:
-                            matches = re.findall(regex, note, re.DOTALL)
-                        except Exception:
-                            matches = []
-                        if regex.startswith(r"<SG説明:"):
-                            for m in matches:
-                                s = m if isinstance(m, str) else (m[0] if m else "")
-                                if "Client:" in s or "Client :" in s:
-                                    continue
-                                count += 1
-                        else:
-                            count += len(matches)
+                    count += len(rpgmaker_notes.bodies(note, fname))
 
             return count if count > 0 else 1
         except Exception:
@@ -3160,8 +3117,8 @@ def searchNames(data, pbar, context, filename, saved=None):
     vocab_pairs: list[tuple[str, str]] = []
     vocab_enabled = context in ["Armors", "Weapons", "Items", "MapInfos", "Classes", "Enemies", "Skills"]
     # For batching all note types
-    notesBatch = []  # List of (i, regex, match_text, note_type)
-    notesBatchMap = []  # List of (i, regex, match_text, note_type, groupidx)
+    notesBatch = []  # The note tag bodies to send
+    notesBatchMap = []  # Each one's (entry index, tag, body as the note holds it)
     i = 0  # Counter
     j = 0  # Counter 2
     filling = False
@@ -3190,66 +3147,17 @@ def searchNames(data, pbar, context, filename, saved=None):
     with open("log/translations.txt", "a", encoding="utf-8") as file:
         file.write(f"\n#{context}\n")
 
-    # --- Batching pass: collect all note texts for all note types ---
-    note_regexes = [
-        (r"<note:(.*?)>", False),
-        (r"<PE拡張:(.*?)>", False),
-        (r"<[Hh]int:(.*?)>", False),
-        (r"<SGDescription:(.*?)>", False),
-        (r"<SG説明:\n?(.*?)>", True),
-        (r"<SG説明2:\n?(.*?)>", False),
-        (r"<SG説明3:\n?(.*?)>", False),
-        (r"<SG説明4:\n?(.*?)>", False),
-        (r"<SG説明:.+?Client\s?:.+?\n\n(.*?)>", True),
-        (r"<SGカテゴリ:(.*?)>", False),
-        (r"<Switch Shop Description>\n(.*)\n", False),
-        (r"<MapText:(.*?)>", False),
-        (r"WATs:(.+?)>", False),
-        (r"ADTs?:(.+?)>", False),
-        (r"<detail:(.*?)>", False),
-        (r"<Name:(.*?)>", False),
-        (r"<sub_1:([^>]+)", True),
-        (r"<sub_2:([^>]+)", True),
-        (r"<sub_3:([^>]+)", True),
-        (r"<infowindow:(.*?)>", True),
-        (r"<dPlnText:(.*?)>", True),
-        (r"<ExtendDesc:(.*?)>", True),
-        (r"<desc\d:(.*?)>", False),
-        (r"<拡張説明:(.+?)>", False),
-        (r"<STS DESC>\n(.+?)\n<", False),
-        (r"text:(.+)>", False),
-        (r"<Skill\d+:(?:\d+,)?([^,>\d][^,>]*)", False),
-        (r"<ClassMessage>\n?(.*?)</ClassMessage>", False),
-        (r"<コメント:\n?(.*?)>", True),
-    ]
-    # For each entry, collect all note matches
+    # --- Batching pass: collect the note tag bodies players read ---
     for idx, entry in enumerate(data):
         if entry is None or "note" not in entry or not entry["note"]:
             continue
-        note = entry["note"]
-        for regex, wordwrap in note_regexes:
-            matches = re.findall(regex, note, re.DOTALL)
-            # Special filter for <SG説明:...> to skip if 'Client' is in the match
-            if regex.startswith(r"<SG説明:"):
-                for m in matches:
-                    match_text = m if isinstance(m, str) else m[0]
-                    # Skip SG説明 blocks that include a Client: section header
-                    if "Client:" in match_text or "Client :" in match_text:
-                        continue
-                    # Skip if IGNORETLTEXT is enabled and no Japanese text
-                    if IGNORETLTEXT and not _has_japanese_text(match_text, _note_source(entry)):
-                        continue
-                    # Normalize for AI (collapse intra-paragraph \n, keep headers)
-                    notesBatch.append(_normalize_sg_desc(match_text))
-                    notesBatchMap.append((idx, regex, match_text, wordwrap))
-            else:
-                for m in matches:
-                    match_text = m if isinstance(m, str) else m[0]
-                    # Skip if IGNORETLTEXT is enabled and no Japanese text
-                    if IGNORETLTEXT and not _has_japanese_text(match_text, _note_source(entry)):
-                        continue
-                    notesBatch.append(match_text)
-                    notesBatchMap.append((idx, regex, match_text, wordwrap))
+        for tag, match_text in rpgmaker_notes.bodies(entry["note"], filename):
+            # Skip if IGNORETLTEXT is enabled and no Japanese text
+            if IGNORETLTEXT and not _has_japanese_text(match_text, _note_source(entry)):
+                continue
+            # An info box goes without its intra-paragraph breaks, keeping headers.
+            notesBatch.append(_normalize_sg_desc(match_text) if tag.info_box else match_text)
+            notesBatchMap.append((idx, tag, match_text))
 
     # --- Batch translate all notes ---
     translatedNotesBatch = []
@@ -3266,12 +3174,12 @@ def searchNames(data, pbar, context, filename, saved=None):
 
     # --- Insert translated notes back ---
     note_insert_idx = 0
-    for idx, regex, match_text, wordwrap in notesBatchMap:
+    for idx, tag, match_text in notesBatchMap:
         if note_insert_idx >= len(translatedNotesBatch):
             break
         translated = translatedNotesBatch[note_insert_idx]
-        if wordwrap:
-            if regex.startswith(r"<SG説明:"):
+        if tag.wrapped:
+            if tag.info_box:
                 translated = dazedwrap.wrapSGDesc(translated, width=NOTEWIDTH)
             else:
                 translated = rpgmaker_rewrap.wrap_lines(translated, NOTEWIDTH)
@@ -6263,28 +6171,16 @@ def searchSS(state, pbar):
                     elif field_name == "message4":
                         message4Response = response_obj
 
-    # --- Batching pass: collect all note texts for all note types ---
-    note_regexes = [
-        (r"<help:([^>]*)>", False),
-        (r"<STATE_HELP>\n(.*)\n", False),
-        (r"<ShowHoverState:\s?(.+?)>", False),
-        (r"<Detail:\s?(.+?)>", False),
-        (r"<説明:([^>]*)>", False),
-        (r"<dPlnText:(.*?)>", True),
-    ]
+    # --- Batching pass: collect the note tag bodies players read ---
     notesBatch = []
     notesBatchMap = []
     if "note" in state and state["note"]:
-        note = state["note"]
-        for regex, wordwrap in note_regexes:
-            matches = re.findall(regex, note, re.DOTALL)
-            for m in matches:
-                match_text = m if isinstance(m, str) else m[0]
-                # Skip if IGNORETLTEXT is enabled and no Japanese text
-                if IGNORETLTEXT and not _has_japanese_text(match_text, _note_source(state)):
-                    continue
-                notesBatch.append(match_text)
-                notesBatchMap.append((regex, match_text, wordwrap))
+        for tag, match_text in rpgmaker_notes.bodies(state["note"], "States.json"):
+            # Skip if IGNORETLTEXT is enabled and no Japanese text
+            if IGNORETLTEXT and not _has_japanese_text(match_text, _note_source(state)):
+                continue
+            notesBatch.append(match_text)
+            notesBatchMap.append((tag, match_text))
 
     # --- Batch translate all notes ---
     translatedNotesBatch = []
@@ -6302,11 +6198,11 @@ def searchSS(state, pbar):
     # --- Insert translated notes back ---
     note_insert_idx = 0
     if "note" in state and state["note"]:
-        for regex, match_text, wordwrap in notesBatchMap:
+        for tag, match_text in notesBatchMap:
             if note_insert_idx >= len(translatedNotesBatch):
                 break
             translated = translatedNotesBatch[note_insert_idx]
-            if wordwrap:
+            if tag.wrapped:
                 translated = rpgmaker_rewrap.wrap_lines(translated, NOTEWIDTH)
                 translated = translated.replace('"', "")
             # Replace only the matched text in the note using a literal replacement

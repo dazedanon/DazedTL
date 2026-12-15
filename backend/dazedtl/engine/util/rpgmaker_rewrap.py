@@ -32,6 +32,7 @@ from util.game_settings import (
     normalize_wrap_widths,
 )
 from util import rpgmaker_blocks as blocks
+from util import rpgmaker_notes
 from util import rpgmaker_script_strings as script_strings
 from util.rpgmaker_blocks import PER_LINE as _PER_LINE
 from util.rpgmaker_blocks import spread
@@ -50,32 +51,6 @@ LIST_FIELDS_BY_FILE = {
 # Help and status windows show two rows unless the source spends more.
 HELP_ROWS = 2
 
-# The note bodies the translation module wraps as player-facing prose; True
-# marks the SG info box, whose bullet lines stay headers. Only the captured
-# body is touched, so plugin tags stay exact.
-_NOTE_BODY_PATTERNS: tuple[tuple[re.Pattern[str], bool], ...] = (
-    (re.compile(r"<SG説明:\n?(.*?)>", re.DOTALL), True),
-    (re.compile(r"<SG説明:.+?Client\s?:.+?\n\n(.*?)>", re.DOTALL), True),
-    (re.compile(r"<sub_[123]:([^>]+)", re.DOTALL), False),
-    (re.compile(r"<infowindow:(.*?)>", re.DOTALL), False),
-    (re.compile(r"<dPlnText:(.*?)>", re.DOTALL), False),
-    (re.compile(r"<ExtendDesc:(.*?)>", re.DOTALL), False),
-    (re.compile(r"<ClassMessage>\n?(.*?)</ClassMessage>", re.DOTALL), False),
-    (re.compile(r"<コメント:\n?(.*?)>", re.DOTALL), False),
-)
-# Those tags as the setup prompts name them: noteWidth is measured on the
-# window that draws them, since no other note text is wrapped.
-WRAPPED_NOTE_TAGS = (
-    "<SG説明:...>",
-    "<sub_1:...>",
-    "<sub_2:...>",
-    "<sub_3:...>",
-    "<infowindow:...>",
-    "<dPlnText:...>",
-    "<ExtendDesc:...>",
-    "<ClassMessage>...</ClassMessage>",
-    "<コメント:...>",
-)
 # Plugin commands (357) whose text shows in a message window, and the fields
 # translation wraps there. Text pictures and other free-floating text have
 # no box to fit; on-screen checks see them.
@@ -519,7 +494,7 @@ def _note_bodies(note: str) -> Iterator[tuple[int, int, str, bool]]:
     """Each known prose tag body in *note*: its span, text and whether it is
     an SG info box."""
     occupied: list[tuple[int, int]] = []
-    for pattern, structured in _NOTE_BODY_PATTERNS:
+    for pattern, _name, structured in rpgmaker_notes.WRAPPED:
         for match in pattern.finditer(note):
             start, end = match.span(1)
             if any(start < used_end and end > used_start for used_start, used_end in occupied):
