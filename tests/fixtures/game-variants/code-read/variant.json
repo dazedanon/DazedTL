@@ -1,5 +1,5 @@
 {
-  "description": "Map010 holds text the game's code reads, an event for each kind: variable scripts (122), MZ plugin commands (357, 657), scripts (355/655), MV plugin commands (356) and comments (108, 408), with text already translated, text twice and a kaomoji kept, then an event each for the built-in 356 handlers, the single-line script patterns and the script blocks, with a line for each rule that holds one back; eventText holds the game's own event-text settings, which the engine probe and test scenarios apply.",
+  "description": "Map010 holds text the game's code reads, an event for each kind: variable scripts (122), MZ plugin commands (357, one on two rows, 657), scripts (355/655), MV plugin commands (356) and comments (108, 408), with text already translated, text twice and a kaomoji kept, then an event each for the built-in 356 handlers, the single-line script patterns and the script blocks, with a line for each rule that holds one back; eventText holds the game's own event-text settings, which the engine probe and test scenarios apply.",
   "maps": {
     "10": "コード読みの部屋"
   },

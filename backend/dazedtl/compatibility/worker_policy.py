@@ -23,6 +23,7 @@ from dazedtl.settings.preferences import (
     MARKED_NAMES,
     NAME_BOX_TITLES,
     PAGE_PACKING,
+    PLUGIN_BREAKS,
     RESENDS,
     REUSE_STRETCHES,
     RUN_STOPS,
@@ -124,6 +125,9 @@ def configure_states(plan, root, policy):
         )
         cast(Any, module).GALGE_ARGUMENTS = bool(
             policy and policy.get("galgeArguments") == GALGE_ARGUMENTS
+        )
+        cast(Any, module).PLUGIN_BREAKS = bool(
+            policy and policy.get("pluginBreaks") == PLUGIN_BREAKS
         )
         system_text = bool(policy and policy.get("systemText") == SYSTEM_TEXT)
         cast(Any, module).SYSTEM_TEXT = system_text
@@ -278,6 +282,7 @@ def install(*, coordinator=False):
             or policy.get("choiceCollection") not in (None, CHOICE_COLLECTION)
             or policy.get("galgeChoices") not in (None, GALGE_CHOICES)
             or policy.get("galgeArguments") not in (None, GALGE_ARGUMENTS)
+            or policy.get("pluginBreaks") not in (None, PLUGIN_BREAKS)
             or policy.get("systemText") not in (None, SYSTEM_TEXT)
             or not _variable_ids(policy.get("drawnVariables", []))
             or policy.get("speakerContext") not in (None, SPEAKER_CONTEXT)

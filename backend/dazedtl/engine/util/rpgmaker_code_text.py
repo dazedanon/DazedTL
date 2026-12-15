@@ -543,13 +543,11 @@ def _plugin(commands, index, options) -> Iterator[Part]:
         if name not in arguments:
             return None
         value = arguments[name]
-        centred = "\\ac" in value
         if options._skips(value, options.sources.command(command, 3, name)):
             return None
-        sent = value.replace("\n", " ")
-        if centred:
-            sent = sent.replace("\\ac ", " ").replace("\\ac", "")
-        return Part("CODE357", label, ("parameters", 3, name), value, sent)
+        return Part(
+            "CODE357", label, ("parameters", 3, name), value, plugin_text(value)
+        )
 
     # Plugin names overlap (TextPicture is in DTextPicture): each argument
     # is read once, by the first entry whose name the header holds.
@@ -597,6 +595,17 @@ def _plugin(commands, index, options) -> Iterator[Part]:
             and not options._skips(label, options.sources.command(command, 2))
         ):
             yield Part("CODE357", _GALLERY, ("parameters", 2), label, label)
+
+
+# The centring code the engine writes in front of each row of a plugin
+# command's text it found centred (modules/rpgmakermvmz _write_357).
+_CENTRED_ROW = re.compile(r"^\\ac ?", re.MULTILINE)
+
+
+def plugin_text(value: str) -> str:
+    """A plugin command argument's text as it is sent and read: on the rows
+    the game draws it on, without the \\ac centring code that starts them."""
+    return _CENTRED_ROW.sub("", value).replace("\\ac ", " ").replace("\\ac", "")
 
 
 def _picture(commands, index, options) -> Iterator[Part]:
@@ -920,7 +929,7 @@ def held(command, part: Part) -> str:
             value = re.sub(r"^'(.*)'$", r"\1", pair.group(2).strip())
         return value.replace("\n", " ")
     if part.family == "CODE357":
-        return value.replace("\n", " ").replace("\\ac ", " ").replace("\\ac", "")
+        return plugin_text(value)
     if part.span is not None:
         start, end = part.span
         before, after = part.value[:start], part.value[end:]

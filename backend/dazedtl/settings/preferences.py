@@ -218,6 +218,11 @@ GALGE_CHOICES = "galge-choices-once-v1"
 # question of the last Galge message translated on the page, as it did when
 # approved.
 GALGE_ARGUMENTS = "galge-arguments-v1"
+# RPG Maker MV/MZ's plugin command text (code 357), such as a status
+# picture's rows, is sent on the rows the game draws it on (engine
+# rpgmakermvmz PLUGIN_BREAKS). A run frozen without it sends the text on one
+# row, its line breaks as spaces, as it did when approved.
+PLUGIN_BREAKS = "plugin-breaks-v1"
 # RPG Maker MV/MZ's System.json currency unit, drawn after every amount of
 # money, and the variable names the game's plugins draw, such as
 # LL_VariableWindow's label (engine util/rpgmaker_variable_names), are
@@ -250,6 +255,7 @@ FROZEN_POLICIES = {
     "shortOutputs": SHORT_OUTPUTS,
     "galgeChoices": GALGE_CHOICES,
     "galgeArguments": GALGE_ARGUMENTS,
+    "pluginBreaks": PLUGIN_BREAKS,
     "systemText": SYSTEM_TEXT,
 }
 # A reply's lines have the small kana a model leaves in a line holding no
