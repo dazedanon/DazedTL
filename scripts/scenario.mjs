@@ -239,10 +239,11 @@ async function build(name) {
   const started = Date.now();
   const providerPort = await freePort();
   // An earlier version builds the scenario when asked, or when the scenario
-  // is about what that version left behind.
+  // is about what that version left behind: the previous release, or a
+  // release it names whose behavior later ones fixed.
   const from =
     option("--from") ||
-    (scenario.from === "previous" ? previousRelease() : undefined);
+    (scenario.from === "previous" ? previousRelease() : scenario.from);
   const version = from ? await checkout(from) : { root, env: {} };
   const state = {
     name,

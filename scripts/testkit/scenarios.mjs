@@ -3399,7 +3399,7 @@ const imagesRevised = () => {
  * `after` steps run in this version once it opened what an `upgrade`
  * scenario's earlier version left.
  * @type {Record<string, { description: string, game?: string,
- *   from?: "previous", upgrade?: boolean,
+ *   from?: "previous" | `v${string}`, upgrade?: boolean,
  *   steps: () => [string, (context: any) => Promise<unknown>][],
  *   after?: () => [string, (context: any) => Promise<unknown>][] }>}
  */
@@ -3694,6 +3694,108 @@ const linesLeftOlder = [
 /** How many requests the stand-in provider has had. */
 const requestCount = (state) =>
   recordedRequests(path.join(state.work, "provider")).length;
+
+/** Maps & events' row of a named map's `file`, which shows the map's name,
+ * its lines and its status after the file's: "status · lines". */
+async function fileRow(page, file) {
+  const lines = (await page.text()).split("\n");
+  const at = lines.indexOf(file, lines.indexOf("Status"));
+  return at < 0 ? "" : `${lines[at + 3]} · ${lines[at + 2]}`;
+}
+
+/** The text of the chief's message whose name tag stands over dots alone
+ * (game variant name-over-dots), as `game` holds it. */
+const dotsMessage = (state) =>
+  gameJson(state, "Map001.json")
+    .events.flatMap((event) => event?.pages ?? [])
+    .flatMap((page) => page.list)
+    .find(
+      (command) =>
+        command.code === 401 &&
+        command.parameters[0].endsWith("・・・・・・・"),
+    )?.parameters[0];
+
+const nameOverDots = [
+  [
+    "This version reads the map the earlier one left with the name unwritten as its saved work, never Needs review",
+    async ({ page, state }) => {
+      if (dotsMessage(state) !== "\\n<花>・・・・・・・")
+        throw new Error(`The earlier version wrote ${dotsMessage(state)}.`);
+      await page.click("Translation");
+      await page.click(/^3Translate/);
+      await page.click("Maps & events");
+      const row = await fileRow(page, "Map001.json");
+      if (!row.startsWith("Applied · "))
+        throw new Error(`Map001.json reads ${row}.`);
+    },
+  ],
+  [
+    "Translate as a Batch: after its names, every reply is saved, so there is nothing to submit, and the Batch run writes the name from the saved replies without sending its text; the map reads Ready to apply",
+    async ({ page, state }) => {
+      const heard = requestCount(state);
+      await page.click("Batch");
+      await page.click("Translate");
+      // Names and labels go first, Live, on their own approval.
+      const names = "Translate names (Live)";
+      const estimate = async () => {
+        const text = await page.text();
+        return text.includes("No new translation requests")
+          ? "empty"
+          : ((await page.locate("Submit Batch")) && "requests") ||
+              ((await page.locate(names)) && "names");
+      };
+      let said = await until("the Batch estimate", estimate, 5 * 60_000);
+      if (said === "names") {
+        await page.click(names);
+        said = await until(
+          "the file text's Batch estimate",
+          async () => {
+            const now = await estimate();
+            return now !== "names" && now;
+          },
+          5 * 60_000,
+        );
+      }
+      if (said !== "empty")
+        throw new Error("The Batch estimate asks to submit requests.");
+      await page.click("Close");
+      await until(
+        "Map001.json to read Ready to apply",
+        async () =>
+          (await fileRow(page, "Map001.json")).startsWith("Ready to apply · "),
+        2 * 60_000,
+      ).catch(async () => {
+        throw new Error(
+          `Map001.json reads ${await fileRow(page, "Map001.json")}.`,
+        );
+      });
+      // Only the names pass may ask for anything; no Batch was sent.
+      const sent = sentSince(state, heard).filter(
+        (line) => !["宿屋の主人", "村長", "ミカ", "花"].includes(line),
+      );
+      const batches = recordedRequests(path.join(state.work, "provider"))
+        .slice(heard)
+        .filter((item) => item.route !== "/chat/completions");
+      if (sent.length || batches.length)
+        throw new Error(
+          `The provider heard ${JSON.stringify(sent)} and ${JSON.stringify(batches.map((item) => item.route))}.`,
+        );
+    },
+  ],
+  [
+    "Apply: the game holds the translated name over the dots, every line of the map is translated and nothing reads Needs review",
+    async ({ page, state }) => {
+      await applyTask(page, "Maps & events", () =>
+        /^\\n<Tested [^>]+>・・・・・・・$/.test(dotsMessage(state) ?? ""),
+      );
+      const row = await fileRow(page, "Map001.json");
+      const [, done, all] = /^Applied · (\d+) \/ (\d+)$/.exec(row) ?? [];
+      if (!done || done !== all) throw new Error(`Map001.json reads ${row}.`);
+      if ((await page.text()).includes("Needs review"))
+        throw new Error("Maps & events still shows Needs review.");
+    },
+  ],
+];
 
 /** The game text of each line the provider was asked to translate live
  * after its first `before` requests; a message is sent behind its speaker's
@@ -10613,6 +10715,16 @@ export const scenarios = {
     description:
       "A whole-game estimate in a Guided game, then a copy Assistant-led whose API Batch estimate waits on Progress, both on the OpenAI preset, saved again as a release before a pricing fix saves them: first as counts DazedTL can't price again, which must ask to be estimated again and offer no Approve, then at three times today's price, which each must show at today's price, Approve freezing the price shown.",
     steps: () => [open, ...setup, batch[0], ...repriced],
+  },
+  "name-over-dots": {
+    description:
+      "Translated and applied by release 2.95.2, whose engine leaves a name tag over a message of dots alone, \\n<花>・・・・・・・, unwritten, then opened in this version: the map reads Applied with its line left, never Needs review, and a Batch Translate, with nothing to submit after its names, writes the name from the saved replies without sending the map's text, so Apply finishes the map.",
+    game: "name-over-dots",
+    // The last release whose engine left the name unwritten.
+    from: "v2.95.2",
+    upgrade: true,
+    steps: () => [open, ...setup, batch[0], ...translateAll],
+    after: () => nameOverDots,
   },
   upgraded: {
     description:
