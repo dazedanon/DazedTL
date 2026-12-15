@@ -59,6 +59,22 @@
 .movie-viewer {
   gap: 0;
 }
+/* In a short window the picture gives up height, so some lines show, and
+   the task, toolbar and grid scroll together, so the grid keeps room for a
+   row of movies. */
+@media (max-height: 640px) {
+  .movie-viewer .movie-stage {
+    aspect-ratio: auto;
+    height: var(--movie-stage-short);
+  }
+  .movie-manager .image-manager-work {
+    overflow: auto;
+  }
+  .movie-manager .image-browser {
+    flex: none;
+    height: var(--movie-grid-short);
+  }
+}
 .movie-player {
   display: flex;
   flex-direction: column;
@@ -257,7 +273,7 @@
 }
 .movie-compare-lines > [role="row"] {
   display: grid;
-  grid-template-columns: 4rem minmax(0, 1fr) minmax(0, 1.2fr) 9rem;
+  grid-template-columns: 4rem minmax(0, 1fr) minmax(0, 1.2fr) 11rem;
   align-items: center;
   gap: var(--space-2);
   padding: var(--space-1) var(--space-2);
@@ -278,6 +294,7 @@
 }
 .movie-compare-actions {
   display: flex;
+  white-space: nowrap;
   align-items: center;
   justify-content: flex-end;
   gap: var(--space-2);

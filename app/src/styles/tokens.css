@@ -73,6 +73,9 @@
     -2px -2px 0 #000, 2px -2px 0 #000, -2px 2px 0 #000, 2px 2px 0 #000,
     0 2px 0 #000, 0 -2px 0 #000, 2px 0 0 #000, -2px 0 0 #000;
   --font-movie-caption: max(12px, 4.5cqi);
+  /* The preview's picture in a short window, leaving its lines room. */
+  --movie-stage-short: 112px;
+  --movie-grid-short: 200px;
   --weight-bold: 700;
   --color-mark-fill: rgb(40 120 255 / 8%);
   --color-mark-selected: #ca8a04;

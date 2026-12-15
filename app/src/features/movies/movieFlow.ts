@@ -27,6 +27,10 @@ export function movieFlow(state: MovieState) {
 /** A movie's status as every screen names it. */
 export function movieStatus(movie: Movie): DisplayState {
   if (movie.drawing) return "working";
+  // A movie the investigation found without words is left out, as Images
+  // leaves out an image without text.
+  if (!movie.chosen && movie.words === "none" && movie.status === "not_started")
+    return "skipped";
   return movie.status;
 }
 

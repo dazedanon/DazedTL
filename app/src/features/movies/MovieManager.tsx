@@ -13,6 +13,7 @@ import {
   Eye,
   Film,
   MessageSquareText,
+  MoreHorizontal,
   Pause,
   Play,
   Search,
@@ -247,7 +248,12 @@ export function MovieManager({
       }
     >
       <Menu
-        trigger={<>More</>}
+        trigger={
+          <>
+            <MoreHorizontal size={16} aria-hidden="true" />
+            More
+          </>
+        }
         label="More movie actions"
         align="end"
         disabled={busy}
@@ -922,7 +928,11 @@ function MovieCompare({
       className="movie-compare"
       onDismiss={onClose}
     >
-      <DialogHeader title="Compare movies" description={movie.path} />
+      <DialogHeader
+        title="Compare movies"
+        description={movie.path}
+        onClose={onClose}
+      />
       <DialogBody className="movie-compare-body">
         <div className="movie-compare-status">
           <StatusIcon status={displayMarks[display]} size={14} />
@@ -1005,15 +1015,17 @@ function MovieCompare({
         </label>
       </DialogBody>
       <ActionBar feedback={<Message message={error} />}>
-        <Button
+        <ActionControl
+          label="Copy revision task"
           disabled={busy || !note.trim()}
+          disabledReason={
+            note.trim() ? "" : "Write a revision note for your assistant first."
+          }
           onClick={() => {
             if (note !== movie.note) onNote(note);
             onRevise();
           }}
-        >
-          Copy revision task
-        </Button>
+        />
         <Button variant="primary" onClick={onClose}>
           Done
         </Button>
