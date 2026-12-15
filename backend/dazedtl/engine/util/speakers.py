@@ -288,8 +288,9 @@ def standalone_speaker(name: str, holds: Callable[[str], bool] = holds_source) -
 _BOX_COLOURS = re.compile(r"^(?:[\\]+[cC]\[\d+\]\s*)+")
 _BOX_BRACKETS = re.compile(r"^【\s*([^】]+?)\s*】")
 _BOX_TEXT = re.compile(r"^([^\\]+)")
-# More of the name after its 【】: text on their line, before any code.
-_BOX_NAMED = re.compile(r"[^\\\n]*\w")
+# More of the name after its 【】: text on their line, before any code, when
+# the box's text ends on that line.
+_BOX_NAMED = re.compile(r"[^\\\n]*\w[^\\\n]*(?=\\|\Z)")
 _BRACKETS = re.compile(r"【[^】]*】")
 
 
