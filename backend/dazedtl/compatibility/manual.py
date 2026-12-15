@@ -269,6 +269,10 @@ def manual_jobs(source, workspace, lock, allow_providers):
         scanned_speakers = None
         # That estimate's run folder, whose requests the preparation may reuse.
         adopt_from = None
+        # A run that only writes saved and local translations, frozen in its
+        # plan (manual_environment.local_run): it gets no credential and sends
+        # nothing.
+        local_only = False
         # Readies the selected working copies after a phase syncs saved
         # outputs into them and before it lists them for the run.
         prepare_inputs = None
@@ -593,6 +597,8 @@ def manual_jobs(source, workspace, lock, allow_providers):
                     )
                 except OSError, ValueError:
                     return  # The run's own outcome stands.
+                if plan.get("dazedtl_local_only") is True:
+                    return  # It used no connection.
                 frozen = plan["settings"]
                 self.run_failed(
                     {
@@ -639,6 +645,7 @@ def manual_jobs(source, workspace, lock, allow_providers):
                     item.speaker_scan = self.speaker_scan
                     item.scanned_speakers = self.scanned_speakers
                     item.adopt_from = self.adopt_from
+                    item.local_only = self.local_only
                     result = item.start(source, engine, files, *args, **kwargs)
                     self.controllers[result["id"]] = self.controllers.pop("preparing")
                     self.active = result["id"]
@@ -674,6 +681,8 @@ def manual_jobs(source, workspace, lock, allow_providers):
                 plan["scanned_speakers"] = deepcopy(self.scanned_speakers)
             if self.adopt_from is not None:
                 seed_requests(directory, plan, Path(self.adopt_from))
+            if self.local_only:
+                plan["dazedtl_local_only"] = True
             if self.request_policy is not None:
                 if self.request_policy["model"] != plan["settings"]["model"]:
                     raise ValueError(

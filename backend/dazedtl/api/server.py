@@ -1121,7 +1121,7 @@ def routes(app):
         ),
         "guided_settle_empty_estimate": (
             app.guided.settle_empty_estimate,
-            lambda value, _params: value,
+            lambda value, _params: {**value, "run": views.job(value["run"])},
         ),
         "guided_full_estimate": (
             app.guided.full_estimate.start,

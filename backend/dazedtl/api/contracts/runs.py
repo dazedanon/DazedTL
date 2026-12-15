@@ -98,6 +98,12 @@ class Job(TypedDict):
         Annotated[bool, "A finished estimate found no source text in any of its files."]
     ]
     temporary: NotRequired[bool]
+    localOnly: NotRequired[
+        Annotated[
+            bool,
+            "It only wrote saved and local translations, sending nothing (manual_environment.local_run).",
+        ]
+    ]
     repeatSubmission: NotRequired[bool]
     nameTranslation: NotRequired[NameTranslation | None]
     scopeComplete: NotRequired[bool]
@@ -302,6 +308,8 @@ class PreparationDiscarded(TypedDict):
 
 class SettledEstimate(TypedDict):
     files: list[str]
+    # The local-only run writing what the estimate found, if any.
+    run: NotRequired[Job | None]
 
 
 class ProviderDetails(TypedDict):

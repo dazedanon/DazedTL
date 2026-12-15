@@ -154,22 +154,26 @@ class GuidedInputs:
             )
         return value
 
-    def settle(self, phase, versions, checked):
-        """Record files a finished estimate found without text to translate."""
-        if not versions:
-            return
+    def settle(self, phase, files, versions, checked):
+        """Record the files a finished estimate of *files* found without text
+        to translate, *versions*; its other files found text, which ends an
+        earlier estimate's record of them."""
         record = self.record()
         settled = record.get("no_requests", {})
+        kept = {
+            name: row
+            for name, row in settled.get(phase, {}).items()
+            if name not in files
+        }
         rows = {
             name: {"version": version, "checked": checked}
             for name, version in versions.items()
         }
+        if kept == settled.get(phase, {}) and not rows:
+            return
         write_json(
             self.index,
-            {
-                **record,
-                "no_requests": {**settled, phase: {**settled.get(phase, {}), **rows}},
-            },
+            {**record, "no_requests": {**settled, phase: {**kept, **rows}}},
         )
 
     def no_requests(self):

@@ -201,7 +201,7 @@ export function TranslationFlowDialog({
                   <p>
                     {value.namesApproved
                       ? "The name pass is finished. No file-text Batch requests are needed, so earlier translations are written into the files without sending anything."
-                      : "All selected files were checked. No new API requests are needed."}
+                      : "All selected files were checked. No new API requests are needed, so earlier translations are written into them without sending anything."}
                   </p>
                 </div>
                 {nameFeedback}

@@ -5699,15 +5699,26 @@ const linesEdited = [
       await page.click("Translation");
       await page.click(/^3Translate/);
       const said = await translateTask(page, "Maps & events");
-      const status = await fileStatus(page, gate.file);
+      // The row reads the run that wrote earlier replies once it refreshes;
+      // that run keeps the edit.
+      const finished = /^(\d+) \/ \1$/;
+      const status = await until(
+        `${gate.file} to read every line translated`,
+        async () => {
+          const read = await fileStatus(page, gate.file);
+          return finished.test(read) && read;
+        },
+      ).catch(() => fileStatus(page, gate.file));
+      const kept = await lineRow(page, gate.file, "頼んだぞ");
       const { tasks } = (await estimateWholeGame(page)).result;
       if (
         said !== "No new translation requests" ||
-        !/^(\d+) \/ \1$/.test(status) ||
+        !finished.test(status) ||
+        kept.translation !== sakura ||
         tasks.some((task) => task.inputTokens || task.outputTokens)
       )
         throw new Error(
-          `Translate said ${said}, ${gate.file} reads ${status} and the whole game's estimate ${JSON.stringify(tasks)}.`,
+          `Translate said ${said}, ${gate.file} reads ${status}, its edit ${JSON.stringify(kept)} and the whole game's estimate ${JSON.stringify(tasks)}.`,
         );
       if (recordedRequests(folder).length !== heard)
         throw new Error(

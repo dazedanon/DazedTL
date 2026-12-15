@@ -608,6 +608,26 @@ test("Database files and Maps & events rows read the file's lines and state", ()
   );
   assert.equal(untouched167.label, "Done");
   assert.match(untouched167.detail, /1 line still in Japanese/);
+  // The run that writes what that check found sends nothing, so once it ends
+  // the lines it left stay settled; a newer run that sends requests ends that.
+  const afterWrite = (localOnly: boolean) => {
+    const value = checked(
+      state({ "Map167.json": { lines: 1, translated: 0 } }),
+    );
+    const write = {
+      ...live,
+      id: "write",
+      files: ["Map167.json"],
+      outputs: { "Map167.json": "c" },
+      availableOutputs: ["Map167.json"],
+      process: { errors: [], files: {} },
+      created: "2026-12-15T22:33",
+      localOnly,
+    };
+    return row({ ...value, runs: [write] }, "Map167.json");
+  };
+  assert.equal(afterWrite(true).label, "Done");
+  assert.equal(afterWrite(false).label, "Not started");
   // Nothing left: in the game when its translated copy is, or when it has
   // no translated copy of its own; nothing in scope reads Done.
   const done = { "Map001.json": { lines: 13, translated: 13 } };

@@ -125,6 +125,7 @@ def job(value):
             "preparationMode",
             "nothingToTranslate",
             "temporary",
+            "localOnly",
             "nameTranslation",
             "repeatSubmission",
         ),

@@ -261,7 +261,9 @@ function nothingFound(name: string, run: Job, untranslated: boolean) {
       !run.process?.validationIssues?.some((issue) => issue.file === name))
   );
 }
-/** An estimate without requests settles a file until newer work includes it. */
+/** An estimate without requests settles a file until newer work includes
+ * it; the run that writes what that estimate found sends nothing, so it
+ * leaves the file settled once it ends (Job.localOnly). */
 export function settledWithoutRequests(
   state: Pick<GuidedState, "sourceStatus">,
   phase: Phase,
@@ -270,7 +272,10 @@ export function settledWithoutRequests(
 ) {
   const checked = state.sourceStatus.noRequests?.[phase]?.[name];
   return (
-    !!checked && (!run || (!activeWorker(run) && (run.created || "") < checked))
+    !!checked &&
+    (!run ||
+      (!activeWorker(run) &&
+        (!!run.localOnly || (run.created || "") < checked)))
   );
 }
 /**

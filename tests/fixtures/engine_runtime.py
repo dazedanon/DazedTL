@@ -5514,6 +5514,26 @@ try:
                 # Only the failed request is sent again under the policy.
                 assert asked.count("鎧") == (1 if resends else 2), (case, asked)
                 assert [wait.args[0] for wait in slept.call_args_list] == waits, case
+            # A run that only writes saved and local translations stops a
+            # file whose text no earlier reply translates, sending nothing.
+            answers[:], asked[:] = [helm], []
+            with patch.dict(
+                os.environ,
+                {
+                    "BATCH_PHASE": "",
+                    "API_PROVIDER": "openai",
+                    "DAZEDTL_LOCAL_ONLY": "1",
+                },
+            ):
+                try:
+                    translation.translateAI(
+                        ["脛当て"], [], config, filename="Map004.json"
+                    )
+                except translation.LocalOnlyRequestError:
+                    pass
+                else:
+                    raise AssertionError("A local-only run translated new text.")
+            assert asked == [], asked
         finally:
             translation.translateText.remove("resend-check")
     # Structured refusals survive the real native normalizers, including empty
@@ -5626,10 +5646,24 @@ try:
             environment = worker_environment(
                 temporary, {"mode": "estimate", "settings": {}}
             )
+            # A local-only run gets an estimate's setup, not its saved key.
+            local = worker_environment(
+                temporary,
+                {
+                    "mode": "translate",
+                    "dazedtl_local_only": True,
+                    "settings": {},
+                    "key_name": "unsaved",
+                },
+            )
         assert (
             folders.items() <= environment.items()
             and "ANTHROPIC_API_KEY" not in environment
         )
+        assert (local["key"], local["DAZEDTL_TEST_OFFLINE"]) == (
+            "local-run-no-credential",
+            "1",
+        ), local
         with patch.dict(os.environ, environment, clear=True):
             anthropic.Anthropic(api_key="run-key")
             assert detect_batch_provider("fixture", preset, "openai") == PROVIDER_OPENAI
