@@ -1057,6 +1057,15 @@ class QAEngineTests(unittest.TestCase):
         self.assertEqual(
             len(problems(source, live, "テキスト-Your stamina is full", {})), 1
         )
+        # The editor's accept of a reviewer's correction reads the same rule.
+        from util.qa.editorial import _accepted_problems
+
+        def accepted(correction):
+            finding = {"source": source, "current": live, "correction": correction}
+            return _accepted_problems({"finding": finding, "targets": [{}]})
+
+        self.assertEqual(accepted("テキスト-Your stamina is full"), [])
+        self.assertEqual(len(accepted("テキスト-体力 is full")), 1)
 
     def test_a_typed_line_break_before_a_word_is_refused(self):
         # A reviewer typed "\n" for a line break in a Show Text correction;

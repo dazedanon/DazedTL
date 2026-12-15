@@ -434,17 +434,29 @@ def correction_problems(
     found = " ".join(problems)
     problems += [
         problem
-        for reason, problem in _translation_problems(source, correction, constraints)
+        for reason, problem in content_problems(source, live, correction, constraints)
         # QA's own rules already name these.
         if not (
             "refusal" in reason and "refusal" in found
             or "Source-language" in reason and "source-language-residue" in found
             or "control codes" in reason and "runtime-token-mismatch" in found
-            or "Source-language" in reason and constraints is None
-            and _keeps_only_live_source(source, live, correction)
         )
     ]
     return problems
+
+
+def content_problems(
+    source: str, live: str, correction: str, constraints: dict[str, Any] | None = None
+) -> list[tuple[str, str]]:
+    """The check translated text passes (_translation_problems) as a
+    correction of the *live* text meets it: source text the live text holds
+    too is no leftover on a line that is no unit's (_keeps_only_live_source)."""
+    keeps = constraints is None and _keeps_only_live_source(source, live, correction)
+    return [
+        (reason, problem)
+        for reason, problem in _translation_problems(source, correction, constraints)
+        if not ("Source-language" in reason and keeps)
+    ]
 
 
 def _keeps_only_live_source(source: str, live: str, correction: str) -> bool:

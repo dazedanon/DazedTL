@@ -17,7 +17,7 @@ from util.qa.fitting import (
     _box,
     _fit_corrections,
     _record_problems,
-    _translation_problems,
+    content_problems,
     correction_problems,
     receipt_constraints,
 )
@@ -320,7 +320,7 @@ def _validate_scene_revision(review: dict[str, Any], item: dict[str, Any]) -> No
 
 
 def _accepted_problems(item: dict[str, Any]) -> list[str]:
-    """Why the check translated text passes (fitting._translation_problems)
+    """Why the check translated text passes (fitting.content_problems)
     refuses a correction an editorial item proposes at one of its places,
     line by line for a scene correction; a Show Text fix changes no text."""
     finding = item["finding"]
@@ -332,8 +332,12 @@ def _accepted_problems(item: dict[str, Any]) -> list[str]:
         for target in item["targets"]:
             if scene and target["position"] != line["position"]:
                 continue
-            for _reason, problem in _translation_problems(
-                line["source"], line["correction"], target.get("constraints")
+            for _reason, problem in content_problems(
+                line["source"],
+                # A bundle saved without it keeps the stricter reading.
+                line.get("current", ""),
+                line["correction"],
+                target.get("constraints"),
             ):
                 problem = (f"line #{line['command']}: " if scene else "") + problem
                 if problem not in problems:
