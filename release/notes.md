@@ -13,3 +13,4 @@
 - **Maps & events:** a translated choice whose word ends in if( or en(, such as Open(the door), no longer turns into a condition hiding it.
 - **Images:** a picture the assistant keeps unchanged on purpose now reads Skipped with its reason instead of staying unfinished.
 - **Plugin files:** a hand edit to js/plugins.js no longer asks again about every text it kept in Japanese; only new or changed text is asked.
+- **Check:** Text QA now reviews the note text players read, such as a glossary's entries, once Translate has written it.
