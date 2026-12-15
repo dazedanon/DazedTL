@@ -1140,7 +1140,8 @@ class ImageService:
         Check for results does. A finished task's report is read again when
         the assistant saves it again, as it does for the user's redo requests.
         A rejected report is remembered by its hash, so it is reported once and
-        not retried until the file changes."""
+        not retried until the file changes. Held edits are checked again, as
+        the assistant may fix a recipe without reporting its image again."""
         for kind in ("discovery", "editing"):
             value = self._load(project_id)
             task = value[kind]
@@ -1162,6 +1163,35 @@ class ImageService:
                 value = self._load(project_id)
                 value[kind].update(rejected=str(exc), rejectedHash=saved)
                 self._save(project_id, value)
+        self._reprove(project_id)
+
+    def _reprove(self, project_id):
+        """Checks again each edit whose assistant review its recipe or
+        validation holds, against the resource manifest as it is now. An
+        unchanged check keeps its validation, so this mostly reads hashes."""
+        index = self._index(project_id)
+        held = [
+            row
+            for row in index.rows(filter="needs_review")
+            if row.get("heldReason")
+            and (row.get("aiReview") or {}).get("proof") == RECIPE_VERSION
+        ]
+        if not held:
+            return
+        root = self.record(project_id)[1]
+        book = recipes.manifest(root)
+        updates = []
+        for row in held:
+            proof = self._proof(root, row["aiReview"]["requestId"], row, *book)
+            # Only a different outcome is saved, so polling writes nothing.
+            if {**proof, "saved": ""} != {**(row.get("proof") or {}), "saved": ""}:
+                row["proof"] = proof
+                updates.append(self._status(row))
+        if updates:
+            with index.connection() as db:
+                for row in updates:
+                    index.put(db, row, row.get("generation", ""))
+            self._touch(project_id)
 
     def _touch(self, project_id):
         value = self._load(project_id)
@@ -2678,6 +2708,8 @@ class ImageService:
         value[kind].pop("rejected", None)
         value[kind].pop("rejectedHash", None)
         self._save(project_id, value)
+        # A held image this report leaves out may have had its recipe fixed.
+        self._reprove(project_id)
         return {"state": self.state(project_id)}
 
     @staticmethod
