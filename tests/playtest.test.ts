@@ -114,7 +114,16 @@ function game(
     processCharacter(_state: object) {}
     processNewLine(_state: object) {}
   }
-  class Window_Selectable extends Window_Base {}
+  // A list of `rows` rows whose window shows two, as MV and MZ count them.
+  class Window_Selectable extends Window_Base {
+    rows = 1;
+    maxRows() {
+      return this.rows;
+    }
+    maxPageRows() {
+      return 2;
+    }
+  }
   class Window_Help extends Window_Base {
     // Gear help as a plugin may draw it, as Arina's does: the description's
     // first line, then a line of the plugin's own.
@@ -305,6 +314,24 @@ test("the playtest records text that runs past a window players see", async () =
   );
   assert.equal(events("japanese").length, 0);
   assert.equal(events("capture").length, 1);
+});
+
+test("the playtest records rows cut off below a list only when it can't scroll", async () => {
+  const { playtest, sent, show, Window_Selectable } = game();
+  // A brief a plugin draws in a list of one row, as QuestSystem's
+  // commission brief does: the player never sees its last row.
+  show(new Window_Selectable()).drawTextEx("One\nTwo\nThree", 0, 0);
+  // A list with more rows than its window shows, which the player scrolls.
+  const list = show(new Window_Selectable());
+  list.rows = 5;
+  list.drawTextEx("Four\nFive\nSix", 0, 0);
+  await playtest.look();
+  assert.deepEqual(
+    sent
+      .filter((event) => event.type === "overflow")
+      .map((event) => [event.value.edge, event.value.text]),
+    [["bottom", "One\nTwo\nThree"]],
+  );
 });
 
 test("the playtest names the event command whose text a window draws", async () => {

@@ -609,6 +609,19 @@
     }
   }
 
+  /** Whether a window is a list with more rows than it shows, whose rows
+   * below it the player scrolls to; a list whose rows can't be counted is
+   * taken to scroll. */
+  function scrolls(window_) {
+    if (!(window.Window_Selectable && window_ instanceof Window_Selectable))
+      return false;
+    try {
+      return !(window_.maxRows() <= window_.maxPageRows());
+    } catch {
+      return true;
+    }
+  }
+
   /** Text a window drew past its contents; `text` is what it drew, and
    * nothing drawn, as at a closing line break, can't run past them. */
   function checkBounds(textState, drew, text) {
@@ -618,12 +631,13 @@
     // A window too small for a line only stands in for drawing elsewhere.
     if (width < 24 || height < 12) return;
     if (textState.x > width + 2) overflow(this, textState, "right");
-    // A list scrolls, so its rows below the window are expected, and a
-    // message goes on in a new page.
+    // A list that scrolls shows its rows below the window when the player
+    // scrolls to them, and a message goes on in a new page; a list that
+    // can't scroll, such as a plugin's brief, cuts them off.
     else if (
       textState.y + (textState.height || 0) > height + 2 &&
       inkBottom(this.contents, text, textState) > height + 2 &&
-      !(window.Window_Selectable && this instanceof Window_Selectable) &&
+      !scrolls(this) &&
       !(window.Window_Message && this instanceof Window_Message)
     )
       overflow(this, textState, "bottom");
