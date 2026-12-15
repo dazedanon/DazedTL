@@ -1113,6 +1113,50 @@ class PluginTests(unittest.TestCase):
         self.service.action(self.identity, "plugin_task")
         self.assertNotIn(path, self.service.load(self.identity)["files"])
 
+    def test_a_hand_edit_to_the_plugin_list_asks_only_about_new_text(self):
+        from util.len_git import setup_git
+        from util.len_translation import LenProject
+
+        setup_git(LenProject(self.game), version="1.0", current_is_untranslated=True)
+        layout = self.game / "www/js/plugins.js"
+        original = layout.read_bytes()
+        _, _, task = self.investigation(kept={"目的地"})
+        request, _report = self.translate(task)
+        self.service.continue_task(self.identity, request["requestId"])
+
+        def edit(text, was="Return to the title screen"):
+            raw = layout.read_bytes().replace(was.encode(), text.encode())
+            write_bytes(layout, raw)
+            return self.service.action(self.identity, "plugin_task", {"recheck": False})
+
+        # Before Apply, the edited file is translated again without asking
+        # what was kept.
+        self.assertEqual(edit("Back to title")["stage"], "translation")
+        write_bytes(layout, original)
+        request, _report = self.translate(
+            self.service.action(self.identity, "plugin_task", {"recheck": False})
+        )
+        self.service.continue_task(self.identity, request["requestId"])
+        self.service.action(self.identity, "apply")
+        # An applied file edited by hand stays applied with its kept text,
+        # and a copied task's recheck still reads it.
+        self.assertEqual(edit("Back to title")["stage"], "complete")
+        self.assertEqual(self.service.state(self.identity)["counts"]["applied"], 2)
+        self.assertEqual(
+            self.service.action(self.identity, "plugin_task")["stage"],
+            "investigation",
+        )
+        # New Japanese text is the only thing asked.
+        asked = edit("タイトルへ", "Back to title")
+        self.assertEqual(
+            [
+                item["value"]
+                for row in read_json(asked["request"])["files"]
+                for item in row["occurrences"]
+            ],
+            ["タイトルへ"],
+        )
+
     def test_a_plugin_file_rewritten_within_one_clock_tick_reads_as_changed(self):
         # Two writes within one tick keep the file's stat signature. The
         # test's copy keeps its class template's times, which a slow runner

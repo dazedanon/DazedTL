@@ -271,6 +271,41 @@ def kept_settings(root):
     return list(kept)
 
 
+def _setting(item):
+    """The plugin setting a js/plugins.js text is: its plugin, parameter path
+    and value, the same under any bytes of the file."""
+    return (
+        item["plugin"],
+        (
+            *item["parameterPath"],
+            *(part for part in item["logical"] if part != "$decode"),
+        ),
+        item["value"],
+    )
+
+
+def carry_findings(prior, row):
+    """Give a changed js/plugins.js's text the finding its earlier scan holds
+    for the same setting, while its plugin still loads or still does not, so
+    a hand edit asks only about new or changed text. A setting the earlier
+    scan decided two ways is asked again."""
+    findings = {}
+    for item in prior.get("occurrences", []):
+        if (
+            "parameterPath" in item
+            and item.get("finding", {}).get("disposition") in DECIDED
+        ):
+            key = (_setting(item), item["latent"])
+            findings[key] = (
+                item["finding"]
+                if findings.get(key, item["finding"]) == item["finding"]
+                else None
+            )
+    for item in row["occurrences"]:
+        if "parameterPath" in item and findings.get((_setting(item), item["latent"])):
+            item["finding"] = deepcopy(findings[(_setting(item), item["latent"])])
+
+
 def _kept(value, current):
     row = value["files"][value["layout"]]
     if row.get("issue") or (
@@ -282,14 +317,7 @@ def _kept(value, current):
     for item in row["occurrences"]:
         if "parameterPath" not in item:
             continue
-        setting = (
-            item["plugin"],
-            (
-                *item["parameterPath"],
-                *(part for part in item["logical"] if part != "$decode"),
-            ),
-            item["value"],
-        )
+        setting = _setting(item)
         if _keeps(item):
             kept.add(setting)
         else:
@@ -1265,9 +1293,28 @@ class PluginService:
                 # Applied source is displayed separately; frozen investigation remains meaningful.
                 row = {**prior, "observedHash": row["sourceHash"]}
             else:
-                row["stale"] = bool(prior)
-                if prior.get("prepared"):
-                    row["archivedPrepared"] = prior["prepared"]
+                if (
+                    row["kind"] == "parameters"
+                    and prior.get("examined")
+                    and not row["issue"]
+                ):
+                    # A hand edit to js/plugins.js keeps what was decided
+                    # about the settings it left as they were.
+                    carry_findings(prior, row)
+                    row["examined"] = True
+                if (
+                    row.get("examined")
+                    and self.row_status(value, prior) == "applied"
+                    and not any(undecided(item) for item in row["occurrences"])
+                    and not self.chosen_text({"files": {path: row}})
+                ):
+                    # An applied file whose edit leaves no text to decide or
+                    # translate stays applied, as before it was scanned.
+                    row = {**prior, "observedHash": row["sourceHash"]}
+                else:
+                    row["stale"] = bool(prior) and not row.get("examined")
+                    if prior.get("prepared"):
+                        row["archivedPrepared"] = prior["prepared"]
             # A file with no unprotected Japanese text and no JSON it loads
             # leaves the assistant nothing to decide.
             if (
@@ -1285,6 +1332,8 @@ class PluginService:
             originals=originals,
             originalIssue=original_issue,
         )
+        # Findings a hand edit kept choose their text again.
+        value["selection"] = self.chosen_text(value)
         value["binding"] = digest(
             {path: row["sourceHash"] for path, row in rows.items()}
         )
@@ -2668,8 +2717,12 @@ class PluginService:
         for row in rows:
             if not row["sourceHash"] and row.get("issue"):
                 continue
+            saved = value["files"][row["path"]]
+            # An applied file edited since keeps its findings for the bytes
+            # its last scan read.
             expected = (
-                value["files"][row["path"]].get("applied", {}).get("afterHash")
+                saved.get("observedHash")
+                or saved.get("applied", {}).get("afterHash")
                 or row["sourceHash"]
             )
             if digest(self.source(root, row["path"])) != expected:
