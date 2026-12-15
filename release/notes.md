@@ -2,4 +2,4 @@
 
 ### Fixed
 
-- **Maps & events:** a speaker name like 剣士の【勇者】 no longer stays half translated in Needs review with nothing to send; translate those files again.
+- **Maps & events:** a speaker name with text beside its 【】, like 剣士の【勇者】 or 【極光剣】ゾルディアク, no longer stays half translated; translate those files again.
