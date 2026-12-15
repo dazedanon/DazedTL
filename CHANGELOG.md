@@ -3,6 +3,12 @@
 Every DazedTL release, newest first, in the [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) format.
 [release.mjs](scripts/release.mjs) writes each entry from [release/notes.md](release/notes.md).
 
+## [2.95.1] - 2026-12-14
+
+### Fixed
+
+- **Maps & events:** a speaker name like 剣士の【勇者】 no longer stays half translated in Needs review with nothing to send; translate those files again.
+
 ## [2.95.0] - 2026-12-12
 
 ### Added
@@ -2155,6 +2161,7 @@ Every DazedTL release, newest first, in the [Keep a Changelog](https://keepachan
 - The first release of DazedTL as a desktop app, installed from a ZIP with a START launcher and updated from inside the app.
 - **Guided steps** for RPG Maker MV, MZ and VX Ace games, and **Assistant-led** for any game.
 
+[2.95.1]: https://github.com/dazedanon/DazedTL/compare/v2.95.0...v2.95.1
 [2.95.0]: https://github.com/dazedanon/DazedTL/compare/v2.94.0...v2.95.0
 [2.94.0]: https://github.com/dazedanon/DazedTL/compare/v2.93.1...v2.94.0
 [2.93.1]: https://github.com/dazedanon/DazedTL/compare/v2.93.0...v2.93.1
