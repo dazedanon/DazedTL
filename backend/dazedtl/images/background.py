@@ -71,6 +71,11 @@ class Options:
     max_error: float = 1.5
     # A fitted glow model to reuse, or None to fit one.
     glow: dict | None = None
+    # Lettering is strokes. Where a member differs by a solid shape that holds
+    # a disc of this radius and covers this many pixels, such as a speech
+    # bubble, card or icon, it carries artwork that no rebuild may erase.
+    artwork_radius: int = 12
+    artwork_pixels: int = 1200
 
 
 class FamilyError(ValueError):
@@ -595,6 +600,52 @@ def _cleanup(family, target, region):
     return cleanup
 
 
+def _artwork(family, member):
+    """Member's solid shapes where it differs from the family: artwork too
+    wide for lettering strokes. A lone pixel where the backdrop happens to
+    match the artwork, such as a star behind a white bubble, doesn't split
+    it; a gap between strokes is no lone pixel."""
+    options = family.options
+    strong = (family.distance[member] == 0).astype(np.uint8)
+    around = cv2.filter2D(
+        strong, -1, np.ones((3, 3), np.uint8), borderType=cv2.BORDER_CONSTANT
+    )
+    solid = strong | (around == 8).astype(np.uint8)
+    opened = cv2.morphologyEx(solid, cv2.MORPH_OPEN, _ellipse(options.artwork_radius))
+    return _components(opened, options.artwork_pixels)
+
+
+def _guard_artwork(family, target, cleanup):
+    """Refuse a rebuild whose cleanup covers a member's artwork, such as a
+    chat screen's bubbles solved from a bare phone screen in its family."""
+    members = range(len(family.full)) if target is None else (target,)
+    erased = {member: _artwork(family, member) & cleanup for member in members}
+    found = {member: int(mask.sum()) for member, mask in erased.items() if mask.any()}
+    if not found:
+        return
+    x0, y0, _x1, _y1 = family.box
+    box = _bounds(np.any([erased[member] for member in found], axis=0))
+    if target is None:
+        advice = (
+            "The shared background would erase artwork, not only lettering, of "
+            "the members in membersWithArtwork: leave them out with --exclude, "
+            "or limit the rebuild to the lettering with --region."
+        )
+    else:
+        advice = (
+            "The target has artwork, not only lettering, where its siblings "
+            "differ, so the rebuild would erase it: limit the rebuild to the "
+            "lettering with --region, or draw the image from its own layout."
+        )
+    raise FamilyError(
+        advice,
+        {
+            "membersWithArtwork": found,
+            "artworkBox": [box[0] + x0, box[1] + y0, box[2], box[3]],
+        },
+    )
+
+
 def _render(family, base):
     """The family background as straight RGBA bytes; consensus pixels copy
     their donor's own bytes, hidden colour included."""
@@ -609,12 +660,14 @@ def solve(family, target=None, region=None):
     family's shared background when target is None.
 
     region optionally limits cleanup to [x, y, width, height]; use it to
-    protect a member's own artwork that is not lettering."""
+    protect a member's own artwork that is not lettering. A cleanup that
+    covers a member's artwork is refused."""
     if target is not None and not 0 <= target < len(family.full):
         raise FamilyError("The target is not a member of the family.")
     member = target if target is not None else 0
     x0, y0, x1, y1 = family.box
     cleanup = _cleanup(family, target, region)
+    _guard_artwork(family, target, cleanup)
     pixels = family.full[member].copy()
     view = pixels[y0:y1, x0:x1]
     view[cleanup] = _render(family, family.stack[member])[cleanup]

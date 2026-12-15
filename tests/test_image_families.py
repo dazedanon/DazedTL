@@ -147,6 +147,42 @@ class BackgroundTests(unittest.TestCase):
         self.assertEqual(report["ghosts"][0]["member"], 4)
         self.assertIn(4, [ghost["member"] for ghost in report["ghosts"]])
 
+    def test_a_rebuild_that_would_erase_artwork_is_refused(self):
+        # Chat screens over a bare phone screen: a speech bubble is artwork its
+        # siblings lack, which no rebuild may replace with the bare backdrop.
+        screen = backdrop(width=240, height=160)
+        screen[..., 3] = 255
+
+        def chat(box, strokes):
+            image = screen.copy()
+            x, y, w, h = box
+            image[y : y + h, x : x + w] = (240, 240, 240, 255)
+            for x, y, w, h in strokes:
+                image[y : y + h, x : x + w] = (20, 20, 20, 255)
+            return image
+
+        bubble = (16, 16, 120, 60)
+        first = chat(bubble, [(30, 40, 3, 14), (40, 40, 12, 3)])
+        same = chat(bubble, [(36, 42, 14, 3), (60, 38, 3, 16)])
+        other = chat((150, 70, 70, 70), [(170, 90, 3, 18)])
+        family = background.analyse([screen, first, other])
+        with self.assertRaises(background.FamilyError) as raised:
+            background.solve(family, 1)
+        self.assertEqual(list(raised.exception.details["membersWithArtwork"]), [1])
+        with self.assertRaises(background.FamilyError) as raised:
+            background.solve(family)
+        self.assertEqual(list(raised.exception.details["membersWithArtwork"]), [1, 2])
+        # Two screens with one layout rebuild each other's bubble, and the bare
+        # screen is the member to leave out of their shared background.
+        family = background.analyse([first, same, screen])
+        solution = background.solve(family, 0)
+        self.assertTrue(
+            np.array_equal(solution.pixels[64:72, 90:130], first[64:72, 90:130])
+        )
+        with self.assertRaises(background.FamilyError) as raised:
+            background.solve(family)
+        self.assertEqual(list(raised.exception.details["membersWithArtwork"]), [2])
+
 
 class FamilyTests(unittest.TestCase):
     def test_variants_group_and_unrelated_or_duplicate_images_do_not(self):

@@ -223,6 +223,8 @@ Read its JSON before using the output:
 
 A member with its own artwork in the differing region, such as one banner with a red arc where its siblings have a white one, changes the background every member is solved from, not only its own.
 Pass `--exclude` for such a sibling, or `--region x,y,w,h` around the lettering to protect the target's art, and declare that art `protected` in the recipe so validation catches a rebuild that touched it.
+The solver refuses a rebuild that would erase artwork, solid shapes such as speech bubbles, cards or icons that lettering strokes can't be.
+With `--shared`, `--exclude` the members in `details.membersWithArtwork`; for one member, pass `--region` around its lettering, clear of `details.artworkBox`, or draw the image from its own layout.
 A conflict error means members disagree where no lettering reaches: read `details.conflictBox` and `membersOffConsensus`, then `--exclude` a member with different art, or fall back to inpainting and say why.
 `--shared` gives the backdrop without any member's lettering, for a new variant.
 Never reuse a saved clean or pristine background, such as a kit's shared clean layer, unless `check` exits 0 on it: with `--shared` for a background every member uses, without it for one member's; `--residual` maps where it is wrong.
