@@ -278,6 +278,25 @@ def same_conditions(value: str, source: str) -> bool:
     return sorted(conditions(value)) == sorted(conditions(source))
 
 
+def unread_conditions(value: str, source: str) -> str:
+    """*value*, a model's translation of a choice's *source*, with a space
+    before the bracket of each condition clause a choice plugin would read
+    in it that *source* does not hold, so "Open(the door)" shows as "Open
+    (the door)" instead of hiding the choice behind a condition; the
+    clauses *source* holds stay as they are."""
+    while True:
+        kept = Counter(conditions(source))
+        for found in _READ_CONDITION.finditer(value):
+            if kept[found.group()]:
+                kept[found.group()] -= 1
+                continue
+            bracket = found.start() + 2
+            value = value[:bracket] + " " + value[bracket:]
+            break
+        else:
+            return value
+
+
 def split_choice(value: str) -> Choice:
     """A choice's *value* split into its label and condition clauses: a
     leading lowercase ``if(...)``/``en(...)`` clause, and trailing ones,
