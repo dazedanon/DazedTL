@@ -14,6 +14,9 @@ refused rather than loaded.
 
 from __future__ import annotations
 
+import os
+from pathlib import Path
+
 from util.imagetools import resources
 from util.imagetools.resources import Resource
 from util.paths import DATA_DIR
@@ -80,7 +83,12 @@ def ensure(kind: str, log=print) -> None:
 
 
 def ffmpeg() -> str:
-    """The ffmpeg program, fetched the first time it's needed."""
+    """The ffmpeg program, fetched the first time it's needed, unless
+    IMAGEIO_FFMPEG_EXE names one, as imageio-ffmpeg itself reads it, such
+    as a test scenario's system ffmpeg."""
+    named = os.environ.get("IMAGEIO_FFMPEG_EXE", "")
+    if named and Path(named).is_file():
+        return named
     ensure("ffmpeg", log=lambda _line: None)
     # Fetched on first use (ensure), so not installed with the app.
     import imageio_ffmpeg  # pyright: ignore[reportMissingImports]
