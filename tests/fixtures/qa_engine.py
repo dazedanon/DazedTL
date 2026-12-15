@@ -906,7 +906,8 @@ qa.record_decision(
     source="第1層",
     translation="First Stratum",
 )
-state = qa.finalize(task)
+# With nothing left to sweep, advance opens the editorial stage as next does.
+state = qa.advance(task)
 assert state["stage"] == "editorial", state
 
 

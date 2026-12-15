@@ -767,3 +767,14 @@ def finalize(task_dir: str | Path, skip_declined: bool = False) -> dict[str, Any
     root = Path(task_dir).expanduser().resolve()
     with _task_lock(root):
         return _finalize_unlocked(root, skip_declined)
+
+
+def advance(task_dir: str | Path, skip_declined: bool = False) -> dict[str, Any]:
+    """Move QA to its next stage once nothing holds this one, as next does."""
+    root = Path(task_dir).expanduser().resolve()
+    with _task_lock(root):
+        if _load_task(root)[2]["stage"] in {"sweep", "editorial", "ready-finalize"}:
+            # These stages end with finalize, which opens an editorial round
+            # or completes QA.
+            return _finalize_unlocked(root, skip_declined)
+        return _advance_unlocked(root, skip_declined)

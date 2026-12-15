@@ -22,7 +22,6 @@ from util.qa.schema import (
     DEFAULT_DEEP_CHAR_BUDGET,
     DEFAULT_DEEP_ITEM_LIMIT,
     LINT_ITEM_LIMIT,
-    REVIEW_STAGES,
     _canonical_bytes,
     _normalize_category,
     _normalize_family_key,
@@ -50,7 +49,6 @@ from util.qa.storage import (
     _atomic_write_json,
     _load_task,
     _read_json,
-    _task_lock,
     review_layout,
     task_json,
 )
@@ -528,9 +526,6 @@ def _advance_unlocked(
         _atomic_write_json(root / "checkpoint.json", checkpoint)
         return status(root)
     if checkpoint["stage"] != "screen":
-        if checkpoint["stage"] in REVIEW_STAGES:
-            # Sweep and editorial end with finalize, once nothing holds them.
-            _require_finished(checkpoint, checkpoint["stage"], skip_declined)
         return status(root)
     _settle_declined(checkpoint, "screen", skip_declined)
     if _open_follow_ups(root, task, checkpoint):
@@ -544,9 +539,3 @@ def _advance_unlocked(
     checkpoint["updated_at"] = _utc_now()
     _atomic_write_json(root / "checkpoint.json", checkpoint)
     return status(root)
-
-
-def advance(task_dir: str | Path, skip_declined: bool = False) -> dict[str, Any]:
-    root = Path(task_dir).expanduser().resolve()
-    with _task_lock(root):
-        return _advance_unlocked(root, skip_declined)
