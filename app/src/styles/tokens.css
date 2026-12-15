@@ -64,6 +64,16 @@
   --color-canvas-dark: #111;
   --color-canvas-white: #eee;
   --color-mark: #317ce3;
+  /* Movies: the black around a picture, and subtitles as a game shows them,
+     bold white outlined in black and sized with the picture, whatever the
+     app's own type and colors. */
+  --color-movie-backdrop: #000;
+  --color-movie-caption: #fff;
+  --movie-caption-outline:
+    -2px -2px 0 #000, 2px -2px 0 #000, -2px 2px 0 #000, 2px 2px 0 #000,
+    0 2px 0 #000, 0 -2px 0 #000, 2px 0 0 #000, -2px 0 0 #000;
+  --font-movie-caption: max(12px, 4.5cqi);
+  --weight-bold: 700;
   --color-mark-fill: rgb(40 120 255 / 8%);
   --color-mark-selected: #ca8a04;
   --color-mark-selected-fill: rgb(255 176 30 / 15%);

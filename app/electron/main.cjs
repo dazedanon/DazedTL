@@ -20,6 +20,7 @@ const { Updates } = require("./updates.cjs");
 const { NotificationSound } = require("./sound.cjs");
 const { sendToPhone } = require("./phone.cjs");
 const { Guide } = require("./guide.cjs");
+const { registerMovieScheme, serveMovies } = require("./movies.cjs");
 
 app.setName("DazedTL");
 const appId = "dev.dazedtl.app";
@@ -212,6 +213,7 @@ function startupFailed(error) {
   );
   app.exit(1);
 }
+registerMovieScheme();
 app
   .whenReady()
   .then(() => {
@@ -287,6 +289,7 @@ app
       (message) => window?.webContents.send("dazedtl:stopped", message),
       diagnostics,
     );
+    serveMovies((method, params) => backend.request(method, params));
     const recovery = rendererRecovery(window, {
       diagnostics,
       dialog,

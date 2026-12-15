@@ -42,6 +42,7 @@ import {
 import { ProgressPanel } from "./ProgressPanel";
 import { operating } from "./launchLooks";
 import { ImageManager } from "../images/ImageManager";
+import { MovieManager } from "../movies/MovieManager";
 import { ImageTextEditor } from "../images/ImageTextEditor";
 import { StatusIcon } from "../../ui/StatusIcon";
 import { displayLabels, displayMarks } from "../../ui/displayStatus";
@@ -133,6 +134,8 @@ function Workspace({
   };
   // Until the assistant first uses the project, the page opens on Options,
   // so the choices are made before the starting prompt is copied.
+  // Images and Movies share the Images tab, each a view of its own.
+  const [media, setMedia] = useState<"images" | "movies">("images");
   const [selected, setView] = useState<View>(
     initialView ??
       (state.assistantSeenAt || state.progress?.updated_at
@@ -483,18 +486,45 @@ function Workspace({
         {view === "images" && (
           <>
             <PageBody className="image-task-body">
-              <ImageManager
-                key={project.id}
-                projectId={project.id}
-                observed={application.snapshot?.images}
-                foreign={application.snapshot?.imagesForeign}
-                footer={{
-                  target: imageFooter,
-                  next: (variant) =>
-                    copyControl(variant === "primary" ? "primary" : "default"),
-                }}
-                onOpenEditor={setEditorAssets}
+              <Tabs
+                id="media-views"
+                label="Images views"
+                variant="secondary"
+                value={media}
+                onChange={setMedia}
+                items={[
+                  { id: "images", label: "Images" },
+                  { id: "movies", label: "Movies" },
+                ]}
               />
+              {media === "images" ? (
+                <ImageManager
+                  key={project.id}
+                  projectId={project.id}
+                  observed={application.snapshot?.images}
+                  foreign={application.snapshot?.imagesForeign}
+                  footer={{
+                    target: imageFooter,
+                    next: (variant) =>
+                      copyControl(
+                        variant === "primary" ? "primary" : "default",
+                      ),
+                  }}
+                  onOpenEditor={setEditorAssets}
+                />
+              ) : (
+                <MovieManager
+                  key={project.id}
+                  projectId={project.id}
+                  footer={{
+                    target: imageFooter,
+                    next: (variant) =>
+                      copyControl(
+                        variant === "primary" ? "primary" : "default",
+                      ),
+                  }}
+                />
+              )}
             </PageBody>
             <div className="footer-slot" ref={setImageFooter} />
           </>
