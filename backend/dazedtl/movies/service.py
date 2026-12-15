@@ -83,6 +83,11 @@ def _lines_digest(lines, shown):
     return digest({"shown": shown, "lines": lines})
 
 
+class Foreign(ValueError):
+    """Movie work another project saved in this game folder, which this one
+    uses only once the user chooses to (adopt)."""
+
+
 class Worker:
     """One thread per project that runs its long movie work in turn."""
 
@@ -180,9 +185,9 @@ class MovieService:
         if not isinstance(value, dict) or value.get("version") != VERSION:
             value = None
         if value is not None and value.get("projectId") != project_id:
-            raise ValueError(
+            raise Foreign(
                 "Movie work in this game folder was saved by another project. "
-                "Use it here with Use this work in Movies, or start over there."
+                "Use this work keeps it for this project."
             )
         return value or {
             "version": VERSION,
@@ -318,8 +323,20 @@ class MovieService:
 
     def state(self, project_id):
         _project, root = self.record(project_id)
+        foreign = False
         with self.lock:
-            value = self._load(project_id)
+            try:
+                value = self._load(project_id)
+            except Foreign:
+                # Shown as no work of this project's until the user uses it.
+                foreign = True
+                value = {
+                    "scanned": "",
+                    "movies": {},
+                    "method": None,
+                    "investigation": {"status": "idle"},
+                    "subtitling": {"status": "idle"},
+                }
         shown = self._shown(project_id, root, value)
         worker = self._worker(project_id)
         pair, _code = self._language(root)
@@ -357,6 +374,7 @@ class MovieService:
             "noted": sum(bool(movie["note"].strip()) for movie in chosen),
         }
         return {
+            "foreign": foreign,
             "scanned": value["scanned"],
             "movies": movies,
             "counts": counts,
@@ -378,7 +396,9 @@ class MovieService:
     def _step(self, value, counts):
         if not value["scanned"]:
             return "scan"
-        if value["investigation"]["status"] not in {"done", "stopped"}:
+        # Ticking movies before an investigation chooses them instead.
+        ticked = any(entry.get("chosen") is True for entry in value["movies"].values())
+        if value["investigation"]["status"] not in {"done", "stopped"} and not ticked:
             return "investigate"
         if value["subtitling"]["status"] == "idle" and counts["notStarted"]:
             return "choose"

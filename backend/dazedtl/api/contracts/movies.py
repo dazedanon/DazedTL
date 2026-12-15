@@ -86,6 +86,8 @@ class MovieSpeech(TypedDict):
 
 
 class MovieState(TypedDict):
+    # Another project saved the movie work in this game folder.
+    foreign: bool
     scanned: str
     movies: list[Movie]
     counts: MovieCounts

@@ -3391,6 +3391,7 @@ export type MovieSpeech = {
 };
 
 export type MovieState = {
+  foreign: boolean;
   scanned: string;
   movies: Movie[];
   counts: MovieCounts;

@@ -20,6 +20,8 @@ from dazedtl.projects.store import Projects
 from dazedtl.storage import write_bytes, write_json
 from dazedtl.translation.files import read_json
 
+from util import movie_subtitles
+
 from tests import budget_share
 from tests.game_writes import game_write
 
@@ -180,6 +182,27 @@ class MovieGame:
         )
         self.service.action(self.project, "pickup")
 
+    def test_another_projects_work_waits_for_the_user(self):
+        self.investigate(self.shown)
+        state = self.game / ".dazedtl/movies/state.json"
+        write_json(state, {**read_json(state), "projectId": "another"})
+        self.assertTrue(self.state()["foreign"])
+        with self.assertRaisesRegex(ValueError, "another project"):
+            self.service.action(self.project, "subtitle_task")
+        self.service.action(self.project, "adopt")
+        self.assertFalse(self.state()["foreign"])
+        self.assertEqual(self.state()["counts"]["recommended"], 1)
+
+    def test_ticking_movies_skips_the_investigation(self):
+        self.service.action(self.project, "scan")
+        self.wait()
+        self.assertEqual(self.state()["step"], "investigate")
+        self.service.update(self.project, {"movies/logo.webm": {"chosen": True}})
+        self.assertEqual(self.state()["step"], "choose")
+        task = self.service.action(self.project, "subtitle_task")["text"]
+        self.assertIn("movies/logo.webm", task)
+        self.assertNotIn("movies/op.webm", task)
+
     def test_reports_that_cant_be_used_say_why_and_change_nothing(self):
         self.investigate(self.shown)
         self.service.action(self.project, "subtitle_task")
@@ -245,6 +268,15 @@ class Shown(MovieGame, unittest.TestCase):
         self.assertIn(
             "Waking up at dawn", (self.game / "movies/op.vtt").read_text("utf-8")
         )
+
+        # A write that puts the game's own plugins.js back, as Plugin files'
+        # Apply may, leaves the next write's sync to load the plugin again.
+        (self.game / "js/plugins.js").write_bytes(REGISTRY)
+        written = {}
+        movie_subtitles.sync(self.game, lambda name, raw: written.update({name: raw}))
+        self.assertIn(b"DazedTL_MovieSubtitles", written["js/plugins.js"])
+        (self.game / "js/plugins.js").write_bytes(written["js/plugins.js"])
+        self.assertEqual(movie_subtitles.sync(self.game, written.update), [])
 
         self.service.action(self.project, "restore")
         self.assertFalse((self.game / "movies/op.vtt").exists())

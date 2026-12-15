@@ -175,6 +175,23 @@ export function MovieManager({
       </section>
     );
 
+  if (state.foreign)
+    return (
+      <section className="image-manager movie-manager" aria-label="Movies">
+        <div className="image-grid-empty">
+          <Film size={30} aria-hidden="true" />
+          <span>
+            Movie work in this game folder was saved by another project.
+          </span>
+          <ActionControl
+            label="Use this work"
+            pending={action.busy}
+            error={action.error}
+            onClick={() => void perform("adopt")}
+          />
+        </div>
+      </section>
+    );
   const counts = state.counts;
   const cardState: AssistantTaskState = flow.problem
     ? "blocked"
