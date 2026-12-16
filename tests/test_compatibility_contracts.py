@@ -4567,6 +4567,7 @@ def parse(codeList, i, headerString, jaString):
             scope.CONFIG = "gameupdate/patch-config.txt"
             scope.updater_config = lambda root: (root / scope.CONFIG).is_file()
             scope.dazedtl_files = lambda _root: {}
+            scope.stray_files = lambda _root, _names: set()
             git = ModuleType("util.version_update.git_workflow")
             git._run_git = lambda *_args, **_kwargs: SimpleNamespace(
                 returncode=0, stdout="img/title.png\0README.md\0"

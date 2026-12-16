@@ -137,6 +137,26 @@ def with_dazedtl_files(root: Path, document: Any) -> Any:
     return {**document, "files": {**files, **rows}}
 
 
+def stray_files(root: Path, names: Collection[str], named: Collection[str] = ()) -> set[str]:
+    """Among the game's tracked `names`, those no patch carries though Git
+    holds them, as a game whose patch rules went missing holds the whole
+    game: an assistant's scratch files at the game's root, named
+    `.dazedtl-*`, and the files the original game holds unchanged, unless
+    the patch's runtime manifest (`named`) lists them."""
+    names = set(names)
+    stray = {name for name in names if "/" not in name and name.startswith(".dazedtl-")}
+    # The working files against the original game's commit, read through
+    # Git's own filters, so line endings never count as a change, and
+    # without the index lock a checkpoint may be waiting for.
+    changed = _run_git(
+        root, "--no-optional-locks", "diff", "--name-only", "--no-renames", "--relative", "-z",
+        "refs/heads/original", "--", check=False,
+    )
+    if changed.returncode == 0:
+        stray |= names - set(changed.stdout.split("\0")) - set(named)
+    return stray
+
+
 def _listed(items: list[str]) -> str:
     return items[0] if len(items) == 1 else ", ".join(items[:-1]) + " and " + items[-1]
 

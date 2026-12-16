@@ -156,6 +156,33 @@ def _tracked(source):
     return set(listed.rstrip("\0").split("\0")) - {""}
 
 
+def _archived(source, left_out):
+    """What a patch ZIP archives: the translation's commit, or, when Git
+    holds files `left_out` of the patch, its tree without them."""
+    from util.version_update.git_workflow import _run_git, _temporary_index
+
+    source = Path(source)
+    if not left_out:
+        return "HEAD"
+    name, environment = _temporary_index()
+    try:
+        _run_git(source, "read-tree", "HEAD", env=environment)
+        # The paths go through stdin, as a whole game's names overrun
+        # Windows' command line.
+        _run_git(
+            source,
+            "update-index",
+            "--force-remove",
+            "-z",
+            "--stdin",
+            input_text="".join(path + "\0" for path in sorted(left_out)),
+            env=environment,
+        )
+        return _run_git(source, "write-tree", env=environment).stdout.strip()
+    finally:
+        system.unlink(name, ignore_errors=True)
+
+
 def with_dazedtl_files(source, manifest):
     """A runtime patch manifest with DazedTL's own files the game holds, such
     as GameUpdate's and the playtest's fixes, which every checkpoint and patch
@@ -1392,25 +1419,29 @@ class TranslationEngine:
         if _takes_checkpoints(source):
             save(source, change, named)
 
-    def _patch_scope(self, source, stamped=True):
+    def _patch_scope(self, source, named, stamped=True):
         """The files the translation branch tracks, those no ZIP holds among
-        them, GameUpdate's config when the patch leaves it out and the public
-        version it stamps otherwise (release.public_version); without
-        `stamped`, the translation's files whatever the patch would stamp."""
+        them, the stray ones of those (len_patch_scope.stray_files, by the
+        runtime manifest's files `named`), GameUpdate's config when the patch
+        leaves it out and the public version it stamps otherwise
+        (release.public_version); without `stamped`, the translation's files
+        whatever the patch would stamp."""
         from util.gameupdate_config import CONFIG
+        from util.len_patch_scope import stray_files
 
         from dazedtl.translation.release import public_version, unshipped
 
         tracked = _tracked(source)
+        stray = stray_files(source, tracked, named)
         # DazedTL's own files, such as the game's glossary and a VX Ace
         # game's ace_json, are committed but never reach players, whatever
         # an older .gitattributes says.
-        own = unshipped(source, tracked)
+        own = unshipped(source, tracked) | stray
         if not stamped:
-            return tracked, own, set(), None
+            return tracked, own, stray, set(), None
         stamp = public_version(source) if CONFIG in tracked else None
         omitted = {CONFIG} & tracked if not stamp else set()
-        return tracked, own, omitted, stamp
+        return tracked, own, stray, omitted, stamp
 
     def patch_files(self, source, manifest, *, stamped=True):
         """What a patch ZIP built now holds, for its review: the files the
@@ -1419,8 +1450,10 @@ class TranslationEngine:
         from the game's archives, and whether it stamps the public version;
         without `stamped`, every file of the translation, GameUpdate's
         config too, which a clean game ZIP decides on itself."""
-        tracked, own, omitted, stamp = self._patch_scope(Path(source), stamped)
         named = set(self.runtime_paths(manifest))
+        tracked, own, _stray, omitted, stamp = self._patch_scope(
+            Path(source), named, stamped
+        )
         return {
             "files": sorted((tracked | named) - own - omitted),
             "omitted": sorted(omitted),
@@ -1452,7 +1485,9 @@ class TranslationEngine:
                 "The game changed while its patch was saved, or is off the "
                 "translation branch; build the patch again."
             )
-        tracked, own, omitted, patch_sha = self._patch_scope(source)
+        tracked, own, stray, omitted, patch_sha = self._patch_scope(
+            source, self.runtime_paths(manifest)
+        )
         missing = sorted(set(patch_manifest(manifest)) - tracked)
         if missing:
             raise ValueError(
@@ -1477,7 +1512,7 @@ class TranslationEngine:
                 "archive",
                 "--format=zip",
                 "--output=" + str(temporary),
-                "HEAD",
+                _archived(source, stray),
                 "--",
                 ".",
                 *(

@@ -302,6 +302,59 @@ class ReleaseTests(unittest.TestCase):
             self.assertFalse(inspect_repository(game).asset_sync_pending)
             self.assertEqual((game / "audio/se/Save.ogg").read_bytes(), b"v2")
 
+    def test_a_game_git_holds_whole_ships_only_its_translation(self):
+        # A game whose Git was set up without its patch rules, as the bundled
+        # git-setup command left it, holds the whole game, and each build's
+        # checkpoint took an assistant's new scratch files too: its Patch ZIP
+        # held the game's engine and those files, which its review listed.
+        from dazedtl.compatibility.guided import runtime_files
+        from util.len_git import setup_git
+        from util.len_translation import LenProject
+
+        with TemporaryDirectory() as folder:
+            game = Path(folder, "game")
+            shutil.copytree(Path(__file__).parent / "fixtures/mz-game", game)
+            for name in ("Game.exe", "nw.dll", "img/pictures/Title.png"):
+                (game / name).write_bytes(b"engine " + name.encode())
+            (game / ".dazedtl-scan.py").write_text("scratch", encoding="utf-8")
+            setup_git(LenProject(game), version="1.0", current_is_untranslated=True)
+            self.assertIn(
+                "Game.exe",
+                subprocess.check_output(
+                    ["git", "-C", str(game), "ls-files"], encoding="utf-8"
+                ),
+            )
+            (game / "img/pictures/Title.png").write_bytes(b"translated title")
+            (game / ".dazedtl-brief.txt").write_text("scratch", encoding="utf-8")
+            map_file = game / "data/Map001.json"
+            map_file.write_text(
+                map_file.read_text(encoding="utf-8").replace("{", "{ ", 1),
+                encoding="utf-8",
+            )
+            engine = TranslationEngine(Path(folder, "profile"))
+            engine.outside_edits(game)
+
+            names = runtime_files(game)
+            # Unchanged data files stay in the standard patch; a changed image
+            # stays as the translation's.
+            self.assertIn("data/Items.json", names)
+            self.assertIn("img/pictures/Title.png", names)
+            for stray in (
+                "Game.exe",
+                "nw.dll",
+                ".dazedtl-scan.py",
+                ".dazedtl-brief.txt",
+            ):
+                self.assertNotIn(stray, names)
+            manifest = {"files": {name: {} for name in names}}
+            reviewed = engine.patch_files(game, manifest)["files"]
+            self.assertEqual(reviewed, names)
+            built = engine.package(game, {"mode": "api"}, manifest, Path(folder, "out"))
+            with zipfile.ZipFile(built["path"]) as archive:
+                files = [n for n in archive.namelist() if not n.endswith("/")]
+            self.assertEqual(sorted(files), names)
+            self.assertEqual(built["files"], len(names))
+
     def test_a_big_file_says_how_much_is_written_and_a_stop_ends_it_midway(self):
         # A build named a big file once and then went quiet until it was
         # written, 85 s for a 2.2 GB pack, and saw a stop only after it.
