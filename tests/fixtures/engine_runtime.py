@@ -5518,13 +5518,16 @@ try:
             # file whose text no earlier reply translates, sending nothing.
             answers[:], asked[:] = [helm], []
             # Its run freezes the resend policy, as every new run does.
-            with patch.object(translation, "RESENDS", True), patch.dict(
-                os.environ,
-                {
-                    "BATCH_PHASE": "",
-                    "API_PROVIDER": "openai",
-                    "DAZEDTL_LOCAL_ONLY": "1",
-                },
+            with (
+                patch.object(translation, "RESENDS", True),
+                patch.dict(
+                    os.environ,
+                    {
+                        "BATCH_PHASE": "",
+                        "API_PROVIDER": "openai",
+                        "DAZEDTL_LOCAL_ONLY": "1",
+                    },
+                ),
             ):
                 try:
                     translation.translateAI(
