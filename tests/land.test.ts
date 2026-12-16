@@ -1242,7 +1242,10 @@ test("a worktree or a shared clone finds the checkout whose Git it shares, a clo
   // The suite's first run in a new checkout starts from that checkout's
   // times (scripts/test.mjs): the Discord intake's copy for checks, a
   // --shared clone, ran every module whole and past the deadline.
-  const dir = fs.realpathSync(
+  // The folders by their real paths, as the checkouts found are named: the
+  // temp folder Windows' CI gives has the short name RUNNER~1 in it, which
+  // only the native call resolves, and Git names the folder in full.
+  const dir = fs.realpathSync.native(
     fs.mkdtempSync(path.join(os.tmpdir(), "dazedtl-sharing-")),
   );
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
@@ -1255,16 +1258,29 @@ test("a worktree or a shared clone finds the checkout whose Git it shares, a clo
   git(["commit", "-q", "--allow-empty", "-m", "feat: base"]);
   const worktree = path.join(dir, "worktree");
   git(["worktree", "add", "-q", "-b", "work", worktree]);
-  const clone = (name: string, ...options: string[]) => {
+  const clone = (name: string, from: string, ...options: string[]) => {
     const target = path.join(dir, name);
-    git(["clone", "-q", ...options, main, target]);
+    git(["clone", "-q", ...options, from, target]);
     return target;
   };
-  const shared = clone("shared", "--shared");
-  const own = clone("own", "--no-local");
+  const shared = clone("shared", main, "--shared");
+  const own = clone("own", main, "--no-local");
+  // Another spelling of the same folders, through a link as through a
+  // Windows short name: a clone made by it records that spelling.
+  const alias = path.join(dir, "alias");
+  fs.symlinkSync(dir, alias, "junction");
+  const respelled = clone("respelled", path.join(alias, "main"), "--shared");
   const sharing = (top: string) => sharingCheckouts(gitIn(top), top);
   assert.deepEqual(sharing(main), []);
   assert.deepEqual(sharing(worktree), [main]);
   assert.deepEqual(sharing(shared), [main]);
   assert.deepEqual(sharing(own), []);
+  assert.deepEqual(sharing(respelled), [main]);
+  // The checkouts themselves reached by the other spelling.
+  assert.deepEqual(sharing(path.join(alias, "main")), []);
+  assert.deepEqual(sharing(path.join(alias, "worktree")), [main]);
+  assert.deepEqual(sharing(path.join(alias, "shared")), [main]);
+  // A checkout borrowed from that is gone is none to go by.
+  fs.rmSync(main, { recursive: true, force: true });
+  assert.deepEqual(sharing(shared), []);
 });

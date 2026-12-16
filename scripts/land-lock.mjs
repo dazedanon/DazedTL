@@ -291,7 +291,10 @@ export function commonDir(git, top) {
  * The other checkouts whose Git the checkout at `top` shares, which ran the
  * same code on this machine: a worktree's main checkout, and the checkout
  * whose objects a clone made with `--shared` borrows, as the Discord intake's
- * copy for rerunning a hand-off's checks does.
+ * copy for rerunning a hand-off's checks does. Each is named by its real
+ * path, since Git, a clone's borrowing and the caller may each spell one
+ * folder differently, through a link or a Windows short name such as
+ * RUNNER~1.
  * @param {Git} git runs Git at `top`
  * @param {string} top
  */
@@ -321,10 +324,16 @@ export function sharingCheckouts(git, top) {
   ];
   const checkouts = gitDirs
     .filter((dir) => path.basename(dir) === ".git")
-    .map((dir) => path.dirname(dir));
-  return [...new Set(checkouts)].filter(
-    (checkout) => checkout !== path.resolve(top),
-  );
+    .flatMap((dir) => {
+      try {
+        return [fs.realpathSync.native(path.dirname(dir))];
+      } catch {
+        // A checkout borrowed from that has since been deleted.
+        return [];
+      }
+    });
+  const own = fs.realpathSync.native(top);
+  return [...new Set(checkouts)].filter((checkout) => checkout !== own);
 }
 
 /** This process's PID namespace, so a sandboxed holder's PID is not misread. */
