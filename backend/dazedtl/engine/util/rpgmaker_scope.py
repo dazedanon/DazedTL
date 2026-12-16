@@ -6,9 +6,10 @@ The engine (modules/rpgmakermvmz.py) translates, and Guided's line counts
 - the text blocks of every event command list (util/rpgmaker_blocks):
   messages, scrolling text, choices, and the comments a plugin shows while
   Comment text is on
-- the actor name, nickname and profile an event changes (:func:`changes`),
-  which players read as they read the database's own, but for the names of
-  an actor whose name the game tests (:func:`data_tested`)
+- the actor names, nicknames and profiles events change (:func:`changes`)
+  whose codes the project's Event text sources turn on (:class:`Names`),
+  but for the names of an actor whose name the game tests
+  (:func:`data_tested`)
 - a map's display name
 - the labels a map's events show from their notes (:func:`labels`), such as
   EventLabel's ``<LB:...>``
@@ -69,6 +70,43 @@ def event_file(name: str) -> bool:
     }
 
 
+class Names(NamedTuple):
+    """Which actor texts events change a Maps & events run translates: those
+    of the change *codes* (of :data:`CHANGES`) the project's Event text
+    sources turn on, the assistant's call, but for the names of the
+    *tested* actors (:func:`data_tested`). None by default."""
+
+    codes: frozenset[int] = frozenset()
+    tested: frozenset[int] = frozenset()
+
+    @classmethod
+    def of(cls, options: Any, tested: frozenset[int] = frozenset()) -> "Names":
+        """The changes engine *options* turn on (CODE320, CODE324, CODE325),
+        with the *tested* actors when they turn on name changes."""
+        codes = frozenset(
+            code
+            for code in CHANGES
+            if isinstance(options, dict) and options.get(f"CODE{code}") is True
+        )
+        return cls(codes, tested if 320 in codes else frozenset())
+
+    def key(self) -> list[list[int]]:
+        """These as a saved key holds them (:meth:`read`)."""
+        return [sorted(self.codes), sorted(self.tested)]
+
+    @classmethod
+    def read(cls, key: Any) -> "Names":
+        """The :meth:`key` *key* holds; none for anything else."""
+        try:
+            codes, tested = key
+            return cls(
+                frozenset(codes) & frozenset(CHANGES),
+                frozenset(item for item in tested if type(item) is int),
+            )
+        except TypeError, ValueError:
+            return cls()
+
+
 class Change(NamedTuple):
     """An actor text an event command sets: its kind and its position in the
     command list."""
@@ -77,13 +115,15 @@ class Change(NamedTuple):
     index: int
 
 
-def changes(commands: Any, tested: frozenset[int] = frozenset()) -> list[Change]:
-    """The actor names, nicknames and profiles a command list sets, in order,
-    but for the names :func:`kept_name` keeps, with the *tested* actors."""
+def changes(commands: Any, names: Names | None = None) -> list[Change]:
+    """The actor names, nicknames and profiles a command list sets that
+    *names* translates (none without), in order, but for the names
+    :func:`kept_name` keeps."""
+    names = names if names is not None else Names()
     found = []
     for index, command in enumerate(commands if isinstance(commands, list) else ()):
         code = blocks.code(command)
-        parameters = command.get("parameters") if code in CHANGES else None
+        parameters = command.get("parameters") if code in names.codes else None
         if not isinstance(parameters, list) or len(parameters) < 2:
             continue
         text = parameters[1]
@@ -91,7 +131,7 @@ def changes(commands: Any, tested: frozenset[int] = frozenset()) -> list[Change]
             continue
         source = command.get("_original")
         if code == 320 and kept_name(
-            parameters[0], source if isinstance(source, str) else text, tested
+            parameters[0], source if isinstance(source, str) else text, names.tested
         ):
             continue
         found.append(Change(CHANGES[code], index))

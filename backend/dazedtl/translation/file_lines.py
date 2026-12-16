@@ -153,7 +153,7 @@ def lines(
     markers: frozenset[str] = frozenset(),
     variables: frozenset[int] = frozenset(),
     reading: Any = None,
-    tested: frozenset[int] = frozenset(),
+    actors: Any = None,
 ) -> list[Line]:
     """Each line of a phase's scope ("database" or "dialogue") in one data
     file, in file order, whether or not it is in scope. Event text reads its
@@ -161,8 +161,9 @@ def lines(
     comments a plugin shows, count under *markers*, the comment markers
     Comment text translates, none while it is off. System.json's terms
     include the names of the *variables* the game's plugins draw
-    (util/rpgmaker_variable_names), and an event file's name changes leave
-    out those of the *tested* actors (util/rpgmaker_scope `data_tested`).
+    (util/rpgmaker_variable_names), and an event file's actor name,
+    nickname and profile changes are those *actors* translates
+    (util/rpgmaker_scope `Names`), none without.
     With a *reading* (rpgmaker_blocks
     `Reading`, the project's speaker settings), a message's and scrolling
     text's units are the texts the engine sends of the game's own rows
@@ -180,7 +181,7 @@ def lines(
     readable = _events(name, document)
     for listed, commands in blocks.command_lists(readable):
         listing: list[Line] = []
-        for change in changes(commands, tested):
+        for change in changes(commands, actors):
             command = commands[change.index]
             path = (*listed, change.index, "parameters", 1)
             listing.append(
@@ -423,14 +424,14 @@ def _read(
     original: Callable[[], Any],
     variables: frozenset[int] = frozenset(),
     reading: Any = None,
-    tested: frozenset[int] = frozenset(),
+    actors: Any = None,
 ) -> list[Line]:
     """lines() of a file, where a map name or note label keeps no source
     and the original game file decides it, read against `original()`'s
     map: read only then, once."""
     from util.source_text import source_left
 
-    found = lines(name, document, phase, markers, variables, reading, tested)
+    found = lines(name, document, phase, markers, variables, reading, actors)
     if not any(
         line.kind in _UNKEPT
         and not line.sources
@@ -454,12 +455,12 @@ def read(
     original: Callable[[], Any],
     variables: frozenset[int] = frozenset(),
     reading: Any = None,
-    tested: frozenset[int] = frozenset(),
+    actors: Any = None,
 ) -> list[Line]:
     """lines() of a file as counts read it, or with a *reading* as the
     engine sends its texts: a map name or note label keeping no source of
     its own takes the original game file's (`_read`)."""
-    return _read(name, document, phase, markers, original, variables, reading, tested)
+    return _read(name, document, phase, markers, original, variables, reading, actors)
 
 
 def state(line: Line, notes: frozenset[str]) -> str | None:
@@ -667,7 +668,7 @@ def read_counts(
     original_blob: str | None = None,
     original: Callable[[], Any] = lambda: None,
     variables: frozenset[int] = frozenset(),
-    tested: frozenset[int] = frozenset(),
+    actors: Any = None,
 ) -> dict[str, Any] | None:
     """count() of a file's bytes, None when they hold no game data it reads;
     `original_blob` is the original game file's Git blob, when known, and
@@ -684,7 +685,7 @@ def read_counts(
             (lambda: None) if _is_blob(raw, original_blob) else original,
             look_for_notes=may_hold_notes(raw, original_blob),
             variables=variables,
-            tested=tested,
+            actors=actors,
         )
     except ValueError:
         return None
@@ -703,7 +704,7 @@ def count(
     *,
     look_for_notes: bool = True,
     variables: frozenset[int] = frozenset(),
-    tested: frozenset[int] = frozenset(),
+    actors: Any = None,
 ) -> dict[str, Any]:
     """A file's line counts: lines in scope, those translated, those holding
     a refusal note and the choice help left; `otherNotes` counts refusal notes
@@ -713,12 +714,12 @@ def count(
     `look_for_notes` false skips looking for notes in a file that holds
     none (may_hold_notes()). System.json counts the names of the *variables*
     the game's plugins draw (util/rpgmaker_variable_names), and an event file
-    leaves out the name changes of the *tested* actors (`lines`)."""
+    the actor changes *actors* translates (`lines`)."""
     notes = note_pointers(document, original) if look_for_notes else frozenset()
     counted: set[str] = set()
     result: dict[str, Any] = {"lines": 0, "translated": 0}
     for line in _read(
-        name, document, phase, markers, original, variables, tested=tested
+        name, document, phase, markers, original, variables, actors=actors
     ):
         if notes:
             counted.update(map(_pointer, line.paths))
@@ -890,13 +891,13 @@ def left(
     markers: frozenset[str],
     original: Callable[[], Any] = lambda: None,
     variables: frozenset[int] = frozenset(),
-    tested: frozenset[int] = frozenset(),
+    actors: Any = None,
 ) -> list[dict[str, str]]:
     """The lines still left in a file, with their location, text and why."""
     notes = note_pointers(document, original)
     rows = []
     for line in _read(
-        name, document, phase, markers, original, variables, tested=tested
+        name, document, phase, markers, original, variables, actors=actors
     ):
         found = state(line, notes)
         if found not in {"untranslated", "note"}:

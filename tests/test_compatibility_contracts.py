@@ -4405,21 +4405,22 @@ def parse(codeList, i, headerString, jaString):
         # Saved investigation findings are keyed on this fingerprint; moving
         # the plugin registry and comment markers into the code-text reader
         # must leave the installed engine's catalog, and so the findings,
-        # current. It changes only with the registry, the script patterns
-        # or the markers themselves, as when a pattern stopped sending code.
+        # current. It changes only with the registry, the script patterns,
+        # the markers or the sources findings decide, as when a pattern
+        # stopped sending code or actor changes became the findings' call.
         from dazedtl.compatibility.event_text import catalog
         from dazedtl.compatibility.runtime import ENGINE_ROOT
 
         self.assertEqual(
             catalog(ENGINE_ROOT)["fingerprint"],
-            "14e4ef58cefb19187b6b4d8425f826cfee25b218c31f094ed1ae4b0a505dcda9",
+            "65cb2136e83d9e696649498eed9bda8e3f237943778cc0896bf1d7ab946af562",
         )
-        # The investigation's sources are the reader's families, which
-        # Other event text's run and its Lines rows read.
-        from dazedtl.compatibility.event_text import CODES
+        # Other event text's sources are the reader's families, which its
+        # run and its Lines rows read.
+        from dazedtl.compatibility.event_text import OTHER
         from util.rpgmaker_code_text import FAMILIES
 
-        self.assertEqual(set(CODES), set(FAMILIES))
+        self.assertEqual(set(OTHER), set(FAMILIES))
 
     def test_every_code_text_pattern_compiles_and_captures_its_text_alone(self):
         # A pattern that did not compile failed every page holding its key,

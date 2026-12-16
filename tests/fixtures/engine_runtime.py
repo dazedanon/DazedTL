@@ -5792,6 +5792,9 @@ try:
             answers = [replied(value) for value in values]
             return [answers if isinstance(text, list) else answers[0], [0, 0]]
 
+        # The actor changes a project's Event text sources turned on.
+        ACTOR_CHANGES = {"CODE320": True, "CODE324": True, "CODE325": True}
+
         def engine_pass(file, document, vxace, **settings):
             kind = str(parser.mvmz_file_kind(file))
             parsers = {
@@ -5808,7 +5811,9 @@ try:
                 **(
                     PHASE0_CONFIG
                     if file in DB_FILES
-                    else {**PHASE1_CONFIG, "CODE408": True}
+                    # As a project whose Event text sources turned the
+                    # actor changes on.
+                    else {**PHASE1_CONFIG, "CODE408": True, **ACTOR_CHANGES}
                 ),
                 **settings,
             }
@@ -5951,7 +5956,7 @@ try:
             encoding="utf-8",
         )
         assert data_drawn(lines_game / "data") == {1}
-        from util.rpgmaker_scope import data_tested
+        from util.rpgmaker_scope import Names, data_tested
 
         assert data_tested(lines_game / "data") == {3, 5}
         markers = comment_markers(PluginList())
@@ -5999,6 +6004,7 @@ try:
                 # (compatibility/manual freeze_game_facts).
                 variables = data_drawn(folder)
                 tested = data_tested(folder)
+                actor_scope = Names.of(ACTOR_CHANGES, tested)
                 configure_states(
                     {"engine": "MVMZ"},
                     temporary,
@@ -6027,7 +6033,7 @@ try:
                         phase,
                         markers,
                         variables=variables,
-                        tested=tested,
+                        actors=actor_scope,
                     )
                     unfinished = "\n".join(
                         row["text"]
@@ -6037,7 +6043,7 @@ try:
                             phase,
                             markers,
                             variables=variables,
-                            tested=tested,
+                            actors=actor_scope,
                         )
                     )
                     # Where Lines shows each text the engine sends of the
@@ -6051,7 +6057,7 @@ try:
                         markers,
                         variables,
                         None if phase == "database" else blocks.Reading(),
-                        tested,
+                        actor_scope,
                     )
                     shown = {
                         file_lines._pointer(paths[0]): text
@@ -6117,7 +6123,7 @@ try:
                         markers,
                         lambda: document,
                         variables=variables,
-                        tested=tested,
+                        actors=actor_scope,
                     )
                     # A translated map name's source is the original's name.
                     if after.pop("mapName", None) is not None and holds_source(
@@ -6156,7 +6162,7 @@ try:
             def check_engine_requests(policy: dict):
                 import difflib
 
-                from dazedtl.compatibility.event_text import CODES, validate_options
+                from dazedtl.compatibility.event_text import OTHER, validate_options
                 from dazedtl.settings.preferences import FROZEN_POLICIES, REPLY_POLICIES
                 from util.rpgmaker_profiles import PHASE2_CONFIG
                 from util.rpgmaker_qa_preflight import pointer
@@ -6265,7 +6271,7 @@ try:
                 code_read = fixtures / "game-variants/code-read"
                 variant = json.loads((code_read / "variant.json").read_text("utf-8"))
                 switches = {
-                    **dict.fromkeys(CODES, True),
+                    **dict.fromkeys(OTHER, True),
                     "CODE122_VAR_RANGES": "1-9999",
                     "ENABLED_PLUGINS_357": set(parser.HEADER_MAPPINGS_357),
                     "ENABLED_PATTERNS_355655": set(parser.code_text.PATTERNS_355655),
@@ -6277,7 +6283,12 @@ try:
                 advanced = {**PHASE2_CONFIG, **switches}
                 configs = {
                     "advanced": advanced,
-                    "combined": {**PHASE1_CONFIG, "CODE408": True, **switches},
+                    "combined": {
+                        **PHASE1_CONFIG,
+                        "CODE408": True,
+                        **ACTOR_CHANGES,
+                        **switches,
+                    },
                 }
                 # The code-read game with its own event-text settings, as a
                 # run applies them, also read as a VX Ace game, whose scripts
@@ -6830,9 +6841,9 @@ try:
             replies.clear()
             # The help counts only while Comment text translates it.
             help_map = json.loads((lines_game / "data/Map002.json").read_text("utf-8"))
-            tested = data_tested(lines_game / "data")
+            actor_scope = Names.of(ACTOR_CHANGES, data_tested(lines_game / "data"))
             assert file_lines.count(
-                "Map002.json", help_map, "dialogue", markers, tested=tested
+                "Map002.json", help_map, "dialogue", markers, actors=actor_scope
             ) == {
                 "lines": 8,
                 "translated": 0,
@@ -6840,7 +6851,7 @@ try:
             }
             assert (
                 file_lines.count(
-                    "Map002.json", help_map, "dialogue", frozenset(), tested=tested
+                    "Map002.json", help_map, "dialogue", frozenset(), actors=actor_scope
                 )["lines"]
                 == 6
             )

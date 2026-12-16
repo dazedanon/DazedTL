@@ -896,8 +896,10 @@ class _Inputs:
     def drawn_variables(self, _names):
         return frozenset()
 
-    def tested_actors(self, _names):
-        return frozenset()
+    def actor_changes(self, _names, _options):
+        from util.rpgmaker_scope import Names
+
+        return Names()
 
     def prepare(self, names):
         for name in names:
@@ -2056,3 +2058,46 @@ class GuidedLineTests(unittest.TestCase):
 
         self.assertEqual(shown(working), shown(copy.deepcopy(run)))
         self.assertEqual(shown(working)[2], "\\SE[1]Nice to meet you.")
+
+
+class ActorChangeTests(unittest.TestCase):
+    def test_maps_and_events_translate_the_actor_changes_findings_turn_on(self):
+        # Event text sources decide name, nickname and profile changes, and
+        # Maps & events translates and counts only those they turn on, but
+        # for the names of an actor the game tests.
+        from dazedtl.translation import file_lines
+        from util.rpgmaker_profiles import phase_options
+        from util.rpgmaker_scope import Names
+
+        def step(code, *parameters):
+            return {"code": code, "indent": 0, "parameters": list(parameters)}
+
+        page = [
+            step(320, 1, "アレックス"),
+            step(320, 3, "通常立ち"),
+            step(324, 1, "勇者"),
+            step(0),
+        ]
+        game = {"events": [None, {"id": 1, "pages": [{"list": page}]}]}
+        found = {"CODE320": True, "CODE324": False, "CODE325": False}
+        for options, counted in (
+            ({}, 0),
+            ({"CODE320": False, "CODE324": False, "CODE325": False}, 0),
+            (found, 1),
+            ({**found, "CODE324": True}, 2),
+        ):
+            run = phase_options(options, "dialogue", False, False)
+            self.assertEqual(
+                [run.get(key) is True for key in ("CODE320", "CODE324")],
+                [options.get(key) is True for key in ("CODE320", "CODE324")],
+            )
+            self.assertEqual(
+                file_lines.count(
+                    "Map001.json",
+                    game,
+                    "dialogue",
+                    frozenset(),
+                    actors=Names.of(options, frozenset({3})),
+                )["lines"],
+                counted,
+            )

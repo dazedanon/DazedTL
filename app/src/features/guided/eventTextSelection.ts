@@ -5,6 +5,13 @@ import type {
   EventTextState,
 } from "../../api/contracts.ts";
 
+/** Actor name, nickname and profile changes: Event text sources decide them
+ * and Maps & events translates them. */
+export const actorChanges: readonly string[] = [
+  "CODE320",
+  "CODE324",
+  "CODE325",
+];
 export const selectorKeys = {
   CODE357: "ENABLED_PLUGINS_357",
   CODE355655: "ENABLED_PATTERNS_355655",
@@ -58,9 +65,10 @@ export interface SourcePickerDraft {
 }
 
 /**
- * Current findings applied with every source off, saved and in the draft
- * `values`: the selected event files have no other event text to translate,
- * so the task needs no run.
+ * Current findings applied with every source Other event text translates
+ * off, saved and in the draft `values`: the selected event files have no
+ * other event text to translate, so the task needs no run. The actor
+ * changes they turn on, Maps & events translates.
  */
 export const nothingToTranslate = (
   state: Pick<EventTextState, "status" | "applied" | "enabled" | "rows">,
@@ -69,7 +77,9 @@ export const nothingToTranslate = (
   state.status === "ready" &&
   state.applied &&
   !state.enabled.length &&
-  !state.rows.some((row) => values[row.key] === true);
+  !state.rows.some(
+    (row) => !actorChanges.includes(row.key) && values[row.key] === true,
+  );
 
 export function filteredChoices(
   choices: SourceChoice[],

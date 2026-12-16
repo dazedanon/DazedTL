@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from dazedtl.actions import ACTIONS, GUIDED, spec
-from dazedtl.compatibility.event_text import CODES as ADVANCED_CODES
+from dazedtl.compatibility.event_text import OTHER as ADVANCED_CODES
 from dazedtl.settings import language_pair
 from dazedtl.storage import write_json
 
