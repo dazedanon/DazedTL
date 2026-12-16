@@ -681,13 +681,12 @@ class Application:
         return result
 
     def translation_movies(self, project_id, step, movie=None, every=None):
-        """One movie step, or a movie tool, for an Assistant-led project's
-        assistant."""
+        """One movie step, or a movie tool, for a project's assistant; the
+        movie service says which a Guided project's assistant may take. Only
+        an Assistant-led project's progress counts its movies."""
         record, _project = self.translation.project(project_id)
-        if record.get("method") != "len":
-            raise ValueError("The helper's movie steps are for Assistant-led projects.")
         result = self.movies.assistant(project_id, step, movie, every)
-        if movie is None:
+        if movie is None and record.get("method") == "len":
             try:
                 self.translation.sync_media(project_id, if_new=True)
             except ValueError as exc:

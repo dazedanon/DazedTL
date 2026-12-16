@@ -139,7 +139,12 @@ function Workspace(
             { id: "advanced-run", label: "Translate" },
             { id: "variables", label: "Update comparisons" },
           ]
-        : null;
+        : taskId === "images"
+          ? [
+              { id: "images", label: "Images" },
+              { id: "movies", label: "Movies" },
+            ]
+          : null;
   // The footer reports only this task's own state; a running backup or
   // preparation already shows its progress and pending button in the task.
   const status =

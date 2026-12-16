@@ -183,19 +183,24 @@ export function useGuidedWorkspace({
   const stage = stages.find((item) => item.id === position.step)!;
   const selectedTask = stage.tasks.find((item) => item.id === position.task);
   const taskId = selectedTask?.id || "run";
+  // Images and Movies share the Images task, each a view of its own.
+  const [media, setMedia] = useState<"images" | "movies">("images");
   // Event text sources hold Other event text's first two views and its
   // Translate task the last two; both remember the one last shown.
   const eventView = state.eventText.view;
   const taskView =
-    taskId === "event-sources"
-      ? eventView === "sources"
-        ? "sources"
-        : "audit"
-      : taskId === "other-event-text"
-        ? eventView === "variables" && state.comparisons.status !== "not_needed"
-          ? "variables"
-          : "advanced-run"
-        : taskId;
+    taskId === "images"
+      ? media
+      : taskId === "event-sources"
+        ? eventView === "sources"
+          ? "sources"
+          : "audit"
+        : taskId === "other-event-text"
+          ? eventView === "variables" &&
+            state.comparisons.status !== "not_needed"
+            ? "variables"
+            : "advanced-run"
+          : taskId;
   const taskIndex = stage.tasks.findIndex((item) => item.id === taskId);
   const showTaskTabs = stage.tasks.length > 1;
   const taskTabsId = `${stage.id}-tasks`;
@@ -483,6 +488,12 @@ export function useGuidedWorkspace({
   const stepTask = (task: string) => {
     if (["audit", "sources", "advanced-run", "variables"].includes(task)) {
       void eventStep(task as GuidedState["eventText"]["view"]);
+      return;
+    }
+    // Inside Images its tabs choose the view; from another task, Images
+    // opens on the view last shown.
+    if (task === "movies" || (task === "images" && taskId === "images")) {
+      setMedia(task);
       return;
     }
     const owner = stages.find((item) =>

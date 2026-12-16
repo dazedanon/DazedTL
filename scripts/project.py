@@ -403,8 +403,8 @@ def main():
     )
     movies = commands.add_parser(
         "movies",
-        help="An Assistant-led project's movie subtitles: their steps, and listening to "
-        "a movie or saving its stills",
+        help="Movie subtitles: an Assistant-led project's steps, and for a Guided project's "
+        "copied tasks too, --status, listening to a movie or saving its stills",
     )
     movie_step = movies.add_mutually_exclusive_group()
     for step, text in (

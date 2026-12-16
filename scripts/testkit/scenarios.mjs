@@ -8942,6 +8942,118 @@ const drawnIn = [
   ],
 ];
 
+/** Follows the movie task the Movies button `name` copies, as the scripted
+ * assistant its user pastes it into, with nothing but its text and the
+ * helper (assistant.py movie-task), and prints what it did. */
+async function movieTask(page, state, name) {
+  const task = path.join(state.work, "movie-task.md");
+  fs.writeFileSync(task, await copyTask(page, state, name));
+  console.log(
+    `\n  ${(await assistant(page, state, "movie-task", "--task", task)).trim().replaceAll("\n", "\n  ")}`,
+  );
+}
+
+/** The open project's Movies view as the app reads it. */
+async function moviesState(page) {
+  const project_id = (await page.call("workspace_snapshot")).application.project
+    .id;
+  return page.call("movies_state", { project_id });
+}
+
+/**
+ * A Guided user's Movies view on a game set up, whose movies `names` list
+ * and whose `movie` holds words: the copied tasks a scripted assistant
+ * follows, Apply to game, the checks `inGame` of what it wrote, a patch ZIP
+ * that passes `patched(files, state)`, and the checks `after` in Movies.
+ * `shown` is how the game gets its subtitles, "game" or "drawn".
+ */
+const guidedMovies = ({ names, movie, shown, inGame, patched, after }) => [
+  [
+    `Images' Movies tab lists the game's movies under the task's own footer; its investigation task, followed with the helper's tools alone, recommends ${movie} and finds the subtitles ${shown === "game" ? "shown by the game" : "drawn in"}`,
+    async ({ page, state }) => {
+      await page.click("3Translate");
+      await openMovies(page, names);
+      const text = await page.text();
+      const footer = [];
+      for (const name of ["Back", "Copy investigation task", /^Continue to /])
+        footer.push(!!(await page.locate(name)));
+      if (
+        !text.includes("Subtitle the game's movies.") ||
+        footer.includes(false)
+      )
+        throw new Error(
+          `Movies reads ${JSON.stringify(text.slice(-400))} with its footer's controls ${footer.join()}.`,
+        );
+      await page.shot(path.join(state.work, "logs/movies-guided.png"));
+      await movieTask(page, state, "Copy investigation task");
+      const found = await until("the investigation's findings", async () => {
+        const current = await moviesState(page);
+        return current.investigation.status === "done" && current;
+      });
+      if (
+        found.shown !== shown ||
+        !found.shownChecked ||
+        !(await movieRow(page, movie)).recommended
+      )
+        throw new Error(
+          `The investigation left ${JSON.stringify({ ...found, movies: undefined })}.`,
+        );
+    },
+  ],
+  [
+    "Its subtitle task gives the movie its lines; the helper won't apply them for a Guided project's assistant, and Apply to game puts them in the game",
+    async ({ page, state }) => {
+      await movieTask(page, state, "Copy subtitle task (1)");
+      await until(
+        "the movie's lines",
+        async () => (await movieRow(page, movie)).status === "ready",
+      );
+      let refusal = "";
+      try {
+        await helper(page, state, "movies", "--apply");
+      } catch (error) {
+        refusal = String(error.stderr || error.message);
+      }
+      if (
+        !refusal.includes(
+          "applies the subtitles in the Images task's Movies view",
+        )
+      )
+        throw new Error(
+          `movies --apply answered a Guided project ${JSON.stringify(refusal)}.`,
+        );
+      if ((await movieRow(page, movie)).status !== "ready")
+        throw new Error("The helper applied a Guided project's subtitles.");
+      // Enabled once the lines are drawn into a copy, where they are.
+      await page.click("Apply to game (1)");
+      await until(
+        "the movie to read applied",
+        async () => (await movieRow(page, movie)).status === "applied",
+      );
+    },
+  ],
+  ...inGame,
+  [
+    "Applying the database's translation leaves the subtitles in the game, and a patch ZIP holds them",
+    async ({ page, state }) => {
+      await setup[1][1]({ page, state });
+      // The stage reads "In progress" too once its movies are applied.
+      await page.click(/^3Translate/);
+      await translateTask(page, "Database files", { failed: true });
+      await applyTask(page, "Database files");
+      const files = await buildPatch(page);
+      const held = (name) =>
+        !!files.get(name)?.equals(fs.readFileSync(path.join(state.game, name)));
+      if (!patched(files, held))
+        throw new Error(
+          `The patch ZIP holds ${[...files.keys()].filter((name) => !/^data\//i.test(name)).join(", ")}.`,
+        );
+      await page.click(/^3Translate/);
+    },
+  ],
+  ...after,
+];
+
 export const scenarios = {
   fresh: {
     description: "An untouched game and an empty profile.",
@@ -9384,6 +9496,47 @@ export const scenarios = {
     game: "kirikiri+loose-movie",
     env: movieEnv,
     steps: () => [assistantLed[0], assistantLed[1], subtitleMovies, ...drawnIn],
+  },
+  "movies-guided": {
+    description:
+      "A Guided project on the MV-playable game with two movies, set up, its app reading them with the system's ffmpeg: the Images task's Movies tab lists both movies, a scripted assistant follows the investigation and subtitle tasks it copies with the helper's tools and status alone, the helper refuses to apply for it, and Apply to game puts the opening's .vtt and DazedTL's plugin in the game in one checkpoint; a database Apply keeps them, a patch ZIP holds them, and Movies previews and plays the opening with its lines.",
+    game: "movies+playable",
+    env: movieEnv,
+    steps: () => [
+      open,
+      setup[0],
+      ...guidedMovies({
+        names: ["logo.webm", "opening.webm"],
+        movie: opening,
+        shown: "game",
+        inGame: [shownByGame[0]],
+        // The movie itself stays out: the game shows the subtitles.
+        patched: (files, held) =>
+          held("movies/opening.vtt") &&
+          held("js/plugins/DazedTL_MovieSubtitles.js") &&
+          files.get("js/plugins.js")?.includes("DazedTL_MovieSubtitles") &&
+          ![...files.keys()].some((name) => name.endsWith(".webm")),
+        after: [shownByGame[1]],
+      }),
+    ],
+  },
+  "movies-guided-drawn": {
+    description:
+      "A Guided project on a VX Ace game with a loose MPEG-1 opening, set up, its app reading and drawing it with the system's ffmpeg: the Movies tab's copied tasks, followed by a scripted assistant, report the subtitles drawn in and time three lines, Apply to game waits for the drawn copy and replaces the movie with it, still MPEG-1 of the same picture and length; a database Apply keeps it, a patch ZIP holds the drawn copy, Movies plays it, and taking the subtitles out puts the original back.",
+    game: "ace+loose-movie",
+    env: movieEnv,
+    steps: () => [
+      open,
+      setup[0],
+      ...guidedMovies({
+        names: ["op.mpg"],
+        movie: looseMovie,
+        shown: "drawn",
+        inGame: [drawnIn[0]],
+        patched: (_files, held) => held(looseMovie),
+        after: drawnIn.slice(1),
+      }),
+    ],
   },
   "movies-orchestrated": {
     description:

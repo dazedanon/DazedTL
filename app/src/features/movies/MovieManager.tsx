@@ -69,9 +69,11 @@ export function MovieManager({
   footer: host,
 }: {
   projectId: string;
+  /** The host page's footer slot, which this manager's ActionBar fills. */
   footer: {
     target: HTMLElement | null;
-    next: (variant: "primary" | "default" | "quiet") => ReactNode;
+    back?: ReactNode;
+    next: (variant: "primary" | "quiet") => ReactNode;
   };
 }) {
   const [state, setState] = useState<MovieState | null>(null);
@@ -189,6 +191,17 @@ export function MovieManager({
     );
   };
 
+  // Before the movies are read, and over another project's work, the
+  // footer still holds the host's own controls.
+  const hostFooter = (
+    <ActionSlot target={host.target}>
+      <ActionBar
+        feedback={<div className="image-footer-context">{host.back}</div>}
+      >
+        {host.next("quiet")}
+      </ActionBar>
+    </ActionSlot>
+  );
   if (!state || !flow)
     return (
       <section className="image-manager movie-manager" aria-label="Movies">
@@ -196,6 +209,7 @@ export function MovieManager({
           <Film size={30} aria-hidden="true" />
           <span>{loadError || "Reading the game's movies…"}</span>
         </div>
+        {hostFooter}
       </section>
     );
 
@@ -214,6 +228,7 @@ export function MovieManager({
             onClick={() => void perform("adopt")}
           />
         </div>
+        {hostFooter}
       </section>
     );
   const counts = state.counts;
@@ -265,6 +280,7 @@ export function MovieManager({
     <ActionBar
       feedback={
         <div className="image-footer-context">
+          {host.back}
           <Message message={action.error} />
           {action.notice && <span>{action.notice}</span>}
         </div>

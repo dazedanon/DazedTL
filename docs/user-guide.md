@@ -133,6 +133,9 @@ To letter an image yourself, tick it and choose **More > Edit text…**.
 To ask for changes, write **Revision notes** in **Compare images**; they stay until your assistant's results answer them.
 **Copy revision task** sends one from Compare images, or all from the footer.
 
+Its **Movies** tab subtitles movies likewise.
+MV and MZ games show them; others get them drawn in.
+
 A run's status and buttons show beside the task's title.
 
 ### 4. Check
@@ -184,8 +187,7 @@ Your assistant translates the whole game from one starting prompt.
 Your assistant also runs [Text QA](#4-check), and for RPG Maker games fits the text to the game's windows, with the playtest for MV and MZ games; the **Text QA** and **Playtest** tabs show the results.
 To try again from scratch, stop your assistant and choose **Start over…** on **Progress**; the old attempt stays under Checkpoints.
 
-**Images > Movies** subtitles movies in the four steps of [Images](#3-translate); with **Movie subtitles** ticked on **Options**, your assistant does them.
-MV and MZ games show them; others get them drawn in.
+**Images > Movies** [subtitles movies](#3-translate); tick **Movie subtitles** on **Options** and your assistant does.
 
 Your assistant uses its own plan in every mode, so on a limited plan pick a smaller model or lower reasoning effort.
 
