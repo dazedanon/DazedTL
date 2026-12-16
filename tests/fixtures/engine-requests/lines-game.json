@@ -194,8 +194,8 @@
       ""
      ],
      "places": [
-      "/events/1/pages/0/list/13/parameters/0",
-      "/events/1/pages/0/list/16/parameters/0"
+      "/events/1/pages/0/list/15/parameters/0",
+      "/events/1/pages/0/list/18/parameters/0"
      ]
     },
     {
@@ -215,11 +215,11 @@
       }
      ],
      "places": [
-      "/events/1/pages/0/list/3/parameters/0",
       "/events/1/pages/0/list/5/parameters/0",
-      "/events/1/pages/0/list/8/parameters/0",
-      "/events/1/pages/0/list/10/parameters/0/0",
-      "/events/1/pages/0/list/10/parameters/0/1"
+      "/events/1/pages/0/list/7/parameters/0",
+      "/events/1/pages/0/list/10/parameters/0",
+      "/events/1/pages/0/list/12/parameters/0/0",
+      "/events/1/pages/0/list/12/parameters/0/1"
      ]
     }
    ],
@@ -237,6 +237,22 @@
        "parameters": [
         2,
         "立ち絵_笑顔"
+       ]
+      },
+      {
+       "code": 320,
+       "indent": 0,
+       "parameters": [
+        3,
+        "通常立ち"
+       ]
+      },
+      {
+       "code": 320,
+       "indent": 0,
+       "parameters": [
+        5,
+        "笑顔"
        ]
       },
       {

@@ -5838,10 +5838,13 @@ try:
 
         # What the fixtures lack: a name box with more after its name, a 401
         # label the engine reads as a speaker, a message split at a code,
-        # scrolling text, choice help with Comment text on, and a name change
-        # to a name the game reads as a file name.
+        # scrolling text, choice help with Comment text on, a name change
+        # to a name the game reads as a file name, and name changes of
+        # actors whose names the game tests, which hold its state.
         page = [
             step(320, 2, "立ち絵_笑顔"),
+            step(320, 3, "通常立ち"),
+            step(320, 5, "笑顔"),
             step(101, "", 0, 0, 2, "【開放条件】\n・レベル：1"),
             step(401, r"\C[16]【チュートリアル】\C[0]"),
             step(401, "基本的な操作を説明します。"),
@@ -5919,6 +5922,23 @@ try:
                         "trigger": 0,
                         "list": variant["events"][0]["pages"][0]["list"],
                     },
+                    # A Conditional Branch on actor 3's name, and a script
+                    # condition on actor 5's.
+                    {
+                        "id": 2,
+                        "name": "立ち絵",
+                        "switchId": 1,
+                        "trigger": 0,
+                        "list": [
+                            step(111, 4, 3, 1, "通常立ち"),
+                            step(0),
+                            step(412),
+                            step(111, 12, '"笑顔" === $gameActors.actor(5).name()'),
+                            step(0),
+                            step(412),
+                            step(0),
+                        ],
+                    },
                 ],
                 ensure_ascii=False,
             ),
@@ -5931,6 +5951,9 @@ try:
             encoding="utf-8",
         )
         assert data_drawn(lines_game / "data") == {1}
+        from util.rpgmaker_scope import data_tested
+
+        assert data_tested(lines_game / "data") == {3, 5}
         markers = comment_markers(PluginList())
         policy = {
             "choiceCollection": CHOICE_COLLECTION,
@@ -5972,8 +5995,10 @@ try:
                 (lines_game / "data", False),
             ):
                 # Runs freeze the ids of the variable names the game's
-                # plugins draw (compatibility/manual freeze_variables).
+                # plugins draw and of the actors whose names it tests
+                # (compatibility/manual freeze_game_facts).
                 variables = data_drawn(folder)
+                tested = data_tested(folder)
                 configure_states(
                     {"engine": "MVMZ"},
                     temporary,
@@ -5982,6 +6007,7 @@ try:
                         "sourceText": SOURCE_TEXT,
                         "systemText": SYSTEM_TEXT,
                         "drawnVariables": sorted(variables),
+                        "testedActors": sorted(tested),
                     },
                 )
                 for path in sorted(folder.glob("*.json")):
@@ -5996,12 +6022,22 @@ try:
                     document = json.loads(path.read_text("utf-8-sig"))
                     translated = deepcopy(document)
                     before = file_lines.count(
-                        file, document, phase, markers, variables=variables
+                        file,
+                        document,
+                        phase,
+                        markers,
+                        variables=variables,
+                        tested=tested,
                     )
                     unfinished = "\n".join(
                         row["text"]
                         for row in file_lines.left(
-                            file, document, phase, markers, variables=variables
+                            file,
+                            document,
+                            phase,
+                            markers,
+                            variables=variables,
+                            tested=tested,
                         )
                     )
                     # Where Lines shows each text the engine sends of the
@@ -6015,6 +6051,7 @@ try:
                         markers,
                         variables,
                         None if phase == "database" else blocks.Reading(),
+                        tested,
                     )
                     shown = {
                         file_lines._pointer(paths[0]): text
@@ -6039,17 +6076,40 @@ try:
                     }
                     assert not unplaced, (folder.name, file, unplaced)
                     # Players read the names, nicknames and profiles events
-                    # change, as the Ace fixture's common event does.
-                    changed = [
-                        command["parameters"]
-                        for _listed, commands in blocks.command_lists(translated)
-                        for command in commands
+                    # change, as the Ace fixture's common event does, but
+                    # for the names of an actor whose name the game tests,
+                    # which stay as they are.
+                    commands = [
+                        command
+                        for _listed, listed in blocks.command_lists(translated)
+                        for command in listed
                         if isinstance(command, dict)
                         and command.get("code") in {320, 324, 325}
-                        and "_" not in str(command["parameters"])
+                    ]
+                    changed = [
+                        command["parameters"]
+                        for command in commands
+                        if "_" not in str(command["parameters"])
                         and holds_source(str(command["parameters"]))
+                        and not (
+                            command["code"] == 320
+                            and command["parameters"][0] in tested
+                        )
                     ]
                     assert not changed, (folder.name, file, changed)
+                    kept_names = [
+                        command["parameters"]
+                        for command in commands
+                        if command["code"] == 320 and command["parameters"][0] in tested
+                    ]
+                    assert kept_names == [
+                        command["parameters"]
+                        for _listed, listed in blocks.command_lists(document)
+                        for command in listed
+                        if isinstance(command, dict)
+                        and command.get("code") == 320
+                        and command["parameters"][0] in tested
+                    ], (folder.name, file, kept_names)
                     after = file_lines.count(
                         file,
                         translated,
@@ -6057,6 +6117,7 @@ try:
                         markers,
                         lambda: document,
                         variables=variables,
+                        tested=tested,
                     )
                     # A translated map name's source is the original's name.
                     if after.pop("mapName", None) is not None and holds_source(
@@ -6385,6 +6446,7 @@ try:
                                 **FROZEN_POLICIES,
                                 **REPLY_POLICIES,
                                 "drawnVariables": sorted(data_drawn(folder)),
+                                "testedActors": sorted(data_tested(folder)),
                             },
                         )
                         files = [
@@ -6427,6 +6489,7 @@ try:
                             "sourceText": SOURCE_TEXT,
                             "systemText": SYSTEM_TEXT,
                             "drawnVariables": sorted(data_drawn(lines_game / "data")),
+                            "testedActors": sorted(data_tested(lines_game / "data")),
                         },
                     )
                 assert not stale, (
@@ -6767,15 +6830,18 @@ try:
             replies.clear()
             # The help counts only while Comment text translates it.
             help_map = json.loads((lines_game / "data/Map002.json").read_text("utf-8"))
-            assert file_lines.count("Map002.json", help_map, "dialogue", markers) == {
+            tested = data_tested(lines_game / "data")
+            assert file_lines.count(
+                "Map002.json", help_map, "dialogue", markers, tested=tested
+            ) == {
                 "lines": 8,
                 "translated": 0,
                 "help": 2,
             }
             assert (
-                file_lines.count("Map002.json", help_map, "dialogue", frozenset())[
-                    "lines"
-                ]
+                file_lines.count(
+                    "Map002.json", help_map, "dialogue", frozenset(), tested=tested
+                )["lines"]
                 == 6
             )
         finally:

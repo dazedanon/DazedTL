@@ -592,6 +592,48 @@ class CensusTests(unittest.TestCase):
             self.assertTrue(census.protected("rpgmaker:system", field), field)
         self.assertFalse(census.protected("rpgmaker:system", "variables/*"))
 
+    def test_names_of_actors_the_game_tests_are_set_aside(self):
+        # A game kept poses in an actor's name and tested them in its
+        # branches; the assistant was asked to translate 11,887 of them.
+        game = {
+            "www/js/plugins.js": b"var $plugins =\n[];\n",
+            "www/data/Map001.json": {
+                "events": [
+                    None,
+                    {
+                        "name": "",
+                        "pages": [
+                            {
+                                "list": [
+                                    command(320, 3, "通常立ち"),
+                                    command(320, 4, "アレックス"),
+                                    command(0),
+                                ]
+                            }
+                        ],
+                    },
+                ]
+            },
+            "www/data/CommonEvents.json": [
+                None,
+                {"list": [command(111, 4, 3, 1, "通常立ち"), command(0)]},
+            ],
+        }
+        result = scan(game)
+        kept = f"events/*/pages/*/list/{census.KEPT_NAME_SEGMENT}/parameters/1"
+        shown = "events/*/pages/*/list/*[code=320]/parameters/1"
+        rows = {
+            (entry["field"], "".join(entry["runs"]))
+            for entry in result["entries"]
+            if entry["kind"] == "rpgmaker:map"
+        }
+        self.assertEqual(rows, {(kept, "通常立ち"), (shown, "アレックス")})
+        self.assertFalse(census.protected("rpgmaker:map", kept))
+        # The tested name is set aside, as is the branch that tests it; the
+        # other name is still player text.
+        report, uncovered = census.coverage(result, ["アレックス"], [], [])
+        self.assertEqual((uncovered, report["set_aside"]), ([], 2))
+
     def test_plugins_count_as_the_game_loads_them(self):
         # The assistant translated plugins the game never runs: a disabled
         # entry, a plugin's later entry, DazedTL's own update check, and the

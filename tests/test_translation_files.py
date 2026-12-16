@@ -896,6 +896,9 @@ class _Inputs:
     def drawn_variables(self, _names):
         return frozenset()
 
+    def tested_actors(self, _names):
+        return frozenset()
+
     def prepare(self, names):
         for name in names:
             self.path("files", name).parent.mkdir(parents=True, exist_ok=True)

@@ -85,8 +85,9 @@ def configure_cache_reads(translation, policy):
     translation.LIVE_CACHE_READ_MULTIPLE = (policy or {}).get("cacheReadMultiple")
 
 
-def _variable_ids(value):
-    """Whether a policy's drawn variable ids read as the run froze them."""
+def _ids(value):
+    """Whether a policy's drawn variable or tested actor ids read as the run
+    froze them."""
     return isinstance(value, list) and all(
         type(item) is int and item > 0 for item in value
     )
@@ -133,6 +134,9 @@ def configure_states(plan, root, policy):
         cast(Any, module).SYSTEM_TEXT = system_text
         cast(Any, module).DRAWN_VARIABLES = frozenset(
             policy.get("drawnVariables", ()) if policy and system_text else ()
+        )
+        cast(Any, module).TESTED_ACTORS = frozenset(
+            policy.get("testedActors", ()) if policy else ()
         )
         source_text = (policy or {}).get("sourceText")
         cast(Any, module).SOURCE_TEXT = (
@@ -284,7 +288,8 @@ def install(*, coordinator=False):
             or policy.get("galgeArguments") not in (None, GALGE_ARGUMENTS)
             or policy.get("pluginBreaks") not in (None, PLUGIN_BREAKS)
             or policy.get("systemText") not in (None, SYSTEM_TEXT)
-            or not _variable_ids(policy.get("drawnVariables", []))
+            or not _ids(policy.get("drawnVariables", []))
+            or not _ids(policy.get("testedActors", []))
             or policy.get("speakerContext") not in (None, SPEAKER_CONTEXT)
             or policy.get("sameLineSpeakers") not in (None, SAME_LINE_SPEAKERS)
             or policy.get("markedNames") not in (None, MARKED_NAMES)

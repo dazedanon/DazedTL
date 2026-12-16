@@ -7,7 +7,8 @@ The engine (modules/rpgmakermvmz.py) translates, and Guided's line counts
   messages, scrolling text, choices, and the comments a plugin shows while
   Comment text is on
 - the actor name, nickname and profile an event changes (:func:`changes`),
-  which players read as they read the database's own
+  which players read as they read the database's own, but for the names of
+  an actor whose name the game tests (:func:`data_tested`)
 - a map's display name
 - the labels a map's events show from their notes (:func:`labels`), such as
   EventLabel's ``<LB:...>``
@@ -24,7 +25,10 @@ holding the game's original map gives it from there (util/original_values),
 as its *original*.
 """
 
+import json
 import re
+from collections.abc import Iterable
+from pathlib import Path
 from typing import Any, NamedTuple
 
 from util import rpgmaker_blocks as blocks
@@ -44,6 +48,25 @@ NAME_TAG = "<LB>"
 CHANGES = {320: "name change", 324: "nickname change", 325: "profile change"}
 # A name change holding these sets a name some games read as a file name.
 FILE_NAME = re.compile(r"[■_]")
+# A script comparing an actor's name, as a Conditional Branch's script
+# condition or a Script command may: $gameActors.actor(3).name() === "...",
+# either way round.
+_SCRIPT_TEST = re.compile(
+    r"\$gameActors\.actor\((\d+)\)\.(?:name\(\)|_name)\s*[!=]="
+    r"|[!=]=\s*\$gameActors\.actor\((\d+)\)\.(?:name\(\)|_name)"
+)
+# What a file holding a name test holds: a Conditional Branch's actor name
+# condition ([4, actor, 1, name]) or a script reading an actor's name.
+_MAY_TEST = re.compile(r"\[\s*4\s*,\s*\d+\s*,\s*1\s*,\s*\"|\.name\(\)|\._name\b")
+
+
+def event_file(name: str) -> bool:
+    """Whether a data file by this name holds events: a map, the common
+    events or the troops."""
+    return bool(re.fullmatch(r"Map\d+\.json", name)) or name in {
+        "CommonEvents.json",
+        "Troops.json",
+    }
 
 
 class Change(NamedTuple):
@@ -54,9 +77,9 @@ class Change(NamedTuple):
     index: int
 
 
-def changes(commands: Any) -> list[Change]:
-    """The actor names, nicknames and profiles a command list sets, in order;
-    a name holding what :data:`FILE_NAME` matches stays as it is."""
+def changes(commands: Any, tested: frozenset[int] = frozenset()) -> list[Change]:
+    """The actor names, nicknames and profiles a command list sets, in order,
+    but for the names :func:`kept_name` keeps, with the *tested* actors."""
     found = []
     for index, command in enumerate(commands if isinstance(commands, list) else ()):
         code = blocks.code(command)
@@ -67,12 +90,110 @@ def changes(commands: Any) -> list[Change]:
         if not isinstance(text, str):
             continue
         source = command.get("_original")
-        if code == 320 and FILE_NAME.search(
-            source if isinstance(source, str) else text
+        if code == 320 and kept_name(
+            parameters[0], source if isinstance(source, str) else text, tested
         ):
             continue
         found.append(Change(CHANGES[code], index))
     return found
+
+
+def kept_name(actor: Any, source: str, tested: frozenset[int]) -> bool:
+    """Whether a name change (320) of *actor* to a name whose source is
+    *source* stays as it is: the source holds what :data:`FILE_NAME`
+    matches, or the actor is one of the *tested* actors
+    (:func:`data_tested`)."""
+    return (type(actor) is int and actor in tested) or bool(FILE_NAME.search(source))
+
+
+def tested_actors(documents: Iterable[Any]) -> frozenset[int]:
+    """The actors whose names the event commands of these data files test:
+    a Conditional Branch on an actor's name, or a script comparing one
+    (:data:`_SCRIPT_TEST`). A game that tests an actor's name keeps state in
+    it, such as a pose, an expression or an outfit, which players never
+    read, so a translated name would no longer match its test."""
+    found: set[int] = set()
+    for document in documents:
+        for _path, commands in blocks.command_lists(document):
+            for command in commands:
+                parameters = command.get("parameters")
+                if not isinstance(parameters, list):
+                    continue
+                if (
+                    blocks.code(command) == 111
+                    and len(parameters) > 3
+                    and parameters[0] == 4
+                    and parameters[2] == 1
+                    and type(parameters[1]) is int
+                ):
+                    found.add(parameters[1])
+                for value in parameters:
+                    if isinstance(value, str):
+                        for match in _SCRIPT_TEST.finditer(value):
+                            found.add(int(match.group(1) or match.group(2)))
+    return frozenset(found)
+
+
+# Each event file's tested actors, by its path and its stat, while it holds
+# them; and each data folder's, by its event files' stats.
+_FILES: dict[tuple, frozenset[int]] = {}
+_FOLDERS: dict[tuple, frozenset[int]] = {}
+
+
+def data_tested(data_folder: str | Path) -> frozenset[int]:
+    """:func:`tested_actors` of the event files (maps, common events and
+    troops) of the game whose data folder this is: kept until one of them
+    changes, and each file's until it does."""
+    data = Path(data_folder)
+    stats = []
+    for path in sorted(data.glob("*.json")):
+        if not event_file(path.name):
+            continue
+        try:
+            info = path.stat()
+        except OSError:
+            continue
+        stats.append((path, info.st_mtime_ns, info.st_size))
+    key = (str(data), tuple(stats))
+    found = _FOLDERS.get(key)
+    if found is None:
+        actors: set[int] = set()
+        for stat in stats:
+            known = _FILES.get(stat)
+            if known is None:
+                known = _keep(_FILES, stat, _file_tested(stat[0]), 8192)
+            actors |= known
+        found = _keep(_FOLDERS, key, frozenset(actors))
+    return found
+
+
+def game_tested(game_root: str | Path) -> frozenset[int]:
+    """:func:`data_tested` for a game by its folder (rpgmaker_markers
+    `game_data`); none for a game without one."""
+    from util.rpgmaker_markers import game_data
+
+    data = game_data(game_root)
+    return data_tested(data) if data is not None else frozenset()
+
+
+def _file_tested(path: Path) -> frozenset[int]:
+    try:
+        text = path.read_text(encoding="utf-8-sig")
+    except OSError, UnicodeDecodeError:
+        return frozenset()
+    if not _MAY_TEST.search(text):
+        return frozenset()
+    try:
+        return tested_actors([json.loads(text)])
+    except ValueError:
+        return frozenset()
+
+
+def _keep(cache: dict, key: tuple, value: Any, limit: int = 16) -> Any:
+    if len(cache) >= limit:
+        cache.clear()
+    cache[key] = value
+    return value
 
 
 class Label(NamedTuple):

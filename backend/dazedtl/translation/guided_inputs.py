@@ -322,15 +322,27 @@ class GuidedInputs:
 
         return data_drawn(self.data) if "System.json" in names else frozenset()
 
+    def tested_actors(self, names):
+        """The actors whose names the game tests (util/rpgmaker_scope
+        `data_tested`), whose name changes event files leave out of their
+        lines, when *names* hold an event file."""
+        from util.rpgmaker_scope import data_tested, event_file
+
+        if not any(event_file(name) for name in names):
+            return frozenset()
+        return data_tested(self.data)
+
     def line_counts(self, phases, markers, counting=None):
         """Each file's line counts (file_lines.count) in its newest copy, by
         file to its phase ("database" or "dialogue"); choice help counts under
-        *markers*, and System.json the variable names the game's plugins draw
-        (drawn_variables). A file read once stays counted until its bytes
-        change, and a file that cannot be read has none, all read in the
-        game's language pair. Given a *counting* list, files too many to
-        read at once go to readers (translation/derived) and their names to
-        that list, without counts until a later look."""
+        *markers*, System.json the variable names the game's plugins draw
+        (drawn_variables), and an event file without the name changes of the
+        actors whose names the game tests (tested_actors). A file read once
+        stays counted until its bytes change, and a file that cannot be read
+        has none, all read in the game's language pair. Given a *counting*
+        list, files too many to read at once go to readers
+        (translation/derived) and their names to that list, without counts
+        until a later look."""
         from util import hand_edits
 
         from dazedtl.languages import active_source, active_target, reading_game
@@ -342,11 +354,12 @@ class GuidedInputs:
                 (active_source(), active_target()),
                 counting,
                 self.drawn_variables(phases),
+                self.tested_actors(phases),
                 # The hand edits a line is read finished by (reading_game).
                 [list(pair) for pair in hand_edits.pairs(self.source)],
             )
 
-    def _line_counts(self, phases, markers, pair, counting, variables, kept):
+    def _line_counts(self, phases, markers, pair, counting, variables, tested, kept):
         from util.source_text import holds_source
 
         from . import derived
@@ -376,6 +389,13 @@ class GuidedInputs:
                 # Counted before it held the currency unit and drawn names,
                 # System.json alone is counted again.
                 *([sorted(variables)] if name == "System.json" else []),
+                # An event file of a game that tests actors' names is
+                # counted without their name changes.
+                *(
+                    [{"tested": sorted(tested)}]
+                    if tested and phase == "dialogue"
+                    else []
+                ),
                 # A game with hand edits that keep source text is counted
                 # with them, and again when they change.
                 *([{"kept": kept}] if kept else []),
@@ -403,6 +423,7 @@ class GuidedInputs:
                     "phase": phase,
                     "markers": sorted(markers),
                     "variables": sorted(variables),
+                    "tested": sorted(tested),
                     "original": identities[name].get("original"),
                     "source": str(self.source),
                     "pair": list(pair),
@@ -445,6 +466,7 @@ class GuidedInputs:
                 identities[name].get("original"),
                 original,
                 variables,
+                tested,
             )
             # Counts read without an original Git failed to give, or from
             # bytes that changed since their digest, hold for this look only.

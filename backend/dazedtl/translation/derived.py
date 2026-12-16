@@ -397,4 +397,5 @@ def _read(task, git_blobs):
             blob,
             original if blob else lambda: None,
             frozenset(task.get("variables") or ()),
+            frozenset(task.get("tested") or ()),
         )
