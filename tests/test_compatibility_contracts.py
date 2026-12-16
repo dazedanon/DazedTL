@@ -4567,6 +4567,7 @@ def parse(codeList, i, headerString, jaString):
             scope.CONFIG = "gameupdate/patch-config.txt"
             scope.updater_config = lambda root: (root / scope.CONFIG).is_file()
             scope.dazedtl_files = lambda _root: {}
+            scope.stray_files = lambda _root, _names: set()
             git = ModuleType("util.version_update.git_workflow")
             git._run_git = lambda *_args, **_kwargs: SimpleNamespace(
                 returncode=0, stdout="img/title.png\0README.md\0"
@@ -4715,7 +4716,17 @@ def parse(codeList, i, headerString, jaString):
                 self.assertTrue(packing_state(native, folder)["current"])
                 # Undoing a write, as Checkpoints does, packs
                 # through the receipt too, so Release takes the game as it is.
-                setup_git(LenProject(game), version="1.0", current_is_untranslated=True)
+                setup_git(
+                    LenProject(game),
+                    version="1.0",
+                    current_is_untranslated=True,
+                    # The game's files, its exports among them.
+                    manifest=[
+                        path.relative_to(game).as_posix()
+                        for path in game.rglob("*")
+                        if path.is_file() and ".git" not in path.parts
+                    ],
+                )
                 with write_game(game, folder) as written:
                     written.put("ace_json/Items.json", b'[null, {"name": "Ether"}]')
                 commit = _git(game, "rev-parse", "HEAD").stdout.strip()

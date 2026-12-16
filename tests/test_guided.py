@@ -1477,8 +1477,10 @@ class GuidedTests(unittest.TestCase):
     def test_empty_estimate_settles_only_files_without_text_until_resync(self):
         # Protect resynced, already translated files from staying Not started
         # after an empty estimate, without completing files whose text was
-        # only reused and still needs a run to write it. Live estimates count
-        # no requests, so only finding no source text makes them empty.
+        # only reused. One local-only run writes every checked file, as text
+        # reused from earlier replies and names the engine resolves itself
+        # change files no request sends. Live estimates count no requests, so
+        # only finding no source text makes them empty.
         from dazedtl.compatibility.run_evidence import Evidence
 
         names = ["Items.json", "States.json"]
@@ -1508,17 +1510,37 @@ class GuidedTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "text to translate"):
             self.guided.settle_empty_estimate(self.identity, live)
         batch = estimate({"requests": 0}, ["States.json"])
+        # An earlier check's record of a file this one finds text in ends.
+        versions = self.guided.runs.records(self.identity)[batch]["file_versions"]
+        inputs.settle("database", [], versions, "2026-10-01T00:00:00+00:00")
+        self.assertEqual(set(inputs.no_requests()["database"]), set(names))
+        written = []
+        self.backend.workflows.phase = lambda _owner, phase, _sync: (
+            written.append((phase, self.backend.manual.local_only, self.native["mode"]))
+            or {"id": "write-run", "files": list(names)}
+        )
+        result = self.guided.settle_empty_estimate(self.identity, batch)
+        self.assertEqual(result["files"], ["Items.json"])
+        self.assertEqual(result["run"]["id"], "write-run")
+        # It runs in the Live mode, local-only, and the project keeps Batch.
+        self.assertEqual(written, [("database", True, "translate")])
+        self.assertEqual(self.native["mode"], "batch")
+        self.assertFalse(self.backend.manual.local_only)
         self.assertEqual(
-            self.guided.settle_empty_estimate(self.identity, batch),
-            {"files": ["Items.json"]},
+            self.guided.runs.records(self.identity)["write-run"]["estimate"]["jobId"],
+            batch,
         )
         self.assertFalse(folder(batch).exists())
         self.assertNotIn(batch, self.guided.runs.records(self.identity))
         self.assertEqual(inputs.no_requests(), {"database": {"Items.json": checked}})
+        # The estimate it replaced is gone, so a repeated call starts nothing.
+        with self.assertRaisesRegex(ValueError, "estimate belonging"):
+            self.guided.settle_empty_estimate(self.identity, batch)
+        self.assertEqual(len(written), 1)
         live = estimate({"live_cost": 0})
         self.assertTrue(self.guided.run_view(live)["nothingToTranslate"])
         self.assertEqual(
-            self.guided.settle_empty_estimate(self.identity, live), {"files": names}
+            self.guided.settle_empty_estimate(self.identity, live)["files"], names
         )
         inputs.prepare(
             ["Items.json"],

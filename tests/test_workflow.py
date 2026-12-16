@@ -3996,7 +3996,12 @@ class WorkflowTests(unittest.TestCase):
         from util.len_git import setup_git
         from util.len_translation import LenProject
 
-        setup_git(LenProject(self.game), version="1.0", current_is_untranslated=True)
+        setup_git(
+            LenProject(self.game),
+            version="1.0",
+            current_is_untranslated=True,
+            manifest=["source.json"],
+        )
         done = dict.fromkeys(
             ("preparation", "extraction", "translation", "injection", "qa"),
             "complete",
@@ -4066,7 +4071,12 @@ class WorkflowTests(unittest.TestCase):
         from util.len_translation import LenProject
 
         write_json(self.game / "names.json", {"name": "リリ"})
-        setup_git(LenProject(self.game), version="1.0", current_is_untranslated=True)
+        setup_git(
+            LenProject(self.game),
+            version="1.0",
+            current_is_untranslated=True,
+            manifest=["source.json", "names.json"],
+        )
         agents = self.game / "AGENTS.md"
         agents.write_text("Names are in names.json.\n", encoding="utf-8")
         write_json(self.game / "names.json", {"name": "Lili"})
@@ -4107,7 +4117,20 @@ class WorkflowTests(unittest.TestCase):
         from util.len_translation import LenProject
 
         original_files.record(self.game, original_files.FOUND)
-        setup_git(LenProject(self.game), version="1.0", current_is_untranslated=True)
+        added = {"original_sha256": None}
+        setup_git(
+            LenProject(self.game),
+            version="1.0",
+            current_is_untranslated=True,
+            # Set up declares the files the patch adds.
+            manifest={
+                "files": {
+                    "source.json": {},
+                    "js/Forge.js": added,
+                    "js/plugins.js": added,
+                }
+            },
+        )
         self.projects.choose_method(self.identity, "len")
         run = self.prepared(self.service.compile(self.identity, self.plan_path))
         job, _plan = self.service.jobs.store.load(run["id"])
@@ -4349,7 +4372,12 @@ class WorkflowTests(unittest.TestCase):
         from util.len_translation import LenProject
         from util.paths import is_game_tool_file
 
-        setup_git(LenProject(self.game), version="1.0", current_is_untranslated=True)
+        setup_git(
+            LenProject(self.game),
+            version="1.0",
+            current_is_untranslated=True,
+            manifest=["source.json"],
+        )
         _git(self.game, "config", "core.ignorecase", "true")
         # A game that took them before then still holds the exact-case rule.
         attributes = self.game / ".gitattributes"
@@ -4401,7 +4429,12 @@ class WorkflowTests(unittest.TestCase):
         from util.len_git import setup_git
         from util.len_translation import LenProject
 
-        setup_git(LenProject(self.game), version="1.0", current_is_untranslated=True)
+        setup_git(
+            LenProject(self.game),
+            version="1.0",
+            current_is_untranslated=True,
+            manifest=["source.json"],
+        )
         TranslationEngine(self.profile).document_save(
             self.game,
             "notes",
@@ -4832,7 +4865,12 @@ class WorkflowTests(unittest.TestCase):
             return recorded
 
         original_files.record(self.game, original_files.PREPARED, "1.0")
-        setup_git(LenProject(self.game), version="1.0", current_is_untranslated=True)
+        setup_git(
+            LenProject(self.game),
+            version="1.0",
+            current_is_untranslated=True,
+            manifest=["source.json"],
+        )
         # A game set up before records were named reads the newest record of
         # its version, as it did, here one an update cancelled then left.
         legacy = original_files.record(self.game, original_files.PREPARED, "1.0")
@@ -4906,7 +4944,12 @@ class WorkflowTests(unittest.TestCase):
 
         (self.game / "AGENTS.md").write_text("Repack Data.wolf.", encoding="utf-8")
         original_files.record(self.game, original_files.PREPARED, "1.0")
-        setup_git(LenProject(self.game), version="1.0", current_is_untranslated=True)
+        setup_git(
+            LenProject(self.game),
+            version="1.0",
+            current_is_untranslated=True,
+            manifest=["source.json"],
+        )
         # The notes are the translation's, never the game's original.
         self.assertNotIn(
             "AGENTS.md",
@@ -4936,7 +4979,10 @@ class WorkflowTests(unittest.TestCase):
         ):
             original_files.record(self.game, original_files.PREPARED, "1.0")
             setup_git(
-                LenProject(self.game), version="1.0", current_is_untranslated=True
+                LenProject(self.game),
+                version="1.0",
+                current_is_untranslated=True,
+                manifest=["source.json"],
             )
         self.assertIn(
             "AGENTS.md",
@@ -5019,9 +5065,11 @@ class WorkflowTests(unittest.TestCase):
         self.engine.audit_scope = lambda *_args: None
         self.engine.runtime_paths = lambda manifest: list(manifest["files"])
 
-        def setup(_source, _options, _version, original, untranslated):
-            # Git reads an untranslated game in place, not an unpacked copy.
+        def setup(_source, _options, _version, original, untranslated, manifest):
+            # Git reads an untranslated game in place, not an unpacked copy,
+            # and its baseline takes the reviewed patch's files.
             self.assertEqual((original, untranslated), ("", True))
+            self.assertEqual(manifest, ["source.json"])
             configured[0] = True
             return self.engine.git_status(self.game)
 

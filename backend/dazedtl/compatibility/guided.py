@@ -607,6 +607,7 @@ def runtime_files(source):
         CONFIG,
         dazedtl_files,
         patch_manifest,
+        stray_files,
         updater_config,
     )
     from util.paths import GAME_REPOSITORY_METADATA, is_game_tool_file
@@ -641,18 +642,21 @@ def runtime_files(source):
     paths.extend(root / name for name in dazedtl_files(root))
     # Keep an existing reviewed patch's images, fonts and other runtime assets
     # when the user changes workflow. Repository metadata is handled by Git,
-    # and DazedTL's own files, such as ace_json, never reach players.
+    # and DazedTL's own files, such as ace_json, never reach players, nor do
+    # the game's files Git holds unchanged when its patch rules went missing.
     tracked = _run_git(root, "ls-files", "-z", check=False)
     if tracked.returncode == 0:
-        for relative in tracked.stdout.split("\0"):
-            if (
-                relative
-                and relative not in GAME_REPOSITORY_METADATA
-                and not is_game_tool_file(relative)
-            ):
-                path = root / relative
-                if path.is_file():
-                    paths.append(path)
+        kept = {
+            relative
+            for relative in tracked.stdout.split("\0")
+            if relative
+            and relative not in GAME_REPOSITORY_METADATA
+            and not is_game_tool_file(relative)
+        }
+        for relative in sorted(kept - stray_files(root, kept)):
+            path = root / relative
+            if path.is_file():
+                paths.append(path)
     paths.extend(project_path(root, relative) for relative in applied_assets(root))
     names = sorted(
         {

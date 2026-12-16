@@ -16,6 +16,7 @@ from util.game_settings import WRAP_WIDTH_KEYS
 from util.paths import PROMPT_PATH, GLOSSARY_BASE_PATH, TRANSLATION_CONTEXTS_PATH, SFX_REFERENCE_PATH, runtime_data_file
 from util.prompt_pair import render_for_run
 from util.translation_task import TRANSLATION_MODULE_SPECS, format_estimate_total, translation_module
+from .manual_environment import local_run
 from .project import atomic_json, digest, file_digest
 from .settings import SettingsStore
 from util import extensions
@@ -329,14 +330,14 @@ def prepare_inputs(directory, plan, stopped=lambda: False, *, link=False):
 
 
 def worker_environment(workspace, plan):
-    """A run worker's environment: local runs get no credential and no network."""
+    """A run worker's environment: local runs (local_run) get no credential and no network."""
     from dazedtl.settings.providers import TEST_ENDPOINTS
 
     # The app's diagnostics folder, where the worker records a crash, and a
     # test scenario's stand-ins for the presets, which a run's provider is
     # read from (settings/providers.TEST_ENDPOINTS).
     env = system_environment("DAZEDTL_DIAGNOSTICS", *TEST_ENDPOINTS)
-    if plan["mode"] == "estimate":
+    if local_run(plan):
         env.update({key: str(value).lower() if isinstance(value, bool) else str(value) for key, value in plan["settings"].items()})
         env.update(key="local-run-no-credential", API_KEY_OPTIONAL="true", DAZEDTL_TEST_OFFLINE="1")
     else:

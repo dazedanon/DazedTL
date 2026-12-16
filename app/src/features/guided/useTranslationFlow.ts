@@ -218,7 +218,9 @@ export function useTranslationFlow(options: Options) {
       } else if (result.kind === "empty" && value.phase !== "variables") {
         change(session, { stage: "empty", job: result.job });
         // The finished check is the result, not a preparation to cancel. The
-        // backend keeps it as file status and discards the estimate itself.
+        // backend keeps it as file status and replaces the estimate with a
+        // run that writes earlier translations into the files, sending
+        // nothing; the files read Working until it ends.
         void perform(
           session,
           async () => {

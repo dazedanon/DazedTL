@@ -1,0 +1,15 @@
+{
+  "description": "The chief's page ends with a message whose \\n<Name> tag names 花 over text of punctuation alone, \\n<花>・・・・・・・, which no reply translates: the name must still be written.",
+  "chief": [
+    {
+      "code": 101,
+      "indent": 0,
+      "parameters": ["", 0, 0, 2, ""]
+    },
+    {
+      "code": 401,
+      "indent": 0,
+      "parameters": ["\\n<花>・・・・・・・"]
+    }
+  ]
+}

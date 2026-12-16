@@ -39,7 +39,7 @@ Tasks use the same words everywhere:
 | Word | Meaning |
 | --- | --- |
 | **Waiting** | The task is with your assistant. |
-| **Needs review** | Results need your decision. |
+| **Needs review** | It awaits your decision. |
 | **Ready to apply** | Results are ready to go into the game. |
 | **Applied** | The results are in the game. |
 | **Done** | Finished work that doesn't change the game. |

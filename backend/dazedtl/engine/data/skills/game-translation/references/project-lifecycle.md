@@ -70,7 +70,8 @@ Git setup, extraction and guidance, then stops before translation or injection.
   Every commit from the reworded one on gets a new ID, so IDs you noted earlier, such as a `backup_id`, are read again from `backups` and `git log`.
   It never fetches or pushes: when a branch was already published, its result names the branches that now need a force-push, which only the user decides, and GameUpdate then downloads the patch once more for each player.
   The history as it was stays under `refs/dazedtl/relabelled/` in the game's Git until someone deletes those refs.
-  Outside the app, `DAZEDTL_ROOT/scripts/len_translation.py` runs the same steps as `git-status`, `rpgmaker-prep` and `git-setup` (`--version`, `--current-is-untranslated`, `--original`).
+  Outside the app, `DAZEDTL_ROOT/scripts/len_translation.py` runs the same steps as `git-status`, `rpgmaker-prep` and `git-setup` (`--version`, `--current-is-untranslated`, `--original`, `--manifest`).
+  A new baseline takes the runtime patch manifest, in the format `git-scope` below reads, so Git keeps only the patch's files; without one it refuses.
 - The helper creates `original` and the translated branch using the shared
   version-update backend. New repositories use `main`; existing branch names are
   preserved. Existing complete baselines are reused. Native bytes and the chosen

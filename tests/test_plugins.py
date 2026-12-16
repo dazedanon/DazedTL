@@ -572,7 +572,16 @@ class PluginTests(unittest.TestCase):
         from util.len_git import setup_git
         from util.len_translation import LenProject
 
-        setup_git(LenProject(self.game), version="1.0", current_is_untranslated=True)
+        setup_git(
+            LenProject(self.game),
+            version="1.0",
+            current_is_untranslated=True,
+            manifest=[
+                path.relative_to(self.game).as_posix()
+                for path in (self.game / "www").rglob("*")
+                if path.is_file()
+            ],
+        )
         _, _, task = self.investigation(kept={"目的地"})
         first = read_json(task["request"])
         paths = [row["path"] for row in first["files"]]
@@ -1117,7 +1126,16 @@ class PluginTests(unittest.TestCase):
         from util.len_git import setup_git
         from util.len_translation import LenProject
 
-        setup_git(LenProject(self.game), version="1.0", current_is_untranslated=True)
+        setup_git(
+            LenProject(self.game),
+            version="1.0",
+            current_is_untranslated=True,
+            manifest=[
+                path.relative_to(self.game).as_posix()
+                for path in (self.game / "www").rglob("*")
+                if path.is_file()
+            ],
+        )
         layout = self.game / "www/js/plugins.js"
         original = layout.read_bytes()
         _, _, task = self.investigation(kept={"目的地"})

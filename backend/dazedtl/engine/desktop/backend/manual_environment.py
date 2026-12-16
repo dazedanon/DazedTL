@@ -9,6 +9,13 @@ from util import extensions, system
 ROOT = Path(__file__).resolve().parents[2]
 
 
+def local_run(plan):
+    """Whether a run's worker gets no credential and no network: an estimate,
+    or a run that only writes saved and local translations
+    (``dazedtl_local_only``, which translateAI also refuses to send from)."""
+    return plan["mode"] == "estimate" or plan.get("dazedtl_local_only") is True
+
+
 @extensions.point
 def prepare(root):
     root = Path(root).resolve()
@@ -27,7 +34,7 @@ def prepare(root):
     # Batch history resolves stored credential names through the same vault.
     # A run keeps its selected name even if the UI chooses another credential.
     api_keys.API_KEYS_PATH = root.parents[2] / "settings/api_keys.json"
-    if plan["mode"] != "estimate":
+    if not local_run(plan):
         load_vault = api_keys.load_vault
         def pinned_vault(path=None):
             value = load_vault(path)
@@ -40,6 +47,8 @@ def prepare(root):
         # Local estimation cannot turn into paid requests, including a
         # provider-specific fallback or a tokenizer download.
         os.environ["DAZEDTL_TEST_OFFLINE"] = "1"
+        if plan.get("dazedtl_local_only") is True:
+            os.environ["DAZEDTL_LOCAL_ONLY"] = "1"
     if os.getenv('DAZEDTL_TEST_OFFLINE') == '1':
         import socket
         def blocked(*_args, **_kwargs):

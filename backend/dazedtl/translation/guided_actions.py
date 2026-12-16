@@ -895,6 +895,16 @@ class GuidedActions:
             return None
         return identity
 
+    def write_saved(self, project_id, phase, files, run_inputs, estimate):
+        """Starts the Live run that writes an estimate's *files* when it found
+        nothing to send: it reuses earlier replies and the engine's own
+        translations, gets no credential, and stops a file rather than send
+        a request for it (manual_environment.local_run). The project's mode
+        stays as it was."""
+        return self._start(
+            project_id, "translate", phase, files, run_inputs, estimate, local_only=True
+        )
+
     def _start(
         self,
         project_id,
@@ -904,6 +914,7 @@ class GuidedActions:
         run_inputs=None,
         estimate=None,
         preparation_mode=None,
+        local_only=False,
     ):
         _, native = self.guided.record(project_id)
         if self.guided.resyncing(native):
@@ -985,6 +996,7 @@ class GuidedActions:
                 "estimate",
                 "batch",
             }
+            self.guided.backend.manual.local_only = local_only
             # A Batch preparation follows its estimate and counts the requests it
             # submits with Claude's own count; a Live review shows the estimate's.
             self.guided.backend.manual.claude_count = not (
@@ -1049,7 +1061,10 @@ class GuidedActions:
             self.guided.backend.manual.scanned_speakers = None
             self.guided.backend.manual.adopt_from = None
             self.guided.backend.manual.prepare_inputs = None
-            if mode == "estimate":
+            self.guided.backend.manual.local_only = False
+            # An estimate, and a local-only run in the Live mode, leave the
+            # project's mode as it was.
+            if mode == "estimate" or local_only:
                 current = self.guided.backend.workflows.projects[native["id"]]
                 self.guided.backend.workflows.update(
                     native["id"], current["revision"], {"mode": previous_mode}

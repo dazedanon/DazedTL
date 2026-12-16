@@ -1856,7 +1856,10 @@ class TranslationTaskCore:
                                 "[BATCH] No eligible untranslated text found. "
                                 "No provider batch was submitted."
                             )
-                            run_consume = False
+                            # Pass 2 still writes what earlier replies
+                            # translate, such as a name over text of dots
+                            # alone; it submits nothing.
+                            run_consume = True
                         else:
                             n_requests = pendingBatchRequests()
                             self._emit_batch_phase("collect_done", {
@@ -1904,7 +1907,9 @@ class TranslationTaskCore:
                             self.emit_log(
                                 "[BATCH] Queue is empty. No provider batch was submitted."
                             )
-                            run_consume = False
+                            # Pass 2 writes what earlier replies translate,
+                            # as after a collection that queued nothing.
+                            run_consume = True
                         else:
                             self._emit_batch_phase("collect_done", {
                                 "files": len(matching_files),
@@ -2082,7 +2087,12 @@ class TranslationTaskCore:
                             "⚠ Batch output was written, but completed-batch recovery "
                             f"files could not be cleared: {exc}"
                         )
-                    if not batch_no_work:
+                    if batch_no_work:
+                        # Its pass 2 wrote files, but nothing was submitted.
+                        self._emit_batch_phase(
+                            "no_work", {"files": len(matching_files)}
+                        )
+                    else:
                         self._emit_batch_phase(
                             "done",
                             {

@@ -27,12 +27,18 @@ def git_status(project: LenProject) -> dict:
 
 
 def setup_git(project: LenProject, *, original_game: Path | None = None, version: str | None = None,
-              current_is_untranslated: bool = False) -> dict:
+              current_is_untranslated: bool = False, manifest: object | None = None) -> dict:
     """Use the selected untranslated game for fresh baselines, including normal tool preparation.
 
     With no original baseline, the agent must identify another source or explicitly
     attest that the selected game remains untranslated after inspecting its artifacts.
+    A baseline it makes lets only the patch's files into Git: those the runtime
+    patch `manifest` lists, or those the game's .gitignore patch block allows
+    already (len_patch_scope.baseline_scope).
     """
+    # The patch scope builds on this module, so it is loaded on use.
+    from util.len_patch_scope import baseline_scope
+
     before = git_status(project)
     repo = before["repo_root"]
     if repo and Path(repo) != project.game_root:
@@ -80,6 +86,7 @@ def setup_git(project: LenProject, *, original_game: Path | None = None, version
             original = original_game.expanduser().resolve() if original_game is not None else project.game_root
             if original == project.game_root and not current_is_untranslated:
                 raise GitWorkflowError("Supply a separate clean original, or --current-is-untranslated after checking that translation has not begun.")
-            bootstrap_repository(project.game_root, original, version, preserve_game_files=True)
+            bootstrap_repository(project.game_root, original, version, preserve_game_files=True,
+                                 patch_files=baseline_scope(project.game_root, manifest))
             action = "created"
     return {"action": action, **git_status(project)}

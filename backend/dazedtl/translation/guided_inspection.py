@@ -111,6 +111,7 @@ class RunInspection:
             ) == len(job["outputs"])
             workflow = plan.get("workflow") or {}
             job["logicalPhase"] = workflow.get("phase")
+            job["localOnly"] = plan.get("dazedtl_local_only") is True
             if job.get("mode") == "estimate":
                 from dazedtl.compatibility.process_view import nothing_to_translate
 
@@ -337,11 +338,16 @@ class RunInspection:
         return {"discarded": True}
 
     def settle_empty_estimate(self, project_id, run_id):
-        """Keep a current estimate without work as file status, then discard it.
+        """Keep a current estimate without work as file status, then write
+        what it found without sending anything.
 
         Batch estimates count requests; Live estimates instead show no work by
-        finding no source text. Files whose text was only reused from earlier
-        responses still need a run to write it, so they keep their status.
+        finding no source text. Its files that hold no source text settle.
+        Text reused from earlier replies, and names the engine resolves
+        itself, are written by one Live run that sends nothing
+        (``local_only``, manual_environment.local_run), started over every
+        checked file without errors; it replaces the estimate, and a file it
+        leaves unchanged reads as it did (changedOutputs).
         """
         from dazedtl.compatibility.process_view import (
             nothing_to_translate,
@@ -362,7 +368,7 @@ class RunInspection:
             or run_id not in self.guided.owned_runs(native)
         ):
             raise ValueError("Choose an estimate belonging to this project.")
-        quote, _ = self.guided.runs.quote(
+        quote, run_inputs = self.guided.runs.quote(
             project_id,
             native,
             record["phase"],
@@ -379,25 +385,44 @@ class RunInspection:
             (type(requests) is int and not requests) or nothing_to_translate(root, job)
         ):
             raise ValueError("This estimate has text to translate. Review its cost.")
+        checked = [
+            name
+            for name in record["files"]
+            if name not in job.get("errors", {})
+            and name not in job.get("mismatches", {})
+        ]
         found = translatable_files(root)
         settled = (
-            []
-            if found is None
-            else [
-                name
-                for name in record["files"]
-                if name not in found
-                and name not in job.get("errors", {})
-                and name not in job.get("mismatches", {})
-            ]
+            [] if found is None else [name for name in checked if name not in found]
         )
         self.guided.inputs(native).settle(
             record["phase"],
+            checked,
             {name: record["file_versions"][name] for name in settled},
             job["created"],
         )
-        self.discard_preparation(project_id, run_id)
-        return {"files": settled}
+        run = (
+            self.guided.actions.write_saved(
+                project_id,
+                record["phase"],
+                checked,
+                run_inputs,
+                {
+                    "jobId": run_id,
+                    "fingerprint": run_inputs["fingerprint"],
+                    "value": estimate,
+                    "model": job.get("model", ""),
+                    "connection": "",
+                },
+            )
+            if checked
+            else None
+        )
+        # Starting the run discards the estimate it replaces; a second call
+        # finds none.
+        if run_id in self.guided.runs.records(project_id):
+            self.discard_preparation(project_id, run_id)
+        return {"files": settled, "run": run}
 
     def payload(self, project_id, run_id, index, prepared=False):
         _, native = self.guided.record(project_id)

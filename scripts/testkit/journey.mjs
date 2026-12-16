@@ -171,7 +171,8 @@ export async function selectShown(page, on) {
  * Runs one Guided translation task live: estimate, approve, wait for the run.
  * With `failed`, a run that fails, as one with lines the provider refuses
  * does, ends the step too. Returns how the run ended, or "No new translation
- * requests" when the estimate found nothing to send and was closed.
+ * requests" when the estimate found nothing to send, was closed and the run
+ * that writes earlier translations ended.
  * @param {Page} page
  * @param {string} task
  */
@@ -196,6 +197,9 @@ export async function translateTask(page, task, { failed = false } = {}) {
       `${task}'s estimate to close`,
       async () => !(await page.text()).includes(nothingToSend),
     );
+    // The check still writes earlier translations, in a run that sends
+    // nothing; its files read Working until it ends.
+    await page.idle();
     return nothingToSend;
   }
   await page.click("Start Live translation");

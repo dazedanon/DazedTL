@@ -1384,6 +1384,51 @@ try:
                     )
             configure_states({"engine": "MVMZ"}, temporary, policy)
 
+            # A \n<Name> tag on a message of punctuation alone, such as
+            # \n<花>・・・・・・・, has its name written from the glossary and
+            # its text kept. Sent as "[Hana]: ・・・・・・・", the line held no
+            # Japanese, came back as sent and kept its whole row, name and
+            # all: the file read lines left that no Translate would send.
+            def unchanged(text, history, *args, **_places):
+                calls.append((deepcopy(text), history))
+                return [
+                    [
+                        "[Hana]: Hello."
+                        if re.search(r"[ぁ-んァ-ン一-龯]", value)
+                        else value
+                        for value in text
+                    ],
+                    [0, 0],
+                ]
+
+            with patch.object(parser, "translateAI", extensions.point(unchanged)):
+                for row, written in (
+                    (r"\n<花>・・・・・・・", r"\n<Hana>・・・・・・・"),
+                    (
+                        r"\n<花>（・・・・・・・・・）",
+                        r"\n<Hana>（・・・・・・・・・）",
+                    ),
+                    (r"\n<花>", r"\n<Hana>"),
+                ):
+                    result = parse(
+                        [
+                            name(""),
+                            command(401, [row]),
+                            name(""),
+                            command(401, ["こんにちは"]),
+                        ]
+                    )
+                    assert result[1]["parameters"] == [written], result[1]
+                    assert result[1]["_original"] == row, result[1]
+                    assert result[3]["parameters"] == ["Hello."], result[3]
+                    assert set(names) == {"花"}, names
+                    # Handed to translateAI as before, so its requests and
+                    # their saved replies stay as they were.
+                    sent = row.replace(r"\n<花>", "")
+                    assert calls == [
+                        (([f"[Hana]: {sent}"] if sent else []) + ["こんにちは"], "")
+                    ], calls
+
             tutorial = r"[道具屋の\C[6]「回復のお守り」\C[0]を持っていれば攻撃を一回だけ防げる]"
             result = parse(
                 [
@@ -5469,6 +5514,30 @@ try:
                 # Only the failed request is sent again under the policy.
                 assert asked.count("鎧") == (1 if resends else 2), (case, asked)
                 assert [wait.args[0] for wait in slept.call_args_list] == waits, case
+            # A run that only writes saved and local translations stops a
+            # file whose text no earlier reply translates, sending nothing.
+            answers[:], asked[:] = [helm], []
+            # Its run freezes the resend policy, as every new run does.
+            with (
+                patch.object(translation, "RESENDS", True),
+                patch.dict(
+                    os.environ,
+                    {
+                        "BATCH_PHASE": "",
+                        "API_PROVIDER": "openai",
+                        "DAZEDTL_LOCAL_ONLY": "1",
+                    },
+                ),
+            ):
+                try:
+                    translation.translateAI(
+                        ["脛当て"], [], config, filename="Map004.json"
+                    )
+                except translation.LocalOnlyRequestError:
+                    pass
+                else:
+                    raise AssertionError("A local-only run translated new text.")
+            assert asked == [], asked
         finally:
             translation.translateText.remove("resend-check")
     # Structured refusals survive the real native normalizers, including empty
@@ -5581,10 +5650,24 @@ try:
             environment = worker_environment(
                 temporary, {"mode": "estimate", "settings": {}}
             )
+            # A local-only run gets an estimate's setup, not its saved key.
+            local = worker_environment(
+                temporary,
+                {
+                    "mode": "translate",
+                    "dazedtl_local_only": True,
+                    "settings": {},
+                    "key_name": "unsaved",
+                },
+            )
         assert (
             folders.items() <= environment.items()
             and "ANTHROPIC_API_KEY" not in environment
         )
+        assert (local["key"], local["DAZEDTL_TEST_OFFLINE"]) == (
+            "local-run-no-credential",
+            "1",
+        ), local
         with patch.dict(os.environ, environment, clear=True):
             anthropic.Anthropic(api_key="run-key")
             assert detect_batch_provider("fixture", preset, "openai") == PROVIDER_OPENAI

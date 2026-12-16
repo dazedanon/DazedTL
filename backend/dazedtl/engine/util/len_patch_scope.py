@@ -137,6 +137,26 @@ def with_dazedtl_files(root: Path, document: Any) -> Any:
     return {**document, "files": {**files, **rows}}
 
 
+def stray_files(root: Path, names: Collection[str], named: Collection[str] = ()) -> set[str]:
+    """Among the game's tracked `names`, those no patch carries though Git
+    holds them, as a game whose patch rules went missing holds the whole
+    game: an assistant's scratch files at the game's root, named
+    `.dazedtl-*`, and the files the original game holds unchanged, unless
+    the patch's runtime manifest (`named`) lists them."""
+    names = set(names)
+    stray = {name for name in names if "/" not in name and name.startswith(".dazedtl-")}
+    # The working files against the original game's commit, read through
+    # Git's own filters, so line endings never count as a change, and
+    # without the index lock a checkpoint may be waiting for.
+    changed = _run_git(
+        root, "--no-optional-locks", "diff", "--name-only", "--no-renames", "--relative", "-z",
+        "refs/heads/original", "--", check=False,
+    )
+    if changed.returncode == 0:
+        stray |= names - set(changed.stdout.split("\0")) - set(named)
+    return stray
+
+
 def _listed(items: list[str]) -> str:
     return items[0] if len(items) == 1 else ", ".join(items[:-1]) + " and " + items[-1]
 
@@ -289,6 +309,33 @@ def scope_ignore(existing: str, paths: set[str]) -> str:
     lines.extend("!/" + _escape(p) for p in sorted(paths))
     lines.append(_END)
     return normalize_game_tool_gitignore_text(existing.rstrip() + "\n\n" + "\n".join(lines) + "\n")
+
+
+def baseline_scope(root: Path, document: object | None) -> set[str] | None:
+    """The files a Git baseline about to be made lets into the game's patch:
+    those the runtime patch manifest `document` lists, or None to keep the
+    patch rules the game's .gitignore holds already. A baseline with neither
+    would hold the whole game, which every patch would then ship, such as its
+    engine and an assistant's scratch files, so it is refused."""
+    if document is not None:
+        return set(patch_manifest(document))
+    ignore = root / ".gitignore"
+    if ignore.is_file() and _BEGIN in ignore.read_text(encoding="utf-8", errors="surrogateescape"):
+        return None
+    raise GitWorkflowError(
+        "Supply the patch's runtime files (--manifest) before setting up Git, so it holds the "
+        "translation's files and not the whole game."
+    )
+
+
+def write_scope(root: Path, files: Collection[str]) -> None:
+    """Writes the game's .gitignore patch block, letting `files` and the
+    repository's metadata into Git, as a baseline about to be made takes it."""
+    ignore = root / ".gitignore"
+    if ignore.is_symlink():
+        raise GitWorkflowError("The game's ignore file cannot be a symbolic link.")
+    previous = ignore.read_text(encoding="utf-8") if ignore.exists() else ""
+    _write_atomic(ignore, scope_ignore(previous, set(files) | repository_files(root)))
 
 
 def _scoped(text: str) -> set[str]:

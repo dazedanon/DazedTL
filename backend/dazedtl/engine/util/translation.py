@@ -2114,6 +2114,12 @@ def take_batch_result(
     return None
 
 
+class LocalOnlyRequestError(RuntimeError):
+    """A run that only writes saved and local translations
+    (manual_environment.local_run) met text with neither, and stopped that
+    file before building, recording or sending a request for it."""
+
+
 class BatchResultUnavailableError(RuntimeError):
     """A Batch phase stopped before a Live request nobody approved: consume
     found no fetched result, or collection met text it could not queue.
@@ -6703,6 +6709,11 @@ def translateAI(text, history, config, filename=None, pbar=None, lock=None,
                 )
             
             continue
+
+        if os.getenv("DAZEDTL_LOCAL_ONLY") == "1":
+            raise LocalOnlyRequestError(
+                "This file has text no earlier reply translates, so it was left as it was. Translate it to review its cost."
+            )
 
         # --- Translation and Validation Retry Block ---
         # A fetched provider result may be validated once, but a consume pass

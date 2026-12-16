@@ -169,6 +169,8 @@ export type Job = {
   /** A finished estimate found no source text in any of its files. */
   nothingToTranslate?: boolean;
   temporary?: boolean;
+  /** It only wrote saved and local translations, sending nothing (manual_environment.local_run). */
+  localOnly?: boolean;
   repeatSubmission?: boolean;
   nameTranslation?: NameTranslation | null;
   scopeComplete?: boolean;
@@ -368,6 +370,7 @@ export type PreparationDiscarded = {
 
 export type SettledEstimate = {
   files: string[];
+  run?: Job | null;
 };
 
 export type ProviderDetails = {
