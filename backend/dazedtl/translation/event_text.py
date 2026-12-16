@@ -511,6 +511,15 @@ After saving, run `{command} --apply`. It validates the report and saves its rec
                     "status": "stale",
                     "message": "Findings belong to another project or investigation request.",
                 }
+            if isinstance(report["sources"], dict) and set(report["sources"]) == set(
+                OTHER
+            ):
+                # Saved before findings decided the actor changes.
+                return {
+                    **result,
+                    "status": "stale",
+                    "message": "Findings predate actor name changes. Copy a refreshed investigation task.",
+                }
             if not isinstance(report["sources"], dict) or set(report["sources"]) != set(
                 CODES
             ):
