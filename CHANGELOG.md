@@ -3,6 +3,17 @@
 Every DazedTL release, newest first, in the [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) format.
 [release.mjs](scripts/release.mjs) writes each entry from [release/notes.md](release/notes.md).
 
+## [2.97.0] - 2026-12-16
+
+### Added
+
+- **Assistant-led:** tick **Movie subtitles** in Options and your assistant subtitles the game's movies along with the rest of its work.
+- **Guided:** the Images task has a Movies tab, where your assistant subtitles the game's movies and you apply them.
+
+### Fixed
+
+- **Guided:** Maps & events translates character name changes only when Event text sources finds players read them, never names games use for poses or states.
+
 ## [2.96.3] - 2026-12-16
 
 ### Fixed
@@ -2208,6 +2219,7 @@ Every DazedTL release, newest first, in the [Keep a Changelog](https://keepachan
 - The first release of DazedTL as a desktop app, installed from a ZIP with a START launcher and updated from inside the app.
 - **Guided steps** for RPG Maker MV, MZ and VX Ace games, and **Assistant-led** for any game.
 
+[2.97.0]: https://github.com/dazedanon/DazedTL/compare/v2.96.3...v2.97.0
 [2.96.3]: https://github.com/dazedanon/DazedTL/compare/v2.96.2...v2.96.3
 [2.96.2]: https://github.com/dazedanon/DazedTL/compare/v2.96.1...v2.96.2
 [2.96.1]: https://github.com/dazedanon/DazedTL/compare/v2.96.0...v2.96.1
