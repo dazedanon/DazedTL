@@ -6,4 +6,4 @@
 
 ### Fixed
 
-- **Guided:** Maps & events no longer translates actor names that games use to store portraits, poses or other states, so estimates drop for such games.
+- **Guided:** Maps & events translates character name changes only when Event text sources finds players read them, never names games use for poses or states.
