@@ -248,6 +248,7 @@ class LineReader:
             else frozenset()
         )
         self.variables = inputs.drawn_variables(self.files)
+        self.changes = inputs.actor_changes(self.files, native["engine_options"])
         from util.rpgmaker_blocks import Reading
 
         self.reading = Reading.of(native["engine_options"])
@@ -381,6 +382,7 @@ class LineReader:
                 file_copy.original,
                 self.variables,
                 self.reading,
+                self.changes,
             )
         ):
             state = file_lines.state(line, notes)
@@ -607,6 +609,7 @@ class GuidedLines(LineReader):
             self.files[name],
             self.markers,
             self.variables,
+            self.changes,
             json.dumps(self.native["engine_options"], sort_keys=True),
             # What selects its code lines.
             self._code_settings()[1],

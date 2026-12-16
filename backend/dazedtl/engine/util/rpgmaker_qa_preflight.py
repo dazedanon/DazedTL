@@ -30,7 +30,7 @@ from util.rpgmaker_markers import (
     data_plugins,
 )
 from util.rpgmaker_qa_reach import MAY_SHOW, Reach
-from util.rpgmaker_scope import kept
+from util.rpgmaker_scope import data_tested, kept, kept_name
 from util.rpgmaker_variable_names import data_drawn
 from util.source_text import source_left, words_left
 
@@ -119,6 +119,7 @@ def visible_texts(
     document: Any,
     markers: frozenset[str] = SUPPORTED_CODE408_MARKERS,
     variables: frozenset[int] = frozenset(),
+    tested: frozenset[int] = frozenset(),
 ):
     """Each text players read in one data file: its pointer's parts, its
     value, its kind, whether the engine translated it, keeping its
@@ -126,7 +127,9 @@ def visible_texts(
     A map name keeps one in the map's `_original` only where its
     translation keeps letters of it (util/rpgmaker_scope `kept`). System.json's
     terms include the names of the *variables* the game's plugins draw
-    (util/rpgmaker_variable_names).
+    (util/rpgmaker_variable_names). A name change that the engine keeps,
+    with the *tested* actors, is game code (util/rpgmaker_scope
+    `kept_name`).
 
     A message's or comment's rows count as translated where a translation
     owns them (see rpgmaker_blocks.owned), and their Japanese is the whole
@@ -184,6 +187,13 @@ def visible_texts(
                 continue
             position = COMMAND_TEXT[code]
             source = original if isinstance(original, str) else None
+            if (
+                code == 320
+                and len(parameters) > 1
+                and isinstance(parameters[1], str)
+                and kept_name(parameters[0], source or parameters[1], tested)
+            ):
+                continue
             for at, value in enumerate(parameters):
                 if position is None or at == position:
                     yield base + (at,), value, "event text", translated, source
@@ -242,15 +252,17 @@ def _untranslated(
     rows: list,
     original: Any = None,
     variables: frozenset[int] = frozenset(),
+    tested: frozenset[int] = frozenset(),
 ) -> None:
     """The texts of one data file never translated: those that keep no
     source and read left against the game's *original* file where it gives
     one (util/original_values). A message's or comment's rows read without
     it, since translation may change how many there are. System.json's
-    terms include the names of the *variables* the game's plugins draw."""
+    terms include the names of the *variables* the game's plugins draw, and
+    name changes leave out those of the *tested* actors."""
     mirror = Mirror(document, original) if original is not None else None
     for path, value, kind, translated, _source in visible_texts(
-        name, document, markers, variables
+        name, document, markers, variables, tested
     ):
         if translated or pointer(path) in covered:
             continue
@@ -355,6 +367,7 @@ def preflight(
     reach = Reach(data, plugins)
     markers = comment_markers(plugins)
     variables = data_drawn(data)
+    tested = data_tested(data)
     rows: dict[str, list[dict[str, Any]]] = {"untranslated": [], "custom_data": []}
     for path in sorted(data.glob("*.json"), key=lambda item: item.name):
         try:
@@ -370,6 +383,7 @@ def preflight(
                 rows["untranslated"],
                 originals.data(path.name) if originals else None,
                 variables,
+                tested,
             )
             reach.scan(path.name, document)
         else:

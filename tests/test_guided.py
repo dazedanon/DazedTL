@@ -4306,9 +4306,7 @@ class GuidedTests(unittest.TestCase):
                 **({"spacing": {}, "keep": []} if key in event_text.WORDED else {}),
                 **({"custom": []} if key in event_text.CUSTOM else {}),
             }
-            # As an earlier release saved them, with the name, nickname and
-            # profile changes Maps & events now translates.
-            for key in (*event_text.CODES, *sorted(event_text.RETIRED))
+            for key in event_text.CODES
         }
         report["sources"]["CODE357"].update(
             decision="enable",
@@ -4318,6 +4316,20 @@ class GuidedTests(unittest.TestCase):
         )
         write_json(self.source / event_text.REPORT, report)
         return request, report
+
+    def test_applied_findings_saved_before_actor_changes_read_as_outdated(self):
+        # Findings applied before Event text sources decided the actor name,
+        # nickname and profile changes lack those sources: a refreshed task
+        # replaces them, so they read as outdated, not as invalid.
+        _, report = self.event_report()
+        for key in ("CODE320", "CODE324", "CODE325"):
+            del report["sources"][key]
+        write_json(self.source / event_text.REPORT, report)
+        self.native[event_text.RECEIPT] = {"reportId": digest(report)}
+        self.catalog["fingerprint"] = "changed-installed-parser"
+        self.assertEqual(
+            self.guided.event_text.status(self.identity, self.native)["status"], "stale"
+        )
 
     def test_event_findings_apply_exact_selectors_once_and_bind_runs_to_sources_and_definitions(
         self,

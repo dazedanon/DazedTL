@@ -38,7 +38,8 @@ from dazedtl.languages import (
 #    the comment markers a plugin's settings list set aside.
 # 4: lines of Japanese punctuation without letters, listed apart (unsent).
 # 5: the variable names a game's plugins draw, as players read them.
-VERSION = 5
+# 6: the name changes of an actor whose name the game tests, set aside.
+VERSION = 6
 
 _RUN = re.compile(source_pattern("census_run", JAPANESE))
 _WORD = re.compile(source_pattern("census_word", JAPANESE))
@@ -333,13 +334,20 @@ def _rpgmaker_data(name):
 # The field segment of a variable name the game's plugins draw
 # (util/rpgmaker_variable_names); the other names are identifiers.
 DRAWN_SEGMENT = "*[drawn]"
+# The field segment of a name change (320) that engine util/rpgmaker_scope
+# `kept_name` keeps, such as one of an actor whose name the game tests: the
+# game's state, which players never read.
+KEPT_NAME_SEGMENT = "*[code=320:kept]"
 
 
-def read_json(name, text, markers=frozenset(), variables=frozenset()):
+def read_json(
+    name, text, markers=frozenset(), variables=frozenset(), tested=frozenset()
+):
     """A JSON file's rows; in MV/MZ data, the comment lines players read
     under the game's comment *markers* (rpgmaker_markers.comment_markers),
-    and in System.json the names of the *variables* its plugins draw, have a
-    field of their own."""
+    in System.json the names of the *variables* its plugins draw, and in an
+    event file the name changes kept with the *tested* actors
+    (KEPT_NAME_SEGMENT), have a field of their own."""
     document = _json(text)
     if document is None:
         return None
@@ -352,12 +360,47 @@ def read_json(name, text, markers=frozenset(), variables=frozenset()):
     elif markers and "408" in text:
         shown = shown_comments(document, markers)
     drawn = {f"variables/{index}" for index in variables}
+    kept = (
+        _kept_names(document, tested)
+        if _rpgmaker_data(name) and "320" in text
+        else set()
+    )
     return [
         (kind, location, f"variables/{DRAWN_SEGMENT}", value)
         if location in drawn
+        else (
+            kind,
+            location,
+            field.replace("*[code=320]/", f"{KEPT_NAME_SEGMENT}/"),
+            value,
+        )
+        if location in kept
         else (kind, location, field, value)
         for location, field, value in walk(document, shown=shown)
     ]
+
+
+def _kept_names(document, tested):
+    """The locations of the names an MV/MZ data file's name changes set that
+    util/rpgmaker_scope `kept_name` keeps, with the *tested* actors."""
+    from util import rpgmaker_blocks as blocks
+    from util.rpgmaker_scope import kept_name
+
+    found = set()
+    for path, commands in blocks.command_lists(document):
+        for index, command in enumerate(commands):
+            parameters = (
+                command.get("parameters") if isinstance(command, dict) else None
+            )
+            if (
+                blocks.code(command) == 320
+                and isinstance(parameters, list)
+                and len(parameters) > 1
+                and isinstance(parameters[1], str)
+                and kept_name(parameters[0], parameters[1], tested)
+            ):
+                found.add("/".join(map(str, (*path, index, "parameters", 1))))
+    return found
 
 
 # The field segment of a plugin setting that lists the comment markers whose
@@ -794,11 +837,13 @@ def read(
     mz=False,
     own=frozenset(),
     variables=frozenset(),
+    tested=frozenset(),
 ):
     """The rows of one readable game file, or None when it cannot be read;
     beside_game is False for a decoded dump, whose top files aren't readmes.
     markers are the comment markers of the game's plugins (plugin_markers),
-    and variables the ids of the variable names they draw; mz and own are
+    variables the ids of the variable names they draw, and tested the actors
+    whose names the game tests (read_json); mz and own are
     read_plugins'."""
     from util.rpgmaker_markers import PLUGIN_LIST
 
@@ -810,7 +855,7 @@ def read(
     if lowered.endswith("/" + PLUGIN_LIST):
         return read_plugins(text, mz, own)
     if suffix == ".json":
-        return read_json(name, text, markers, variables)
+        return read_json(name, text, markers, variables, tested)
     if suffix == ".js":
         return read_code("js:plugin" if "/plugins/" in lowered else "js", text)
     if suffix == ".tjs":
@@ -1025,6 +1070,7 @@ BUILT_IN = [
             ("*", "**/*[code=118]/**", "identifier"),
             ("*", "**/*[code=119]/**", "identifier"),
             ("*", "**/*[code=111]/**", "script_code"),
+            ("*", f"**/{KEPT_NAME_SEGMENT}/**", "identifier"),
             ("*", "**/*[code=108]/**", "comment"),
             ("*", "**/*[code=408]/**", "comment"),
             # A choice branch's label mirrors its 102 choice; the engine
@@ -1596,6 +1642,28 @@ def scan(
         _markers, _mz, listed, loaded, _entries = game(key)
         return plugin in listed and plugin not in loaded
 
+    tested_games = {}
+
+    def tested_for(name):
+        """The actors whose names the game an MV/MZ event file is in tests
+        (util/rpgmaker_scope `tested_actors`), from the event files beside
+        it."""
+        from util.rpgmaker_scope import event_file, tested_actors
+
+        path = PurePosixPath(name)
+        if not _rpgmaker_data(name) or not event_file(path.name):
+            return frozenset()
+        folder = path.parent
+        if folder not in tested_games:
+            tested_games[folder] = tested_actors(
+                document
+                for each in names
+                if (other := PurePosixPath(each)).parent == folder
+                and event_file(other.name)
+                and (document := _json(decode_text(load(each)) or "")) is not None
+            )
+        return tested_games[folder]
+
     def variables_for(name, data):
         """The ids of the variable names an MV/MZ System.json's game draws
         (util/rpgmaker_variable_names), from the plugins and data files
@@ -1662,6 +1730,7 @@ def scan(
                 source == "tool",
                 markers_for(name),
                 variables=variables_for(name, data),
+                tested=tested_for(name),
             )
         if rows is None:
             unreadable.append(name)

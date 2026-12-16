@@ -58,12 +58,18 @@ def stage_sources(directory, plan, policy):
         system.write_json(Path(directory) / STAGED, [list(pair) for pair in edits])
 
 
-def freeze_variables(plan):
-    """Gives a run over an RPG Maker MV/MZ game's System.json, whose frozen
-    request policy translates the variable names the game's plugins draw
-    (settings/preferences SYSTEM_TEXT), the ids of those names, read from the
-    game (engine util/rpgmaker_variable_names), since its worker holds no
-    plugin or event file to read them from."""
+def freeze_game_facts(plan):
+    """Freezes in the request policy of a run over an RPG Maker MV/MZ game
+    what its worker, which holds no plugin file and only the run's own event
+    files, reads from the whole game (settings/preferences SYSTEM_TEXT):
+
+    - over System.json, with its frozen policy translating the variable
+      names the game's plugins draw, the ids of those names (engine
+      util/rpgmaker_variable_names), as `drawnVariables`
+    - over any event file, the actors whose names the game tests, whose name
+      changes stay as they are (engine util/rpgmaker_scope `data_tested`),
+      as `testedActors`"""
+    from util.rpgmaker_scope import event_file, game_tested
     from util.rpgmaker_variable_names import game_drawn
 
     from dazedtl.settings.preferences import SYSTEM_TEXT
@@ -72,18 +78,16 @@ def freeze_variables(plan):
     if (
         plan.get("engine") != "RPG Maker MV/MZ"
         or not isinstance(policy, dict)
-        or policy.get("systemText") != SYSTEM_TEXT
         or not plan.get("context_source")
-        or not any(
-            PurePosixPath(name).name == "System.json"
-            for name in plan.get("selected") or ()
-        )
     ):
         return
-    plan["dazedtl_request_policy"] = {
-        **policy,
-        "drawnVariables": sorted(game_drawn(plan["context_source"])),
-    }
+    names = {PurePosixPath(name).name for name in plan.get("selected") or ()}
+    frozen = dict(policy)
+    if policy.get("systemText") == SYSTEM_TEXT and "System.json" in names:
+        frozen["drawnVariables"] = sorted(game_drawn(plan["context_source"]))
+    if any(event_file(name) for name in names):
+        frozen["testedActors"] = sorted(game_tested(plan["context_source"]))
+    plan["dazedtl_request_policy"] = frozen
 
 
 def canceled_before_submission(job, directory, *, finishing=False):
@@ -690,7 +694,7 @@ def manual_jobs(source, workspace, lock, allow_providers):
                     )
                 # Included before the native plan hash is computed and launch starts.
                 plan["dazedtl_request_policy"] = deepcopy(self.request_policy)
-                freeze_variables(plan)
+                freeze_game_facts(plan)
             stage_sources(directory, plan, self.request_policy)
 
     return ManualJobs(workspace, lock, allow_providers=allow_providers)

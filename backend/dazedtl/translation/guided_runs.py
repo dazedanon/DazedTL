@@ -15,7 +15,7 @@ from .files import digest, digest_members, encode, read_json
 PHASES = ("database", "dialogue", "advanced", "variables")
 # Raise when the same inputs and settings would estimate a phase differently.
 # It is part of every estimate's fingerprint, so raising it outdates them all.
-RUN_VERSION = 6
+RUN_VERSION = 7
 # Raise when a file's comparison literals are read differently from the same
 # bytes; the derived store keeps them under it across restarts.
 LITERALS_VERSION = 1

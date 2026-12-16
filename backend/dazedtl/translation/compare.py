@@ -563,6 +563,7 @@ class Compare:
             if native["phase1_comments"]
             else frozenset(),
             [],
+            native["engine_options"],
         )
         titles = guided.backend.guided_titles(native)
         return [

@@ -5815,8 +5815,11 @@ def _searchCodes(page, pbar, jobList, filename):
                     i += 1
                     continue
 
-                # A name some games read as a file name (util/rpgmaker_scope).
-                if rpgmaker_scope.FILE_NAME.search(_param_text(codeList[i], 1)):
+                # A name some games read as a file name, or of an actor whose
+                # name the game tests (util/rpgmaker_scope `kept_name`).
+                if rpgmaker_scope.kept_name(
+                    params[0], _param_text(codeList[i], 1), TESTED_ACTORS
+                ):
                     i += 1
                     continue
 
@@ -6288,6 +6291,10 @@ def searchSS(state, pbar):
 # them as they were.
 SYSTEM_TEXT = False
 DRAWN_VARIABLES: frozenset[int] = frozenset()
+# The actors whose names the game tests (util/rpgmaker_scope `data_tested`),
+# whose name changes stay as they are; a run frozen without them (dazedtl
+# compatibility/manual freeze_game_facts) translates them as it did.
+TESTED_ACTORS: frozenset[int] = frozenset()
 
 
 def searchSystem(data, pbar):

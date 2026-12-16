@@ -371,6 +371,7 @@ def current(path, expected):
 def _read(task, git_blobs):
     if task["kind"] == "hits":
         return _hits(current(task["path"], task["digest"]), task)
+    from util.rpgmaker_scope import Names
     from util.source_text import keeping
 
     from dazedtl.languages import reading
@@ -397,4 +398,5 @@ def _read(task, git_blobs):
             blob,
             original if blob else lambda: None,
             frozenset(task.get("variables") or ()),
+            Names.read(task.get("changes")),
         )

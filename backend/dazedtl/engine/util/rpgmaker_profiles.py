@@ -32,11 +32,9 @@ PHASE1_CONFIG = {
     "CODE401": True,
     "CODE405": True,
     "CODE102": True,
-    # Actor name, nickname and profile changes, which players read as they
-    # read the database's own (util/rpgmaker_scope).
-    "CODE320": True,
-    "CODE324": True,
-    "CODE325": True,
+    # Actor name, nickname and profile changes (CODE320, CODE324, CODE325)
+    # are the project's, as its Event text sources found: some games keep
+    # state in an actor's name (util/rpgmaker_scope).
     # Comment continuations are project-dependent: plugins sometimes display
     # them, but most games use them only as internal editor notes.
     "CODE408": False,
@@ -77,7 +75,7 @@ PHASE2_CONFIG = {
     "CODE405": False,
     "CODE102": False,
     "CODE408": False,
-    # Name, nickname and profile changes OFF (handled by Phase 1)
+    # Name, nickname and profile changes OFF (Maps & events translates them)
     "CODE320": False,
     "CODE324": False,
     "CODE325": False,

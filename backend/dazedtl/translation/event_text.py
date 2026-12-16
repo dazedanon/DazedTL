@@ -13,7 +13,7 @@ from dazedtl.compatibility.event_text import (
     CODES,
     CUSTOM,
     FIELDS,
-    RETIRED,
+    OTHER,
     SELECTORS,
     WORDED,
 )
@@ -395,6 +395,7 @@ Inspect all matching occurrences in selected event files. Read the wider event c
 For 122, check the entire start/end assignment range, operation and expression, all variable uses, comparisons, internal keys, IDs, filenames, and plugin/script consumers. The parser checks only the starting ID and replaces the expression; keep mixed, unproven or internally used assignments off.
 For 357, report actual installed plugin names, commands and argument keys. Registered selections use fixed keys and substring header matches, plus the built-ins listed in the request. For 355/655, report capture boundaries and multiline behavior, plus every built-in match. Its variable-writing patterns are not protected by 122 IDs.
 For 356, one switch enables every built-in handler; found command names are evidence, not individual configurable filters. Check 657 message values and 108 supported notetags.
+For 320, 324 and 325, Maps & events translates every change of that kind when enabled. Enable one only when players read the names, nicknames or profiles it sets, such as a character renamed in the story, checked against Actors.json and how the game shows them. Skip it when the game keeps state in them instead, such as a pose, expression or outfit read by a Conditional Branch, a script or a plugin. The names of an actor the game tests in a Conditional Branch or a script comparing its name always stay as they are, so judge 320 by the other actors' name changes.
 For each 356 built-in handler and 108 marker found, set its spacing by this rule. {RULE} The request's nbsp tells whether this game's main font draws U+00A0 (drawn) and names its file; when drawn is null it says why the font was not read, so check the font yourself before choosing nbsp. Underscores a plugin draws as they are do not hold a source off; note them in observations.
 keep lists the exact original parameters[0] of each 356 command or 108 comment holding an internal value, such as a placeholder, key or file name; the engine leaves those untranslated.
 When players see text in 355/655 scripts, 356 commands, 108 comments or 357 plugin commands that no registered entry or built-in handler captures, add this game's own entry to that source's custom list rather than leaving the text out. 355/655, 356 and 108 entries are patterns {{"name": "short label", "regex": "..."}}: a Python regular expression searched in each command's original text, each 355 or 655 line on its own, whose last capturing group is the text translated; a capture without Japanese stays as it is. A 355/655 pattern may add "script", exact text in its script's first (355) line, to read only that script's lines; capture the text inside its quotes, and the engine escapes the translation for them. 356 and 108 patterns also take "spacing", chosen as above. 357 entries are handlers {{"plugin": "exact plugin name", "command": "exact command name", "args": ["argument keys holding plain text"]}}; a struct or list argument cannot be translated in place. A custom entry takes its command before registered entries and built-in handlers, so match only text they miss and nothing internal. Bound an outer repeat around another repeat, as in (a+){1, 5}, never (a+)+. Custom entries count only for a source reported enable/high/safe; --apply refuses one that captures no Japanese in the selected event files, or two patterns capturing one command.
@@ -510,9 +511,18 @@ After saving, run `{command} --apply`. It validates the report and saves its rec
                     "status": "stale",
                     "message": "Findings belong to another project or investigation request.",
                 }
-            if not isinstance(report["sources"], dict) or set(
-                report["sources"]
-            ) - RETIRED != set(CODES):
+            if isinstance(report["sources"], dict) and set(report["sources"]) == set(
+                OTHER
+            ):
+                # Saved before findings decided the actor changes.
+                return {
+                    **result,
+                    "status": "stale",
+                    "message": "Findings predate actor name changes. Copy a refreshed investigation task.",
+                }
+            if not isinstance(report["sources"], dict) or set(report["sources"]) != set(
+                CODES
+            ):
                 raise ValueError(
                     "Findings must cover every requested code family and no additional settings."
                 )
@@ -722,7 +732,9 @@ After saving, run `{command} --apply`. It validates the report and saves its rec
             "applied": findings["status"] == "ready"
             and native.get(RECEIPT, {}).get("reportId") == findings["reportId"],
             "errors": errors,
-            "enabled": [key for key in CODES if options.get(key)],
+            # The sources Other event text runs; Maps & events translates
+            # the actor changes.
+            "enabled": [key for key in OTHER if options.get(key)],
             "view": view,
             "picker": read_json(picker_path) if picker_path.exists() else None,
         }

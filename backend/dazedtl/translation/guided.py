@@ -904,6 +904,7 @@ class Guided:
             if native["phase1_comments"]
             else frozenset(),
             counting,
+            native["engine_options"],
         )
         if counting:
             source_status["counting"] = counting

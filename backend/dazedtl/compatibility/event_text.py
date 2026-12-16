@@ -7,7 +7,8 @@ from pathlib import Path
 
 from dazedtl.translation.files import digest
 
-CODES = (
+# The sources Other event text translates.
+OTHER = (
     "CODE122",
     "CODE357",
     "CODE355655",
@@ -15,9 +16,11 @@ CODES = (
     "CODE657",
     "CODE108",
 )
-# Sources findings saved before Maps & events translated name, nickname and
-# profile changes still report; they are read as covered.
-RETIRED = frozenset({"CODE320", "CODE324", "CODE325"})
+# Actor name, nickname and profile changes, which Maps & events translates
+# where findings turn them on (engine util/rpgmaker_scope `Names`).
+CHANGES = ("CODE320", "CODE324", "CODE325")
+# Every source findings decide.
+CODES = (*OTHER, *CHANGES)
 SELECTORS = {"CODE357": "ENABLED_PLUGINS_357", "CODE355655": "ENABLED_PATTERNS_355655"}
 # Plugins split these codes' commands on spaces. Their findings say how each
 # built-in handler joins a translation's words and which exact commands stay
@@ -49,6 +52,9 @@ LABELS = (
     "MV plugin commands (356)",
     "Picture labels (657)",
     "Comment labels (108)",
+    "Actor name changes (320)",
+    "Nickname changes (324)",
+    "Profile changes (325)",
 )
 COVERAGE = {
     "CODE122": "IDs select the assignment's starting variable only. Check its entire start/end range, operation, expression, and every internal use. The parser replaces the expression with a quoted translation.",
@@ -57,6 +63,9 @@ COVERAGE = {
     "CODE356": "One switch enables all built-in MV command handlers. Findings can name exact commands to leave untranslated, how each handler joins words, and this game's own patterns, which take a command before the built-in handlers; there is no per-event filter.",
     "CODE657": "Processes the value of メッセージ = ... entries. Other keys are internal and skipped. There is no per-occurrence filter.",
     "CODE108": "Processes the installed comment/notetag patterns throughout selected files. Findings can name exact comments to leave untranslated, how each marker joins words, and this game's own patterns, which take a comment before the installed ones; there is no per-pattern checkbox.",
+    "CODE320": "Maps & events translates actor-name changes throughout selected files. The names of an actor the game tests, in a Conditional Branch or a script comparing its name, always stay as they are, as do names holding ■ or _. There is no other per-actor filter.",
+    "CODE324": "Maps & events translates nickname changes throughout selected files. There is no per-actor filter.",
+    "CODE325": "Maps & events translates profile changes throughout selected files. There is no per-actor filter.",
 }
 
 

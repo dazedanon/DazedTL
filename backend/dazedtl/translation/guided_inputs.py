@@ -322,15 +322,30 @@ class GuidedInputs:
 
         return data_drawn(self.data) if "System.json" in names else frozenset()
 
-    def line_counts(self, phases, markers, counting=None):
+    def actor_changes(self, names, options):
+        """The actor name, nickname and profile changes event files hold as
+        lines (util/rpgmaker_scope `Names`): those the project's engine
+        *options* turn on, as its Event text sources found, without the
+        names of the actors the game tests (`data_tested`), when *names*
+        hold an event file."""
+        from util.rpgmaker_scope import Names, data_tested, event_file
+
+        found = Names.of(options)
+        if 320 in found.codes and any(event_file(name) for name in names):
+            return Names.of(options, data_tested(self.data))
+        return found
+
+    def line_counts(self, phases, markers, counting=None, options=None):
         """Each file's line counts (file_lines.count) in its newest copy, by
         file to its phase ("database" or "dialogue"); choice help counts under
-        *markers*, and System.json the variable names the game's plugins draw
-        (drawn_variables). A file read once stays counted until its bytes
-        change, and a file that cannot be read has none, all read in the
-        game's language pair. Given a *counting* list, files too many to
-        read at once go to readers (translation/derived) and their names to
-        that list, without counts until a later look."""
+        *markers*, System.json the variable names the game's plugins draw
+        (drawn_variables), and an event file the actor changes the
+        project's engine *options* turn on (actor_changes). A file read once
+        stays counted until its bytes change, and a file that cannot be read
+        has none, all read in the game's language pair. Given a *counting*
+        list, files too many to read at once go to readers
+        (translation/derived) and their names to that list, without counts
+        until a later look."""
         from util import hand_edits
 
         from dazedtl.languages import active_source, active_target, reading_game
@@ -342,11 +357,12 @@ class GuidedInputs:
                 (active_source(), active_target()),
                 counting,
                 self.drawn_variables(phases),
+                self.actor_changes(phases, options),
                 # The hand edits a line is read finished by (reading_game).
                 [list(pair) for pair in hand_edits.pairs(self.source)],
             )
 
-    def _line_counts(self, phases, markers, pair, counting, variables, kept):
+    def _line_counts(self, phases, markers, pair, counting, variables, changes, kept):
         from util.source_text import holds_source
 
         from . import derived
@@ -376,6 +392,9 @@ class GuidedInputs:
                 # Counted before it held the currency unit and drawn names,
                 # System.json alone is counted again.
                 *([sorted(variables)] if name == "System.json" else []),
+                # An event file counts the actor changes Event text sources
+                # turn on.
+                *([{"changes": changes.key()}] if phase == "dialogue" else []),
                 # A game with hand edits that keep source text is counted
                 # with them, and again when they change.
                 *([{"kept": kept}] if kept else []),
@@ -403,6 +422,7 @@ class GuidedInputs:
                     "phase": phase,
                     "markers": sorted(markers),
                     "variables": sorted(variables),
+                    "changes": changes.key(),
                     "original": identities[name].get("original"),
                     "source": str(self.source),
                     "pair": list(pair),
@@ -445,6 +465,7 @@ class GuidedInputs:
                 identities[name].get("original"),
                 original,
                 variables,
+                changes,
             )
             # Counts read without an original Git failed to give, or from
             # bytes that changed since their digest, hold for this look only.

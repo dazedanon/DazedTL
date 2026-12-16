@@ -6,6 +6,7 @@ import {
   mergeInvestigationSettings,
   onlyInvestigationSettingsChanged,
 } from "./speakerSetup";
+import { actorChanges } from "./eventTextSelection";
 import { advanced } from "./workspace/model";
 
 export function useGuidedWorkflow(
@@ -33,6 +34,7 @@ export function useGuidedWorkflow(
       onlyInvestigationSettingsChanged(before, saved, [
         ...state.speakerSetup.rules.map((rule) => rule.key),
         ...advanced,
+        ...actorChanges,
       ])
     ) {
       observed.current = saved;

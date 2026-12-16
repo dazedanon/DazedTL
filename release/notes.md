@@ -8,3 +8,7 @@
 ### Changed
 
 - **Movies:** TyranoScript games now show movie subtitles themselves, like RPG Maker MV and MZ games, so their movie files stay untouched.
+
+### Fixed
+
+- **Guided:** Maps & events translates character name changes only when Event text sources finds players read them, never names games use for poses or states.

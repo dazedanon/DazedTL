@@ -227,7 +227,7 @@ PLUGIN_BREAKS = "plugin-breaks-v1"
 # money, and the variable names the game's plugins draw, such as
 # LL_VariableWindow's label (engine util/rpgmaker_variable_names), are
 # translated with the other menu terms; the run freezes those variables' ids
-# in its policy (compatibility/manual freeze_variables), as its worker holds
+# in its policy (compatibility/manual freeze_game_facts), as its worker holds
 # no plugin or event file. A run frozen without it leaves both as they were.
 SYSTEM_TEXT = "system-text-v1"
 # Each battle-message-users policy a saved run may hold, by the parser level it
