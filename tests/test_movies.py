@@ -590,6 +590,49 @@ class ShownByKiriKiri(Game, unittest.TestCase):
             self.service.action(self.project, "apply")
         self.assertFalse((self.game / "DazedTL_MovieSubtitles").exists())
 
+    def test_a_later_movie_of_one_name_cant_replace_applied_subtitles(self):
+        # Catches a second movie of the same name, subtitled after the first
+        # was applied, silently replacing the first one's subtitles.
+        write_bytes(self.game / "video/op.webm", b"Another opening." * 100)
+        self.service.action(self.project, "scan")
+        self.wait()
+        self.service.action(self.project, "investigation_task")
+        words = {"words": "both", "reason": "A song."}
+        self.report(
+            "investigation",
+            {
+                "method": {"shown": "game", "reason": "Both play on a layer."},
+                "movies": {
+                    "decoded/video/op.webm": words,
+                    "video/op.webm": words,
+                    "decoded/video/logo.webm": {"words": "none", "reason": "A logo."},
+                },
+                "complete": True,
+            },
+        )
+        self.service.action(self.project, "pickup")
+        for movie, text, complete in (
+            ("decoded/video/op.webm", "Waking up", False),
+            ("video/op.webm", "Good night", True),
+        ):
+            self.service.action(self.project, "subtitle_task")
+            self.report(
+                "subtitling",
+                {
+                    "movies": {movie: {"lines": [line(1, 2.5, text)]}},
+                    "complete": complete,
+                },
+            )
+            self.service.action(self.project, "pickup")
+            if not complete:
+                self.service.action(self.project, "apply")
+                subtitles_file = self.game / "DazedTL_MovieSubtitles/op.vtt"
+                first = subtitles_file.read_bytes()
+
+        with self.assertRaisesRegex(ValueError, "share the subtitle file"):
+            self.service.action(self.project, "apply")
+        self.assertEqual(subtitles_file.read_bytes(), first)
+
     def test_a_game_that_plays_its_movies_in_a_window_gets_them_drawn(self):
         task_check = movie_subtitles.check(self.game, "KiriKiri")
         self.assertIn("mode=layer", task_check)

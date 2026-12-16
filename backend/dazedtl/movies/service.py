@@ -972,6 +972,14 @@ class MovieService:
                 raise ValueError(
                     "DazedTL has no add-on that shows subtitles over this game's movies."
                 )
+            # The subtitle files that movies applied earlier hold in the game.
+            held = {
+                addon.subtitle_file(relative)
+                for relative, entry in value["movies"].items()
+                if entry.get("applied")
+                and relative not in ready
+                and addon.shows(relative)
+            }
             for relative, entry in ready.items():
                 if not addon.shows(relative):
                     raise ValueError(
@@ -979,7 +987,11 @@ class MovieService:
                     )
                 name = addon.subtitle_file(relative)
                 raw = addon.subtitles(subtitles.webvtt(subtitles.lines(entry["lines"])))
-                if files.setdefault(name, raw) != raw:
+                if files.setdefault(name, raw) != raw or (
+                    name in held
+                    and (root / name).is_file()
+                    and (root / name).read_bytes() != raw
+                ):
                     raise ValueError(
                         f"{relative} and another chosen movie of the same name would share the subtitle file "
                         f"{name}; choose one of them."
