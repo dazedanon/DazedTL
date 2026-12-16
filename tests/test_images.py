@@ -990,6 +990,59 @@ class ImageTests(unittest.TestCase):
             "ready",
         )
 
+    def test_a_held_edit_is_checked_again_once_its_recipe_is_fixed(self):
+        # The assistant widened a recipe's text box after the hold, and its
+        # own validator passed, but the next report didn't name the image,
+        # so it stayed Needs review on the old failure.
+        self.choose(["img/A.png"])
+        request, _copied = self.request("edit_task")
+        [asset] = request["assets"]
+        candidate = png((2, 3, 4, 100))
+        write_bytes(self.game / ".dazedtl/images/img/A.png", candidate)
+        self.recipe(asset, candidate, {"text": [[0, 0, 4, 8]]})
+        self.report(
+            request,
+            [
+                {
+                    "id": "img/A.png",
+                    "sourceHash": asset["sourceHash"],
+                    "candidateHash": digest(candidate),
+                    "status": "edited",
+                    "reason": "",
+                    "review": {
+                        "version": 1,
+                        "visual": True,
+                        "alpha": True,
+                        "protectedPixels": True,
+                        "layout": True,
+                        "evidence": "Compared original/candidate at native resolution.",
+                    },
+                }
+            ],
+            True,
+        )
+
+        def item():
+            row = self.service.list(self.identity, asset_id="img/A.png")["items"][0]
+            return row["state"], row["heldReason"]
+
+        state, reason = item()
+        self.assertEqual(state, "needs_review")
+        self.assertIn("pixels changed outside the declared regions", reason)
+        # Returning to the window reads the manifest again, and the reason
+        # follows it.
+        manifest = self.game / ".dazedtl/image_translation_resources/manifest.json"
+        write_json(manifest, {"version": 1, "recipes": {}})
+        self.service.recheck(self.identity)
+        state, reason = item()
+        self.assertEqual(state, "needs_review")
+        self.assertIn("No reusable recipe", reason)
+        # Looking for the assistant's results, as the open Images screen and
+        # each Assistant-led image step do, reads the fixed recipe.
+        self.recipe(asset, candidate, {"text": [[0, 0, 8, 8]]})
+        self.service.action(self.identity, "pickup")
+        self.assertEqual(item(), ("ready", ""))
+
     def test_an_image_drawing_a_line_text_qa_corrected_is_named(self):
         # Corrections to lines an image also drew gave no hint that the image
         # needed rendering again.

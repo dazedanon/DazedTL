@@ -9,9 +9,10 @@ from typing import Any
 from util import system
 from util.qa import units
 from util.qa.acceptance import _accept
-from util.qa.advance import _advance_unlocked, advance
+from util.qa.advance import _advance_unlocked
 from util.qa.bundles import _load_screen_index, _next_number, _screen_digest
 from util.qa.claims import _decline, _stage_finished
+from util.qa.editorial import advance
 from util.qa.pace import status
 from util.qa.prepare import _inventory_text, prepare_task
 from util.qa.records import _bundle_row

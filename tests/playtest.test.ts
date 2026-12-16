@@ -114,7 +114,16 @@ function game(
     processCharacter(_state: object) {}
     processNewLine(_state: object) {}
   }
-  class Window_Selectable extends Window_Base {}
+  // A list of `rows` rows whose window shows two, as MV and MZ count them.
+  class Window_Selectable extends Window_Base {
+    rows = 1;
+    maxRows() {
+      return this.rows;
+    }
+    maxPageRows() {
+      return 2;
+    }
+  }
   class Window_Help extends Window_Base {
     // Gear help as a plugin may draw it, as Arina's does: the description's
     // first line, then a line of the plugin's own.
@@ -305,6 +314,40 @@ test("the playtest records text that runs past a window players see", async () =
   );
   assert.equal(events("japanese").length, 0);
   assert.equal(events("capture").length, 1);
+});
+
+test("the playtest records rows cut off below a list only when it can't scroll", async () => {
+  const { playtest, sent, show, Window_Selectable } = game();
+  // A brief a plugin draws in a list of one row, as QuestSystem's
+  // commission brief does: the player never sees its last row.
+  show(new Window_Selectable()).drawTextEx("One\nTwo\nThree", 0, 0);
+  // A list with more rows than its window shows, which the player scrolls.
+  const list = show(new Window_Selectable());
+  list.rows = 5;
+  list.drawTextEx("Four\nFive\nSix", 0, 0);
+  await playtest.look();
+  assert.deepEqual(
+    sent
+      .filter((event) => event.type === "overflow")
+      .map((event) => [event.value.edge, event.value.text]),
+    [["bottom", "One\nTwo\nThree"]],
+  );
+});
+
+test("the playtest measures a row's right edge by its last visible glyph", async () => {
+  const { playtest, sent, show, Window_Base } = game();
+  // A row padded with spaces past the window's edge, as a brief padded for
+  // a plugin that wraps by character is: nothing visible crosses the edge.
+  show(new Window_Base()).drawTextEx(`Brief${" ".repeat(40)}`, 0, 0);
+  // Glyphs past the edge still overflow, spaces after them or not.
+  show(new Window_Base()).drawTextEx(`${"x".repeat(41)}   `, 0, 0);
+  await playtest.look();
+  assert.deepEqual(
+    sent
+      .filter((event) => event.type === "overflow")
+      .map((event) => [event.value.edge, event.value.x]),
+    [["right", 410]],
+  );
 });
 
 test("the playtest names the event command whose text a window draws", async () => {
@@ -551,6 +594,7 @@ async function menuStop(
   // as one showing a picture does, and one that locks the menu.
   let event = false;
   let locked = false;
+  const reserved: number[] = [];
   type Scene = { key(name: string): void };
   let current: Scene;
   const stack: (new () => Scene)[] = [];
@@ -725,6 +769,14 @@ async function menuStop(
       },
       $gameMap: { mapId: () => 1, isEventRunning: () => event },
       $gamePlayer: { isTransferring: () => false },
+      // The game's one common event, 341, waits on the map for OK.
+      $dataCommonEvents: Object.assign([], { 341: { id: 341, list: [] } }),
+      $gameTemp: {
+        reserveCommonEvent(id: number) {
+          reserved.push(id);
+          event = true;
+        },
+      },
       // SceneGlossary's choice of glossary, by type or else by place.
       $gameParty: {
         members: () => [],
@@ -748,7 +800,7 @@ async function menuStop(
     await new Promise((resolve) => setTimeout(resolve, 10));
   }
   const result = sent.find((event) => event.type === "stop")!.value;
-  return { stop: result, shown: [...shown], quit, event };
+  return { stop: result, shown: [...shown], quit, event, reserved };
 }
 
 const equipStop = (commands: string[] | null) =>
@@ -799,6 +851,23 @@ test("the menu stop plays a command's common event and returns to a menu it open
   assert.equal(stop.status, "done", String(stop.note));
   assert.equal(stop.note, "Scene_Equip");
   assert.deepEqual(shown, [0, 1]);
+});
+
+test("a common-event stop runs the event it names and fails on one the game lacks", async () => {
+  const ran = await menuStop(
+    { id: "stop-1", do: "common-event", common: 341, seconds: 5 },
+    null,
+  );
+  assert.equal(ran.stop.status, "done", String(ran.stop.note));
+  assert.deepEqual(ran.reserved, [341]);
+  assert.equal(ran.event, false);
+  const missing = await menuStop(
+    { id: "stop-1", do: "common-event", common: 342, seconds: 5 },
+    null,
+  );
+  assert.equal(missing.stop.status, "failed");
+  assert.equal(missing.stop.note, "The game has no common event 342.");
+  assert.deepEqual(missing.reserved, []);
 });
 
 test("the playtest names the plugin whose code stopped an MV game", () => {
