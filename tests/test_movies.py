@@ -447,7 +447,8 @@ class ShownByTyrano(Game, unittest.TestCase):
         # The page of a game built without one, on a line of its own.
         for page in ("<!doctype html><script src=a.js></script>", "<p>\n"):
             with self.subTest(page=page):
-                (self.game / "index.html").write_text(page, "utf-8")
+                # As bytes: Windows would write text with its own line ends.
+                (self.game / "index.html").write_bytes(page.encode("utf-8"))
                 addon = movie_subtitles.addon(self.game, "TyranoScript")
                 loading = addon.files(True)["index.html"].decode("utf-8")
                 self.assertEqual(
@@ -455,7 +456,7 @@ class ShownByTyrano(Game, unittest.TestCase):
                     page.rstrip("\n")
                     + '\n<script src="./data/others/DazedTL_MovieSubtitles.js"></script>\n',
                 )
-                (self.game / "index.html").write_text(loading, "utf-8")
+                (self.game / "index.html").write_bytes(loading.encode("utf-8"))
                 self.assertEqual(
                     addon.files(False)["index.html"].decode("utf-8"),
                     page.rstrip("\n") + "\n",
