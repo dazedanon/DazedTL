@@ -3,6 +3,14 @@
 Every DazedTL release, newest first, in the [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) format.
 [release.mjs](scripts/release.mjs) writes each entry from [release/notes.md](release/notes.md).
 
+## [2.96.1] - 2026-12-15
+
+### Fixed
+
+- **Maps & events:** a file with a few lines left reads Ready to apply or Applied, no longer Needs review holding its task.
+- **Maps & events:** a name above a message of dots alone, such as ・・・・・・, now gets its translated name.
+- **Translate:** a check that finds nothing to send now writes earlier translations into its files, in Live and Batch, without sending a request.
+
 ## [2.96.0] - 2026-12-15
 
 ### Added
@@ -2188,6 +2196,7 @@ Every DazedTL release, newest first, in the [Keep a Changelog](https://keepachan
 - The first release of DazedTL as a desktop app, installed from a ZIP with a START launcher and updated from inside the app.
 - **Guided steps** for RPG Maker MV, MZ and VX Ace games, and **Assistant-led** for any game.
 
+[2.96.1]: https://github.com/dazedanon/DazedTL/compare/v2.96.0...v2.96.1
 [2.96.0]: https://github.com/dazedanon/DazedTL/compare/v2.95.2...v2.96.0
 [2.95.2]: https://github.com/dazedanon/DazedTL/compare/v2.95.1...v2.95.2
 [2.95.1]: https://github.com/dazedanon/DazedTL/compare/v2.95.0...v2.95.1
