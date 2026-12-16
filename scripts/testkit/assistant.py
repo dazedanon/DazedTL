@@ -49,6 +49,9 @@ checking each stays in its own format),
 movies (subtitle the game's movies through the movie steps: save each one's
 stills, report the one named op... as holding words and the way the task
 says the game shows subtitles, time the opening's lines and apply them),
+movie-task (follow the movie task a user copied in Movies, of a Guided
+project too, whose text is --task FILE: the investigation as movies does it,
+or the subtitle task with the opening's lines, leaving Apply to the user),
 edit-images (answer the image editing task whose request is FILE, of a
 Guided project too, editing each image's working copy and reviewing it, or
 reporting an error for each ID given with --error),
@@ -580,76 +583,24 @@ class Assistant:
 
     def movies(self):
         """Subtitles the game's movies as the movie tasks say: lists them,
-        follows the investigation task, saving every movie's stills and
-        reporting each whose name starts with op as holding words and the
-        rest none, shown by the game where the task asks it to check the
-        game's plugins and none plays movies its own way, else drawn in;
-        then follows the subtitle task with OPENING_LINES and applies them,
-        waiting while they are drawn in. Prints what each step left."""
+        follows the investigation task (investigate_movies) and the subtitle
+        task (subtitle_movies), then applies the lines, waiting while they
+        are drawn in. Prints what each step left."""
         self.helper("movies", "--scan")
         step = self.helper("movies", "--investigate")
         task = Path(step["task"])
-        text = task.read_text(encoding="utf-8")
         listed = json.loads(task.with_suffix(".json").read_text(encoding="utf-8"))
-        if "--stills <movie>" not in text:
-            raise SystemExit("The investigation task names no stills.")
-        stills = {}
-        for movie in listed["movies"]:
-            saved = self.helper("movies", "--stills", movie)
-            folder = self.game / saved["folder"]
-            if not saved["stills"] or not all(
-                (folder / name).is_file() for name in saved["stills"]
-            ):
-                raise SystemExit(f"movies --stills {movie}: {json.dumps(saved)}")
-            stills[movie] = len(saved["stills"])
-        own_player = re.compile(r"_?playVideo|Video\.play|command261")
-        plugins = [
-            path
-            for path in self.game.glob("js/plugins/*.js")
-            if not path.name.startswith("DazedTL_")
-        ]
-        shown = (
-            "game"
-            if 'report shown "game"' in text
-            and not any(
-                own_player.search(path.read_text(encoding="utf-8")) for path in plugins
-            )
-            else "drawn"
+        shown, stills = investigate_movies(
+            self.command,
+            self.game,
+            task.read_text(encoding="utf-8"),
+            listed,
+            step["report"],
         )
-        report = {
-            "requestId": listed["id"],
-            "method": {
-                "shown": shown,
-                "reason": "No plugin replaces the engine's movie player."
-                if shown == "game"
-                else "The task says this engine's movies are drawn into.",
-            },
-            "movies": {
-                movie: {"words": "both", "reason": "A printed title over a song."}
-                if Path(movie).name.startswith("op")
-                else {"words": "none", "reason": "A logo without words."}
-                for movie in listed["movies"]
-            },
-            "complete": True,
-        }
-        (self.game / step["report"]).write_text(json.dumps(report), encoding="utf-8")
-        status = self.helper("movies", "--status")
-        if status["problems"] or status["shown"] != shown:
-            raise SystemExit("movies --status: " + json.dumps(status)[:2000])
         step = self.helper("movies", "--translate")
         task = Path(step["task"])
         listed = json.loads(task.with_suffix(".json").read_text(encoding="utf-8"))
-        report = {
-            "requestId": listed["id"],
-            "movies": {movie: {"lines": OPENING_LINES} for movie in listed["movies"]},
-            "complete": True,
-        }
-        (self.game / step["report"]).write_text(
-            json.dumps(report, ensure_ascii=False), encoding="utf-8"
-        )
-        status = self.helper("movies", "--status")
-        if status["problems"] or status["next"] != "apply":
-            raise SystemExit("movies --status: " + json.dumps(status)[:2000])
+        subtitle_movies(self.command, self.game, listed, step["report"])
         applied = self.helper("movies", "--apply")
         if applied["problems"] or applied["next"] != "done" or applied.get("drawing"):
             raise SystemExit("movies --apply: " + json.dumps(applied)[:2000])
@@ -1868,6 +1819,99 @@ def printed(text: str, word: str) -> list[str]:
     raise SystemExit(f"No {word} command in: {text}")
 
 
+def movie_task(command: list[str], game: Path, text: str) -> None:
+    """Follows the movie task a user copied in Movies, of a Guided
+    project too, with nothing but its text *text*: the movies and the
+    request it names, the helper's --stills, the report where it says
+    and --status, leaving the choice of movies and Apply to the user.
+    Prints what it did."""
+    report = re.search(r"Save the report as JSON at (\S+) in the game folder", text)
+    identity = re.search(r'"requestId": "(\w+)"', text)
+    movies = re.findall(
+        r"^- (.+) \(\d+:\d\d[\d.]*\)$",
+        text.partition("Movies:\n")[2].partition("\n\n")[0],
+        re.MULTILINE,
+    )
+    if not report or not identity or not movies:
+        raise SystemExit("The movie task names no report, request or movies.")
+    listed = {"id": identity.group(1), "movies": movies}
+    if "# Movie subtitles: investigation" in text:
+        shown, stills = investigate_movies(command, game, text, listed, report.group(1))
+        print("Stills:", json.dumps(stills))
+        print("Shown:", shown)
+    else:
+        subtitle_movies(command, game, listed, report.group(1))
+        print("Subtitled:", ", ".join(movies))
+
+
+def investigate_movies(command, game, text, listed, report):
+    """Answers the investigation task *text* for the movies *listed*:
+    saves every movie's stills, reports each whose name starts with op
+    as holding words and the rest none, shown by the game where the task
+    asks it to check the game's plugins and none plays movies its own
+    way, else drawn in. Returns how they show and each movie's stills."""
+    if "--stills <movie>" not in text:
+        raise SystemExit("The investigation task names no stills.")
+    stills = {}
+    for movie in listed["movies"]:
+        saved = helper(command, "movies", "--stills", movie)
+        folder = game / saved["folder"]
+        if not saved["stills"] or not all(
+            (folder / name).is_file() for name in saved["stills"]
+        ):
+            raise SystemExit(f"movies --stills {movie}: {json.dumps(saved)}")
+        stills[movie] = len(saved["stills"])
+    own_player = re.compile(r"_?playVideo|Video\.play|command261")
+    plugins = [
+        path
+        for path in game.glob("js/plugins/*.js")
+        if not path.name.startswith("DazedTL_")
+    ]
+    shown = (
+        "game"
+        if 'report shown "game"' in text
+        and not any(
+            own_player.search(path.read_text(encoding="utf-8")) for path in plugins
+        )
+        else "drawn"
+    )
+    answer = {
+        "requestId": listed["id"],
+        "method": {
+            "shown": shown,
+            "reason": "No plugin replaces the engine's movie player."
+            if shown == "game"
+            else "The task says this engine's movies are drawn into.",
+        },
+        "movies": {
+            movie: {"words": "both", "reason": "A printed title over a song."}
+            if Path(movie).name.startswith("op")
+            else {"words": "none", "reason": "A logo without words."}
+            for movie in listed["movies"]
+        },
+        "complete": True,
+    }
+    (game / report).write_text(json.dumps(answer), encoding="utf-8")
+    status = helper(command, "movies", "--status")
+    if status["problems"] or status["shown"] != shown:
+        raise SystemExit("movies --status: " + json.dumps(status)[:2000])
+    return shown, stills
+
+
+def subtitle_movies(command, game, listed, report):
+    """Answers the subtitle task for the movies *listed* with
+    OPENING_LINES, after which the movie steps come to apply."""
+    answer = {
+        "requestId": listed["id"],
+        "movies": {movie: {"lines": OPENING_LINES} for movie in listed["movies"]},
+        "complete": True,
+    }
+    (game / report).write_text(json.dumps(answer, ensure_ascii=False), encoding="utf-8")
+    status = helper(command, "movies", "--status")
+    if status["problems"] or status["next"] != "apply":
+        raise SystemExit("movies --status: " + json.dumps(status)[:2000])
+
+
 def task_worker(command: list[str], copied: str) -> dict:
     """Starts the worker a copied Guided task's lines name, as the session
     they are pasted into does, and works as it: runs the one line its
@@ -2015,6 +2059,7 @@ def main() -> None:
             "orchestrate",
             "worker",
             "task-worker",
+            "movie-task",
             "lines",
         ],
     )
@@ -2029,6 +2074,9 @@ def main() -> None:
         help="organize units without their locations, as an older extractor",
     )
     parser.add_argument("--request", type=Path)
+    parser.add_argument(
+        "--task", type=Path, help="movie-task: the copied task's text, as a file"
+    )
     parser.add_argument("--error", action="append", default=[])
     parser.add_argument(
         "--whole-keys",
@@ -2094,6 +2142,16 @@ def main() -> None:
             parser.error("task-worker needs --line, the copied lines")
         worker = task_worker(json.loads(args.helper_json), args.line)
         print(json.dumps(worker, ensure_ascii=False))
+        return
+    if args.step == "movie-task":
+        # A movie task the user copied in Movies, of a Guided project too.
+        if not args.task:
+            parser.error("movie-task needs --task, the copied task's text")
+        movie_task(
+            json.loads(args.helper_json),
+            args.game,
+            args.task.read_text(encoding="utf-8"),
+        )
         return
     assistant = Assistant(json.loads(args.helper_json), args.game)
     assistant.unlocated = args.unlocated

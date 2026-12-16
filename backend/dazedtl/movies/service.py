@@ -58,6 +58,11 @@ SHOWN_BY_GAME = (
     "so the movie files stay as they are."
 )
 DRAWN_IN = "The subtitles are drawn into a copy of each movie, since this game can't show them itself."
+GUIDED_STEPS = (
+    "Only an Assistant-led project's assistant takes the movie steps itself. In Guided the user copies "
+    "the movie tasks and applies the subtitles in the Images task's Movies view, and the helper gives "
+    "its assistant --status, which reads the report you saved, --listen and --stills."
+)
 USER_CHOSE = (
     "The user chose the movies themselves, so DazedTL no longer reads this investigation's "
     "report. Don't investigate the movies again; movies --status names the next step."
@@ -81,6 +86,40 @@ def _hash(path: Path) -> str:
 
 def _lines_digest(lines, shown):
     return digest({"shown": shown, "lines": lines})
+
+
+def applied_files(root):
+    """The game files that are the applied subtitles of the game at `root`,
+    which its Release ships: each applied movie's subtitle file where the
+    game shows them, else the movie drawn into, while the game still holds
+    it as Apply left it. DazedTL's add-on is one of its own plugins there."""
+    root = Path(root)
+    path = project_path(root, WORK + "/state.json", exists=False)
+    value = read_json(path) if path.is_file() else None
+    if not isinstance(value, dict) or value.get("version") != VERSION:
+        return []
+    found = []
+    for relative, entry in sorted((value.get("movies") or {}).items()):
+        applied = entry.get("applied")
+        if not applied:
+            continue
+        # A movie drawn into is no longer the one the game came with.
+        drawn = applied.get("hash") != entry.get("original")
+        name = relative if drawn else addon.subtitle_file(relative)
+        file = project_path(root, name, exists=False)
+        if not file.is_file():
+            continue
+        if drawn:
+            # As _scan knows a movie unchanged, without reading it whole.
+            stat = file.stat()
+            if (entry.get("hash"), entry.get("size"), entry.get("mtime")) != (
+                applied.get("hash"),
+                stat.st_size,
+                stat.st_mtime,
+            ):
+                continue
+        found.append(name)
+    return found
 
 
 class Foreign(ValueError):
@@ -1091,8 +1130,12 @@ class MovieService:
     # ----------------------------------------------------------- the helper
 
     def assistant(self, project_id, step, movie=None, every=None):
-        """One movie step for an Assistant-led project's own assistant, or
-        its tools: listening to a movie or saving its stills."""
+        """One movie step for a project's assistant, or its tools: listening
+        to a movie or saving its stills. An Assistant-led project's own
+        assistant takes every step; a Guided project's works from the tasks
+        its user copies in Movies, so it has the tools and --status, which
+        reads its report, while choosing the movies and applying stay the
+        user's there."""
         if movie is not None:
             if step == "listen":
                 return self.listen(project_id, movie)
@@ -1101,6 +1144,8 @@ class MovieService:
             raise ValueError("Name a movie with --listen or --stills.")
         if step not in ASSISTANT_STEPS:
             raise ValueError("Choose a movie step: " + ", ".join(ASSISTANT_STEPS) + ".")
+        if step != "status" and self.record(project_id)[0].get("method") != "len":
+            raise ValueError(GUIDED_STEPS)
         task = None
         result = None
         state = self.state(project_id)

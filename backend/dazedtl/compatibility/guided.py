@@ -615,6 +615,7 @@ def runtime_files(source):
     from util.tl_inspector import installer as inspector
     from util.version_update.git_workflow import _run_git
 
+    from dazedtl.movies.service import applied_files
     from dazedtl.translation.release import applied_assets, exclusion
 
     root = Path(source)
@@ -658,6 +659,8 @@ def runtime_files(source):
             if path.is_file():
                 paths.append(path)
     paths.extend(project_path(root, relative) for relative in applied_assets(root))
+    # Movie subtitles applied before Git held the game are in no checkpoint.
+    paths.extend(project_path(root, relative) for relative in applied_files(root))
     names = sorted(
         {
             path.relative_to(root).as_posix()

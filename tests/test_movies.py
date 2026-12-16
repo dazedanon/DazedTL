@@ -17,7 +17,7 @@ from unittest.mock import patch
 
 from dazedtl.api.contracts.validation import check_response
 from dazedtl.movies import addon, media, subtitles
-from dazedtl.movies.service import MovieService
+from dazedtl.movies.service import MovieService, applied_files
 from dazedtl.projects.store import Projects
 from dazedtl.storage import write_bytes, write_json
 from dazedtl.translation import len_steps, phases
@@ -120,10 +120,10 @@ class MovieGame:
         for stand_in in stand_in_media():
             stand_in.start()
             self.addCleanup(stand_in.stop)
-        projects = Projects(root / "profile")
-        self.project = projects.open({"source": str(self.game), "engine": self.engine})[
-            "id"
-        ]
+        self.projects = projects = Projects(root / "profile")
+        self.project = projects.open(
+            {"source": str(self.game), "engine": self.engine}, "guided"
+        )["id"]
         backend = SimpleNamespace(context=nullcontext, game_write=game_write)
         self.service = MovieService(
             projects, SimpleNamespace(workspace=root / "profile"), SETTINGS, backend
@@ -211,6 +211,41 @@ class MovieGame:
         self.assertIn("movies/logo.webm", task)
         self.assertNotIn("movies/op.webm", task)
 
+    def test_a_guided_assistant_has_the_tools_and_status_while_the_user_applies(self):
+        self.service.action(self.project, "scan")
+        self.wait()
+        with (
+            patch.object(media, "stills", lambda _source, folder, _every: None),
+            patch.object(self.service._worker(self.project), "add") as queued,
+        ):
+            saving = self.service.assistant(self.project, "stills", "movies/op.webm")
+        self.assertEqual((saving["running"], queued.call_count), (True, 1))
+        # --status reads the report the copied task's assistant saved.
+        self.service.action(self.project, "investigation_task")
+        self.report(
+            "investigation",
+            {
+                "method": {"shown": self.shown, "reason": "As the task says."},
+                "movies": {
+                    "movies/op.webm": {"words": "both", "reason": "A song."},
+                    "movies/logo.webm": {"words": "none", "reason": "A logo."},
+                },
+                "complete": True,
+            },
+        )
+        status = self.service.assistant(self.project, "status")
+        self.assertEqual(
+            (status["next"], status["problems"], status["counts"]["chosen"]),
+            ("choose", [], 1),
+        )
+        # Choosing and applying stay the user's in Guided's Movies view.
+        for step in ("scan", "investigate", "translate", "apply"):
+            with self.assertRaisesRegex(ValueError, "Movies view"):
+                self.service.assistant(self.project, step)
+        self.assertEqual(self.state()["subtitling"]["status"], "idle")
+        self.projects.choose_method(self.project, "len")
+        self.assertTrue(self.service.assistant(self.project, "translate")["task"])
+
     def test_reports_that_cant_be_used_say_why_and_change_nothing(self):
         self.investigate(self.shown)
         self.service.action(self.project, "subtitle_task")
@@ -276,6 +311,12 @@ class Shown(MovieGame, unittest.TestCase):
         self.assertIn('"name":"DazedTL_MovieSubtitles"', registry.replace(" ", ""))
         self.assertIn("Community_Basic", registry)
         self.assertEqual(self.state()["step"], "done")
+        # Release ships the subtitle file while the game holds it, which a
+        # checkpoint undone no longer does.
+        self.assertEqual(applied_files(self.game), ["movies/op.vtt"])
+        (self.game / "movies/op.vtt").rename(self.game / "movies/op.kept")
+        self.assertEqual(applied_files(self.game), [])
+        (self.game / "movies/op.kept").rename(self.game / "movies/op.vtt")
 
         # An edit in Compare waits for the next Apply, which writes it.
         self.service.update(
@@ -494,16 +535,55 @@ class Drawn(MovieGame, unittest.TestCase):
         self.service.action(self.project, "scan")
         self.wait()
         self.assertEqual(self.state()["counts"]["applied"], 1)
+        # Release ships the drawn copy, never the original an undone
+        # checkpoint put back.
+        self.assertEqual(applied_files(self.game), ["movies/op.webm"])
+        drawn = movie.read_bytes()
+        movie.write_bytes(original)
+        self.assertEqual(applied_files(self.game), [])
+        movie.write_bytes(drawn)
 
         self.service.action(self.project, "restore")
         self.assertEqual(movie.read_bytes(), original)
         self.assertEqual(self.state()["counts"]["ready"], 1)
+        self.assertEqual(applied_files(self.game), [])
 
     def test_a_game_without_an_add_on_cant_say_it_shows_them(self):
         self.investigate("game")
         self.assertIn(
             "only in RPG Maker MV and MZ", self.state()["investigation"]["errors"][0]
         )
+
+
+class Release(unittest.TestCase):
+    def test_guided_release_ships_subtitles_no_checkpoint_holds(self):
+        # Applied before Set up gave the game its Git, the subtitle file is
+        # in no checkpoint, and a patch built from Git's files lacked it.
+        import shutil
+
+        from dazedtl.compatibility.guided import runtime_files
+
+        with TemporaryDirectory() as folder:
+            game = Path(folder, "game")
+            shutil.copytree(Path(__file__).parent / "fixtures/mz-game", game)
+            write_bytes(game / "movies/op.webm", b"movie")
+            write_bytes(game / "movies/op.vtt", b"WEBVTT\n")
+            write_json(
+                game / ".dazedtl/movies/state.json",
+                {
+                    "version": 1,
+                    "movies": {
+                        "movies/op.webm": {
+                            "original": "same",
+                            "applied": {"hash": "same", "digest": "lines"},
+                        },
+                        "movies/logo.webm": {"original": "logo", "applied": None},
+                    },
+                },
+            )
+            names = runtime_files(game)
+            self.assertIn("movies/op.vtt", names)
+            self.assertNotIn("movies/op.webm", names)
 
 
 if __name__ == "__main__":

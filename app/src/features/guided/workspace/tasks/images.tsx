@@ -1,5 +1,7 @@
-/** Images: the shared Image Manager, hosted in the Guided workspace. */
+/** Images: the shared Image Manager and, as its Movies view, the shared
+ * Movie Manager, hosted in the Guided workspace. */
 import { ImageManager } from "../../../images/ImageManager";
+import { MovieManager } from "../../../movies/MovieManager";
 import type { GuidedWorkspace } from "../useGuidedWorkspace";
 import type { TaskView } from "./view";
 
@@ -36,6 +38,27 @@ export function imagesView(w: GuidedWorkspace): TaskView {
             choice: { images: apply.ready },
           })
         }
+      />
+    ),
+  };
+}
+
+export function moviesView(w: GuidedWorkspace): TaskView {
+  const { project, taskFooter, advance, back } = w;
+  return {
+    heading: {
+      title: "Movies",
+      description: "Subtitle the game's movies.",
+    },
+    content: (
+      <MovieManager
+        key={project.id}
+        projectId={project.id}
+        footer={{
+          target: taskFooter,
+          back: back(),
+          next: (variant) => advance(undefined, undefined, variant),
+        }}
       />
     ),
   };

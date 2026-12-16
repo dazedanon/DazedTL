@@ -1,7 +1,7 @@
 import type { GuidedWorkspace } from "../useGuidedWorkspace";
 import { qaView } from "./check";
 import { estimateView, guidanceView, layoutView, namesView } from "./context";
-import { imagesView } from "./images";
+import { imagesView, moviesView } from "./images";
 import { pluginsView } from "./plugins";
 import { packageView } from "./release";
 import { runView } from "./run";
@@ -24,6 +24,7 @@ const views: Record<string, (w: GuidedWorkspace) => TaskView> = {
   sources: sourcesView,
   plugins: pluginsView,
   images: imagesView,
+  movies: moviesView,
   qa: qaView,
   package: packageView,
 };
