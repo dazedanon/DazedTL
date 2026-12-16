@@ -5517,7 +5517,8 @@ try:
             # A run that only writes saved and local translations stops a
             # file whose text no earlier reply translates, sending nothing.
             answers[:], asked[:] = [helm], []
-            with patch.dict(
+            # Its run freezes the resend policy, as every new run does.
+            with patch.object(translation, "RESENDS", True), patch.dict(
                 os.environ,
                 {
                     "BATCH_PHASE": "",
