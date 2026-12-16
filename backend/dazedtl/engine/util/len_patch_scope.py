@@ -89,22 +89,25 @@ def _held(root: Path, relative: str) -> bool:
 def _own_plugins() -> tuple[str, ...]:
     """DazedTL's own MV/MZ plugins that its plugins.js entry loads and every
     patch of a game holding one carries: the update check, the window
-    title, Forge and the movie subtitles."""
+    title and Forge."""
     from util.forge.config import PLUGIN_BY_ENGINE
-    from util.movie_subtitles import NAME as MOVIE_SUBTITLES
     from util.translation_update_check.installer import PLUGIN_NAME
     from util.window_title import PLUGIN_NAME as WINDOW_TITLE
 
-    return (PLUGIN_NAME, WINDOW_TITLE, *PLUGIN_BY_ENGINE.values(), MOVIE_SUBTITLES)
+    return (PLUGIN_NAME, WINDOW_TITLE, *PLUGIN_BY_ENGINE.values())
 
 
 def setup_files(root: Path) -> list[str]:
     """The runtime files of DazedTL's own installed in the game: GameUpdate's
-    launchers and scripts, and DazedTL's own MV/MZ plugins (`_own_plugins`),
-    which the game stops at boot without once its plugins.js loads them."""
+    launchers and scripts, DazedTL's own MV/MZ plugins (`_own_plugins`),
+    which the game stops at boot without once its plugins.js loads them, and
+    the movie subtitles' script, which an MV/MZ game loads the same way."""
+    from util import movie_subtitles
+
     template = PROJECT_ROOT / "gameupdate"
     skip = RPG_GAMEUPDATE_COPY_SKIP_NAMES if rpgmaker_layout(root) else GAMEUPDATE_COPY_SKIP_NAMES
     names = [f"{web}js/plugins/{name}.js" for web in ("www/", "") for name in _own_plugins()]
+    names += movie_subtitles.scripts()
     for path in template.rglob("*"):
         relative = path.relative_to(template)
         # The installation README is repository metadata, handled separately.

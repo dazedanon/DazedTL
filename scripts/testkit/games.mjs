@@ -17,6 +17,7 @@ import zlib from "node:zlib";
 import { execFileSync } from "node:child_process";
 import { root, python } from "../dependencies.mjs";
 import { makePlayable } from "./playable.mjs";
+import { makeTyranoPlayable } from "./tyrano.mjs";
 
 const fixtures = path.join(root, "tests/fixtures");
 const overlays = path.join(fixtures, "game-variants");
@@ -178,7 +179,7 @@ export const variants = {
       .map((name) => [name, described(name)]),
   ),
   playable:
-    "MV and MZ: RPG Maker MV's open-source engine, placeholder images and no sound, so the game runs in the release playtest.",
+    "MV and MZ: RPG Maker MV's open-source engine, placeholder images and no sound, so the game runs in the release playtest. TyranoScript: the engine's own open-source release in place of the stand-in runtime.",
   encrypted:
     "VX Ace only: the game's Data packed into an encrypted Game.rgss3a, as shipped Ace games are.",
 };
@@ -537,12 +538,31 @@ export async function makeGame(names, game, change) {
     return {};
   }
   if (base === "tyrano") {
-    if (rest.length)
-      throw new Error("No variant applies to the TyranoScript game.");
+    if (rest.some((name) => !["movies", "playable"].includes(name)))
+      throw new Error(
+        "Only the movies and playable variants apply to the TyranoScript game.",
+      );
     if (change)
       throw new Error("The TyranoScript game has no database to edit.");
     fs.mkdirSync(path.join(game, "data/scenario"), { recursive: true });
-    fs.writeFileSync(path.join(game, "data/scenario/first.ks"), tyranoScenario);
+    // With movies, the game plays the opening before its first line, from
+    // data/video, where the engine's [movie] tag reads it.
+    const movies = rest.includes("movies");
+    fs.writeFileSync(
+      path.join(game, "data/scenario/first.ks"),
+      movies
+        ? tyranoScenario.replace(
+            "*start\n",
+            '*start\n[movie storage="opening.webm"]\n',
+          )
+        : tyranoScenario,
+    );
+    if (movies)
+      fs.cpSync(
+        path.join(overlays, "movies/movies"),
+        path.join(game, "data/video"),
+        { recursive: true },
+      );
     fs.mkdirSync(path.join(game, "tyrano"));
     fs.writeFileSync(
       path.join(game, "tyrano/tyrano.js"),
@@ -553,6 +573,8 @@ export async function makeGame(names, game, change) {
       '<!doctype html><script src="tyrano/tyrano.js"></script>\n',
     );
     execFileSync(python, ["-I", "-B", "-c", tyranoTheme, game]);
+    // The engine goes in last, over the stand-in runtime.
+    if (rest.includes("playable")) await makeTyranoPlayable(game);
     return {};
   }
   if (base === "unity") {

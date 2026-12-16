@@ -1,5 +1,5 @@
 {
-  "description": "MV and MZ: two short made-up movies with sound in movies/, VP8 and Vorbis as the engine plays them: opening.webm, 4 seconds under a printed title's stand-in, and logo.webm, a wordless 3-second logo; an event in the corner of the chief's map plays the opening with Play Movie.",
+  "description": "MV and MZ: two short made-up movies with sound in movies/, VP8 and Vorbis as the engine plays them: opening.webm, 4 seconds under a printed title's stand-in, and logo.webm, a wordless 3-second logo; an event in the corner of the chief's map plays the opening with Play Movie. TyranoScript: the same two movies in data/video, the opening played by a [movie] tag before the game's first line.",
   "events": [
     {
       "name": "オープニング",

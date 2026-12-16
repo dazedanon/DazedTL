@@ -7,7 +7,8 @@ an assistant's investigation finds the movies with words and checks
 whether this game can show subtitles itself, the user chooses the movies,
 an assistant's subtitle task writes each chosen movie's lines, and Apply
 puts them in the game, shown by the game through DazedTL's add-on where the
-game can (addon), else drawn into a copy of the movie (media.draw).
+game can (util.movie_subtitles), else drawn into a copy of the movie
+(media.draw).
 
 Long work never runs inside a request: reading movies, hearing them,
 saving their stills and drawing copies run on one worker per project, which
@@ -31,6 +32,8 @@ from collections import deque
 from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
 
+from util import movie_subtitles
+
 from dazedtl import system
 from dazedtl.languages import tag
 from dazedtl.settings import language_pair
@@ -38,7 +41,7 @@ from dazedtl.storage import write_bytes, write_json
 from dazedtl.translation.files import digest, project_path, read_json
 from dazedtl.translation.helper_command import helper_command, task_opening
 
-from . import addon, media, speech, subtitles, tools
+from . import media, speech, subtitles, tools
 
 WORK = ".dazedtl/movies"
 VERSION = 1
@@ -105,7 +108,7 @@ def applied_files(root):
             continue
         # A movie drawn into is no longer the one the game came with.
         drawn = applied.get("hash") != entry.get("original")
-        name = relative if drawn else addon.subtitle_file(relative)
+        name = relative if drawn else movie_subtitles.subtitle_file(relative)
         file = project_path(root, name, exists=False)
         if not file.is_file():
             continue
@@ -251,15 +254,16 @@ class MovieService:
     def _engine(self, project_id):
         return self.record(project_id)[0].get("engine", "")
 
-    def _prefix(self, project_id, root):
-        return addon.web(root) if self._engine(project_id) in addon.ENGINES else None
+    def _addon(self, project_id, root):
+        """DazedTL's add-on for this game, or None when it has none."""
+        return movie_subtitles.addon(root, self._engine(project_id))
 
     def _shown(self, project_id, root, value):
         """How this game shows its subtitles: the investigation's finding,
         else what its engine allows."""
         if value.get("method"):
             return value["method"]["shown"]
-        return "game" if self._prefix(project_id, root) is not None else "drawn"
+        return "game" if self._addon(project_id, root) else "drawn"
 
     def _language(self, root):
         pair = language_pair.pair(self.settings, root)
@@ -425,7 +429,7 @@ class MovieService:
             "shown": shown,
             "shownChecked": bool(value.get("method")),
             "shownReason": (value.get("method") or {}).get("reason", ""),
-            "addon": self._prefix(project_id, root) is not None,
+            "addon": self._addon(project_id, root) is not None,
             "investigation": value["investigation"],
             "subtitling": value["subtitling"],
             "step": self._step(value, counts),
@@ -622,7 +626,6 @@ class MovieService:
     def _text(self, project_id, root, value, request):
         pair, _code = self._language(root)
         command = helper_command(self.translation.workspace, project_id, "movies")
-        engine = self._engine(project_id)
         listed = "\n".join(
             f"- {relative} ({subtitles.stamp((value['movies'][relative].get('info') or {}).get('duration', 0))})"
             for relative in request["movies"]
@@ -637,17 +640,7 @@ class MovieService:
                 },
                 "complete": True,
             }
-            check = (
-                "This game is RPG Maker MV or MZ, so DazedTL can show subtitles over its movies with its own plugin, "
-                "DazedTL_MovieSubtitles, which reads movies/<name>.vtt as the engine plays movies/<name>.webm or .mp4. "
-                "Check that the game plays its movies through the engine's own player: search js/plugins.js and js/plugins "
-                "for plugins that replace Graphics.playVideo, Graphics._playVideo, Video.play or the Play Movie command, "
-                'or play movies in a window or element of their own. If it does, report shown "game"; if a plugin plays '
-                'them its own way, report "drawn" with the plugin\'s name, and DazedTL draws the subtitles into copies instead.'
-                if self._prefix(project_id, root) is not None
-                else f"This game's engine ({engine or 'not known'}) has no add-on of DazedTL's that shows subtitles over its "
-                'movies yet, so report shown "drawn": DazedTL draws the subtitles into a copy of each movie, in its own format.'
-            )
+            check = movie_subtitles.check(root, self._engine(project_id))
             return (
                 "# Movie subtitles: investigation\n\n"
                 "Find which of this game's movies hold words players need, and check how the game can show subtitles. "
@@ -795,9 +788,9 @@ class MovieService:
                     raise ValueError(
                         'The report\'s method must say shown "game" or "drawn" with a reason.'
                     )
-                if method["shown"] == "game" and self._prefix(project_id, root) is None:
+                if method["shown"] == "game" and not self._addon(project_id, root):
                     raise ValueError(
-                        "DazedTL can show subtitles over movies only in RPG Maker MV and MZ games so far; "
+                        "DazedTL has no add-on that shows subtitles over this game's movies; "
                         'report shown "drawn" for this game.'
                     )
                 method = {
@@ -973,20 +966,20 @@ class MovieService:
             return {"applied": [], "waiting": []}
         files = {}
         if shown == "game":
-            prefix = self._prefix(project_id, root)
-            if prefix is None:
+            addon = self._addon(project_id, root)
+            if addon is None:
                 raise ValueError(
-                    "Only an RPG Maker MV or MZ game shows subtitles itself."
+                    "DazedTL has no add-on that shows subtitles over this game's movies."
                 )
             for relative, entry in ready.items():
-                if not addon.shows(relative, prefix):
+                if not addon.shows(relative):
                     raise ValueError(
-                        f"{relative} isn't in the game's movies folder, which the game shows subtitles for."
+                        f"{relative} isn't in {addon.movies}, the folder the game shows subtitles for."
                     )
-                files[addon.subtitle_file(relative)] = subtitles.webvtt(
+                files[movie_subtitles.subtitle_file(relative)] = subtitles.webvtt(
                     subtitles.lines(entry["lines"])
                 )
-            files.update(addon.files(root, prefix, True))
+            files.update(addon.files(True))
         else:
             waiting = [
                 relative
@@ -1079,15 +1072,15 @@ class MovieService:
         }
         if not applied:
             return {"restored": []}
-        prefix = self._prefix(project_id, root)
+        addon = self._addon(project_id, root)
         files = {}
         originals = {}
         for relative, entry in applied.items():
             kept = self._work(root, f"originals/{entry['original']}")
             if kept.is_file():
                 originals[relative] = kept
-            elif prefix is not None and addon.shows(relative, prefix):
-                files[addon.subtitle_file(relative)] = None
+            elif addon and addon.shows(relative):
+                files[movie_subtitles.subtitle_file(relative)] = None
         remaining = [
             relative
             for relative, entry in value["movies"].items()
@@ -1095,12 +1088,8 @@ class MovieService:
             and relative not in applied
             and relative not in originals
         ]
-        if (
-            prefix is not None
-            and files
-            and not any(addon.shows(name, prefix) for name in remaining)
-        ):
-            files.update(addon.files(root, prefix, False))
+        if addon and files and not any(addon.shows(name) for name in remaining):
+            files.update(addon.files(False))
         with self.backend.game_write(
             root,
             project.get("backend_id"),

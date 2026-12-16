@@ -8645,6 +8645,136 @@ const subtitleMovies = [
 const opening = "movies/opening.webm";
 const logo = "movies/logo.webm";
 
+/**
+ * Plays `movie`, as the game names it, on the game's own engine (movie.cjs)
+ * and fails unless each of `lines` showed over it at its time and nothing
+ * was left once it ended; the first line's picture goes to
+ * <work>/logs/movie-in-game.png.
+ */
+function enginePlays(state, lines, movie) {
+  const played = spawnSync(
+    electronOf(state.root),
+    [
+      path.join(import.meta.dirname, "movie.cjs"),
+      state.game,
+      movie,
+      path.join(state.work, "logs", "movie-in-game.png"),
+    ],
+    {
+      encoding: "utf8",
+      env: { ...process.env, ...state.display?.env },
+      timeout: 3 * 60_000,
+    },
+  );
+  if (played.status !== 0)
+    throw new Error(
+      `The game did not play the movie: ${played.stderr.trim().split("\n").slice(-10).join("\n")}`,
+    );
+  const seen = JSON.parse(played.stdout.trim().split("\n").at(-1));
+  const { samples } = seen;
+  // A line shows within a few frames of its start and leaves within a
+  // few frames of its end, and nothing shows between lines.
+  const near = (time, mark) => time >= mark - 0.05 && time <= mark + 0.25;
+  for (const line of lines) {
+    const at = samples.findIndex((item) => item.text === line.translation);
+    if (
+      at < 0 ||
+      !near(samples[at].t, line.start) ||
+      !near(samples[at + 1]?.t ?? seen.duration, line.end)
+    )
+      throw new Error(
+        `"${line.translation}" (${line.start} to ${line.end} s) showed as ${JSON.stringify(samples)}.`,
+      );
+  }
+  const stray = samples.filter(
+    (item) =>
+      item.text &&
+      !lines.some(
+        (line) =>
+          line.translation === item.text &&
+          item.t >= line.start - 0.05 &&
+          item.t < line.end,
+      ),
+  );
+  if (stray.length || seen.after.box || seen.errors.length)
+    throw new Error(`The game showed ${JSON.stringify(seen)}.`);
+  console.log(
+    `\n  ${samples.map((item) => `${item.t.toFixed(2)} s ${item.text || "-"}`).join("; ")}`,
+  );
+}
+
+/** The TyranoScript game's subtitled movie. */
+const pageOpening = "data/video/opening.webm";
+
+const shownByPage = [
+  [
+    "The game shows the opening's lines through DazedTL's add-on, which index.html loads once; the movie stays as it was, and the checkpoint holds the files",
+    async ({ page, state }) => {
+      const { lines, status } = await movieRow(page, pageOpening);
+      if (status !== "applied" || lines.length !== 3)
+        throw new Error(`The opening is ${status} with ${lines.length} lines.`);
+      const shown = (
+        await page.call("movies_state", {
+          project_id: (await page.call("workspace_snapshot")).application
+            .project.id,
+        })
+      ).shown;
+      if (shown !== "game")
+        throw new Error(`Movies reads the subtitles as ${shown}.`);
+      const vtt = fs.readFileSync(
+        path.join(state.game, "data/video/opening.vtt"),
+        "utf8",
+      );
+      if (!lines.every((line) => vtt.includes(`\n${line.translation}\n`)))
+        throw new Error(`data/video/opening.vtt reads:\n${vtt}`);
+      const script = "data/others/DazedTL_MovieSubtitles.js";
+      if (
+        !fs
+          .readFileSync(path.join(state.game, script))
+          .equals(
+            fs.readFileSync(
+              path.join(
+                state.root,
+                "backend/dazedtl/engine/util/movie_subtitles/DazedTL_MovieSubtitles.js",
+              ),
+            ),
+          )
+      )
+        throw new Error(`${script} is not DazedTL's add-on.`);
+      const loads = fs
+        .readFileSync(path.join(state.game, "index.html"), "utf8")
+        .split(`<script src="./${script}"></script>`).length;
+      if (loads !== 2)
+        throw new Error(`index.html loads the add-on ${loads - 1} times.`);
+      if (
+        !fs
+          .readFileSync(path.join(state.game, pageOpening))
+          .equals(originalMovie(state, "movies", opening))
+      )
+        throw new Error("Applying changed the movie file.");
+      const git = (...args) =>
+        execFileSync("git", ["-C", state.game, ...args], { encoding: "utf8" });
+      const commit = git("log", "-1", "--format=%H", "--", script).trim();
+      const changed = git("show", "--name-only", "--format=", commit).split(
+        "\n",
+      );
+      for (const file of ["data/video/opening.vtt", script, "index.html"])
+        if (!changed.includes(file))
+          throw new Error(`The checkpoint lacks ${file}: ${changed.join(" ")}`);
+    },
+  ],
+  [
+    "TyranoScript's own engine plays the opening through its [movie] tag with each line over it at its time, gone once the movie ends",
+    async ({ page, state }) => {
+      enginePlays(
+        state,
+        (await movieRow(page, pageOpening)).lines,
+        "opening.webm",
+      );
+    },
+  ],
+];
+
 const shownByGame = [
   [
     "The game shows the opening's lines through DazedTL's plugin, which plugins.js loads; the movie stays as it was, and the checkpoint holds both",
@@ -8755,51 +8885,7 @@ const shownByGame = [
   [
     "RPG Maker MV's engine plays the opening through its Play Movie event with each line over it at its time, gone once the movie ends",
     async ({ page, state }) => {
-      const { lines } = await movieRow(page, opening);
-      const played = spawnSync(
-        electronOf(state.root),
-        [path.join(import.meta.dirname, "movie.cjs"), state.game, "opening"],
-        {
-          encoding: "utf8",
-          env: { ...process.env, ...state.display?.env },
-          timeout: 3 * 60_000,
-        },
-      );
-      if (played.status !== 0)
-        throw new Error(
-          `The game did not play the movie: ${played.stderr.trim().split("\n").slice(-10).join("\n")}`,
-        );
-      const seen = JSON.parse(played.stdout.trim().split("\n").at(-1));
-      const { samples } = seen;
-      // A line shows within a few frames of its start and leaves within a
-      // few frames of its end, and nothing shows between lines.
-      const near = (time, mark) => time >= mark - 0.05 && time <= mark + 0.25;
-      for (const line of lines) {
-        const at = samples.findIndex((item) => item.text === line.translation);
-        if (
-          at < 0 ||
-          !near(samples[at].t, line.start) ||
-          !near(samples[at + 1]?.t ?? seen.duration, line.end)
-        )
-          throw new Error(
-            `"${line.translation}" (${line.start} to ${line.end} s) showed as ${JSON.stringify(samples)}.`,
-          );
-      }
-      const stray = samples.filter(
-        (item) =>
-          item.text &&
-          !lines.some(
-            (line) =>
-              line.translation === item.text &&
-              item.t >= line.start - 0.05 &&
-              item.t < line.end,
-          ),
-      );
-      if (stray.length || seen.after.box || seen.errors.length)
-        throw new Error(`The game showed ${JSON.stringify(seen)}.`);
-      console.log(
-        `\n  ${samples.map((item) => `${item.t.toFixed(2)} s ${item.text || "-"}`).join("; ")}`,
-      );
+      enginePlays(state, (await movieRow(page, opening)).lines, "opening");
     },
   ],
   [
@@ -9488,6 +9574,18 @@ export const scenarios = {
       assistantLed[1],
       subtitleMovies,
       ...shownByGame,
+    ],
+  },
+  "movies-tyrano": {
+    description:
+      "An Assistant-led project on the TyranoScript game with two movies in data/video, on the engine's own release, its app reading them with the system's ffmpeg: the assistant reports the opening with words and the game able to show subtitles, times three lines and applies them, which puts a .vtt beside the movie and DazedTL's add-on in the game, loaded by index.html, in one checkpoint, the movie as it was; TyranoScript's engine then plays the opening through its [movie] tag with each line on screen at its time.",
+    game: "tyrano+movies+playable",
+    env: movieEnv,
+    steps: () => [
+      assistantLed[0],
+      assistantLed[1],
+      subtitleMovies,
+      ...shownByPage,
     ],
   },
   "movies-drawn": {

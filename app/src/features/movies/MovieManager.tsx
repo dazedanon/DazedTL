@@ -266,7 +266,7 @@ export function MovieManager({
                 : "Nothing is ticked to subtitle. Tick movies to subtitle them.";
   const method =
     state.shown === "game"
-      ? "The game shows the subtitles itself: DazedTL's plugin draws them over each movie, so the movie files stay as they are."
+      ? "The game shows the subtitles itself: DazedTL's add-on draws them over each movie, so the movie files stay as they are."
       : "The subtitles are drawn into a copy of each movie, in its own format, since this game can't show them itself.";
   const steps = imageSteps.map((item) =>
     item.id === "investigate" &&
