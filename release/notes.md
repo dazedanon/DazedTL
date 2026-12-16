@@ -4,3 +4,7 @@
 
 - **Assistant-led:** tick **Movie subtitles** in Options and your assistant subtitles the game's movies along with the rest of its work.
 - **Guided:** the Images task has a Movies tab, where your assistant subtitles the game's movies and you apply them.
+
+### Changed
+
+- **Movies:** TyranoScript games now show movie subtitles themselves, like RPG Maker MV and MZ games, so their movie files stay untouched.
