@@ -108,7 +108,7 @@ def applied_files(root):
             continue
         # A movie drawn into is no longer the one the game came with.
         drawn = applied.get("hash") != entry.get("original")
-        name = relative if drawn else movie_subtitles.subtitle_file(relative)
+        name = relative if drawn else movie_subtitles.subtitle_file(root, relative)
         file = project_path(root, name, exists=False)
         if not file.is_file():
             continue
@@ -263,7 +263,8 @@ class MovieService:
         else what its engine allows."""
         if value.get("method"):
             return value["method"]["shown"]
-        return "game" if self._addon(project_id, root) else "drawn"
+        addon = self._addon(project_id, root)
+        return "game" if addon and addon.assumed else "drawn"
 
     def _language(self, root):
         pair = language_pair.pair(self.settings, root)
@@ -976,9 +977,13 @@ class MovieService:
                     raise ValueError(
                         f"{relative} isn't in {addon.movies}, the folder the game shows subtitles for."
                     )
-                files[movie_subtitles.subtitle_file(relative)] = subtitles.webvtt(
-                    subtitles.lines(entry["lines"])
-                )
+                name = addon.subtitle_file(relative)
+                raw = addon.subtitles(subtitles.webvtt(subtitles.lines(entry["lines"])))
+                if files.setdefault(name, raw) != raw:
+                    raise ValueError(
+                        f"{relative} and another chosen movie of the same name would share the subtitle file "
+                        f"{name}; choose one of them."
+                    )
             files.update(addon.files(True))
         else:
             waiting = [
@@ -1007,10 +1012,7 @@ class MovieService:
             stage="Translate",
         ) as game:
             for relative, raw in files.items():
-                game.put(
-                    relative,
-                    raw if isinstance(raw, bytes | None) else raw.encode("utf-8"),
-                )
+                game.put(relative, raw)
             if shown == "drawn":
                 for relative, entry in ready.items():
                     self._keep_original(root, relative, entry)
@@ -1080,7 +1082,7 @@ class MovieService:
             if kept.is_file():
                 originals[relative] = kept
             elif addon and addon.shows(relative):
-                files[movie_subtitles.subtitle_file(relative)] = None
+                files[addon.subtitle_file(relative)] = None
         remaining = [
             relative
             for relative, entry in value["movies"].items()
@@ -1189,6 +1191,16 @@ class MovieService:
         if result:
             view["applied"] = result["applied"]
             view["drawing"] = result["waiting"]
+        addon = self._addon(project_id, self.record(project_id)[1])
+        if (
+            addon
+            and addon.setup
+            and state["shown"] == "game"
+            and state["counts"]["applied"]
+        ):
+            # Every reply repeats it while subtitles are in the game, since
+            # a later session builds the patch again.
+            view["setup"] = addon.setup
         return view
 
     # ------------------------------------------------------- the app's player

@@ -1,0 +1,455 @@
+// DazedTL_MovieSubtitles.tjs
+//
+// Shows English subtitles over a KiriKiri game's movies, from a .vtt file
+// DazedTL keeps for each movie. The movie file is never changed.
+//
+// When the game opens a movie, such as op.mpg, this script reads
+// DazedTL_MovieSubtitles/op.vtt in the game folder, if there is one, and
+// draws its lines over the movie, timed from the movie's own clock.
+//
+// It draws over a movie the game plays on a layer (VideoOverlay's layer
+// mode): the subtitles are a layer inside the movie's layer, above its
+// picture and below what the game draws over it. A movie the game plays in
+// a window of its own (overlay or mixer mode) covers every layer, so this
+// script shows nothing there and DazedTL draws the subtitles into a copy of
+// such a movie instead.
+//
+// The game runs it once at start, before it makes its movie objects, from
+// one line DazedTL's task gives, such as in KAG's Override.tjs.
+//
+// Written in plain ASCII, which KiriKiri 2 and KiriKiri Z both read
+// whatever encoding they expect of a script.
+
+if(typeof global.DazedTLMovieSubtitles == "undefined")
+{
+
+class DazedTLMovieSubtitlesAddon
+{
+	var folder = System.exePath + "DazedTL_MovieSubtitles/";
+	var face = "Arial,Tahoma,Verdana";
+	// One per open movie with subtitles: %[video, cues, playing, layers,
+	// drawn], where layers holds the subtitle layer inside the movie's
+	// layer1 and layer2 and drawn says what each shows.
+	var shows = [];
+	var timer;
+	// The engine's own VideoOverlay methods.
+	var open, play, stop, close;
+
+	function DazedTLMovieSubtitlesAddon()
+	{
+		timer = new Timer(this, "onTimer");
+		timer.interval = 30;
+		timer.enabled = false;
+	}
+
+	function finalize()
+	{
+		if(timer !== void) invalidate timer;
+	}
+
+	function log(message)
+	{
+		Debug.message("DazedTL_MovieSubtitles: " + message);
+	}
+
+	// ---------------------------------------------------------------- parse
+
+	// The digits of `text` as a number, or -1. TJS reads "010" as octal.
+	function digits(text)
+	{
+		var total = 0;
+		for(var i = 0; i < text.length; i++)
+		{
+			var digit = #(text[i]) - 48;
+			if(digit < 0 || digit > 9) return -1;
+			total = total * 10 + digit;
+		}
+		return text.length ? total : -1;
+	}
+
+	function trimmed(text)
+	{
+		var from = 0, to = text.length;
+		while(from < to && blank(#(text[from]))) from++;
+		while(to > from && blank(#(text[to - 1]))) to--;
+		return text.substring(from, to - from);
+	}
+
+	function blank(code)
+	{
+		return code == 32 || code == 9 || code == 13 || code == 10 || code == 0xFEFF;
+	}
+
+	// A WebVTT time, such as 01:02.500 or 1:01:02.500, in milliseconds, or -1.
+	function stamp(text)
+	{
+		var parts = text.split(":");
+		if(parts.count < 2 || parts.count > 3) return -1;
+		var last = parts[parts.count - 1].split(".,");
+		if(last.count != 2) return -1;
+		var total = 0;
+		for(var i = 0; i < parts.count - 1; i++)
+		{
+			var part = digits(parts[i]);
+			if(part < 0) return -1;
+			total = total * 60 + part;
+		}
+		var whole = digits(last[0]);
+		var fraction = digits((last[1] + "000").substring(0, 3));
+		if(whole < 0 || fraction < 0) return -1;
+		return (total * 60 + whole) * 1000 + fraction;
+	}
+
+	// A cue's line without its tags, its entities as their characters.
+	function plain(text)
+	{
+		var entities = ["&lt;", "<", "&gt;", ">", "&amp;", "&", "&nbsp;", " "];
+		var result = "";
+		var tag = false;
+		for(var i = 0; i < text.length; i++)
+		{
+			var ch = text[i];
+			if(tag)
+			{
+				tag = ch != ">";
+				continue;
+			}
+			if(ch == "<")
+			{
+				tag = true;
+				continue;
+			}
+			if(ch == "&")
+			{
+				var found = false;
+				for(var j = 0; j < entities.count; j += 2)
+				{
+					var entity = entities[j];
+					if(text.substring(i, entity.length) == entity)
+					{
+						result += entities[j + 1];
+						i += entity.length - 1;
+						found = true;
+						break;
+					}
+				}
+				if(found) continue;
+			}
+			result += ch;
+		}
+		return trimmed(result);
+	}
+
+	// The cues of a WebVTT file's lines as [%[start, end, text]], times in
+	// milliseconds, sorted by start.
+	function parse(lines)
+	{
+		var cues = [];
+		for(var i = 0; i < lines.count; i++)
+		{
+			var line = lines[i];
+			var arrow = line.indexOf("-->");
+			if(arrow < 0) continue;
+			var start = stamp(trimmed(line.substring(0, arrow)));
+			var rest = trimmed(line.substring(arrow + 3, line.length - arrow - 3));
+			// Cue settings may follow the end time.
+			var cut = rest.length;
+			for(var j = 0; j < rest.length; j++)
+			{
+				if(blank(#(rest[j])))
+				{
+					cut = j;
+					break;
+				}
+			}
+			var end = stamp(rest.substring(0, cut));
+			var text = [];
+			for(i++; i < lines.count && trimmed(lines[i]) != ""; i++)
+			{
+				var words = plain(lines[i]);
+				if(words != "") text.add(words);
+			}
+			if(start >= 0 && end > start && text.count)
+				cues.add(%["start" => start, "end" => end, "text" => text.join("\n")]);
+		}
+		cues.sort(function(a, b) { return a.start < b.start; });
+		return cues;
+	}
+
+	function cueAt(cues, time)
+	{
+		var shown = [];
+		for(var i = 0; i < cues.count && cues[i].start <= time; i++)
+			if(time < cues[i].end) shown.add(cues[i].text);
+		return shown.join("\n");
+	}
+
+	// The cues DazedTL keeps for the movie the game opens as `storage`, a
+	// name, a path or a place in an archive; none without a file.
+	function read(storage)
+	{
+		var name = Storages.chopStorageExt(Storages.extractStorageName(storage));
+		var file = folder + name + ".vtt";
+		if(name == "" || !Storages.isExistentStorage(file)) return [];
+		return parse([].load(file));
+	}
+
+	// ----------------------------------------------------------------- show
+
+	function find(video)
+	{
+		for(var i = 0; i < shows.count; i++)
+			if(shows[i].video === video) return shows[i];
+		return void;
+	}
+
+	function clear(show)
+	{
+		for(var i = 0; i < show.layers.count; i++)
+		{
+			var layer = show.layers[i];
+			if(layer !== void && isvalid layer) invalidate layer;
+			show.layers[i] = void;
+			show.drawn[i] = "";
+		}
+	}
+
+	function drop(video)
+	{
+		for(var i = shows.count - 1; i >= 0; i--)
+		{
+			if(shows[i].video === video)
+			{
+				clear(shows[i]);
+				shows.erase(i);
+			}
+		}
+		timer.enabled = shows.count > 0;
+	}
+
+	// `text` as the lines that fit `room` pixels in `font`, broken at spaces.
+	function wrap(font, text, room)
+	{
+		var result = [];
+		var given = text.split("\n");
+		for(var i = 0; i < given.count; i++)
+		{
+			var words = given[i].split(" ", , true);
+			var line = "";
+			for(var j = 0; j < words.count; j++)
+			{
+				var longer = line == "" ? words[j] : line + " " + words[j];
+				if(line != "" && font.getTextWidth(longer) > room)
+				{
+					result.add(line);
+					line = words[j];
+				}
+				else
+				{
+					line = longer;
+				}
+			}
+			if(line != "") result.add(line);
+		}
+		return result;
+	}
+
+	// Shows `text` over the movie's picture in `target`, the layer the movie
+	// plays on, with the subtitle layer show.layers[index]; "" shows none.
+	function place(show, index, target, text)
+	{
+		var layer = show.layers[index];
+		var usable = typeof target == "Object" && target !== null && isvalid target;
+		if(layer !== void && (!isvalid layer || !usable || layer.parent !== target))
+		{
+			// The game freed the movie's layer or plays it on another.
+			if(isvalid layer) invalidate layer;
+			layer = show.layers[index] = void;
+			show.drawn[index] = "";
+		}
+		if(!usable || text == "")
+		{
+			if(layer !== void) layer.visible = false;
+			return;
+		}
+		if(layer === void)
+		{
+			layer = show.layers[index] = new Layer(target.window, target);
+			layer.name = "DazedTL_MovieSubtitles";
+			layer.type = ltTransparent;
+			// Clicks go to the game, as without subtitles.
+			layer.hitThreshold = 256;
+			// Above the movie's picture, below what the game keeps inside
+			// the movie's layer, in the order that layer already uses.
+			if(target.children.count > 1)
+			{
+				if(target.absoluteOrderMode)
+				{
+					var lowest = 0;
+					for(var i = 0; i < target.children.count; i++)
+					{
+						var other = target.children[i];
+						if(other !== layer && other.absolute < lowest) lowest = other.absolute;
+					}
+					layer.absolute = lowest - 1;
+				}
+				else
+				{
+					layer.order = 0;
+				}
+			}
+		}
+		var width = target.width, height = target.height;
+		var key = width + "x" + height + ":" + text;
+		if(show.drawn[index] != key)
+		{
+			var size = int(Math.max(12, Math.round(height * 0.06)));
+			var edge = int(Math.max(1, Math.round(size / 14)));
+			var step = int(Math.round(size * 1.25));
+			layer.font.face = face;
+			layer.font.height = size;
+			layer.font.bold = true;
+			var lines = wrap(layer.font, text, width * 0.9);
+			var tall = lines.count * step + edge * 4;
+			layer.setImageSize(width, tall);
+			layer.setSizeToImageSize();
+			layer.fillRect(0, 0, width, tall, 0);
+			for(var i = 0; i < lines.count; i++)
+			{
+				var left = int((width - layer.font.getTextWidth(lines[i])) / 2);
+				layer.drawText(left, edge * 2 + i * step, lines[i], 0xFFFFFF, 255, true, 4096, 0x000000, edge, 0, 0);
+			}
+			layer.setPos(0, height - int(Math.round(height * 0.06)) - tall);
+			show.drawn[index] = key;
+		}
+		layer.visible = true;
+	}
+
+	function update(show)
+	{
+		var video = show.video;
+		var text = "";
+		if(show.playing && video.mode == vomLayer)
+			text = cueAt(show.cues, video.position);
+		place(show, 0, video.layer1, text);
+		place(show, 1, video.layer2, text);
+		show.text = text;
+	}
+
+	function onTimer()
+	{
+		for(var i = shows.count - 1; i >= 0; i--)
+		{
+			var show = shows[i];
+			try
+			{
+				if(!isvalid show.video)
+				{
+					// The game freed the movie without closing it.
+					clear(show);
+					shows.erase(i);
+					continue;
+				}
+				update(show);
+			}
+			catch(e)
+			{
+				log(e.message);
+				clear(show);
+				shows.erase(i);
+			}
+		}
+		timer.enabled = shows.count > 0;
+	}
+
+	// --------------------------------------------------- what the game does
+
+	function opened(video, storage)
+	{
+		try
+		{
+			drop(video);
+			var cues = read(storage);
+			if(cues.count)
+			{
+				shows.add(%["video" => video, "cues" => cues, "playing" => false, "text" => "",
+					"layers" => [void, void], "drawn" => ["", ""]]);
+				timer.enabled = true;
+			}
+		}
+		catch(e)
+		{
+			log(e.message);
+		}
+	}
+
+	function played(video, playing)
+	{
+		try
+		{
+			var show = find(video);
+			if(show !== void)
+			{
+				show.playing = playing;
+				update(show);
+			}
+		}
+		catch(e)
+		{
+			log(e.message);
+		}
+	}
+
+	function closed(video)
+	{
+		try
+		{
+			drop(video);
+		}
+		catch(e)
+		{
+			log(e.message);
+		}
+	}
+}
+
+global.DazedTLMovieSubtitles = new DazedTLMovieSubtitlesAddon();
+
+// Every movie object the game makes from here on, of VideoOverlay or of a
+// class of the game's own built on it, reaches the engine through these.
+with(global.DazedTLMovieSubtitles)
+{
+	.open = VideoOverlay.open;
+	.play = VideoOverlay.play;
+	.stop = VideoOverlay.stop;
+	.close = VideoOverlay.close;
+}
+
+VideoOverlay.open = function(storage)
+{
+	var result = (global.DazedTLMovieSubtitles.open incontextof this)(...);
+	global.DazedTLMovieSubtitles.opened(this, storage);
+	return result;
+};
+
+VideoOverlay.play = function()
+{
+	var result = (global.DazedTLMovieSubtitles.play incontextof this)(...);
+	global.DazedTLMovieSubtitles.played(this, true);
+	return result;
+};
+
+VideoOverlay.stop = function()
+{
+	var result = (global.DazedTLMovieSubtitles.stop incontextof this)(...);
+	global.DazedTLMovieSubtitles.played(this, false);
+	return result;
+};
+
+VideoOverlay.close = function()
+{
+	global.DazedTLMovieSubtitles.closed(this);
+	return (global.DazedTLMovieSubtitles.close incontextof this)(...);
+};
+
+}

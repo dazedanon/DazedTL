@@ -37,6 +37,7 @@ import {
   playtestPanel,
   selectShown,
 } from "./journey.mjs";
+import { playKirikiri } from "./kirikiri.mjs";
 import { entries } from "../zip.mjs";
 
 /**
@@ -8645,21 +8646,12 @@ const subtitleMovies = [
 const opening = "movies/opening.webm";
 const logo = "movies/logo.webm";
 
-/**
- * Plays `movie`, as the game names it, on the game's own engine (movie.cjs)
- * and fails unless each of `lines` showed over it at its time and nothing
- * was left once it ended; the first line's picture goes to
- * <work>/logs/movie-in-game.png.
- */
-function enginePlays(state, lines, movie) {
+/** What movie.cjs saw as a game that is a page played `movie`, as the
+ * game names it; the first line's picture goes to `shot`. */
+function pagePlays(state, movie, shot) {
   const played = spawnSync(
     electronOf(state.root),
-    [
-      path.join(import.meta.dirname, "movie.cjs"),
-      state.game,
-      movie,
-      path.join(state.work, "logs", "movie-in-game.png"),
-    ],
+    [path.join(import.meta.dirname, "movie.cjs"), state.game, movie, shot],
     {
       encoding: "utf8",
       env: { ...process.env, ...state.display?.env },
@@ -8670,7 +8662,26 @@ function enginePlays(state, lines, movie) {
     throw new Error(
       `The game did not play the movie: ${played.stderr.trim().split("\n").slice(-10).join("\n")}`,
     );
-  const seen = JSON.parse(played.stdout.trim().split("\n").at(-1));
+  return JSON.parse(played.stdout.trim().split("\n").at(-1));
+}
+
+/**
+ * Plays `movie`, as the game names it, on the game's own engine (movie.cjs,
+ * or kirikiri.mjs for the KiriKiri game, whose opening it is) and fails
+ * unless each of `lines` showed over it at its time and nothing was left
+ * once it ended; the first line's picture goes to
+ * <work>/logs/movie-in-game.png.
+ */
+async function enginePlays(state, lines, movie) {
+  const shot = path.join(state.work, "logs", "movie-in-game.png");
+  const seen = fs.existsSync(path.join(state.game, "data.xp3"))
+    ? await playKirikiri({
+        game: state.game,
+        folder: path.join(state.work, "played"),
+        display: state.display,
+        shot,
+      })
+    : pagePlays(state, movie, shot);
   const { samples } = seen;
   // A line shows within a few frames of its start and leaves within a
   // few frames of its end, and nothing shows between lines.
@@ -8766,10 +8777,93 @@ const shownByPage = [
   [
     "TyranoScript's own engine plays the opening through its [movie] tag with each line over it at its time, gone once the movie ends",
     async ({ page, state }) => {
-      enginePlays(
+      await enginePlays(
         state,
         (await movieRow(page, pageOpening)).lines,
         "opening.webm",
+      );
+    },
+  ],
+];
+
+/** Reads `file` as KiriKiri does a text file saved with its mark. */
+const utf16 = (file) => {
+  const raw = fs.readFileSync(file);
+  if (raw[0] !== 0xff || raw[1] !== 0xfe)
+    throw new Error(`${file} does not start with UTF-16's mark.`);
+  return raw.subarray(2).toString("utf16le");
+};
+
+const shownByKirikiri = [
+  [
+    "The game shows the opening's lines through DazedTL's script, loose in the game folder beside the subtitle file; the movie stays as it was, and the patch archive the assistant packed holds the one line that loads the script",
+    async ({ page, state }) => {
+      const { lines, status } = await movieRow(page, looseMovie);
+      if (status !== "applied" || lines.length !== 3)
+        throw new Error(`The opening is ${status} with ${lines.length} lines.`);
+      const shown = (
+        await page.call("movies_state", {
+          project_id: (await page.call("workspace_snapshot")).application
+            .project.id,
+        })
+      ).shown;
+      if (shown !== "game")
+        throw new Error(`Movies reads the subtitles as ${shown}.`);
+      const vtt = utf16(path.join(state.game, "DazedTL_MovieSubtitles/op.vtt"));
+      if (!lines.every((line) => vtt.includes(`\n${line.translation}\n`)))
+        throw new Error(`DazedTL_MovieSubtitles/op.vtt reads:\n${vtt}`);
+      const script = "DazedTL_MovieSubtitles/DazedTL_MovieSubtitles.tjs";
+      if (
+        !fs
+          .readFileSync(path.join(state.game, script))
+          .equals(
+            fs.readFileSync(
+              path.join(
+                state.root,
+                "backend/dazedtl/engine/util/movie_subtitles/DazedTL_MovieSubtitles.tjs",
+              ),
+            ),
+          )
+      )
+        throw new Error(`${script} is not DazedTL's script.`);
+      const git = (...args) =>
+        execFileSync("git", ["-C", state.game, ...args], { encoding: "utf8" });
+      if (git("log", "--format=%H", "--", looseMovie).trim().includes("\n"))
+        throw new Error("Applying changed the movie file.");
+      const commit = git("log", "-1", "--format=%H", "--", script).trim();
+      const changed = git("show", "--name-only", "--format=", commit).split(
+        "\n",
+      );
+      for (const file of ["DazedTL_MovieSubtitles/op.vtt", script])
+        if (!changed.includes(file))
+          throw new Error(`The checkpoint lacks ${file}: ${changed.join(" ")}`);
+      const held = path.join(state.work, "patch-held");
+      fs.rmSync(held, { recursive: true, force: true });
+      execFileSync(python, [
+        "-I",
+        "-B",
+        path.join(
+          state.root,
+          "backend/dazedtl/engine/data/skills/game-translation/tools/Game Archives/KiriKiri XP3/unpack_xp3.py",
+        ),
+        path.join(state.game, "patch.xp3"),
+        held,
+      ]);
+      const loading = fs.readFileSync(path.join(held, "Override.tjs"), "utf8");
+      if (
+        !git("ls-files", "patch.xp3").trim() ||
+        !loading.includes(`Scripts.execStorage(System.exePath + "${script}")`)
+      )
+        throw new Error(`patch.xp3's Override.tjs reads: ${loading}`);
+    },
+  ],
+  [
+    "KiriKiri's own engine, under Wine, plays a copy of the game as a player holds it: the opening on a layer through KAG's [video] tags with each line over it at its time, gone once the movie ends",
+    async ({ page, state }) => {
+      await enginePlays(
+        state,
+        (await movieRow(page, looseMovie)).lines,
+        "op.mpg",
       );
     },
   ],
@@ -8885,7 +8979,11 @@ const shownByGame = [
   [
     "RPG Maker MV's engine plays the opening through its Play Movie event with each line over it at its time, gone once the movie ends",
     async ({ page, state }) => {
-      enginePlays(state, (await movieRow(page, opening)).lines, "opening");
+      await enginePlays(
+        state,
+        (await movieRow(page, opening)).lines,
+        "opening",
+      );
     },
   ],
   [
@@ -9586,6 +9684,18 @@ export const scenarios = {
       assistantLed[1],
       subtitleMovies,
       ...shownByPage,
+    ],
+  },
+  "movies-kirikiri": {
+    description:
+      "An Assistant-led project on the KiriKiri game with a loose MPEG-1 opening it plays on a layer, on KiriKiri Z's own release with KAG3, its app reading the movie with the system's ffmpeg: the assistant unpacks the game's scenario, reports the game able to show subtitles, times three lines and applies them, which puts DazedTL's script and a .vtt loose in the game folder in one checkpoint, the movie as it was, and packs the line that loads the script into patch.xp3; the engine, under Wine, then plays the opening with each line on screen at its time. Needs Wine, and bsdtar or 7z to unpack the engine's release.",
+    game: "kirikiri+loose-movie+playable",
+    env: movieEnv,
+    steps: () => [
+      assistantLed[0],
+      assistantLed[1],
+      subtitleMovies,
+      ...shownByKirikiri,
     ],
   },
   "movies-drawn": {

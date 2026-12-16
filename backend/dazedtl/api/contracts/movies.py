@@ -151,6 +151,9 @@ class MovieAssistantResult(TypedDict):
     report: NotRequired[str]
     applied: NotRequired[list[str]]
     drawing: NotRequired[list[str]]
+    # What the assistant's patch still has to do before the game loads
+    # DazedTL's add-on, for a game whose own archives hold its scripts.
+    setup: NotRequired[str]
     # A movie tool's result: the movie, whether it still works, and what
     # listening heard or where the stills are.
     movie: NotRequired[str]

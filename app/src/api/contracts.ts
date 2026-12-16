@@ -3456,6 +3456,7 @@ export type MovieAssistantResult = {
   report?: string;
   applied?: string[];
   drawing?: string[];
+  setup?: string;
   movie?: string;
   running?: boolean;
   heard?: Record<string, unknown>[];

@@ -494,6 +494,119 @@ class ShownByTyrano(Game, unittest.TestCase):
         self.assertIn("no add-on", self.state()["investigation"]["errors"][0])
 
 
+class ShownByKiriKiri(Game, unittest.TestCase):
+    """A KiriKiri game, which reads DazedTL's script and the subtitles as
+    loose files in its folder, whatever archive holds its movies."""
+
+    engine = "KiriKiri"
+    files: ClassVar = {"data.xp3": b"XP3\r\n \n\x1a\x8bg\x01", "game.exe": b"MZ"}
+    folder = "decoded/video"
+
+    def test_the_script_and_subtitles_sit_loose_until_the_subtitles_leave(self):
+        self.projects.choose_method(self.project, "len")
+        self.investigate("game")
+        self.subtitle([line(1, 2.5, "Waking up \u2014 caf\u00e9")])
+        movie = self.game / "decoded/video/op.webm"
+        before = movie.read_bytes()
+        self.assertNotIn("setup", self.service.assistant(self.project, "status"))
+
+        reply = self.service.assistant(self.project, "apply")
+
+        self.assertEqual(reply["applied"], ["decoded/video/op.webm"])
+        self.assertEqual(movie.read_bytes(), before)
+        # By the movie's name, in the folder the script reads, in the one
+        # encoding KiriKiri 2 and KiriKiri Z both know by its mark.
+        subtitles_file = self.game / "DazedTL_MovieSubtitles/op.vtt"
+        raw = subtitles_file.read_bytes()
+        self.assertEqual(raw[:2], b"\xff\xfe")
+        self.assertIn("Waking up \u2014 caf\u00e9", raw[2:].decode("utf-16-le"))
+        self.assertFalse((self.game / "decoded/video/op.vtt").exists())
+        script = self.game / "DazedTL_MovieSubtitles/DazedTL_MovieSubtitles.tjs"
+        source = movie_subtitles.KIRIKIRI_SOURCE.read_bytes()
+        self.assertEqual(script.read_bytes(), source)
+        # ASCII reads the same in every encoding a KiriKiri expects.
+        source.decode("ascii")
+        self.assertEqual(applied_files(self.game), ["DazedTL_MovieSubtitles/op.vtt"])
+        from util.len_patch_scope import setup_files
+
+        self.assertIn(
+            "DazedTL_MovieSubtitles/DazedTL_MovieSubtitles.tjs", setup_files(self.game)
+        )
+        # The line that loads the script is the assistant's to pack, so
+        # every reply names it while subtitles are in the game.
+        for view in (reply, self.service.assistant(self.project, "status")):
+            self.assertIn(movie_subtitles.KIRIKIRI_LOADING, view["setup"])
+        check_response("translation_movies", reply)
+
+        # A newer DazedTL's script replaces the one the game holds.
+        script.write_bytes(b"// An older script.\n")
+        written = {}
+        movie_subtitles.sync(self.game, lambda name, raw: written.update({name: raw}))
+        self.assertEqual(
+            written, {"DazedTL_MovieSubtitles/DazedTL_MovieSubtitles.tjs": source}
+        )
+
+        self.service.action(self.project, "restore")
+        self.assertFalse(subtitles_file.exists())
+        self.assertFalse(script.exists())
+        self.assertNotIn("setup", self.service.assistant(self.project, "status"))
+
+    def test_movies_of_one_name_cant_share_a_subtitle_file(self):
+        # The game opens a movie by its name alone, so two of one name in
+        # different folders would read the same subtitles.
+        write_bytes(self.game / "video/op.webm", b"Another opening." * 100)
+        self.service.action(self.project, "scan")
+        self.wait()
+        self.service.action(self.project, "investigation_task")
+        words = {"words": "both", "reason": "A song."}
+        self.report(
+            "investigation",
+            {
+                "method": {"shown": "game", "reason": "Both play on a layer."},
+                "movies": {
+                    "decoded/video/op.webm": words,
+                    "video/op.webm": words,
+                    "decoded/video/logo.webm": {"words": "none", "reason": "A logo."},
+                },
+                "complete": True,
+            },
+        )
+        self.service.action(self.project, "pickup")
+        self.service.action(self.project, "subtitle_task")
+        self.report(
+            "subtitling",
+            {
+                "movies": {
+                    "decoded/video/op.webm": {"lines": [line(1, 2.5, "Waking up")]},
+                    "video/op.webm": {"lines": [line(1, 2.5, "Good night")]},
+                },
+                "complete": True,
+            },
+        )
+        self.service.action(self.project, "pickup")
+
+        with self.assertRaisesRegex(ValueError, "share the subtitle file"):
+            self.service.action(self.project, "apply")
+        self.assertFalse((self.game / "DazedTL_MovieSubtitles").exists())
+
+    def test_a_game_that_plays_its_movies_in_a_window_gets_them_drawn(self):
+        task_check = movie_subtitles.check(self.game, "KiriKiri")
+        self.assertIn("mode=layer", task_check)
+        # Until an investigation says the game plays them on a layer, too.
+        self.assertEqual(self.state()["shown"], "drawn")
+        self.investigate("drawn")
+        self.subtitle([line(1, 2.5, "Waking up")])
+        self.wait()
+        movie = self.game / "decoded/video/op.webm"
+        before = movie.read_bytes()
+
+        self.service.action(self.project, "apply")
+
+        self.assertEqual(movie.read_bytes(), before + b"['Waking up']")
+        self.assertFalse((self.game / "DazedTL_MovieSubtitles").exists())
+        self.assertNotIn("setup", self.service.assistant(self.project, "status"))
+
+
 class Option(unittest.TestCase):
     """Movie subtitles in an Assistant-led project's Options: the images
     phase's worker subtitles the movies, and its progress counts them."""
@@ -616,7 +729,7 @@ class Option(unittest.TestCase):
 class Drawn(MovieGame, unittest.TestCase):
     """A game with no add-on of DazedTL's: its lines are drawn into copies."""
 
-    engine = "KIRIKIRI"
+    engine = "WOLF"
     shown = "drawn"
 
     def test_drawn_copies_replace_the_movie_and_restore_brings_it_back(self):

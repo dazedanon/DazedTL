@@ -1,17 +1,29 @@
 """DazedTL's add-on that shows a movie's subtitles over it as the game plays
 it, from a subtitle file beside the movie, so the movie file stays as it is.
 
-The add-on is one script, DazedTL_MovieSubtitles.js, which a game loads like
-its own scripts. It lives with the engine's other game plugins, whose bytes
-no formatter changes: the game runs it as written, in ES5 for early MV
-games' old NW.js. `addon` knows the games it works in, each proven on the
-engine itself (the movie scenarios in scripts/testkit play one):
+The add-on is one script per kind of engine, which a game loads like its
+own scripts: DazedTL_MovieSubtitles.js for a game that is a page, in ES5 for
+early MV games' old NW.js, and DazedTL_MovieSubtitles.tjs for KiriKiri. They
+live with the engine's other game plugins, whose bytes no formatter changes:
+the game runs them as written. `addon` knows the games it works in, each
+proven on the engine itself (the movie scenarios in scripts/testkit play
+one):
 
 - RPG Maker MV and MZ: js/plugins.js loads it after the game's own plugins,
   and it shows movies/<name>.vtt over movies/<name>.webm or .mp4.
 - TyranoScript: index.html loads it, and it shows data/video/<name>.vtt over
   a movie in data/video that the page plays in a video element, as the
   engine's own movie tags do.
+- KiriKiri: it shows DazedTL_MovieSubtitles/<name>.vtt, a loose file in the
+  game folder, over the movie the game opens as <name>, wherever the game
+  keeps it, when the game plays that movie on a layer. A movie the game
+  plays in a window of its own covers every layer, so an investigation
+  reports such a game's subtitles drawn. The script sits loose beside the
+  subtitle files, so an edited line needs no archive packed again, and one
+  line in a script the game runs at start loads it. That line is the
+  assistant's to add in the patch archive it packs, since the game reads
+  its scripts from archives DazedTL doesn't write; it loads nothing once
+  the script is gone.
 
 Every other game's movies get the English drawn into a copy
 (dazedtl.movies.media.draw), until its own player is shown to let an add-on
@@ -34,12 +46,12 @@ from pathlib import Path, PurePosixPath
 
 NAME = "DazedTL_MovieSubtitles"
 SOURCE = Path(__file__).with_name(f"{NAME}.js")
+"""The script of a game that is a page."""
+KIRIKIRI_SOURCE = Path(__file__).with_name(f"{NAME}.tjs")
 DESCRIPTION = "Movie subtitles from DazedTL"
 
 
-def subtitle_file(movie: str) -> str:
-    """The file the add-on reads the subtitles of `movie` from, both
-    game-relative paths."""
+def _beside(movie: str) -> str:
     return PurePosixPath(movie).with_suffix(".vtt").as_posix()
 
 
@@ -51,50 +63,78 @@ class Addon:
     root: Path
     script: str
     """The add-on's script, a game-relative path as every path here."""
-    loader: str
-    """The game's own file that loads the script."""
-    movies: str
-    """The folder whose movies the game plays and the add-on shows."""
-    nested: bool
-    """Whether the game also plays the movies in folders inside `movies`."""
     check: str
     """What an investigation checks in the game's files before it reports
     that the game shows the subtitles itself."""
-    _loading: Callable[[str, bool], str]
-    _loads: Callable[[str], bool]
+    source: Path = SOURCE
+    """DazedTL's script for this game's engine."""
+    loader: str | None = None
+    """The game's own file that loads the script, which DazedTL keeps
+    loading it; None for a game whose assistant adds the loading line."""
+    movies: str | None = None
+    """The folder whose movies the game plays and the add-on shows; None for
+    a game whose add-on shows a movie wherever the game keeps it."""
+    nested: bool = False
+    """Whether the game also plays the movies in folders inside `movies`."""
+    setup: str = ""
+    """What the assistant's patch still has to do before the game loads the
+    script, for a game without a `loader`."""
+    assumed: bool = True
+    """Whether a game of this engine shows the subtitles itself before an
+    investigation says how it plays its movies: not one whose engine also
+    plays movies in a way no script draws over."""
+    # How `loader` reads with the script loaded or taken out, and whether it
+    # loads it; unused without one.
+    _loading: Callable[[str, bool], str] = lambda content, _on: content
+    _loads: Callable[[str], bool] = lambda _content: True
+    _subtitle_file: Callable[[str], str] = _beside
+    _encoding: str = "utf-8"
 
     def shows(self, movie: str) -> bool:
         """Whether the add-on reads subtitles for `movie`."""
+        if self.movies is None:
+            return True
         folder = PurePosixPath(movie).parent.as_posix()
         return folder == self.movies or (
             self.nested and folder.startswith(self.movies + "/")
         )
 
-    def _loader(self) -> tuple[str, bytes]:
-        raw = (self.root / self.loader).read_bytes()
+    def subtitle_file(self, movie: str) -> str:
+        """The file the add-on reads the subtitles of `movie` from."""
+        return self._subtitle_file(movie)
+
+    def subtitles(self, text: str) -> bytes:
+        """The subtitle file's `text` as the add-on reads it."""
+        if self._encoding == "utf-16":
+            # With the mark both KiriKiri 2 and KiriKiri Z know it by.
+            return b"\xff\xfe" + text.encode("utf-16-le")
+        return text.encode(self._encoding)
+
+    def _read(self, loader: str) -> tuple[str, bytes]:
+        raw = (self.root / loader).read_bytes()
         mark = b"\xef\xbb\xbf" if raw.startswith(b"\xef\xbb\xbf") else b""
         try:
             return raw[len(mark) :].decode("utf-8"), mark
         except UnicodeDecodeError as exc:
             raise ValueError(
-                f"DazedTL can't add its movie subtitles to {self.loader}: it isn't UTF-8 text."
+                f"DazedTL can't add its movie subtitles to {loader}: it isn't UTF-8 text."
             ) from exc
 
     def files(self, on: bool) -> dict[str, bytes | None]:
         """The add-on's files as the game holds them with it `on` or taken
         out: its script, None for removed, and the game's file that loads
         it, loading it or not at all."""
-        content, mark = self._loader()
+        script = {self.script: self.source.read_bytes() if on else None}
+        if self.loader is None:
+            return script
+        content, mark = self._read(self.loader)
         try:
             updated = self._loading(content, on)
         except ValueError as exc:
             raise ValueError(
                 f"DazedTL can't add its movie subtitles to {self.loader}: {exc}."
             ) from exc
-        return {
-            self.script: SOURCE.read_bytes() if on else None,
-            self.loader: mark + updated.encode("utf-8"),
-        }
+        return {**script, self.loader: mark + updated.encode("utf-8")}
 
     def sync(self, put: Callable[[str, bytes | None], None]) -> list[str]:
         """Keeps a game that holds the script loading it, as this version of
@@ -102,11 +142,13 @@ class Addon:
         if not (self.root / self.script).is_file():
             return []
         written = []
-        source = SOURCE.read_bytes()
+        source = self.source.read_bytes()
         if (self.root / self.script).read_bytes() != source:
             put(self.script, source)
             written.append(self.script)
-        content, mark = self._loader()
+        if self.loader is None:
+            return written
+        content, mark = self._read(self.loader)
         if not self._loads(content):
             put(self.loader, mark + self._loading(content, True).encode("utf-8"))
             written.append(self.loader)
@@ -222,10 +264,64 @@ def _tyrano(root: Path) -> Addon | None:
     return None
 
 
+# ------------------------------------------------------------------ KiriKiri
+
+_KIRIKIRI_SCRIPT = f"{NAME}/{NAME}.tjs"
+# Loads the script from the game folder, and nothing once it is gone.
+KIRIKIRI_LOADING = (
+    f'if(Storages.isExistentStorage(System.exePath + "{_KIRIKIRI_SCRIPT}")) '
+    f'Scripts.execStorage(System.exePath + "{_KIRIKIRI_SCRIPT}");'
+)
+
+
+def _kirikiri_subtitles(movie: str) -> str:
+    # The game opens a movie by its name alone, whatever folder or archive
+    # holds it, and the script reads the subtitles by that name.
+    return f"{NAME}/{PurePosixPath(movie).stem}.vtt"
+
+
+def _kirikiri(root: Path) -> Addon | None:
+    # As a project knows a KiriKiri game: by the archives beside its exe.
+    if not any(path.is_file() for path in root.glob("*.xp3", case_sensitive=False)):
+        return None
+    setup = (
+        "The game loads DazedTL's subtitle script only once a script it runs at start holds this line, before "
+        "the game makes its movie objects: in a KAG game, at the end of Override.tjs, which system/Initialize.tjs "
+        "runs when it exists. Put the game's Override.tjs with the line added, or a new Override.tjs holding only "
+        "the line when the game has none, in the patch archive you pack, and keep the line whenever you build "
+        f"that file again:\n{KIRIKIRI_LOADING}"
+    )
+    return Addon(
+        root=root,
+        script=_KIRIKIRI_SCRIPT,
+        source=KIRIKIRI_SOURCE,
+        setup=setup,
+        assumed=False,
+        check=(
+            "This game is KiriKiri, so DazedTL can show subtitles over its movies with its own script, "
+            f"{NAME}.tjs, which reads {NAME}/<name>.vtt in the game folder as the game opens the movie <name>. "
+            "It draws over a movie the game plays on a layer, never over one the game plays in a window of its "
+            "own, which covers every layer. Check how the game plays each movie you recommend: decode its "
+            "scripts with Len's tools and find the tags or code that play it. A movie plays on a layer when its "
+            "KAG [video] tag sets mode=layer, with a [videolayer] tag naming the layer, or when a script sets "
+            "the movie object's mode to vomLayer. It plays in a window with any other mode, such as KAG's "
+            "[video] without mode=layer, mode=overlay, mode=mixer, vomOverlay or vomMixer, or when a plugin of "
+            "the game's own plays it instead of the engine's VideoOverlay class. Check also that the game runs "
+            "a script at start that your patch archive can carry, such as KAG's Override.tjs. If every movie "
+            'you recommend plays on a layer and the game runs such a script, report shown "game"; movies '
+            "--apply then says which line that script needs. Otherwise report \"drawn\" with what plays the "
+            "movies, and DazedTL draws the subtitles into copies instead."
+        ),
+        _subtitle_file=_kirikiri_subtitles,
+        _encoding="utf-16",
+    )
+
+
 # ------------------------------------------------------------------ the games
 
-# The engines with an add-on, by a project's engine name.
-_ENGINES = {"MVMZ": _rpgmaker, "TyranoScript": _tyrano}
+# The engines with an add-on, by a project's engine name, in the order a
+# project's engine is told from its files.
+_ENGINES = {"MVMZ": _rpgmaker, "TyranoScript": _tyrano, "KiriKiri": _kirikiri}
 _PACKED = {
     "TyranoScript": (
         " DazedTL's add-on for TyranoScript needs the game's index.html and tyrano folder in the game folder or "
@@ -255,6 +351,16 @@ def check(root: str | Path, engine: str) -> str:
     )
 
 
+def subtitle_file(root: str | Path, movie: str) -> str:
+    """The file the add-on of the game at `root` reads the subtitles of
+    `movie` from, both game-relative paths."""
+    for find in _ENGINES.values():
+        found = find(Path(root))
+        if found:
+            return found.subtitle_file(movie)
+    return _beside(movie)
+
+
 def scripts() -> tuple[str, ...]:
     """Every game-relative path the add-on's script sits at in a game, which
     a patch of a game holding it carries."""
@@ -263,6 +369,7 @@ def scripts() -> tuple[str, ...]:
         f"js/plugins/{NAME}.js",
         f"data/others/{NAME}.js",
         f"resources/app/data/others/{NAME}.js",
+        _KIRIKIRI_SCRIPT,
     )
 
 

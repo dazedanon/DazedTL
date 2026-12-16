@@ -608,6 +608,35 @@ class Assistant:
         print("Shown:", shown)
         print("Subtitled:", ", ".join(listed["movies"]))
         print("Applied:", ", ".join(applied["applied"]))
+        if applied.get("setup"):
+            print("Setup:", self.movie_setup(applied["setup"]))
+
+    def movie_setup(self, setup):
+        """Does what a movie step's setup says for a KiriKiri game: packs
+        an Override.tjs holding the line it gives into the game's
+        patch.xp3, beside what that archive already holds, and checkpoints
+        it. Returns the line."""
+        line = setup.rstrip().rsplit("\n", 1)[-1]
+        if not self.kirikiri or "Override.tjs" not in setup or "Scripts." not in line:
+            raise SystemExit(
+                f"The movie steps' setup is not a KiriKiri game's: {setup}"
+            )
+        patch = self.game / "patch.xp3"
+        with tempfile.TemporaryDirectory() as folder:
+            held = Path(folder) / "held"
+            held.mkdir()
+            if patch.is_file():
+                self.len_tool("unpack_xp3.py", patch, held)
+            script = held / "Override.tjs"
+            own = script.read_text(encoding="utf-8") if script.is_file() else ""
+            if line not in own:
+                script.write_text(own + line + "\n", encoding="utf-8")
+            self.len_tool("pack_xp3.py", "--root", held, "--flat", "--overwrite", patch)
+        (self.game / MANIFEST).write_text(
+            json.dumps({"files": ["patch.xp3"]}), encoding="utf-8"
+        )
+        self.checkpoint("movies: load the subtitle script")
+        return line
 
     def tyrano_images(self):
         """Translates the lettered GIF menu button of a TyranoScript game's
@@ -1873,6 +1902,7 @@ def investigate_movies(command, game, text, listed, report):
         and not any(
             own_player.search(path.read_text(encoding="utf-8")) for path in plugins
         )
+        and (not any(game.glob("*.xp3")) or kirikiri_layer_movies(game))
         else "drawn"
     )
     answer = {
@@ -1896,6 +1926,29 @@ def investigate_movies(command, game, text, listed, report):
     if status["problems"] or status["shown"] != shown:
         raise SystemExit("movies --status: " + json.dumps(status)[:2000])
     return shown, stills
+
+
+def kirikiri_layer_movies(game: Path) -> bool:
+    """Whether the KiriKiri game at *game* plays its movies on a layer, as
+    the investigation task says to check: its scenarios, unpacked from
+    data.xp3 with Len's XP3 tool into a folder outside the game, hold a
+    [video] tag with mode=layer and none with another mode."""
+    from util.system import python_command
+
+    with tempfile.TemporaryDirectory() as folder:
+        subprocess.run(
+            python_command(XP3_TOOLS / "unpack_xp3.py", game / "data.xp3", folder),
+            capture_output=True,
+            check=True,
+        )
+        tags = [
+            tag
+            for path in Path(folder).rglob("*.ks")
+            for tag in re.findall(
+                r"\[video\b[^\]]*\]", path.read_text(encoding="utf-8")
+            )
+        ]
+    return bool(tags) and all("mode=layer" in tag for tag in tags)
 
 
 def subtitle_movies(command, game, listed, report):

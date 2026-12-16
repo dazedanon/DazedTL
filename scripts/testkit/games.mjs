@@ -16,6 +16,7 @@ import path from "node:path";
 import zlib from "node:zlib";
 import { execFileSync } from "node:child_process";
 import { root, python } from "../dependencies.mjs";
+import { kirikiriPlayable } from "./kirikiri.mjs";
 import { makePlayable } from "./playable.mjs";
 import { makeTyranoPlayable } from "./tyrano.mjs";
 
@@ -179,7 +180,7 @@ export const variants = {
       .map((name) => [name, described(name)]),
   ),
   playable:
-    "MV and MZ: RPG Maker MV's open-source engine, placeholder images and no sound, so the game runs in the release playtest. TyranoScript: the engine's own open-source release in place of the stand-in runtime.",
+    "MV and MZ: RPG Maker MV's open-source engine, placeholder images and no sound, so the game runs in the release playtest. TyranoScript: the engine's own open-source release in place of the stand-in runtime. KiriKiri, with loose-movie: KiriKiri Z's own release and KAG3 in place of the stand-in runtime, the game playing its opening on a layer before its lines, without sound; it runs under Wine.",
   encrypted:
     "VX Ace only: the game's Data packed into an encrypted Game.rgss3a, as shipped Ace games are.",
 };
@@ -600,8 +601,9 @@ export async function makeGame(names, game, change) {
   if (base === "kirikiri") {
     // Only a variant that adds files of its own applies, such as a loose
     // movie: the others edit the MZ game's database, maps and plugins.
+    const added = rest.filter((name) => name !== "playable");
     if (
-      rest.some(
+      added.some(
         (name) =>
           !fs.existsSync(path.join(overlays, name)) ||
           Object.keys(readJson(path.join(overlays, name, "variant.json"))).some(
@@ -614,6 +616,10 @@ export async function makeGame(names, game, change) {
       );
     if (change) throw new Error("The KiriKiri game has no database to edit.");
     fs.mkdirSync(game, { recursive: true });
+    // With the engine, the game plays the loose movie before its lines.
+    const playable = rest.includes("playable")
+      ? await kirikiriPlayable(tyranoScenario, "op.mpg")
+      : null;
     // KiriKiri picks an image's decoder by its extension.
     fs.writeFileSync(
       path.join(game, "data.xp3"),
@@ -622,10 +628,13 @@ export async function makeGame(names, game, change) {
         "image/text_title.bmp": bmp(320, 240, 0),
         "image/text_menu.tlg": tlg5(160, 90, 1),
         "bgimage/bg_0000.png": picture(320, 240, 2, 0),
+        ...playable?.data,
       }),
     );
     fs.writeFileSync(path.join(game, "Game.exe"), "Game.exe stand-in");
-    for (const name of rest) addVariant(game, name);
+    for (const name of added) addVariant(game, name);
+    // The engine goes in last, over the stand-in runtime.
+    playable?.install(game);
     return {};
   }
   if (base === "ace") {
