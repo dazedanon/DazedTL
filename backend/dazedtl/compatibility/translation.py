@@ -162,6 +162,9 @@ def _archived(source, left_out):
     from util.version_update.git_workflow import _run_git, _temporary_index
 
     source = Path(source)
+    # The archive reads its export-ignore rules from the tree's own
+    # .gitattributes, and its pathspec keeps the file out of the ZIP.
+    left_out = set(left_out) - {".gitattributes"}
     if not left_out:
         return "HEAD"
     name, environment = _temporary_index()

@@ -355,6 +355,39 @@ class ReleaseTests(unittest.TestCase):
             self.assertEqual(sorted(files), names)
             self.assertEqual(built["files"], len(names))
 
+    def test_a_patch_left_out_of_git_keeps_the_rules_of_its_attributes(self):
+        # The original branch held the same .gitattributes, so the patch's
+        # tree left it out, and the ZIP shipped the assistant's decoded images
+        # its export-ignore rule keeps out.
+        from dazedtl.compatibility.guided import runtime_files
+        from util.len_git import setup_git
+        from util.len_translation import LenProject
+
+        with TemporaryDirectory() as folder:
+            game = Path(folder, "game")
+            shutil.copytree(Path(__file__).parent / "fixtures/mz-game", game)
+            (game / ".gitattributes").write_text(
+                "* -text\n/decoded export-ignore dazedtl-decoded-images\n",
+                encoding="utf-8",
+            )
+            setup_git(LenProject(game), version="1.0", current_is_untranslated=True)
+            (game / "decoded").mkdir()
+            (game / "decoded/title.png").write_bytes(b"decoded title")
+            map_file = game / "data/Map001.json"
+            map_file.write_text(
+                map_file.read_text(encoding="utf-8").replace("{", "{ ", 1),
+                encoding="utf-8",
+            )
+            engine = TranslationEngine(Path(folder, "profile"))
+            engine.outside_edits(game)
+
+            manifest = {"files": {name: {} for name in runtime_files(game)}}
+            built = engine.package(game, {"mode": "api"}, manifest, Path(folder, "out"))
+            with zipfile.ZipFile(built["path"]) as archive:
+                files = [n for n in archive.namelist() if not n.endswith("/")]
+            self.assertNotIn("decoded/title.png", files)
+            self.assertEqual(built["files"], len(files))
+
     def test_a_big_file_says_how_much_is_written_and_a_stop_ends_it_midway(self):
         # A build named a big file once and then went quiet until it was
         # written, 85 s for a 2.2 GB pack, and saw a stop only after it.
