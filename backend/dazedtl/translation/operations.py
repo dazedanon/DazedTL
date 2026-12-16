@@ -377,6 +377,7 @@ def _execute(engine, workspace, job, plan, stopped, progress, resources):
         state["preparation"] = {"complete": True}
     elif action == "git_setup":
         current = engine.git_status(source, options)
+        manifest = None
         if not current["configured"]:
             if not arguments.get("manifest"):
                 raise ValueError(
@@ -400,6 +401,7 @@ def _execute(engine, workspace, job, plan, stopped, progress, resources):
             arguments["version"],
             arguments.get("original", ""),
             arguments.get("untranslated") is True,
+            manifest,
         )
         state["git"] = {
             key: result.get(key)

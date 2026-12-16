@@ -24,7 +24,7 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, replace
 from pathlib import Path, PurePosixPath
-from typing import Iterable, Iterator, Mapping, NamedTuple
+from typing import Collection, Iterable, Iterator, Mapping, NamedTuple
 
 import jsbeautifier
 
@@ -2100,18 +2100,29 @@ def unfinished_bootstrap(game_root: str | Path) -> bool:
     ).returncode
 
 
+def _scope_patch(game_root: Path, files: Collection[str] | None) -> None:
+    if files is not None:
+        # The patch scope builds on this module, so it is loaded on use.
+        from util.len_patch_scope import write_scope
+
+        write_scope(game_root, files)
+
+
 def bootstrap_repository(
     translated_game: str | Path,
     original_game: str | Path,
     version: str,
     *,
     preserve_game_files: bool = False,
+    patch_files: Collection[str] | None = None,
 ) -> BootstrapResult:
     """Record official/translated baselines; optionally preserve native game bytes.
 
     The preservation setting is repository-local and also applies to later
     registration, update previews and official updates. Existing Workflow callers
-    retain their normalized text.
+    retain their normalized text. With `patch_files`, the game's .gitignore
+    takes the patch block letting only those files and its metadata into Git
+    (len_patch_scope.write_scope) before either baseline is written.
     """
     translated = Path(translated_game).expanduser().resolve()
     if not translated.is_dir():
@@ -2141,6 +2152,7 @@ def bootstrap_repository(
         else:
             _source_files(original, format_json=True)
             preformatted, prewarnings = _prepare_worktree_formatting(translated)
+        _scope_patch(translated, patch_files)
         gitignore_installed = _install_game_gitignore(translated, preserve_game_files=preserve_game_files)
         if found is None:
             _run_git(translated, "init", "-b", TRANSLATION_BRANCH)
@@ -2222,6 +2234,7 @@ def bootstrap_repository(
             _run_git(repo, "config", "--local", _PRESERVE_GAME_FILES_CONFIG, "true")
         else:
             preformatted, prewarnings = _prepare_worktree_formatting(translated)
+        _scope_patch(translated, patch_files)
         gitignore_installed = _install_game_gitignore(translated, preserve_game_files=preserve_game_files)
         _ensure_translation_branch(repo, head_commit, translation_branch)
         original_tree = _write_tree_from_folder(

@@ -1092,7 +1092,9 @@ class TranslationEngine:
         stage_release(source, copy, destination, layout)
         return asdict(layout)
 
-    def git_setup(self, source, options, version, original, untranslated):
+    def git_setup(self, source, options, version, original, untranslated, manifest):
+        """Sets up the game's Git, its baseline letting in only the files
+        the runtime patch `manifest` lists (len_git.setup_git)."""
         from util.len_git import setup_git
 
         from .game_write import write_game
@@ -1105,6 +1107,7 @@ class TranslationEngine:
                 original_game=Path(original) if original else None,
                 version=version,
                 current_is_untranslated=untranslated,
+                manifest=manifest,
             )
 
     def line_layout(self, root):
@@ -1328,7 +1331,7 @@ class TranslationEngine:
         return list(patch_manifest(manifest))
 
     def audit_scope(self, source, manifest):
-        from util.len_patch_scope import patch_manifest, repository_files, scope_ignore
+        from util.len_patch_scope import patch_manifest, write_scope
         from util.paths import GAME_REPOSITORY_METADATA, portable_game_files
         from util.version_update.git_workflow import unfinished_bootstrap
 
@@ -1336,21 +1339,12 @@ class TranslationEngine:
 
         # Reuse the patch helper's rejection of secrets, work records and unsafe paths.
         entries = patch_manifest(manifest)
-        ignore = Path(source) / ".gitignore"
-        # Only a baseline about to be made, or made again, takes these rules.
+        # A baseline about to be made, or made again, takes these rules now,
+        # so the check below reads them; one in the game's own repository
+        # takes them as Git setup makes it.
         if not (Path(source) / ".git").exists() or unfinished_bootstrap(source):
-            if ignore.is_symlink():
-                raise ValueError("The game's ignore file cannot be a symbolic link.")
-            previous = ignore.read_text(encoding="utf-8") if ignore.exists() else ""
             with write_game(source, pack=False):
-                # The baseline keeps the rule files, as each checkpoint does,
-                # so its glossary never goes without the archive rule.
-                write_bytes(
-                    ignore,
-                    scope_ignore(
-                        previous, set(entries) | repository_files(Path(source))
-                    ).encode("utf-8"),
-                )
+                write_scope(Path(source), entries)
         allowed = (
             set(entries)
             | set(GAME_REPOSITORY_METADATA)

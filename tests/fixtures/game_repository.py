@@ -37,8 +37,18 @@ def game(name):
     return folder
 
 
-def save(folder):
-    return setup_git(LenProject(folder), version="1.0", current_is_untranslated=True)
+def save(folder, scoped=False):
+    """Sets up the game's Git; its patch takes the game's data and plugins,
+    unless `scoped`, as Set up's review scoped it already."""
+    files = [*folder.glob("data/*"), *folder.glob("js/plugins*")]
+    return setup_git(
+        LenProject(folder),
+        version="1.0",
+        current_is_untranslated=True,
+        manifest=None
+        if scoped
+        else [path.relative_to(folder).as_posix() for path in files if path.is_file()],
+    )
 
 
 def refused(folder):
@@ -138,7 +148,7 @@ engine.audit_scope(
         }
     },
 )
-save(published)
+save(published, scoped=True)
 config = published / updater.CONFIG
 state = updater.reconcile(published, defaults)
 assert state["state"] == "needs_repo" and not config.exists(), state

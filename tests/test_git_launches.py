@@ -31,10 +31,12 @@ from util.version_update import git_workflow
 ROOT = Path(__file__).resolve().parents[1]
 # Git processes each operation may start on a set-up MZ game that holds one
 # of DazedTL's own runtime files, in this order; 2.40.2 started 38, 14, 12,
-# 18, 9, 23, 24 and 6. Operations' workers start with nothing read.
+# 18, 9, 23, 24 and 6. Operations' workers start with nothing read. Its patch
+# rules, which every Set up writes, cost a first write one launch listing the
+# files the patch tracks.
 BUDGETS = {
     "Set up in a new process": 35,
-    "a write in a new process": 10,
+    "a write in a new process": 11,
     "a write after another": 6,
     "a write after an edit made outside DazedTL": 10,
     "the Checkpoints tab's read after a write": 2,
@@ -117,7 +119,16 @@ class GitLaunchTests(unittest.TestCase):
             written.put(name, raw)
 
     def set_up(self):
-        return setup_git(self.project, version="1.0", current_is_untranslated=True)
+        return setup_git(
+            self.project,
+            version="1.0",
+            current_is_untranslated=True,
+            # The patch's files, which the app's Set up reviews before.
+            manifest=[
+                path.relative_to(self.game).as_posix()
+                for path in self.game.glob("data/*")
+            ],
+        )
 
     def test_checkpoint_operations_stay_within_their_git_launches(self):
         game, count, write = self.game, self.count, self.write

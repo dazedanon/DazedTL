@@ -94,7 +94,16 @@ conversations = [
 ]
 write_json(common_events, conversations)
 format_json_files(game / "data")
-setup_git(LenProject(game), version="1.0", current_is_untranslated=True)
+setup_git(
+    LenProject(game),
+    version="1.0",
+    current_is_untranslated=True,
+    manifest=[
+        path.relative_to(game).as_posix()
+        for pattern in ("data/*.json", "js/plugins.js", "js/plugins/*.js")
+        for path in game.glob(pattern)
+    ],
+)
 map001 = game / "data/Map001.json"
 # LF, as the engine and the formatter write data: a Windows text write would
 # make every line a translation edit, and the patch would replace them all.

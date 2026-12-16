@@ -311,6 +311,33 @@ def scope_ignore(existing: str, paths: set[str]) -> str:
     return normalize_game_tool_gitignore_text(existing.rstrip() + "\n\n" + "\n".join(lines) + "\n")
 
 
+def baseline_scope(root: Path, document: object | None) -> set[str] | None:
+    """The files a Git baseline about to be made lets into the game's patch:
+    those the runtime patch manifest `document` lists, or None to keep the
+    patch rules the game's .gitignore holds already. A baseline with neither
+    would hold the whole game, which every patch would then ship, such as its
+    engine and an assistant's scratch files, so it is refused."""
+    if document is not None:
+        return set(patch_manifest(document))
+    ignore = root / ".gitignore"
+    if ignore.is_file() and _BEGIN in ignore.read_text(encoding="utf-8", errors="surrogateescape"):
+        return None
+    raise GitWorkflowError(
+        "Supply the patch's runtime files (--manifest) before setting up Git, so it holds the "
+        "translation's files and not the whole game."
+    )
+
+
+def write_scope(root: Path, files: Collection[str]) -> None:
+    """Writes the game's .gitignore patch block, letting `files` and the
+    repository's metadata into Git, as a baseline about to be made takes it."""
+    ignore = root / ".gitignore"
+    if ignore.is_symlink():
+        raise GitWorkflowError("The game's ignore file cannot be a symbolic link.")
+    previous = ignore.read_text(encoding="utf-8") if ignore.exists() else ""
+    _write_atomic(ignore, scope_ignore(previous, set(files) | repository_files(root)))
+
+
 def _scoped(text: str) -> set[str]:
     """The exact paths the patch block in .gitignore *text* allows, as
     scope_ignore writes them, files that don't exist yet included."""

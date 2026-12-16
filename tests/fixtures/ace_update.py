@@ -88,9 +88,10 @@ for name, data in RUNTIME.items():
     (game / name).parent.mkdir(parents=True, exist_ok=True)
     (game / name).write_bytes(data)
 engine.rpgmaker_prepare(game, options)
-engine.audit_scope(game, {"files": {name: {} for name in runtime_files(game)}})
+manifest = {"files": {name: {} for name in runtime_files(game)}}
+engine.audit_scope(game, manifest)
 original_files.record(game, original_files.PREPARED, "1.0")
-engine.git_setup(game, options, "1.0", "", True)
+engine.git_setup(game, options, "1.0", "", True, manifest)
 
 # Applying translations writes ace_json and packs it into Data, and each
 # checkpoint lets the ace_json it wrote into the patch.

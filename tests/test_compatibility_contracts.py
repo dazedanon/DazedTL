@@ -4716,7 +4716,17 @@ def parse(codeList, i, headerString, jaString):
                 self.assertTrue(packing_state(native, folder)["current"])
                 # Undoing a write, as Checkpoints does, packs
                 # through the receipt too, so Release takes the game as it is.
-                setup_git(LenProject(game), version="1.0", current_is_untranslated=True)
+                setup_git(
+                    LenProject(game),
+                    version="1.0",
+                    current_is_untranslated=True,
+                    # The game's files, its exports among them.
+                    manifest=[
+                        path.relative_to(game).as_posix()
+                        for path in game.rglob("*")
+                        if path.is_file() and ".git" not in path.parts
+                    ],
+                )
                 with write_game(game, folder) as written:
                     written.put("ace_json/Items.json", b'[null, {"name": "Ether"}]')
                 commit = _git(game, "rev-parse", "HEAD").stdout.strip()

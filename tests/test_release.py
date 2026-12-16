@@ -5,6 +5,7 @@ import os
 import shutil
 import sqlite3
 import subprocess
+import sys
 import unittest
 import zipfile
 from contextlib import closing
@@ -263,7 +264,12 @@ class ReleaseTests(unittest.TestCase):
                     (target / "audio/se" / name).write_bytes(sound)
                 (target / ".gitignore").write_text("/audio/\n", encoding="utf-8")
             format_json_files(game / "data")
-            setup_git(LenProject(game), version="1.0", current_is_untranslated=True)
+            setup_git(
+                LenProject(game),
+                version="1.0",
+                current_is_untranslated=True,
+                manifest=[f"data/{path.name}" for path in (game / "data").iterdir()],
+            )
             preview = preview_official_update(game, release, "1.01")
             with (
                 patch.object(
@@ -302,14 +308,112 @@ class ReleaseTests(unittest.TestCase):
             self.assertFalse(inspect_repository(game).asset_sync_pending)
             self.assertEqual((game / "audio/se/Save.ogg").read_bytes(), b"v2")
 
-    def test_a_game_git_holds_whole_ships_only_its_translation(self):
-        # A game whose Git was set up without its patch rules, as the bundled
-        # git-setup command left it, holds the whole game, and each build's
-        # checkpoint took an assistant's new scratch files too: its Patch ZIP
-        # held the game's engine and those files, which its review listed.
-        from dazedtl.compatibility.guided import runtime_files
+    def test_every_git_setup_lets_only_the_patch_into_git(self):
+        # The bundled git-setup command, which an assistant runs outside the
+        # app, and a game folder that was its own repository set Git up
+        # without the patch rules: Git held the whole game, and each
+        # checkpoint took an assistant's new scratch files too.
         from util.len_git import setup_git
         from util.len_translation import LenProject
+
+        temporary = TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        root = Path(temporary.name)
+        command = (
+            Path(__file__).parents[1]
+            / "backend/dazedtl/engine/scripts/len_translation.py"
+        )
+        engine = TranslationEngine(root / "profile")
+
+        def game(name):
+            folder = root / name
+            shutil.copytree(Path(__file__).parent / "fixtures/mz-game", folder)
+            (folder / "Game.exe").write_bytes(b"engine")
+            (folder / ".dazedtl-scan.py").write_text("scratch", encoding="utf-8")
+            return folder
+
+        def git(folder, *arguments):
+            return subprocess.check_output(
+                ["git", "-C", str(folder), *arguments], encoding="utf-8"
+            )
+
+        def holds_only_its_patch(folder):
+            self.assertIn(
+                "# BEGIN DazedTL Len patch files",
+                (folder / ".gitignore").read_text(encoding="utf-8"),
+            )
+            (folder / ".dazedtl-poll.py").write_text("scratch", encoding="utf-8")
+            engine.outside_edits(folder)
+            tracked = git(folder, "ls-files").split()
+            self.assertIn("data/Map001.json", tracked)
+            for name in ("Game.exe", ".dazedtl-scan.py", ".dazedtl-poll.py"):
+                self.assertNotIn(name, tracked)
+
+        def run(folder, *arguments):
+            return subprocess.run(
+                [
+                    sys.executable,
+                    str(command),
+                    "git-setup",
+                    "--game-root",
+                    str(folder),
+                    "--version",
+                    "1.0",
+                    "--current-is-untranslated",
+                    *arguments,
+                ],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                check=False,
+            )
+
+        # Without the patch's files the command refuses and sets nothing up.
+        bundled = game("bundled")
+        refused = run(bundled)
+        self.assertNotEqual(refused.returncode, 0)
+        self.assertIn("--manifest", refused.stdout + refused.stderr)
+        self.assertFalse((bundled / ".git").exists())
+        manifest = root / "patch-files.json"
+        write_json(
+            manifest, [f"data/{path.name}" for path in (bundled / "data").iterdir()]
+        )
+        done = run(bundled, "--manifest", str(manifest))
+        self.assertEqual(done.returncode, 0, done.stderr)
+        holds_only_its_patch(bundled)
+
+        # A game folder holding the user's own repository takes them too.
+        own = game("own")
+        git(own, "init", "-q", "-b", "main")
+        (own / ".gitignore").write_text("/.dazedtl/\n", encoding="utf-8")
+        git(own, "add", "-A")
+        git(
+            own,
+            "-c",
+            "user.name=u",
+            "-c",
+            "user.email=u@x.invalid",
+            "commit",
+            "-qm",
+            "mine",
+        )
+        with game_write.write_game(own, pack=False):
+            setup_git(
+                LenProject(own),
+                version="1.0",
+                current_is_untranslated=True,
+                manifest=json.loads(manifest.read_text(encoding="utf-8")),
+            )
+        holds_only_its_patch(own)
+
+    def test_a_game_git_holds_whole_ships_only_its_translation(self):
+        # A game whose Git was set up without its patch rules, as the bundled
+        # git-setup command left it before it took the patch's files, holds
+        # the whole game, and each build's checkpoint took an assistant's new
+        # scratch files too: its Patch ZIP held the game's engine and those
+        # files, which its review listed.
+        from dazedtl.compatibility.guided import runtime_files
+        from util.version_update import bootstrap_repository
 
         with TemporaryDirectory() as folder:
             game = Path(folder, "game")
@@ -317,7 +421,7 @@ class ReleaseTests(unittest.TestCase):
             for name in ("Game.exe", "nw.dll", "img/pictures/Title.png"):
                 (game / name).write_bytes(b"engine " + name.encode())
             (game / ".dazedtl-scan.py").write_text("scratch", encoding="utf-8")
-            setup_git(LenProject(game), version="1.0", current_is_untranslated=True)
+            bootstrap_repository(game, game, "1.0", preserve_game_files=True)
             self.assertIn(
                 "Game.exe",
                 subprocess.check_output(
@@ -360,8 +464,7 @@ class ReleaseTests(unittest.TestCase):
         # tree left it out, and the ZIP shipped the assistant's decoded images
         # its export-ignore rule keeps out.
         from dazedtl.compatibility.guided import runtime_files
-        from util.len_git import setup_git
-        from util.len_translation import LenProject
+        from util.version_update import bootstrap_repository
 
         with TemporaryDirectory() as folder:
             game = Path(folder, "game")
@@ -370,7 +473,9 @@ class ReleaseTests(unittest.TestCase):
                 "* -text\n/decoded export-ignore dazedtl-decoded-images\n",
                 encoding="utf-8",
             )
-            setup_git(LenProject(game), version="1.0", current_is_untranslated=True)
+            # Git holds the whole game, as a game set up without its patch
+            # rules does.
+            bootstrap_repository(game, game, "1.0", preserve_game_files=True)
             (game / "decoded").mkdir()
             (game / "decoded/title.png").write_bytes(b"decoded title")
             map_file = game / "data/Map001.json"

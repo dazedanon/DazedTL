@@ -53,7 +53,14 @@ def game(name):
         shutil.copytree(root / "tests/fixtures/mz-game", base)
         original_files.ensure_found(base)
         original_files.record(base, original_files.PREPARED, UNVERSIONED)
-        setup_git(LenProject(base), version=UNVERSIONED, current_is_untranslated=True)
+        setup_git(
+            LenProject(base),
+            version=UNVERSIONED,
+            current_is_untranslated=True,
+            manifest=[
+                path.relative_to(base).as_posix() for path in base.glob("data/*.json")
+            ],
+        )
     folder = temporary / name
     shutil.copytree(base, folder)
     return folder

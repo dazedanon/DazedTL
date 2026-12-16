@@ -17,6 +17,7 @@ from dazedtl.compatibility import original_files
 from dazedtl.compatibility.checkpoint_commits import for_action, running
 from dazedtl.compatibility.dazedmtl import ExistingBackend
 from dazedtl.compatibility.game_write import write_game
+from dazedtl.compatibility.guided import runtime_files
 from dazedtl.settings.store import Settings, saved_translator
 from dazedtl.storage import write_json
 from desktop.backend.settings import validate_values
@@ -141,29 +142,12 @@ class WindowTitleTests(unittest.TestCase):
             )
             # The app records the game's original files as it opens it.
             original_files.ensure_found(game)
-            setup_git(LenProject(game), version="1.0.9", current_is_untranslated=True)
-            # A Guided game's `original` branch holds only its patch's files.
-            tree = git(game, "ls-tree", "original")
-            kept = "".join(
-                line + "\n"
-                for line in tree.splitlines()
-                if not line.endswith(("\tpackage.json", "\tindex.html"))
+            setup_git(
+                LenProject(game),
+                version="1.0.9",
+                current_is_untranslated=True,
+                manifest=runtime_files(game),
             )
-            stripped = git(
-                game,
-                # CI's Git has no identity of its own.
-                "-c",
-                "user.name=Fixture",
-                "-c",
-                "user.email=fixture@dazedtl.invalid",
-                "commit-tree",
-                git(game, "mktree", input=kept).strip(),
-                "-p",
-                "original",
-                "-m",
-                "Original\n\nDazedTL-Version: 1.0.9",
-            ).strip()
-            git(game, "update-ref", "refs/heads/original", stripped)
             system = json.loads((game / "data/System.json").read_text(encoding="utf-8"))
             system["gameTitle"] = "Magical Girl Adventure"
             translated = json.dumps(system, ensure_ascii=False).encode("utf-8")
@@ -225,7 +209,8 @@ class WindowTitleTests(unittest.TestCase):
                 ],
                 "Magical Girl Adventures",
             )
-            # The title joins the write's own checkpoint, and every patch.
+            # The title joins the write's own checkpoint, and every patch,
+            # whose rules let in the files it adds.
             committed = subprocess.run(
                 ["git", "-C", str(game), "show", "--name-only", "--format=", "HEAD"],
                 capture_output=True,
@@ -236,6 +221,7 @@ class WindowTitleTests(unittest.TestCase):
             self.assertEqual(
                 sorted(committed),
                 [
+                    ".gitignore",
                     "data/System.json",
                     "index.html",
                     "js/plugins.js",
@@ -277,7 +263,12 @@ class WindowTitleTests(unittest.TestCase):
                 json.dumps(system, ensure_ascii=False), encoding="utf-8"
             )
             original_files.ensure_found(game)
-            setup_git(LenProject(game), version="1.0.9", current_is_untranslated=True)
+            setup_git(
+                LenProject(game),
+                version="1.0.9",
+                current_is_untranslated=True,
+                manifest=runtime_files(game),
+            )
             plain = "Magical Girl Adventure v1.0.9 | TL: Tester"
 
             def act(name, operation, **options):

@@ -65,6 +65,7 @@ def main(argv=None) -> int:
     git_setup.add_argument("--original", type=Path, help="Verified matching untranslated source when the selected game is already translated")
     git_setup.add_argument("--current-is-untranslated", action="store_true", help="Agent attestation after checking the selected game is still untranslated; required when using it for a missing baseline")
     git_setup.add_argument("--version", help="Release label belonging to the starting game")
+    git_setup.add_argument("--manifest", type=Path, help="Runtime patch files JSON, as git-scope takes it; a new baseline lets only these into Git")
     scope = commands.add_parser("git-scope", help="Stage only reviewed patch files and align their untranslated original backup")
     scope.add_argument("--game-root", type=Path, required=True)
     scope.add_argument("--manifest", type=Path, required=True, help="Complete runtime path list or hash-bound release manifest")
@@ -137,6 +138,7 @@ def main(argv=None) -> int:
             result = git_status(project) if args.command == "git-status" else setup_git(
                 project, original_game=args.original, version=args.version,
                 current_is_untranslated=args.current_is_untranslated,
+                manifest=json.loads(args.manifest.read_text(encoding="utf-8-sig")) if args.manifest else None,
             )
             print(json.dumps(result, ensure_ascii=False, indent=2))
         else:
