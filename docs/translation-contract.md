@@ -115,13 +115,14 @@ A plan written by hand compiles the same way with `compile --input`, `plan-forma
 - An agent's receipt holds `request_sha256` and `translations`, an object with exactly the requested IDs and string values; save it in the game workspace and pass its path to `accept`.
 - accept rejects missing, duplicate, unexpected or empty lines, a line that fails Guided's content check ([validate_translation_content](../backend/dazedtl/engine/util/translation.py)), and one that changes its source's control codes or their scopes, or drops a `%1` (`validate_unmasked_control_codes` in [runtime_text](../backend/dazedtl/engine/util/runtime_text.py)); only a ruby may be translated or left out, and in RPG Maker a stray backslash left out.
   Where a request shows a name code as the actor's name, writing the name is accepted.
+  A rejection names every refused line and why.
 - An API run keeps a rejected line in its source text and accepts the rest of its request ([results](../backend/dazedtl/translation/results.py) `kept`); a request with no passing line fails, and nothing is sent again by itself.
 - A correction supplies `replaces_sha256` equal to the current `result_sha256`: the previous result is archived, and review, injection and QA of the changed lines become pending.
   A line organize kept from an earlier request is corrected through the run that kept it (`reused_request` in [service](../backend/dazedtl/translation/service.py)).
 - A run organized with `--hand-out worker-runs-v1` accepts a first translation only from the request's worker (`accept --worker`), or after `brief --alone` ([claims](../backend/dazedtl/translation/claims.py)).
 - An ordinary retry can't overwrite an accepted translation; record a source-checked `review` only after doing it, and never regenerate hashes to make stale work count as current.
-- Accepted records live under `.dazedtl/len-method/work/accepted`; one checked under older refusal rules is read again under current ones.
-- `results --run ID` writes the run's translations by line ID to `.dazedtl/len-method/work/results/ID.json`, with the cleanup and automatic lint fixes Guided gives every line, while the accepted record keeps each translation as accepted.
+- Accepted records live under `.dazedtl/len-method/work/accepted`; one checked under older refusal rules is checked again.
+- `results --run ID` writes the run's translations by line ID to `.dazedtl/len-method/work/results/ID.json`, with Guided's cleanup and automatic lint fixes, while the accepted record keeps each translation as accepted.
 - For MV/MZ, `write_rpgmaker` writes that export into the game with Guided's punctuation and spacing (`written_message` in [rpgmaker_blocks](../backend/dazedtl/engine/util/rpgmaker_blocks.py)), and refuses once the extracted lines it was organized from change.
 - Units the user edited on Lines are never sent again; results, `write_rpgmaker` and `rebase_rpgmaker` give their text, and the injection's brief names those the game lacks ([unit_edits](../backend/dazedtl/translation/unit_edits.py)).
 - The app's progress export is a derived view, never an engine's extraction or injection data.

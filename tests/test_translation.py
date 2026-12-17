@@ -434,7 +434,7 @@ class TranslationTests(unittest.TestCase):
             self.assertEqual(checked(reply), reply)
         # Where the game's text reads no backslash codes, the slash is text,
         # such as a path's, which the translation keeps.
-        with self.assertRaisesRegex(ValueError, "stray is no usable translation"):
+        with self.assertRaisesRegex(ValueError, "\n- stray: its control codes"):
             result_files.translated(row, good, codes=False)
         kept_slash = {
             **good,
@@ -451,6 +451,58 @@ class TranslationTests(unittest.TestCase):
         )
         self.assertEqual(output, {**good, "wolf": sources["wolf"]})
         self.assertEqual(list(failing), ["wolf"])
+
+    def test_a_refused_result_names_every_line_that_fails(self):
+        # A worker whose save named only the first bad line, or no line for a
+        # changed protected token, found the others one save at a time.
+        row = logical_request(
+            {
+                "id": "scene",
+                "sources": {
+                    "u1": "⟦P0⟧が来た。",
+                    "u2": "\\C[2]名前\\C[0]です。",
+                    "u3": "こんにちは。",
+                },
+            },
+            {"user": ""},
+        )
+        row["constraints"] = {"u1": {"tokens": ["⟦P0⟧"]}}
+        good = {"u1": "⟦P0⟧ came.", "u2": "\\C[2]Name\\C[0] it is.", "u3": "Hello."}
+        checked = partial(result_files.translated, row, codes=True)
+        self.assertEqual(checked(good), good)
+        with self.assertRaises(ValueError) as refused:
+            checked({**good, "u1": "Someone came.", "u2": "Name it is."})
+        message = str(refused.exception)
+        self.assertRegex(
+            message,
+            r"^2 lines are no usable translation:\n"
+            r"- u1: it changed a protected token\.\n"
+            r"- u2: its control codes differ from the source's \(.+\)\.\n"
+            r"Translate them again, or decline the request",
+        )
+        self.assertEqual(
+            result_files.finding(message),
+            (False, message.split("\n", 1)[1].rsplit("\n", 1)[0]),
+        )
+        # One bad line keeps the form a run's Lines reason reads back.
+        with self.assertRaises(ValueError) as refused:
+            checked({**good, "u1": "Someone came."})
+        message = str(refused.exception)
+        self.assertTrue(
+            message.startswith(
+                "u1 is no usable translation: it changed a protected token. "
+            )
+        )
+        self.assertEqual(
+            result_files.finding(message), (False, "it changed a protected token")
+        )
+        # A refusal note among them reads back as a refusal.
+        note = "I can't help with translating this content."
+        for reply in [{**good, "u3": note}, {**good, "u2": "Name it is.", "u3": note}]:
+            with self.subTest(reply=reply), self.assertRaises(ValueError) as refused:
+                checked(reply)
+            self.assertIn("u3", str(refused.exception))
+            self.assertEqual(result_files.finding(str(refused.exception)), (True, ""))
 
     def test_a_stray_backslash_is_written_as_the_game_draws_it(self):
         # Guided restored a stray slash before a name doubled, \Kanade, which

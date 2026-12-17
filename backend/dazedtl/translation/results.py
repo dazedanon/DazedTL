@@ -203,6 +203,8 @@ _NOTE = " holds a refusal note instead of its translation. "
 _SAME = "every line is its source text"
 _UNUSABLE = " is no usable translation: "
 _ELSE = "decline the request so another model can finish it."
+_LINES = " lines are no usable translation:\n"
+_LINE_NOTE = "it holds a refusal note instead of a translation"
 
 
 def _checked(request, translations, keep, codes):
@@ -244,6 +246,11 @@ def finding(message):
         return True, ""
     if f": {_SAME}. " in message:
         return False, _SAME
+    _count, found, rest = message.partition(_LINES)
+    if found:
+        if _LINE_NOTE in rest:
+            return True, ""
+        return False, rest.removesuffix(f"\nTranslate them again, or {_ELSE}")
     _unit, found, rest = message.partition(_UNUSABLE)
     if found:
         return False, rest.removesuffix(f". Translate it again, or {_ELSE}")
@@ -277,7 +284,7 @@ def line_problems(request, translations, *, codes):
         if text != request["sources"][identity] and line_refusal(
             text, request["sources"][identity]
         ):
-            problems[identity] = "It holds a refusal note instead of a translation."
+            problems[identity] = _LINE_NOTE[0].upper() + _LINE_NOTE[1:] + "."
             del passing[identity]
     for identity, reason in _content_failures(request, passing, codes).items():
         problems[identity] = reason[0].upper() + reason[1:] + "."
@@ -288,8 +295,46 @@ def translated(request, translations, *, codes):
     """The result's translations, refusing any line that holds a refusal note
     in place of game text, whoever wrote it, or that fails the content
     check (`_content_failures`, by *codes*), so the assistant who wrote it
-    translates it again."""
-    return _checked(request, translations, False, codes)[0]
+    translates it again. A refused result names every line that fails with
+    why (line_problems), so its writer corrects them all at once."""
+    try:
+        return _checked(request, translations, False, codes)[0]
+    except ValueError as error:
+        problems = _failing_lines(request, translations, codes)
+        if not problems:
+            raise
+        raise ValueError(_refused(problems)) from error
+
+
+def _failing_lines(request, translations, codes):
+    """Why each line of a reply would not be saved (line_problems), in its
+    request's order; none when the reply is no object of the request's
+    lines, which result_value refuses as a whole."""
+    sources = request["sources"]
+    if not isinstance(translations, dict) or set(translations) != set(sources):
+        return {}
+    problems = line_problems(request, translations, codes=codes)
+    return {
+        identity: problems[identity] for identity in sources if identity in problems
+    }
+
+
+def _refused(problems):
+    """translated's message for the lines *problems* refuses, each with why,
+    in the forms `finding` reads back."""
+    reasons = {
+        identity: (reason[0].lower() + reason[1:]).removesuffix(".")
+        for identity, reason in problems.items()
+    }
+    if len(reasons) == 1:
+        identity, reason = next(iter(reasons.items()))
+        if reason == _LINE_NOTE:
+            return f"{identity}{_NOTE}Translate it, or {_ELSE}"
+        return f"{identity}{_UNUSABLE}{reason}. Translate it again, or {_ELSE}"
+    listed = "\n".join(
+        f"- {identity}: {reason}." for identity, reason in reasons.items()
+    )
+    return f"{len(reasons)}{_LINES}{listed}\nTranslate them again, or {_ELSE}"
 
 
 def kept(request, translations, *, codes):
