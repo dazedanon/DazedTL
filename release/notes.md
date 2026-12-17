@@ -3,6 +3,7 @@
 ### Changed
 
 - **Assistant-led:** translation workers read each line once instead of several times, so a run uses far fewer of your assistant's tokens.
+- **Assistant-led:** a translation worker whose AI declines two requests in a row stops, and a fresh one carries on, instead of reading every request left.
 
 ### Fixed
 

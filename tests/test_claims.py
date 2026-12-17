@@ -304,8 +304,8 @@ class ClaimsTests(unittest.TestCase):
             reply = self.service.decline(
                 self.identity, run, request, "Not for this helper", "worker-1"
             )
-            self.assertIn("next --run", reply["next"])
             if request == "a/0":
+                self.assertIn("next --run", reply["next"])
                 self.service.next_request(self.identity, run, "worker-1")
         self.assertEqual(self.service.run(self.identity, run)["declined_units"], 2)
         prompt = self.service.translator_prompt(self.identity, run)["handoff"]
@@ -346,6 +346,50 @@ class ClaimsTests(unittest.TestCase):
         )
         self.assertIn("is saved", self.service.run(self.identity, run)["next"])
         self.assertNotIn(
+            "request", self.service.next_request(self.identity, run, "translator-1")
+        )
+
+    def test_a_worker_declining_twice_in_a_row_ends_its_run(self):
+        # A worker whose model refuses the game's content must not read every
+        # request left, each costing as much as one it saves: its run ends at
+        # its second decline since its last save, and a fresh worker takes
+        # other requests. One on another helper, which only takes declined
+        # requests and has nobody to start a fresh one, goes on.
+        run = self.organized(units("a", "b", "c", "d", "e"))["id"]
+
+        def declined(name, request):
+            return self.service.decline(
+                self.identity, run, request["id"], "Not for this helper", name
+            )
+
+        held = self.service.brief(self.identity, run, worker="worker-1")["request"]
+        self.assertIn("next --run", declined("worker-1", held)["next"])
+        held = self.service.next_request(self.identity, run, "worker-1")["request"]
+        request = self.service.request(self.identity, run, held["index"])["request"]
+        self.service.accept(
+            self.identity, run, held["id"], self.receipt(request), "worker-1"
+        )
+        held = self.service.next_request(self.identity, run, "worker-1")["request"]
+        self.assertIn("next --run", declined("worker-1", held)["next"])
+        held = self.service.next_request(self.identity, run, "worker-1")["request"]
+        reply = declined("worker-1", held)
+        self.assertNotIn("request", reply)
+        self.assertIn("2 requests in a row, so it ends: stop now", reply["next"])
+        with self.assertRaisesRegex(ValueError, "worker-1's run is over"):
+            self.service.next_request(self.identity, run, "worker-1")
+        view = self.service.run(self.identity, run)
+        self.assertEqual(
+            [(row["worker"], row["run_over"]) for row in view["workers"]],
+            [("worker-1", True)],
+        )
+        self.assertEqual([row["worker"] for row in view["start"]], ["worker-2"])
+        held = self.service.brief(
+            self.identity, run, worker="translator-1", helper="translator-1"
+        )["request"]
+        self.assertIn("next --run", declined("translator-1", held)["next"])
+        held = self.service.next_request(self.identity, run, "translator-1")["request"]
+        self.assertIn("next --run", declined("translator-1", held)["next"])
+        self.assertIn(
             "request", self.service.next_request(self.identity, run, "translator-1")
         )
 

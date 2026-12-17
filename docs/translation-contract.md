@@ -128,10 +128,10 @@ A plan written by hand compiles the same way with `compile --input`, `plan-forma
 
 ## Declined requests
 
-In Assistant only, `decline --run ID --batch ID --reason TEXT` sets aside a request the assistant won't translate, and it carries on; the reason is one line of at most 300 characters, without game text.
-Decline rather than soften, shorten or leave out lines; accept refuses a refusal note in place of a line.
-Runs organized with `--hand-out` offer declined requests only to workers on another AI helper.
-Progress then offers the user an API estimate or another assistant for only those requests.
+In Assistant only, `decline --run ID --batch ID --reason TEXT` sets aside a request the assistant won't translate, with a one-line reason of at most 300 characters, without game text.
+Decline rather than soften, shorten or leave out lines; accept refuses a refusal note as a line.
+`--hand-out` runs offer declined requests only to workers on another AI helper, and end a worker's run after two declines in a row.
+Progress then offers an API estimate or another assistant for only those.
 
 ## API execution and recovery
 

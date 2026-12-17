@@ -14,11 +14,12 @@ the run its brief starts and its budget, when a request whose worker went
 quiet goes to the next one, and which helpers may take a request one of
 them declined ([util.workers]). This module adds what a translation run
 needs: a worker keeps one group of requests in play order, a name gets one
-run, at most AT_ONCE work at once, and a newer run, or Start over, ends an
+run, which also ends at DECLINES_IN_A_ROW declines since its last save, at
+most AT_ONCE work at once, and a newer run, or Start over, ends an
 older run's claims. A worker on another AI helper than the orchestrator's,
 as the declined-requests prompt starts one, takes only what the
 orchestrator's workers declined, and with no orchestrator of its own to
-start a fresh one, its run has no budget: one paste of that prompt
+start a fresh one, its run has no budget and no end at declines: one paste of that prompt
 translates the declined requests, as before the hand-out.
 
 A run is handed out only when organize froze POLICY in it, from one input,
@@ -30,7 +31,8 @@ can't start subagents, hands a run to the session with `brief --alone`.
 
 What a claim needs is kept in the run's record beside the plan, which a
 claim never reads: the sizes the run was organized under, each request's
-group and source characters (`hand_out`), the workers (`workers`), and on
+group and source characters (`hand_out`), the workers (`workers`, each
+with when it declined, `declined_at`), and on
 each request's state its holder (`assigned_to`, `assigned_at`) and the
 helpers that declined it. Nothing is keyed on a worker and no older record
 is rewritten. Every change to them goes through `_held`, one run at a time,
@@ -80,6 +82,13 @@ RUN_CHARACTERS = 3 * AGENT_CHARACTERS
 # there are groups with waiting requests, since a group goes to one worker
 # at a time.
 AT_ONCE = 4
+# A worker's run also ends once it declined this many requests since it
+# last saved one: a model that won't translate a scene seldom translates
+# the next, and every request it reads costs as much as one it saves, so a
+# worker whose model refuses the game's content stops early instead of
+# reading every request left. A fresh worker takes other requests, and
+# none its helper declined.
+DECLINES_IN_A_ROW = 2
 
 # What a worker's reply tells it at its end.
 STOP = "stop now and end with one line saying how many requests you saved and declined"
@@ -505,6 +514,8 @@ def decline(store, job, command, request_id, worker, reason):
         decliner = name or "orchestrator"
         found = current.setdefault("workers", {})
         label = workers.register(found, name, None) if name else workers.DEFAULT_HELPER
+        if name:
+            found[name].setdefault("declined_at", []).append(workers.now())
         current["states"][request_id] = {
             "state": "declined",
             "message": reason,
@@ -513,6 +524,15 @@ def decline(store, job, command, request_id, worker, reason):
         current["message"] = declined_message(current)
     if name is None:
         return None
+    declined = _declined_in_a_row(current, name)
+    if declined is not None:
+        return _stopped(
+            job["id"],
+            name,
+            f"Declined {request_id}. Your run has declined {declined} requests"
+            f" in a row, so it ends: {STOP}, and why you declined them; a fresh"
+            " worker continues with other requests.",
+        )
     return {
         "run_id": job["id"],
         "role": "worker",
@@ -656,7 +676,7 @@ def _next(store, job, name):
         raise ValueError(
             f"Worker {name} has no run in run {job['id']}: start with its brief."
         )
-    if _spent(job, name) is not None:
+    if _run_over(job, name):
         raise ValueError(f"Worker {name}'s run is over: {STOP}.")
     label = workers.register(found, name, None)
     chosen = _choose(job, name, label)
@@ -799,6 +819,34 @@ def _spent(job, name):
     return None if spent is None else int(spent)
 
 
+def _declined_in_a_row(job, name):
+    """How many requests *name*'s run declined since it last saved one, once
+    that reaches DECLINES_IN_A_ROW; None before, and always for a worker
+    that runs with no budget (_unbudgeted)."""
+    found = job.get("workers") or {}
+    if _unbudgeted(found, name):
+        return None
+    record = found.get(name) or {}
+    since = max(
+        [str(record.get("run_started") or "")]
+        + [
+            str(row.get("accepted_at") or "")
+            for row in job["states"].values()
+            if row["state"] == "accepted" and row.get("assigned_to") == name
+        ]
+    )
+    if not since:
+        return None
+    declined = sum(1 for at in record.get("declined_at") or [] if str(at) >= since)
+    return declined if declined >= DECLINES_IN_A_ROW else None
+
+
+def _run_over(job, name):
+    """Whether *name*'s run is over: at its budget (_spent) or after its
+    declines in a row (_declined_in_a_row)."""
+    return _spent(job, name) is not None or _declined_in_a_row(job, name) is not None
+
+
 def _at_once(job):
     return int(job["hand_out"].get("at_once", AT_ONCE))
 
@@ -867,8 +915,7 @@ def _workers(job):
                 "stalled": bool(held) and _holder(job, held[1], after=after) is None,
                 "saved": len(saved),
                 "characters": sum(characters.get(identity, 0) for identity in saved),
-                "run_over": record.get("run_started") is not None
-                and _spent(job, name) is not None,
+                "run_over": _run_over(job, name),
             }
         )
     return view
