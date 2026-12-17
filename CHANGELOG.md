@@ -3,6 +3,18 @@
 Every DazedTL release, newest first, in the [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) format.
 [release.mjs](scripts/release.mjs) writes each entry from [release/notes.md](release/notes.md).
 
+## [2.99.0] - 2026-12-17
+
+### Changed
+
+- **Assistant-led:** translation workers read each line once instead of several times, so a run uses far fewer of your assistant's tokens.
+- **Assistant-led:** a translation worker whose AI declines two requests in a row stops, and a fresh one carries on, instead of reading every request left.
+- **Assistant-led:** when a worker's translation is refused, the message names every line to fix and why, so it fixes them in one try.
+
+### Fixed
+
+- **Assistant-led:** lines with a name tag such as `\n2<Name>` no longer get stuck, with every translation of them refused.
+
 ## [2.98.0] - 2026-12-16
 
 ### Changed
@@ -2226,6 +2238,7 @@ Every DazedTL release, newest first, in the [Keep a Changelog](https://keepachan
 - The first release of DazedTL as a desktop app, installed from a ZIP with a START launcher and updated from inside the app.
 - **Guided steps** for RPG Maker MV, MZ and VX Ace games, and **Assistant-led** for any game.
 
+[2.99.0]: https://github.com/dazedanon/DazedTL/compare/v2.98.0...v2.99.0
 [2.98.0]: https://github.com/dazedanon/DazedTL/compare/v2.97.0...v2.98.0
 [2.97.0]: https://github.com/dazedanon/DazedTL/compare/v2.96.3...v2.97.0
 [2.96.3]: https://github.com/dazedanon/DazedTL/compare/v2.96.2...v2.96.3
