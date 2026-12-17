@@ -2527,15 +2527,29 @@ export type RequestPreview = {
   result: RequestResult | null;
 };
 
-/** A request as a worker reads it: without the context fields every
-request of its run shares, which its brief printed once. */
+/** A request's line as an assistant reads it (requests.assistant_view):
+its text as the model reads it, with what the request says of it. */
+export type AssistantLine = {
+  text: string;
+  speaker?: string;
+  kind?: string;
+  ambiguity?: string;
+  skill_users?: string;
+  tokens?: string[];
+  max_lines?: number;
+  max_characters?: number;
+};
+
+/** A request as a worker reads it: each line once, by ID, and its own
+context, without the fields every request of its run shares, which its
+brief printed once. */
 export type WorkerRequest = {
   index: number;
   total: number;
   id: string;
-  sources: Record<string, string>;
   fingerprint: string;
-  constraints: Record<string, unknown>;
+  lines: Record<string, AssistantLine>;
+  stretches?: string;
   context: Record<string, unknown>;
 };
 

@@ -72,6 +72,11 @@ def _compiled(_tasks, _project_id, _root, raw):
     ]
 
 
+def _texts(request):
+    """A printed request's lines' texts by ID."""
+    return {identity: line["text"] for identity, line in request["lines"].items()}
+
+
 class LineTaskTests(unittest.TestCase):
     def setUp(self):
         temporary = TemporaryDirectory()
@@ -217,10 +222,10 @@ class LineTaskTests(unittest.TestCase):
             {"lines": 1, "saved": 0, "files": [NAME]},
         )
         reply = self.line_tasks.ask(PROJECT, "next", "lines-1")
-        self.assertEqual(reply["guidance"], {"system": "SYSTEM"})
+        self.assertEqual(set(reply["guidance"]), {"system", "lines_note"})
         [request] = reply["requests"]
-        identity = next(iter(request["sources"]))
-        self.assertEqual(request["sources"], {identity: "さようなら。"})
+        identity = next(iter(request["lines"]))
+        self.assertEqual(_texts(request), {identity: "さようなら。"})
         # The lines before it in its page, with the English they have now.
         self.assertIn(
             "こんにちは。", request["context"]["preceding_japanese_source_context"]
@@ -242,7 +247,7 @@ class LineTaskTests(unittest.TestCase):
         ids = {
             text: identity
             for request in reply["requests"]
-            for identity, text in request["sources"].items()
+            for identity, text in _texts(request).items()
         }
         saved, following = self.saved(
             {ids[CODED]: "See you.", ids["おやすみ。"]: "Good night."}
@@ -253,10 +258,7 @@ class LineTaskTests(unittest.TestCase):
         self.assertEqual(self.rows()["おやすみ。"]["translation"], "Good night.")
         self.assertEqual(self.rows()[CODED]["reason"], "Waiting for your assistant.")
         self.assertEqual(
-            [
-                next(iter(request["sources"].values()))
-                for request in following["requests"]
-            ],
+            [next(iter(_texts(request).values())) for request in following["requests"]],
             [CODED],
         )
         self.saved({ids[CODED]: "\\C[2]See you.\\C[0]"})
@@ -279,7 +281,7 @@ class LineTaskTests(unittest.TestCase):
         with patch.object(LineTasks, "_compiled", shown):
             self.hand(NAMED)
             [request] = self.line_tasks.ask(PROJECT, "next", "lines-1")["requests"]
-            [(identity, text)] = request["sources"].items()
+            [(identity, text)] = _texts(request).items()
             self.assertEqual(text, "Haroldが来た。")
             saved, _following = self.saved({identity: "Harold came."})
         self.assertEqual(saved["refused"], [])
@@ -288,9 +290,9 @@ class LineTaskTests(unittest.TestCase):
     def test_a_translated_name_box_stays_and_its_speaker_names_the_line(self):
         self.hand("こんにちは。\n元気？")
         [request] = self.line_tasks.ask(PROJECT, "next", "lines-1")["requests"]
-        [(identity, text)] = request["sources"].items()
+        [(identity, text)] = _texts(request).items()
         self.assertEqual(text, "こんにちは。\n元気？")
-        self.assertEqual(request["context"]["speakers"], {identity: "リリ"})
+        self.assertEqual(request["lines"][identity]["speaker"], "リリ")
         saved, _following = self.saved({identity: "Hi.\nHow's it going?"})
         self.assertEqual(saved["refused"], [])
         row = self.rows()["こんにちは。\n元気？"]
@@ -303,7 +305,7 @@ class LineTaskTests(unittest.TestCase):
         self.hand("さようなら。", "おやすみ。")
         reply = self.line_tasks.ask(PROJECT, "next", "lines-1")
         self.assertEqual(
-            [list(request["sources"].values()) for request in reply["requests"]],
+            [list(_texts(request).values()) for request in reply["requests"]],
             [["さようなら。"], ["おやすみ。"]],
         )
         # The line between them has no English yet.
@@ -313,7 +315,7 @@ class LineTaskTests(unittest.TestCase):
         source = "こんにちは。\n元気？"
         self.hand(source)
         [request] = self.line_tasks.ask(PROJECT, "next", "lines-1")["requests"]
-        identity = next(iter(request["sources"]))
+        identity = next(iter(request["lines"]))
         reply = self.line_tasks.ask(
             PROJECT,
             "save",
@@ -333,7 +335,7 @@ class LineTaskTests(unittest.TestCase):
         ids = {
             text: identity
             for request in reply["requests"]
-            for identity, text in request["sources"].items()
+            for identity, text in _texts(request).items()
         }
         # The user saves their own words meanwhile.
         lines = self.lines()

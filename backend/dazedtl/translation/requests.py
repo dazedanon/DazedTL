@@ -69,6 +69,26 @@ def voice(context):
 
 QA_NOTES = "Source ambiguities for targeted review; these are uncertainties, not established facts:"
 
+# An assistant reads a request's lines once each (assistant_view): these
+# context fields go into each line's entry under the name given, the
+# provider's message is left out, since it holds every line and these fields
+# again, and so are digests and what the lines and notes say in words.
+BY_LINE = {
+    "speakers": "speaker",
+    "line_kinds": "kind",
+    "qa_notes": "ambiguity",
+    "skill_users": "skill_users",
+}
+UNREAD = {"user", "context_sha256", "request_sha256", "actor_names", "stretches"}
+LINE_NOTE = (
+    "Each line's speaker, kind, ambiguity and skill_users are context only: do not translate them, "
+    "add them to dialogue or include them in the output. Use the speaker with the glossary for character "
+    "voice and pronoun context, and preserve any speaker tags actually present in the source. An ambiguity "
+    "is a source uncertainty for targeted review, not an established fact. A battle message's subject, its "
+    "%1 or the battler named before it, is the battler using the skill: where a line lists skill_users, "
+    "use pronouns that fit them. tokens, max_lines and max_characters are the line's bounds."
+)
+
 
 def scene_list(scenes):
     """The note naming which lines of a packed request belong to each scene,
@@ -361,6 +381,58 @@ def provider_view(request, configuration):
             "Return only a JSON object mapping each line key to its translated string. "
             "Do not add, remove, merge, or rename keys. Speaker labels and surrounding source are context only."
         ),
+    }
+
+
+def assistant_guidance(shared):
+    """What every request an assistant reads shares, from the context
+    fields *shared* that they hold alike, as it reads it once, with the note
+    on reading their lines (assistant_view)."""
+    return _read(shared) | {"lines_note": f"{LINE_NOTE} {voice(shared)}"}
+
+
+def assistant_view(request, shared=()):
+    """A request as an assistant translating it reads it: each line once,
+    by ID, as the model reads it, with its speaker, kind, notes and bounds;
+    the note on its partly translated stretches; and the rest of its
+    context, without what *shared* names, which the assistant reads once
+    (assistant_guidance)."""
+    context = request["context"]
+    by_line = {
+        name: context[key]
+        for key, name in BY_LINE.items()
+        if isinstance(context.get(key), dict)
+    }
+    rules = shown_constraints(request)
+    lines = {}
+    for identity, text in shown_sources(request).items():
+        line = {"text": text}
+        for name, values in by_line.items():
+            if values.get(identity) is not None:
+                line[name] = values[identity]
+        lines[identity] = line | rules.get(identity, {})
+    stretches = stretch_context(
+        request, {identity: identity for identity in request["sources"]}
+    )
+    return {
+        "lines": lines,
+        **({"stretches": stretches} if stretches else {}),
+        "context": _read(
+            {key: value for key, value in context.items() if key not in shared}
+        ),
+    }
+
+
+def _read(context):
+    """The fields of *context* an assistant reads as they are: none its
+    lines carry, by ID (BY_LINE), or it never reads (UNREAD), and none
+    empty."""
+    return {
+        key: value
+        for key, value in context.items()
+        if not (key in BY_LINE and isinstance(value, dict))
+        and key not in UNREAD
+        and value not in ("", {}, [], None)
     }
 
 

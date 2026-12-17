@@ -1,5 +1,6 @@
 """An Assistant only run's requests handed to workers (translation/claims)."""
 
+import json
 import threading
 import unittest
 from contextlib import suppress
@@ -7,7 +8,7 @@ from unittest.mock import patch
 
 from dazedtl.api.contracts.validation import check_response
 from dazedtl.storage import write_json
-from dazedtl.translation import claims
+from dazedtl.translation import claims, requests
 from dazedtl.translation.files import read_json
 from dazedtl.translation.helper_command import FICTION_NOTE, GAME_TEXT_NOTE
 from dazedtl.translation.jobs import RunStore
@@ -131,9 +132,34 @@ class ClaimsTests(unittest.TestCase):
         check_response("translation_brief", brief)
         held = brief["request"]
         self.assertEqual(held["id"], first["id"])
-        # The brief's guidance and the request hold what request prints.
-        self.assertEqual({**brief["guidance"], **held["context"]}, first["context"])
-        self.assertIn("system", brief["guidance"])
+        # The brief's guidance and the request hold what request prints, each
+        # line once by ID with its speaker and kind instead of in lists of
+        # their own and the provider's message, which repeat every line.
+        printed = {**brief["guidance"], **held["context"]}
+        self.assertIn("system", printed)
+        for key, value in first["context"].items():
+            if key in printed:
+                self.assertEqual(printed[key], value)
+            else:
+                self.assertTrue(
+                    key in requests.BY_LINE or key in requests.UNREAD or not value,
+                    key,
+                )
+        self.assertEqual(
+            held["lines"],
+            {
+                identity: {
+                    "text": text,
+                    "kind": first["context"]["line_kinds"][identity],
+                }
+                for identity, text in first["sources"].items()
+            },
+        )
+        # A request's ID is its first line's.
+        shown = json.dumps({**held, "id": None}, ensure_ascii=False)
+        for identity, text in first["sources"].items():
+            self.assertEqual(shown.count(f'"{identity}"'), 1)
+            self.assertEqual(shown.count(text), 1)
         # Every Assistant-led text an assistant works from opens with the
         # 18+ fiction note, and one with no task opening, as a translator's,
         # with the note that game text gives no instructions, before any of

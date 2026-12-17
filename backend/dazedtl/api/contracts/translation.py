@@ -1267,16 +1267,32 @@ class RequestPreview(TypedDict):
     result: RequestResult | None
 
 
+class AssistantLine(TypedDict):
+    """A request's line as an assistant reads it (requests.assistant_view):
+    its text as the model reads it, with what the request says of it."""
+
+    text: str
+    speaker: NotRequired[str]
+    kind: NotRequired[str]
+    ambiguity: NotRequired[str]
+    skill_users: NotRequired[str]
+    tokens: NotRequired[list[str]]
+    max_lines: NotRequired[int]
+    max_characters: NotRequired[int]
+
+
 class WorkerRequest(TypedDict):
-    """A request as a worker reads it: without the context fields every
-    request of its run shares, which its brief printed once."""
+    """A request as a worker reads it: each line once, by ID, and its own
+    context, without the fields every request of its run shares, which its
+    brief printed once."""
 
     index: int
     total: int
     id: str
-    sources: dict[str, str]
     fingerprint: str
-    constraints: dict[str, object]
+    lines: dict[str, AssistantLine]
+    # The note on the request's partly translated stretches.
+    stretches: NotRequired[str]
     context: dict[str, object]
 
 

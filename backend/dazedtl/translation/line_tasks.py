@@ -49,6 +49,12 @@ from dazedtl import system
 from . import claims, left_reason
 from .files import RECORD_LIMIT, read_json
 from .helper_command import helper_command, task_opening
+from .requests import (
+    assistant_guidance,
+    assistant_view,
+    source_language,
+    target_language,
+)
 
 KIND = "lines"
 # A row's note while its translation waits for the assistant, and once the
@@ -59,16 +65,14 @@ DECLINED_NOTE = "Your assistant declined it"
 # its guidance, and one save of them is one checkpoint.
 BATCH = 60
 # What every request of a reply shares, printed once, as an Assistant only
-# run's brief prints it (claims), and digests that only bind a request.
+# run's brief prints it (claims).
 GUIDANCE = (
     "schema",
     "system",
     "request_instructions",
     "reference_translations",
     "target_language",
-    "qa_notes",
 )
-_UNPRINTED = {"context_sha256", "request_sha256", "actor_names"}
 # A line before a stretch that holds no translation yet, in the English
 # quoted beside the lines before it.
 NOT_YET = "(not translated yet)"
@@ -600,11 +604,13 @@ class LineTasks:
             "file": name,
             "lines": len(mine),
             "left": len(waiting) - len(mine),
-            "guidance": {
-                key: requests[0][0]["context"][key]
-                for key in GUIDANCE
-                if key in requests[0][0]["context"]
-            },
+            "guidance": assistant_guidance(
+                {
+                    key: requests[0][0]["context"][key]
+                    for key in GUIDANCE
+                    if key in requests[0][0]["context"]
+                }
+            ),
             "requests": [_printed(request, quoted) for request, quoted in requests],
             "next": f"Translate every line of every request above, keeping each"
             " ID, its codes and its layout, with the guidance and each request's"
@@ -644,8 +650,6 @@ class LineTasks:
         each with the units it quotes before it, and for each line the
         texts it asks for, by line ID, each with the name codes its request
         showed as names."""
-        from .requests import shown_sources
-
         if method_of(lines) == "guided":
             units, english, parts = _guided_units(lines, name)
         else:
@@ -674,7 +678,7 @@ class LineTasks:
                         "source": source,
                     }
             quoted = [english.get(unit) for unit in preceding.get(request["id"], [])]
-            requests.append(({**request, "shown": shown_sources(request)}, quoted))
+            requests.append((request, quoted))
         return requests, asked
 
     def _compiled(self, project_id, root, raw):
@@ -918,24 +922,15 @@ def _refusal(why, identity):
 
 
 def _printed(request, quoted):
-    """A request as the assistant reads it: its lines as the model reads
-    them, each line's bounds, its own context and the English now of the
-    lines it quotes before it, where any has one (prompt_pair
-    `delivered_block`)."""
+    """A request as the assistant reads it (requests `assistant_view`) and
+    the English now of the lines it quotes before it, where any has one
+    (prompt_pair `delivered_block`)."""
     from util.prompt_pair import delivered_block
-
-    from .requests import shown_constraints, source_language, target_language
 
     context = request["context"]
     return {
         "id": request["id"],
-        "sources": request["shown"],
-        "constraints": shown_constraints(request),
-        "context": {
-            key: value
-            for key, value in context.items()
-            if key not in GUIDANCE and key not in _UNPRINTED
-        },
+        **assistant_view(request, GUIDANCE),
         **(
             {
                 "delivered": delivered_block(
@@ -982,8 +977,8 @@ def _brief(command):
         " now. Read all of it and translate each line as that request says.\n\n"
         f"Run `{command} lines --worker <your worker name>` for the first lines."
         " Each reply holds `guidance`, which its requests share, and `requests`,"
-        " each with its lines by ID in `sources`, their `constraints` and its own"
-        " `context`; `delivered` holds the English now of the lines quoted before"
+        " each with its lines by ID in `lines`, read as `guidance.lines_note`"
+        " says, and its own `context`; `delivered` holds the English now of the lines quoted before"
         " them. Its `next` says how to save your translations: DazedTL checks each"
         " line as it checks the user's own edit, such as that it keeps every code"
         " its source has, saves it as the user's edit and puts it into the game,"

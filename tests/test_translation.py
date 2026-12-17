@@ -42,6 +42,8 @@ from dazedtl.translation.left_reason import (
 from dazedtl.translation.project import ProjectWorkspace, scope
 from dazedtl.translation.requests import (
     LINE_KEYS,
+    assistant_guidance,
+    assistant_view,
     delivered_params,
     logical_request,
     plan_input,
@@ -927,6 +929,23 @@ class TranslationTests(unittest.TestCase):
             {
                 "1": {"tokens": ["Mika", "Rio"], "max_characters": 57},
                 "2": {"tokens": ["\\N[3]"]},
+            },
+        )
+        # An assistant reads each line as the model does, its bounds beside it.
+        self.assertEqual(
+            assistant_view(row)["lines"],
+            {
+                "u1": {
+                    "text": "MikaとRio Mikaが来た。",
+                    "kind": "narration",
+                    "tokens": ["Mika", "Rio"],
+                    "max_characters": 57,
+                },
+                "u2": {
+                    "text": "\\N[3]は残った。",
+                    "kind": "narration",
+                    "tokens": ["\\N[3]"],
+                },
             },
         )
         self.assertEqual(
@@ -3516,6 +3535,54 @@ class TranslationTests(unittest.TestCase):
             (summary["units"], summary["requests"], summary["scenes"]), (9, 4, 4)
         )
 
+    def test_an_assistant_reads_each_line_once_with_what_its_request_says_of_it(
+        self,
+    ):
+        row = logical_request(
+            {
+                "id": "battle",
+                "sources": {"u1": "行くよ！", "u2": "%1の攻撃！"},
+                "kinds": {"u1": "dialogue", "u2": "system"},
+                "speakers": {"u1": "リリ", "u2": None},
+                "qa_notes": {"u1": "Who she calls to is unclear."},
+                "constraints": {"u2": {"tokens": ["%1"], "max_lines": 1}},
+            },
+            {
+                "user": "",
+                "system": "SYSTEM",
+                "glossary": "リリ (Lili) - Female",
+                "sfx_reference": "",
+                "skill_users": {"u2": "Lili"},
+            },
+        )
+        view = assistant_view(row, {"system"})
+        self.assertEqual(
+            view["lines"],
+            {
+                "u1": {
+                    "text": "行くよ！",
+                    "speaker": "リリ",
+                    "kind": "dialogue",
+                    "ambiguity": "Who she calls to is unclear.",
+                },
+                "u2": {
+                    "text": "%1の攻撃！",
+                    "kind": "system",
+                    "skill_users": "Lili",
+                    "tokens": ["%1"],
+                    "max_lines": 1,
+                },
+            },
+        )
+        # The provider's message and digests are left out, as is what is
+        # empty or printed once.
+        self.assertEqual(view["context"], {"glossary": "リリ (Lili) - Female"})
+        self.assertNotIn("stretches", view)
+        guidance = assistant_guidance({"system": "SYSTEM", "qa_notes": {}})
+        self.assertEqual(guidance["system"], "SYSTEM")
+        self.assertNotIn("qa_notes", guidance)
+        self.assertIn("context only", guidance["lines_note"])
+
     def test_a_partly_translated_scenes_requests_quote_its_translated_neighbours(
         self,
     ):
@@ -3648,6 +3715,10 @@ class TranslationTests(unittest.TestCase):
         )
         self.assertNotIn(heading, view["user"])
         self.assertEqual(provider_view(row, {})["stretches"], "")
+        self.assertEqual(
+            assistant_view(row)["stretches"],
+            heading + "\n- a2 to a3\n  リリ: a1。 → One.\n- a5 to a6\n  a3。\n  a4。",
+        )
         plain = logical_request(
             organize.plan(units, "work/u.json", True, 6)["batches"][0],
             {"user": "", "target_language": "French"},

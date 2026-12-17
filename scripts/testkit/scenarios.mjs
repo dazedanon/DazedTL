@@ -4953,12 +4953,14 @@ const linesAssistant = [
           throw new Error(`The requests' guidance lacks ${marker}.`);
       const requests = done.replies.flatMap((reply) => reply.requests ?? []);
       const tale = requests.find((request) =>
-        Object.values(request.sources).includes("杖の話は崩れてしまった。"),
+        Object.values(request.lines).some(
+          (line) => line.text === "杖の話は崩れてしまった。",
+        ),
       );
       if (
-        !tale?.context.glossary.includes("GLOSS-STAFF") ||
+        !tale?.context.glossary?.includes("GLOSS-STAFF") ||
         requests.some((request) =>
-          request.context.glossary.includes("GLOSS-UNUSED"),
+          request.context.glossary?.includes("GLOSS-UNUSED"),
         )
       )
         throw new Error("A request's glossary holds the wrong entries.");

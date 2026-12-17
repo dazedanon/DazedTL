@@ -55,7 +55,12 @@ from .helper_command import translator_opening
 from .jobs import declined_message
 from .organize import AGENT_CHARACTERS, delivered, holders
 from .project import WORK
-from .requests import source_language, target_language
+from .requests import (
+    assistant_guidance,
+    assistant_view,
+    source_language,
+    target_language,
+)
 from .results import Results
 
 # A run organized with this input hands its requests to workers; organize
@@ -352,7 +357,7 @@ def brief(store, job, plan_of, command, *, worker=None, helper=None, alone=None)
         "brief": _rules(
             command, plan, run, name, _unbudgeted(current["workers"], name)
         ),
-        "guidance": _context(plan, chosen)[1],
+        "guidance": assistant_guidance(_context(plan, chosen)[1]),
         **_printed(current, plan, chosen, command, name),
     }
 
@@ -936,14 +941,8 @@ def _printed(job, plan, identity, command, name):
             "index": index,
             "total": len(plan["requests"]),
             "id": request["id"],
-            "sources": request["sources"],
             "fingerprint": request["fingerprint"],
-            "constraints": request["constraints"],
-            "context": {
-                key: value
-                for key, value in request["context"].items()
-                if key not in shared
-            },
+            **assistant_view(request, shared),
         },
         **(
             {
@@ -1018,9 +1017,10 @@ def _rules(command, plan, run, name=None, declined_only=False):
         " nothing else in the project, and read no other request or game file."
         "\n\n`guidance` holds what every request of this run shares, printed"
         " once: the instructions, glossary, references and the rest of the"
-        " context every request carries. Each request adds its own: the"
-        f" {source} lines by ID, the lines played just before them, speakers,"
-        " line kinds and constraints. When a request has `delivered`, it holds"
+        " context every request carries, and `lines_note`, how to read a"
+        f" request's `lines`: its {source} lines by ID, each once with its"
+        " speaker, kind and bounds. Its `context` adds the lines played just"
+        " before them and the rest of its own. When a request has `delivered`, it holds"
         f" the {target} already saved for the earlier lines it quotes: continue"
         f" the scene from it.\n\n{translate}\n\n{receipt} Save each receipt at"
         " the path `next` names and run the accept command it gives, which"

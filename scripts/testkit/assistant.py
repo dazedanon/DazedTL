@@ -1302,12 +1302,15 @@ class Assistant:
         guidance = reply.get("guidance") or {}
         while "request" in reply and left != 0:
             request = reply["request"]
-            # A line whose name codes the request shows as names is answered
-            # with the names, as a model reading them writes it.
-            shown = {**guidance, **request["context"]}.get("actor_names", {})
+            # A line that shows an actor's name code as the name is answered
+            # with the name, as a model reading it with the glossary's
+            # "actor ID" entry writes it.
+            names = ACTOR_ENTRY.findall(
+                {**guidance, **request["context"]}.get("glossary", "")
+            )
             translations = {
-                key: named(self.answer(key, value), shown.get(key, {}).get("codes", {}))
-                for key, value in request["sources"].items()
+                key: with_names(self.answer(key, line["text"]), line["text"], names)
+                for key, line in request["lines"].items()
             }
             accept = self.printed(reply["next"], "accept")
             receipt = self.game / accept[accept.index("--input") + 1]
@@ -1720,11 +1723,18 @@ def edit_images(game, request_path, errors=()):
     return rows
 
 
-def named(text, codes):
-    """`text` with each code of `codes` (name to code) written as its name."""
-    for name, code in codes.items():
-        text = text.replace(code, name)
-    return text
+# A glossary entry naming an actor by ID, such as "ミカ (Mika) - Female,
+# actor ID 1", whose English name a request shows in place of the code.
+ACTOR_ENTRY = re.compile(r"\(([^)\n]+)\)[^\n]*actor ID \d+")
+
+
+def with_names(text, shown, names):
+    """`text`, answering `shown` row by row, keeping each of `names` its row
+    shows."""
+    return "\n".join(
+        row + "".join(" " + name for name in names if name in source)
+        for row, source in zip(text.split("\n"), shown.split("\n"), strict=True)
+    )
 
 
 def kept_parameters(node, markers):
@@ -1999,9 +2009,9 @@ def handed_lines(
             if not last.get("requests"):
                 break
             sources = {
-                identity: text
+                identity: line["text"]
                 for request in last["requests"]
-                for identity, text in request["sources"].items()
+                for identity, line in request["lines"].items()
             }
             for identity in decline:
                 if identity in sources:
