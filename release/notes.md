@@ -1,1 +1,5 @@
 <!-- The next release's notes; see docs/development.md#release-notes. -->
+
+### Fixed
+
+- **Assistant-led:** lines with a name tag such as `\n2<Name>` no longer get stuck, with every translation of them refused.
