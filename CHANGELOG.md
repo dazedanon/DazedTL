@@ -3,6 +3,13 @@
 Every DazedTL release, newest first, in the [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) format.
 [release.mjs](scripts/release.mjs) writes each entry from [release/notes.md](release/notes.md).
 
+## [2.98.0] - 2026-12-16
+
+### Changed
+
+- **Movies:** TyranoScript games now show movie subtitles themselves, like RPG Maker MV and MZ games, so their movie files stay untouched.
+- **Movies:** KiriKiri games that play a movie on a layer now show its subtitles themselves, so those movie files stay untouched.
+
 ## [2.97.0] - 2026-12-16
 
 ### Added
@@ -2219,6 +2226,7 @@ Every DazedTL release, newest first, in the [Keep a Changelog](https://keepachan
 - The first release of DazedTL as a desktop app, installed from a ZIP with a START launcher and updated from inside the app.
 - **Guided steps** for RPG Maker MV, MZ and VX Ace games, and **Assistant-led** for any game.
 
+[2.98.0]: https://github.com/dazedanon/DazedTL/compare/v2.97.0...v2.98.0
 [2.97.0]: https://github.com/dazedanon/DazedTL/compare/v2.96.3...v2.97.0
 [2.96.3]: https://github.com/dazedanon/DazedTL/compare/v2.96.2...v2.96.3
 [2.96.2]: https://github.com/dazedanon/DazedTL/compare/v2.96.1...v2.96.2
