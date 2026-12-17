@@ -318,6 +318,18 @@ def untranslated(source, text, language, target):
     return bool(source_left(text, source, language, target))
 
 
+def unkept_tokens(source, tokens, language, target):
+    """The protected *tokens* of a line with this *source* that no
+    translation can keep: each holds source text that accept's content check
+    reads as left untranslated (util/source_text `source_left`, as
+    `untranslated` reads it), while changing it changes a protected token
+    (requests `result_value`), such as a whole \\n2<村人Ａ> name tag. Text in
+    a code's argument, such as \\SE[...], and a kaomoji's kana are kept."""
+    from util.source_text import source_left
+
+    return [token for token in tokens if source_left(token, source, language, target)]
+
+
 def left_lines(request, value):
     """The unit IDs of a saved receipt's lines that are no translation."""
     context = request["context"]

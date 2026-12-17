@@ -323,6 +323,9 @@ def _organize(engine, workspace, job, plan, progress):
     # The units' bytes as read, which the compiled run must still find.
     read = evidence(root, [input_path])
     units = organize.units_input(read_json(ProjectWorkspace(root).artifact(input_path)))
+    organize.require_keepable_tokens(
+        units, run_source(frozen["configuration"]), frozen["configuration"]["language"]
+    )
     coverage = None
     if frozen.get("method") != MANUAL:
         # A Manual project's own extractor decides its scope.

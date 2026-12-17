@@ -42,7 +42,7 @@ Use the assistant's normal permission flow, and check access with read-only `sta
 
 ## Source units
 
-Len's extractor saves everything in scope as source units, which organize groups into requests, so the assistant never touches the game's text to group it.
+Len's extractor saves everything in scope as source units, which organize groups into requests.
 A unit is one message as the player reads it, with lines the engine stores separately, such as RPG Maker's consecutive 401 commands, joined by newlines.
 `units-format` prints an example, and [organize.py](../backend/dazedtl/translation/organize.py) holds the validator and the grouping.
 The file is an object with `version` 1 and `units`, a list in play order:
@@ -71,7 +71,7 @@ The file is an object with `version` 1 and `units`, a list in play order:
 - Each request carries up to 8 lines before it in its group as context, across scenes except field tables.
   `--resend-cold` translates again each line a request sent without them, except corrected and imported lines (`cold` in [unit_results](../backend/dazedtl/translation/unit_results.py)).
 - A unit without source letters, such as 「……」 or ！？, joins no request: DazedTL writes it in its English form (`unsent_line` in [results](../backend/dazedtl/translation/results.py)).
-- organize refuses units that split most multi-line RPG Maker messages line by line.
+- organize refuses units that split most multi-line RPG Maker messages line by line, or whose tokens hold Japanese outside code arguments, such as `\n2<Name>`.
 
 ## Census and scope
 

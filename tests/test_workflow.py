@@ -637,6 +637,54 @@ class WorkflowTests(unittest.TestCase):
             review_digest(rows[2]["source"], rows[2]["translation"]),
         )
 
+    def test_organize_refuses_a_protected_token_no_translation_can_keep(self):
+        # A token holding Japanese, such as a whole \n2<Name> tag, deadlocked
+        # accept: keeping it left Japanese in the line, translating it
+        # changed a protected token, so every worker hit it again.
+        units = WORK + "/work/source-units.json"
+        tag = {
+            "id": "a/1",
+            "scene": "a",
+            "source": "\\n2<村人Ａ>こんにちは、旅の人。",
+            "kind": "dialogue",
+            "tokens": ["\\n2<村人Ａ>"],
+        }
+        show = {
+            "id": "b/1",
+            "scene": "b",
+            "source": '[chara_show name="あかね"]おはよう。',
+            "tokens": ['[chara_show name="あかね"]'],
+        }
+        # A code's argument and a kaomoji's kana are kept as they are.
+        kept = {
+            "id": "c/1",
+            "scene": "c",
+            "source": "\\SE[タイプライター]カタカタ(´・ω・｀)",
+            "tokens": ["\\SE[タイプライター]", "(´・ω・｀)"],
+        }
+        write_json(self.game / units, {"version": 1, "units": [tag, show, kept]})
+        selected = self.project.read()
+        self.service.save(
+            self.identity,
+            selected["revision"],
+            {**selected["options"], "mode": "agent"},
+        )
+        with self.assertRaisesRegex(ValueError, r"\\n2 of \\n2<Name>.*: a/1, b/1\.$"):
+            self.prepared(self.service.organize(self.identity, units))
+        tag["tokens"] = ["\\n2"]
+        write_json(self.game / units, {"version": 1, "units": [tag, kept]})
+        run = self.prepared(self.service.organize(self.identity, units))["run"]["id"]
+        preview = self.service.request(self.identity, run, 0)
+        receipt = WORK + "/work/receipt.json"
+        write_json(
+            self.game / receipt,
+            {
+                "request_sha256": preview["request"]["fingerprint"],
+                "translations": {"a/1": "\\n2<Villager A>Hello, traveler."},
+            },
+        )
+        self.service.accept(self.identity, run, "a/1", receipt)
+
     def test_organized_lines_are_translated_declined_finished_and_read_back_by_id(self):
         units = WORK + "/work/source-units.json"
         write_json(

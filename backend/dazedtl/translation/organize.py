@@ -11,7 +11,7 @@ from pathlib import PurePosixPath
 from .files import digest, project_path, read_json
 from .project import WORK
 from .requests import result_value, scene_list
-from .results import left_lines, unsent_line
+from .results import left_lines, unkept_tokens, unsent_line
 
 VERSION = 1
 PLANS = WORK + "/work/plans/"
@@ -352,6 +352,32 @@ def units_input(value):
                 [scene],
             )
     return result
+
+
+def require_keepable_tokens(units, language, target):
+    """Refuses *units* with a protected token no translation from the source
+    *language* into *target* can keep (results.unkept_tokens), naming them,
+    so the assistant fixes its extractor once instead of every worker
+    finding a line it can neither keep nor translate."""
+    unkept = [
+        unit["id"]
+        for unit in units
+        if unkept_tokens(
+            unit["source"],
+            unit["constraints"].get("tokens", []),
+            language,
+            target,
+        )
+    ]
+    if unkept:
+        raise _named(
+            "Protected tokens must hold no source-language text, since accept "
+            "refuses a line that keeps it untranslated and one that changes a "
+            "protected token. Protect only the code around such text, such as "
+            "\\n2 of \\n2<Name>, or mask a code that holds no player text, then "
+            "organize again; units",
+            unkept,
+        )
 
 
 def unsent(units, language, target, quotes):
