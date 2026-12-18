@@ -45,6 +45,7 @@ import {
   isFix,
   missingTrailers,
   readCommits,
+  testPaths,
 } from "./fix-trailers.mjs";
 import {
   changedPaths,
@@ -407,7 +408,16 @@ export function untrailedFixes(git, base, then = "") {
   const untrailed = readCommits(listed.stdout)
     .filter((commit) => isFix(commit.subject))
     .flatMap((commit) => {
-      const lacks = missingTrailers(commit);
+      const lacks = missingTrailers(
+        commit,
+        git([
+          "diff-tree",
+          "--no-commit-id",
+          "--name-only",
+          "-r",
+          commit.commit,
+        ]).stdout.split("\n"),
+      );
       for (const hash of commit.hashes) {
         const named = git([
           "rev-parse",
@@ -436,7 +446,7 @@ export function untrailedFixes(git, base, then = "") {
   return [
     "These fix commits lack the trailers AGENTS.md asks for:",
     ...untrailed,
-    `End each one's message, after a blank line, with "Introduced-by: <hash>" naming the commit that brought the bug in, this branch's own included, or "Introduced-by: unknown" when the history doesn't show it or "none" when no commit did, and with "Found-by: <who>", one of ${finders.join(", ")}. Reword the last commit with git commit --amend. A rebase that rewords an earlier one gives each commit after it a new hash, so change an Introduced-by naming one of those to its new hash.${then && ` ${then}`}`,
+    `End each one's message, after a blank line, with "Introduced-by: <hash>" naming the commit that brought the bug in, this branch's own included, or "Introduced-by: unknown" when the history doesn't show it or "none" when no commit did, and with "Found-by: <who>", one of ${finders.join(", ")}. A fix that changes no file under ${testPaths.join(" or ")} commits its reproduction as a test there, or ends with "Untested: <why>" when AGENTS.md's skip rule exempts its kind of bug, such as incidental CSS or exact wording. Reword the last commit with git commit --amend. A rebase that rewords an earlier one gives each commit after it a new hash, so change an Introduced-by naming one of those to its new hash.${then && ` ${then}`}`,
   ].join("\n");
 }
 

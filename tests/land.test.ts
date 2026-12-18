@@ -624,12 +624,14 @@ test("a landing refuses a fix of its own without the trailers saying where its b
   git(["init", "-q", "-b", "dev"]);
   git(["config", "user.name", "Test"]);
   git(["config", "user.email", "test@example.com"]);
+  // Each fix changes a test, so only these two trailers are in question.
   const commit = (message: string) => {
-    fs.writeFileSync(path.join(dir, "code.txt"), message);
+    fs.writeFileSync(path.join(dir, "tests", "code.txt"), message);
     git(["commit", "-qam", message]);
     return git(["rev-parse", "HEAD"]).stdout.trim();
   };
-  fs.writeFileSync(path.join(dir, "code.txt"), "");
+  fs.mkdirSync(path.join(dir, "tests"));
+  fs.writeFileSync(path.join(dir, "tests", "code.txt"), "");
   git(["add", "-A"]);
   git(["commit", "-qm", "base"]);
   git(["checkout", "-qb", "work"]);
@@ -726,6 +728,39 @@ test("a landing refuses a fix of its own without the trailers saying where its b
     untrailedFixes(git, "dev") ?? "",
     /2 Found-by trailers, not the one that found it; Introduced-by deadbeef1 names no commit Git can find/,
   );
+});
+
+test("a landing refuses a fix that changes no test unless an Untested trailer says why", (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dazedtl-land-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const git = gitIn(dir);
+  git(["init", "-q", "-b", "dev"]);
+  git(["config", "user.name", "Test"]);
+  git(["config", "user.email", "test@example.com"]);
+  const commit = (file: string, ...message: string[]) => {
+    fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+    fs.writeFileSync(path.join(dir, file), message.join("\n"));
+    git(["add", "-A"]);
+    git(["commit", "-q", ...message.flatMap((part) => ["-m", part])]);
+  };
+  commit("base.txt", "base");
+  git(["checkout", "-qb", "work"]);
+  const trailers = "Introduced-by: unknown\nFound-by: user";
+  commit("backend/totals.py", "fix: count the last line", trailers);
+  assert.match(
+    untrailedFixes(git, "dev") ?? "",
+    /count the last line: no test changed and no Untested trailer \(tests: tests\/, scripts\/testkit\/\)\n[^]*"Untested: <why>"/,
+  );
+  // A reason, a unit test or a scenario step each answer it.
+  for (const [file, extra] of [
+    ["app/view.css", "\nUntested: incidental CSS"],
+    ["tests/test_totals.py", ""],
+    ["scripts/testkit/scenarios.mjs", ""],
+  ]) {
+    git(["reset", "-q", "--hard", "dev"]);
+    commit(file, "fix: count the last line", trailers + extra);
+    assert.equal(untrailedFixes(git, "dev"), null, file);
+  }
 });
 
 test("a sandboxed worker hands off a checked branch without writing the main checkout, and --finish lands it", async (t) => {

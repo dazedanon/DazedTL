@@ -280,7 +280,14 @@ test("review stats read real trailers by their first word, code lines from numst
     ({ commit, ...rest }) => (assert.match(commit, /^[0-9a-f]{40}$/), rest),
   );
   assert.deepEqual(read, [
-    { subject: "fix: five", hashes: [], marks: [], found: [], unread: [] },
+    {
+      subject: "fix: five",
+      hashes: [],
+      marks: [],
+      found: [],
+      unread: [],
+      untested: [],
+    },
     {
       subject: "fix: four",
       hashes: [],
@@ -290,6 +297,7 @@ test("review stats read real trailers by their first word, code lines from numst
         { key: "Introduced-by", value: "v2.61.0" },
         { key: "Introduced-by", value: "#1234567" },
       ],
+      untested: [],
     },
     {
       subject: "fix: three",
@@ -297,6 +305,7 @@ test("review stats read real trailers by their first word, code lines from numst
       marks: ["unknown", "none"],
       found: [],
       unread: [{ key: "Found-by", value: "somebody" }],
+      untested: [],
     },
     {
       subject: "fix: two",
@@ -304,6 +313,7 @@ test("review stats read real trailers by their first word, code lines from numst
       marks: [],
       found: ["ci"],
       unread: [],
+      untested: [],
     },
     {
       subject: "fix: one",
@@ -311,6 +321,7 @@ test("review stats read real trailers by their first word, code lines from numst
       marks: [],
       found: ["user"],
       unread: [],
+      untested: [],
     },
     {
       subject: "refactor: tidy",
@@ -318,8 +329,16 @@ test("review stats read real trailers by their first word, code lines from numst
       marks: [],
       found: ["review"],
       unread: [],
+      untested: [],
     },
-    { subject: "feat: base", hashes: [], marks: [], found: [], unread: [] },
+    {
+      subject: "feat: base",
+      hashes: [],
+      marks: [],
+      found: [],
+      unread: [],
+      untested: [],
+    },
   ]);
   assert.deepEqual(
     read.map((commit) => tracedFix({ commit: "", ...commit })),

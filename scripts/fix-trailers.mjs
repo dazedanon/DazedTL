@@ -8,7 +8,10 @@
 // `unknown` says the history doesn't show which commit did, and `none` that
 // no commit did, such as for a provider's API change; either stands alone.
 // A note may follow the value. `Found-by:` names, once, who found the bug:
-// one of `finders`.
+// one of `finders`. A fix that changes no test file (`testPaths`) also says
+// why in `Untested:`, such as a CSS-only fix AGENTS.md's skip rule exempts,
+// since a fix that ships without its reproduction is the rule most often
+// missed: about 10 backend logic fixes in the 60 days to 2026-12-18.
 
 /** Who can find a bug: a landing's evaluator ("review"), CI, a test scenario, a playtest, a Discord post, the user, or the fix's author. */
 export const finders = [
@@ -21,12 +24,16 @@ export const finders = [
   "author",
 ];
 
+/** Where a commit's change counts as a test: unit tests and fixtures, and test scenario steps. */
+export const testPaths = ["tests/", "scripts/testkit/"];
+
 /** The `git log --format` that `readCommits` reads. */
 export const commitFormat = [
   "%H",
   "%s",
   "%(trailers:key=Introduced-by,valueonly,unfold,separator=%x1e)",
   "%(trailers:key=Found-by,valueonly,unfold,separator=%x1e)",
+  "%(trailers:key=Untested,valueonly,unfold,separator=%x1e)",
 ].join("%x1f");
 
 /** Whether a commit subject is a fix's, such as `fix(ui): ...`. */
@@ -37,7 +44,8 @@ export function isFix(/** @type {string} */ subject) {
 /**
  * Each commit in `commitFormat` output, with its trailers' values read by
  * their first word, so a note after one is never read as part of it.
- * `unread` keeps each value that is no hash, mark or finder.
+ * `unread` keeps each value that is no hash, mark or finder; `untested`
+ * keeps each reason given for a fix without a test.
  * @param {string} text
  */
 export function readCommits(text) {
@@ -53,7 +61,8 @@ export function readCommits(text) {
     .split("\n")
     .filter((line) => line.trim())
     .map((line) => {
-      const [commit, subject = "", introduced, found] = line.split("\x1f");
+      const [commit, subject = "", introduced, found, untested] =
+        line.split("\x1f");
       /** @type {string[]} */ const hashes = [];
       /** @type {("unknown" | "none")[]} */ const marks = [];
       /** @type {string[]} */ const finds = [];
@@ -77,6 +86,7 @@ export function readCommits(text) {
         marks,
         found: finds,
         unread,
+        untested: values(untested),
       };
     });
 }
@@ -104,11 +114,16 @@ export function tracedFix(commit) {
 
 /**
  * What a fix commit's trailers lack, each as a short clause; empty when they
- * say where its bug came from and who found it. The hashes they name are
- * the caller's to resolve.
+ * say where its bug came from and who found it, and why it has no test when
+ * none of the `paths` it changes is a test. The hashes they name are the
+ * caller's to resolve.
  * @param {ReturnType<typeof readCommits>[number]} commit
+ * @param {string[]} paths
  */
-export function missingTrailers({ hashes, marks, found, unread }) {
+export function missingTrailers(
+  { hashes, marks, found, unread, untested },
+  paths,
+) {
   const lacks = [];
   for (const { key, value } of unread)
     lacks.push(
@@ -126,5 +141,12 @@ export function missingTrailers({ hashes, marks, found, unread }) {
     lacks.push(`${found.length} Found-by trailers, not the one that found it`);
   else if (!found.length && !unread.some(({ key }) => key === "Found-by"))
     lacks.push("no Found-by trailer");
+  if (
+    !untested.length &&
+    !paths.some((file) => testPaths.some((dir) => file.startsWith(dir)))
+  )
+    lacks.push(
+      `no test changed and no Untested trailer (tests: ${testPaths.join(", ")})`,
+    );
   return lacks;
 }
