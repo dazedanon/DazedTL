@@ -1,2 +1,4 @@
 # Development tools installed by scripts/setup.mjs, separate from the runtime lock.
 ruff>=0.16
+# Generates inputs for the engine's property tests (tests/test_engine_properties.py).
+hypothesis>=6

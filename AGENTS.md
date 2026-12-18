@@ -41,7 +41,7 @@
   When none fits, add a scenario, game variant or stand-in mode there instead of building a private kit of games, profiles, providers or drivers.
 - Turn each bug's reproduction into a test that fails without the fix and commit it with the fix, unless the bug is a kind the skip rule below lists.
   A fix commit that changes no test ends with an `Untested:` trailer naming that kind, and land.mjs refuses a fix with neither.
-- Give each new test a concrete failure it catches, at the cheapest level that catches it reliably: extend an overlapping case when it stays readable, keep application tests to a few critical journeys, and test parsing, reconciliation and other isolated logic directly.
+- Give each new test a concrete failure it catches, at the cheapest level that catches it reliably: extend an overlapping case when it stays readable, keep application tests to a few critical journeys, and test parsing, reconciliation and other isolated logic directly, with [properties](tests/test_engine_properties.py) for rules true of any input.
 - Skip tests for trivial wrappers, constants, exact wording, incidental CSS, source substrings, framework guarantees, and duplicated behavior; keep tests hermetic, with no real providers, user games, credentials, or local workspace.
 - If `node scripts/test.mjs` reports its [budget](docs/development.md#checks) exceeded, stop adding tests and ask the user to choose between removing redundant tests, making them faster or raising the limit; never delete, skip, split or weaken tests to get under it.
 - Do not optimize for test counts or coverage percentages; report checks run, relevant runtime results, and unverified behavior.
