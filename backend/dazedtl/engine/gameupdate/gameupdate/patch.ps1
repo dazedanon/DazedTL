@@ -429,8 +429,28 @@ function Enter-GameUpdateLock {
     }
 }
 
+function Test-PatchTlsFailure {
+    # Whether a request's error is its secure connection failing, from either
+    # PowerShell's request classes, rather than no connection at all.
+    param([Parameter(Mandatory = $true)][Exception]$Exception)
+    for ($e = $Exception; $e; $e = $e.InnerException) {
+        if ($e -is [Security.Authentication.AuthenticationException] -or
+            ($e -is [Net.WebException] -and $e.Status -in 'SecureChannelFailure', 'TrustFailure')) {
+            return $true
+        }
+    }
+    return $false
+}
+
+$script:PatchGitSslBackend = ''
+
 function Invoke-PatchHttpGet {
-    # A GET whose HTTP status is an answer, not an error: 0 when nothing answered.
+    <#
+    A GET whose HTTP status is an answer, not an error: 0 when nothing
+    answered, with Tls when Windows' secure connection failed. Windows 10's
+    has no TLS 1.3, which GitGud requires, so Git then asks over its own
+    OpenSSL instead (Git for Windows carries both).
+    #>
     param([Parameter(Mandatory = $true)][string]$Uri)
     try {
         $response = Invoke-WebRequest -Uri $Uri -Headers @{ 'User-Agent' = 'DazedMTL-Patcher-1.0' } -UseBasicParsing -TimeoutSec 60
@@ -438,8 +458,14 @@ function Invoke-PatchHttpGet {
     }
     catch {
         $response = $_.Exception.Response
-        $status = if ($response) { [int]$response.StatusCode } else { 0 }
-        return @{ Status = $status; Bytes = $null }
+        if ($response) {
+            return @{ Status = [int]$response.StatusCode; Bytes = $null }
+        }
+        $tls = Test-PatchTlsFailure -Exception $_.Exception
+        if ($tls -and [Environment]::OSVersion.Platform -eq 'Win32NT') {
+            $script:PatchGitSslBackend = 'openssl'
+        }
+        return @{ Status = 0; Bytes = $null; Tls = $tls }
     }
 }
 
@@ -449,11 +475,16 @@ function Get-AdvertisedSha {
     Git, read as pkt-lines: four hex digits of length, then "<sha> <ref>".
     Throws when the answer is definite (offline, no such public repository or
     branch); returns '' when the forge gave no usable answer, such as a
-    challenge page, so Git itself has to ask.
+    challenge page or a secure connection Windows could not make, so Git
+    itself has to ask.
     #>
     param([Parameter(Mandatory = $true)][hashtable]$Resolved)
     $web = "$($Resolved.webBase)/$($Resolved.username)/$($Resolved.repo)"
     $answer = Invoke-PatchHttpGet -Uri ((Get-PatchGitUrl -Resolved $Resolved) + '/info/refs?service=git-upload-pack')
+    if ($answer.Tls) {
+        Write-Host ('Windows could not make a secure connection to {0}; asking with Git instead.' -f $Resolved.host)
+        return ''
+    }
     switch ($answer.Status) {
         0 { throw ('PATCH_ERR:NETWORK:Could not reach {0}. Check your internet connection, then run GameUpdate again.' -f $Resolved.host) }
         { $_ -in 401, 404 } { throw ('PATCH_ERR:REPO:{0} was not found or is not public. GameUpdate needs no account; ask the translator to check the repository.' -f $web) }
@@ -623,7 +654,12 @@ function Invoke-PatchGit {
     # Windows PowerShell turns Git's messages on a redirected stderr into
     # errors; the exit code alone says whether it worked.
     $ErrorActionPreference = 'Continue'
-    $output = & $Git -c credential.helper= -c core.longpaths=true @Arguments
+    # OpenSSL only after Windows' own TLS failed, since Git's default on
+    # Windows trusts the certificates Windows does, such as a virus
+    # scanner's.
+    $backend = @()
+    if ($script:PatchGitSslBackend) { $backend = @('-c', ('http.sslBackend=' + $script:PatchGitSslBackend)) }
+    $output = & $Git -c credential.helper= -c core.longpaths=true @backend @Arguments
     if ($LASTEXITCODE -notin $ExitCodes) {
         # The command's name, past options such as -C <folder>.
         $command = ''
