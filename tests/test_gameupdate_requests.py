@@ -892,6 +892,49 @@ class PatchPs1Tests(unittest.TestCase):
                 self.assert_applied(game, output, head)
                 self.assertFalse((game / ".dazedtl").exists())
 
+    def test_patch_ps1_fetches_with_git_over_openssl_when_windows_tls_fails(self):
+        # Windows 10's TLS has no 1.3, which GitGud requires: the failed
+        # handshake read as offline ("Could not reach gitgud.io"), and Git,
+        # on Windows' TLS by default, would have failed the same way.
+        config, head = self.patch_repository()
+        env = git_env(self.root, **config)
+        log = self.root / "git-args.txt"
+        wrapper = self.root / "git.cmd"
+        wrapper.write_text(
+            f'@echo off\r\n>>"{log}" echo %*\r\n"{GIT}" %*\r\nexit /b %errorlevel%\r\n',
+            encoding="utf-8",
+        )
+        refused = (
+            "function Get-PatchLatestSha { throw 'refused' }; "
+            f"function Get-PatchGit {{ '{wrapper}' }}; "
+        )
+        cases = {
+            # Each PowerShell's own error for a handshake Windows cannot make.
+            "tls": "function Invoke-WebRequest { "
+            "if ($PSVersionTable.PSEdition -eq 'Core') { throw "
+            "[Net.Http.HttpRequestException]::new('The SSL connection could not be established, see inner exception.', "
+            "[Security.Authentication.AuthenticationException]::new('Authentication failed, see inner exception.')) } "
+            "throw (New-Object Net.WebException('The request was aborted: Could not create SSL/TLS secure channel.', "
+            "$null, 'SecureChannelFailure', $null)) }; ",
+            # A challenge page: Windows' TLS works, so Git keeps its own.
+            "challenge": "function Invoke-WebRequest { [pscustomobject]@{ "
+            "StatusCode = 403; RawContentStream = New-Object IO.MemoryStream } }; ",
+        }
+        for shell in SHELLS:
+            for name, stand_ins in cases.items():
+                with self.subTest(shell=shell, case=name):
+                    log.unlink(missing_ok=True)
+                    game = self.game(name=f"{name}-{Path(shell).stem}")
+                    output = self.update(game, refused + stand_ins, env, shell)
+                    self.assertIn("RESULT 0", output)
+                    self.assert_applied(game, output, head)
+                    calls = log.read_text(encoding="utf-8")
+                    if name == "tls":
+                        self.assertIn("asking with Git instead", output)
+                        self.assertIn("http.sslBackend=openssl", calls)
+                    else:
+                        self.assertNotIn("sslBackend", calls)
+
     def test_patch_ps1_answers_from_the_ref_advertisement_before_any_git(self):
         refs = base64.b64encode(
             advertisement([("a" * 40, "HEAD"), (SHA, "refs/heads/main")])
@@ -917,6 +960,21 @@ class PatchPs1Tests(unittest.TestCase):
             (
                 "offline",
                 "function Invoke-PatchHttpGet { @{ Status = 0 } }; ",
+                "Could not reach gitgud.io",
+            ),
+            (
+                # Each PowerShell's own error for a name that did not resolve:
+                # no connection at all, which a secure-connection failure
+                # must not be mistaken for.
+                "unresolved",
+                (
+                    "function Invoke-WebRequest { "
+                    "if ($PSVersionTable.PSEdition -eq 'Core') { throw "
+                    "[Net.Http.HttpRequestException]::new('No such host is known.', "
+                    "[Net.Sockets.SocketException]::new(11001)) } "
+                    "throw (New-Object Net.WebException('The remote name could not be resolved', "
+                    "$null, 'NameResolutionFailure', $null)) }; "
+                ),
                 "Could not reach gitgud.io",
             ),
             (
