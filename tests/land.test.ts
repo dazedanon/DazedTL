@@ -32,6 +32,7 @@ import {
   onWindows,
 } from "../scripts/land.mjs";
 import { addRelease, notesTemplate } from "../scripts/changelog.mjs";
+import { startRun } from "../scripts/testkit/receipts.mjs";
 
 test("a landing waits for a live lock, takes over a dead or unrenewed one and tells the user of a long wait once", async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dazedtl-land-"));
@@ -1247,6 +1248,14 @@ test("a platform-sensitive branch lands on its local checks once its record name
     /platform-sensitive paths \(scripts\/setup\.mjs\)[^]*"whyNoE2e"/,
   );
   assert.deepEqual(ran, []);
+  // A run it names counts once it finished on the files of the record's head.
+  assert.equal(await landReviewed(change, ["live"]), 1);
+  assert.match(
+    logged.join("\n"),
+    /no receipt for the files of its head [0-9a-f]{7}: live\./,
+  );
+  assert.deepEqual(ran, []);
+  startRun(work, "live", {}).passed();
   // The last landing's checks failed on Windows: this one says so, with the
   // run, and lands on its own checks, with no CI of its own.
   const before = dev();

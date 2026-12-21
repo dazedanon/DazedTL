@@ -91,3 +91,13 @@ export const e2eOptions = Object.freeze({
   "--work": "value",
   "--upgrade-from": "value",
 });
+
+/**
+ * The options of a run that change what it tests: those taking a value, but
+ * for --work, which only says where it kept its files.
+ * @param {Readonly<Record<string, "value" | "flag">>} options
+ */
+export const testedOptions = (options) =>
+  Object.keys(options).filter(
+    (option) => options[option] === "value" && option !== "--work",
+  );

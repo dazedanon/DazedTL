@@ -63,7 +63,12 @@ import {
 } from "./land-lock.mjs";
 import { mirrorTargets } from "./release.mjs";
 import { variants } from "./testkit/games.mjs";
-import { e2eOptions, scenarioOptions } from "./testkit/options.mjs";
+import {
+  e2eOptions,
+  scenarioOptions,
+  testedOptions,
+} from "./testkit/options.mjs";
+import { unprovenRuns } from "./testkit/receipts.mjs";
 import { failureReport, tail, testsWithRetry } from "./testkit/retry.mjs";
 import { scenarios } from "./testkit/scenarios.mjs";
 import { mirrors } from "./update.mjs";
@@ -270,16 +275,6 @@ export function readE2e(record, which, { required = true, names = true } = {}) {
     );
   return { e2e, whyNoE2e: record.whyNoE2e.trim() };
 }
-
-/**
- * The options of scenario.mjs that change what a run tests: those taking a
- * value, but for --work, which only says where it kept its files.
- * @param {Readonly<Record<string, "value" | "flag">>} options
- */
-const testedOptions = (options) =>
-  Object.keys(options).filter(
-    (option) => options[option] === "value" && option !== "--work",
-  );
 
 /**
  * What is wrong with an E2E run a record names, or null: scenario.mjs's
@@ -728,7 +723,8 @@ export async function land(cwd, deps, reviewFile) {
   const changed = changedPaths(git, "refs/heads/dev", "HEAD");
   const untested =
     unevaluated(review, changed) ??
-    missingE2e(platformSensitive(changed), review);
+    missingE2e(platformSensitive(changed), review) ??
+    unprovenRuns(top, review.head, review.e2e ?? []);
   if (untested) {
     log(untested);
     return 1;

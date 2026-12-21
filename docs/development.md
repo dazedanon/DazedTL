@@ -88,6 +88,7 @@ It drives the app as a user does, in a private display, and most build in under 
 Use one for screens and flows, and unit tests for logic.
 
 - `list` describes every scenario and game variant, and `--help` shows the options.
+- A build that finishes, like a live test that passes, leaves a [receipt](../scripts/testkit/receipts.mjs) of its run and the files it ran on, uncommitted changes included, which a landing checks against the runs its record names.
 - Run it outside a sandbox such as Claude Code's: KWin needs a writable `/tmp` and `/dev/dri`.
 - `--game` lays [game variants](../tests/fixtures/game-variants) over the fixture game, joined with `+`, such as `--game choice-help+playable`; `--from <ref>` builds with another commit, such as one before a fix.
 - `--app` leaves the app running for `drive --work <dir>`, which reads, clicks, sizes and screenshots it; `clean --work <dir>` stops it and removes the folder; `huge` grows its census past 128 MB.
@@ -176,7 +177,7 @@ A fix you found in a game but didn't code can go through the guide's [Share a fi
 One landing runs at a time, under a lock that a release also holds.
 
 - A branch that [evaluationDue](../scripts/land-lock.mjs) or its author marks lands only once a fresh evaluator passes it, as dazedtl-land's Evaluate step says; any other branch lands on its checks and the author's checked criteria.
-  land.mjs refuses a review record [readReview](../scripts/land.mjs) can't read, such as one without `e2e`, the scenarios and live test its author ran, or whose last evaluation failed without a re-check, a record saying no evaluation was due on a branch the rule marks, a branch with commits after its head other than merges of `dev` and the formatter's, and, like `--hand-off`, a branch [platformPaths](../scripts/land-lock.mjs) marks naming no run nor why and a fix commit of its own without [AGENTS.md](../AGENTS.md)'s trailers.
+  land.mjs refuses a review record [readReview](../scripts/land.mjs) can't read, such as one without `e2e`, the scenarios and live test its author ran, one naming a run that left no [receipt](../scripts/testkit/receipts.mjs) for the files of its head, or whose last evaluation failed without a re-check, a record saying no evaluation was due on a branch the rule marks, a branch with commits after its head other than merges of `dev` and the formatter's, and, like `--hand-off`, a branch [platformPaths](../scripts/land-lock.mjs) marks naming no run nor why and a fix commit of its own without [AGENTS.md](../AGENTS.md)'s trailers.
   Each landed record joins `dazedtl-reviews.jsonl` in the shared Git directory with its branch and range; `node scripts/review-stats.mjs` reports what evaluations caught and the bugs that got past landings [exposureDays](../scripts/review-stats.mjs) active days old.
 - A failed test run runs once more after the machine's load drops; a pass then is reported as `Flaky:`, and a second failure stops the landing.
 - Both sides' [release notes](#release-notes) are joined, and conflicts only in the generated API contracts are resolved by writing them again.

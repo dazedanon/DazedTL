@@ -19,6 +19,7 @@ import { gameName, makeGame, variants } from "./testkit/games.mjs";
 import { slowGit } from "./testkit/slow-git.mjs";
 import { helperCommand, hugeCensus, scenarios } from "./testkit/scenarios.mjs";
 import { checkout, previousRelease } from "./testkit/checkout.mjs";
+import { startRun } from "./testkit/receipts.mjs";
 import {
   e2eOptions,
   readOptions,
@@ -237,6 +238,12 @@ async function build(name) {
   if (fs.readdirSync(work).length)
     throw new Error(`Choose an empty folder; ${work} has files.`);
   const started = Date.now();
+  // The files it builds from, for the receipt it leaves once it finishes.
+  const run = startRun(
+    root,
+    name,
+    Object.fromEntries(given.map((key) => [key, option(key)])),
+  );
   const providerPort = await freePort();
   // An earlier version builds the scenario when asked, or when the scenario
   // is about what that version left behind: the previous release, or a
@@ -336,6 +343,7 @@ async function build(name) {
       await stopAll(state);
     }
     console.log(`Built in ${((Date.now() - started) / 1000).toFixed(1)} s.`);
+    run.passed();
     await describe(state, page);
   } catch (error) {
     if (page)

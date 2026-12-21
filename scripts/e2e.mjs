@@ -36,6 +36,7 @@ import {
   playtestPanel,
 } from "./testkit/journey.mjs";
 import { e2eOptions, readOptions } from "./testkit/options.mjs";
+import { startRun } from "./testkit/receipts.mjs";
 
 const { option } = readOptions(
   "Usage: node scripts/e2e.mjs [--work <empty folder>] [--upgrade-from <tag> | previous]",
@@ -48,6 +49,10 @@ const work = path.resolve(
 fs.mkdirSync(work, { recursive: true });
 if (fs.readdirSync(work).length)
   throw new Error(`Choose an empty work folder; ${work} has files.`);
+// The files it installs, for the receipt it leaves once it passes.
+const run = startRun(root, "live", {
+  "--upgrade-from": option("--upgrade-from"),
+});
 const upgradeFrom =
   option("--upgrade-from") === "previous"
     ? previousRelease()
@@ -1064,4 +1069,5 @@ try {
           : "\n"),
     );
   process.exitCode = failures.length ? 1 : 0;
+  if (!failures.length) run.passed();
 }
