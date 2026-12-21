@@ -287,6 +287,7 @@ test("review stats read real trailers by their first word, code lines from numst
       found: [],
       unread: [],
       untested: [],
+      sameRule: [],
     },
     {
       subject: "fix: four",
@@ -298,6 +299,7 @@ test("review stats read real trailers by their first word, code lines from numst
         { key: "Introduced-by", value: "#1234567" },
       ],
       untested: [],
+      sameRule: [],
     },
     {
       subject: "fix: three",
@@ -306,6 +308,7 @@ test("review stats read real trailers by their first word, code lines from numst
       found: [],
       unread: [{ key: "Found-by", value: "somebody" }],
       untested: [],
+      sameRule: [],
     },
     {
       subject: "fix: two",
@@ -314,6 +317,7 @@ test("review stats read real trailers by their first word, code lines from numst
       found: ["ci"],
       unread: [],
       untested: [],
+      sameRule: [],
     },
     {
       subject: "fix: one",
@@ -322,6 +326,7 @@ test("review stats read real trailers by their first word, code lines from numst
       found: ["user"],
       unread: [],
       untested: [],
+      sameRule: [],
     },
     {
       subject: "refactor: tidy",
@@ -330,6 +335,7 @@ test("review stats read real trailers by their first word, code lines from numst
       found: ["review"],
       unread: [],
       untested: [],
+      sameRule: [],
     },
     {
       subject: "feat: base",
@@ -338,6 +344,7 @@ test("review stats read real trailers by their first word, code lines from numst
       found: [],
       unread: [],
       untested: [],
+      sameRule: [],
     },
   ]);
   assert.deepEqual(

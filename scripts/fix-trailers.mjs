@@ -12,6 +12,11 @@
 // why in `Untested:`, such as a CSS-only fix AGENTS.md's skip rule exempts,
 // since a fix that ships without its reproduction is the rule most often
 // missed: about 10 backend logic fixes in the 60 days to 2026-12-18.
+// A fix that changes the app or backend (`rulePaths`) also names in
+// `Same-rule:` each other path that applies the rule it fixes and how that
+// was checked, or `none` with the search that shows it. A fix of only the
+// reported path leaves the bug in the others: 2.96.2 kept the whole game out
+// of a patch at release, and 2.96.3 had to do it again for every setup path.
 
 /** Who can find a bug: a landing's evaluator ("review"), CI, a test scenario, a playtest, a Discord post, the user, or the fix's author. */
 export const finders = [
@@ -27,6 +32,9 @@ export const finders = [
 /** Where a commit's change counts as a test: unit tests and fixtures, and test scenario steps. */
 export const testPaths = ["tests/", "scripts/testkit/"];
 
+/** Where a commit's change can touch a rule that other paths also apply. */
+const rulePaths = ["app/", "backend/"];
+
 /** The `git log --format` that `readCommits` reads. */
 export const commitFormat = [
   "%H",
@@ -34,6 +42,7 @@ export const commitFormat = [
   "%(trailers:key=Introduced-by,valueonly,unfold,separator=%x1e)",
   "%(trailers:key=Found-by,valueonly,unfold,separator=%x1e)",
   "%(trailers:key=Untested,valueonly,unfold,separator=%x1e)",
+  "%(trailers:key=Same-rule,valueonly,unfold,separator=%x1e)",
 ].join("%x1f");
 
 /** Whether a commit subject is a fix's, such as `fix(ui): ...`. */
@@ -45,7 +54,8 @@ export function isFix(/** @type {string} */ subject) {
  * Each commit in `commitFormat` output, with its trailers' values read by
  * their first word, so a note after one is never read as part of it.
  * `unread` keeps each value that is no hash, mark or finder; `untested`
- * keeps each reason given for a fix without a test.
+ * keeps each reason given for a fix without a test, and `sameRule` what each
+ * Same-rule trailer says of the rule's other paths.
  * @param {string} text
  */
 export function readCommits(text) {
@@ -61,7 +71,7 @@ export function readCommits(text) {
     .split("\n")
     .filter((line) => line.trim())
     .map((line) => {
-      const [commit, subject = "", introduced, found, untested] =
+      const [commit, subject = "", introduced, found, untested, sameRule] =
         line.split("\x1f");
       /** @type {string[]} */ const hashes = [];
       /** @type {("unknown" | "none")[]} */ const marks = [];
@@ -87,6 +97,7 @@ export function readCommits(text) {
         found: finds,
         unread,
         untested: values(untested),
+        sameRule: values(sameRule),
       };
     });
 }
@@ -114,14 +125,15 @@ export function tracedFix(commit) {
 
 /**
  * What a fix commit's trailers lack, each as a short clause; empty when they
- * say where its bug came from and who found it, and why it has no test when
- * none of the `paths` it changes is a test. The hashes they name are the
+ * say where its bug came from and who found it, why it has no test when none
+ * of the `paths` it changes is a test, and what else applies the rule when
+ * one of them is the app's or backend's. The hashes they name are the
  * caller's to resolve.
  * @param {ReturnType<typeof readCommits>[number]} commit
  * @param {string[]} paths
  */
 export function missingTrailers(
-  { hashes, marks, found, unread, untested },
+  { hashes, marks, found, unread, untested, sameRule },
   paths,
 ) {
   const lacks = [];
@@ -148,5 +160,10 @@ export function missingTrailers(
     lacks.push(
       `no test changed and no Untested trailer (tests: ${testPaths.join(", ")})`,
     );
+  if (paths.some((file) => rulePaths.some((dir) => file.startsWith(dir)))) {
+    if (!sameRule.length) lacks.push("no Same-rule trailer");
+    else if (sameRule.some((value) => /^none\W*$/i.test(value)))
+      lacks.push("Same-rule none without the search that shows it");
+  }
   return lacks;
 }

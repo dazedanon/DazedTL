@@ -745,7 +745,8 @@ test("a landing refuses a fix that changes no test unless an Untested trailer sa
   };
   commit("base.txt", "base");
   git(["checkout", "-qb", "work"]);
-  const trailers = "Introduced-by: unknown\nFound-by: user";
+  const trailers =
+    "Introduced-by: unknown\nFound-by: user\nSame-rule: none, by a grep";
   commit("backend/totals.py", "fix: count the last line", trailers);
   assert.match(
     untrailedFixes(git, "dev") ?? "",
@@ -761,6 +762,43 @@ test("a landing refuses a fix that changes no test unless an Untested trailer sa
     commit(file, "fix: count the last line", trailers + extra);
     assert.equal(untrailedFixes(git, "dev"), null, file);
   }
+});
+
+test("a landing refuses an app or backend fix that names no other path of its rule", (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dazedtl-land-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const git = gitIn(dir);
+  git(["init", "-q", "-b", "dev"]);
+  git(["config", "user.name", "Test"]);
+  git(["config", "user.email", "test@example.com"]);
+  git(["commit", "-q", "--allow-empty", "-m", "base"]);
+  git(["checkout", "-qb", "work"]);
+  const refusal = (file: string, ...sameRule: string[]) => {
+    git(["reset", "-q", "--hard", "dev"]);
+    for (const name of [file, "tests/test_patch.py"]) {
+      fs.mkdirSync(path.dirname(path.join(dir, name)), { recursive: true });
+      fs.writeFileSync(path.join(dir, name), "x");
+    }
+    git(["add", "-A"]);
+    const trailers = ["Introduced-by: unknown", "Found-by: user", ...sameRule];
+    git(["commit", "-qm", "fix: patch", "-m", trailers.join("\n")]);
+    return untrailedFixes(git, "dev");
+  };
+  for (const file of ["backend/release.py", "app/src/Release.tsx"])
+    assert.match(
+      refusal(file) ?? "",
+      /fix: patch: no Same-rule trailer\n[^]*"Same-rule: none, <the search that shows it>"/,
+    );
+  assert.match(
+    refusal("backend/release.py", "Same-rule: none.") ?? "",
+    /fix: patch: Same-rule none without the search/,
+  );
+  for (const sameRule of [
+    ["Same-rule: none, git grep write_scope finds one caller"],
+    ["Same-rule: setup.py, fixed here", "Same-rule: audit.py, test added"],
+  ])
+    assert.equal(refusal("backend/release.py", ...sameRule), null);
+  assert.equal(refusal("scripts/land.mjs"), null);
 });
 
 test("a sandboxed worker hands off a checked branch without writing the main checkout, and --finish lands it", async (t) => {
