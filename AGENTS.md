@@ -14,7 +14,7 @@
   `start_session` cannot start a session above its starter's effort and model, so a session using it runs at the highest it hands out.
 - Before fixing a bug, read the git history of the code involved.
   At a behavior's third fix, propose a rework only if a study shows it does more good than harm (`dazedtl-triage` skill); patch the bug meanwhile, even while a rework is held.
-  End each fix commit with an `Introduced-by:` trailer naming the commit that brought the bug in and a `Found-by:` trailer, as [fix-trailers](scripts/fix-trailers.mjs) defines; land.mjs refuses a fix without them, and [review-stats](scripts/review-stats.mjs) reports which landings let bugs through.
+  End each fix commit with the `Introduced-by:`, `Found-by:` and, for app or backend code, `Same-rule:` trailers [fix-trailers](scripts/fix-trailers.mjs) defines, the last naming each other path that applies the rule and how you checked it; land.mjs refuses fixes without them.
 - Give each rule one definition, such as how a text block's rows are grouped or how a file's status is counted, and call it from every place that needs it.
   When a fix touches a rule that is defined in more than one place, merge the copies first, or report them if merging is large.
 - Follow the ownership boundaries in [architecture](docs/architecture.md) and reuse its shared UI and state mechanisms.
