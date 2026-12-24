@@ -13,6 +13,14 @@ from dazedtl.translation.files import RECORD_LIMIT
 
 from . import effort, language_pair, opencode, openrouter, preferences, providers
 
+# What a saved Guided run says once the connection it froze is gone
+# (Settings.resume_unavailable): its Resume can only fail, and Translate
+# sends its files' remaining lines with the connection selected now.
+RUN_CONNECTION_REMOVED = (
+    "The connection this run used was removed from Settings, so it can't be resumed. "
+    "Press Translate to send what is left with your current connection and model."
+)
+
 
 def efforts(connection, state, configured):
     """Refuses a thinking effort Settings is saving for a model that does not
@@ -256,17 +264,36 @@ class Settings:
             and (connection["secret"] or connection["keyless"])
         )
 
-    def batch_connection(self, batch, plan):
-        """Resolve the submitted account without using the current selection."""
-        name = batch.get("key_name") or plan.get("key_name")
-        connection = next(
-            (
-                item
-                for item in self._read()["connections"]
-                if item["runtime_name"] == name
-            ),
+    @staticmethod
+    def _frozen_connection(state, name):
+        """The saved connection a Guided run or Batch froze by its runtime
+        name, None once it was removed: a connection added again is a new
+        one with its own name, even with the same provider and key."""
+        return next(
+            (item for item in state["connections"] if item["runtime_name"] == name),
             None,
         )
+
+    def resume_unavailable(self, plan):
+        """Why the saved Guided run of `plan` can't resume, "" while it can:
+        the connection it froze was removed from Settings, which nothing
+        there can bring back, so Translate is the way on. A run that sends
+        nothing (estimate, offline) needs no connection."""
+        if plan.get("mode") in {"estimate", "offline"} or self._frozen_connection(
+            self._read(), plan.get("key_name")
+        ):
+            return ""
+        return RUN_CONNECTION_REMOVED
+
+    def batch_connection(self, batch, plan):
+        """Resolve the submitted account without using the current selection."""
+        connection = self._frozen_connection(
+            self._read(), batch.get("key_name") or plan.get("key_name")
+        )
+        if connection is None:
+            raise ValueError(
+                "The connection this Batch used was removed from Settings, so DazedTL can't read its status or collect its results. Press Translate to send what is left with your current connection and model."
+            )
         if not self._configured(connection):
             raise ValueError(
                 "This Batch's saved connection is unavailable. Restore that connection in Settings to read its status."
@@ -1467,17 +1494,12 @@ class Settings:
         }
         if resume:
             key_name = resume["key_name"]
-            connection = next(
-                (
-                    item
-                    for item in state["connections"]
-                    if item["runtime_name"] == key_name
-                ),
-                None,
-            )
+            connection = self._frozen_connection(state, key_name)
             # A saved offline test run used no connection; resuming it ends in
             # the run's own refusal, not a connection error.
             if resume["mode"] not in {"estimate", "offline"}:
+                if connection is None:
+                    raise ValueError(RUN_CONNECTION_REMOVED)
                 if not self._configured(connection):
                     raise ValueError(
                         "Configure the saved run's connection in Settings before resuming."

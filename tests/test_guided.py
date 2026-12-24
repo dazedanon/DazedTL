@@ -386,6 +386,7 @@ class GuidedTests(unittest.TestCase):
             language=lambda: self.configuration["language"],
             source_language=lambda: "Japanese",
             connection_summary=lambda: {"name": "Fixture connection"},
+            resume_unavailable=lambda _plan: "",
         )
         self.backend.manual = SimpleNamespace(
             jobs={}, folder=lambda identity: self.root / "runs" / identity

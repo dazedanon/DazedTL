@@ -303,8 +303,10 @@ def worker_secret(workspace, frozen):
         None,
     )
     if not connection:
+        # A connection added again is a new one, with its own ID.
         raise ValueError(
-            "Restore the saved run's connection in Settings before resuming."
+            "The connection this run used was removed from Settings, so it can't go on. "
+            "Start a new run to send what is left with your current connection."
         )
     if (
         not isinstance(connection.get("secret"), str)

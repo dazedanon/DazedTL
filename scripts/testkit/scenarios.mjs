@@ -6425,6 +6425,87 @@ const linesResumed = [
   ],
 ];
 
+// A failed run whose connection was removed in Settings and added again:
+// the new connection is another one, so its Resume could only fail.
+const removedNotice = "The connection this run used was removed from Settings";
+const resumeRemoved = [
+  [
+    "Translate the database live while the provider rejects every request: the run fails, and its Resume dialog says it keeps the run's saved model, not the one selected now",
+    async ({ page, state }) => {
+      standIn(state, { fail: [""], failStatus: 400, unsure: [] });
+      await page.click("3Translate");
+      await translateTask(page, "Database files", { failed: true });
+      await page.idle();
+      const run = await lastRun(page);
+      if (run.status !== "failed" || run.resumeUnavailable)
+        throw new Error(`The run ended ${run.status}: ${run.message}`);
+      await page.click("Review resume");
+      await page.waitText("Resume the saved run?");
+      const dialog = (await page.text()).split("Resume the saved run?")[1];
+      if (!dialog.includes("not the ones selected now"))
+        throw new Error(`The Resume dialog reads ${JSON.stringify(dialog)}.`);
+      await page.click("Cancel");
+    },
+  ],
+  [
+    "Remove the connection the run used in Settings and add the same provider and key again",
+    async ({ page, state }) => {
+      await page.click("Settings");
+      await page.click("Remove…");
+      await page.waitText("Remove it anyway");
+      await page.click("Remove it anyway");
+      await page.click("Remove connection");
+      await page.waitText("Connect your API");
+      await connect(page, state.provider.url);
+    },
+  ],
+  [
+    "The failed run says its connection was removed and to press Translate, and offers Resume nowhere: not on its task, Lines or the Runs list, nor through the helper",
+    async ({ page }) => {
+      const project_id = await openProject(page);
+      const run = await lastRun(page);
+      if (!run.resumeUnavailable || !run.message.includes(removedNotice))
+        throw new Error(`The failed run reads ${JSON.stringify(run.message)}.`);
+      await page.click("Translation");
+      await page.click(/^3Translate/);
+      await page.click("Database files");
+      await page.waitText(removedNotice);
+      const views = { task: await page.text() };
+      await page.click("Lines");
+      await page.idle();
+      views.Lines = await page.text();
+      await page.click("Project");
+      await page.click("Checkpoints");
+      await page.click("Runs");
+      await page.waitText(removedNotice);
+      views.Runs = await page.text();
+      for (const [where, text] of Object.entries(views))
+        if (text.includes("Review resume"))
+          throw new Error(`${where} still offers Review resume.`);
+      const refused = await page
+        .call("guided_resume", { project_id, run_id: run.id })
+        .then(
+          () => "",
+          (error) => String(error.message || error),
+        );
+      if (!refused.includes(removedNotice))
+        throw new Error(`Resume answered ${JSON.stringify(refused)}.`);
+    },
+  ],
+  [
+    "Translate then sends the database with the connection added again and finishes it",
+    async ({ page, state }) => {
+      standIn(state, { fail: [] });
+      await page.click("Translation");
+      await page.click(/^3Translate/);
+      await translateTask(page, "Database files");
+      const run = await lastRun(page);
+      if (run.status !== "complete")
+        throw new Error(`The new run ended ${run.status}: ${run.message}`);
+    },
+  ],
+];
+
 // A failed run saves what it paid for of the scene's maps even where the
 // user's hand edit was in the copy it started from.
 const linesEditedFailed = [
@@ -11069,6 +11150,11 @@ export const scenarios = {
       "The line-fates game's maps and events translated live while the provider fails a scene, then the database translated live, then the failed run resumed once the provider answers: what the resumed run saves of the scene's maps is collected, Lines reads them translated and the next Translate sends none of their lines again.",
     game: "line-fates",
     steps: () => [open, ...setup, ...linesResumed],
+  },
+  "resume-removed": {
+    description:
+      "Set up, then the database translated live while the provider rejects every request: the failed run's Resume dialog says it keeps the run's saved model; then the connection it used is removed in Settings and added again, so the run says its connection was removed and to press Translate, offers Resume nowhere, and Translate finishes the database with the new connection.",
+    steps: () => [open, ...setup, ...resumeRemoved],
   },
   "lines-edited-failed": {
     description:

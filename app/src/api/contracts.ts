@@ -172,6 +172,8 @@ export type Job = {
   /** It only wrote saved and local translations, sending nothing (manual_environment.local_run). */
   localOnly?: boolean;
   repeatSubmission?: boolean;
+  /** The connection it froze was removed from Settings, so it can't resume (Settings.resume_unavailable); its message says so. */
+  resumeUnavailable?: boolean;
   nameTranslation?: NameTranslation | null;
   scopeComplete?: boolean;
   appliedOutputs?: string[];

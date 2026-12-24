@@ -270,6 +270,19 @@ class RunInspection:
                 or phase_feedback(job).get("message")
                 or job.get("message")
             )
+        if (
+            plan
+            and not job["temporary"]
+            and job.get("mode") in {"translate", "speakers"}
+            and job["status"] in {"failed", "stopped", "interrupted"}
+        ):
+            # Its Resume could only fail, so the run says why and what to do
+            # instead where its outcome shows (runsView.guidedStrip), first,
+            # since a strip shows two lines of it.
+            reason = self.guided.settings.resume_unavailable(plan)
+            if reason:
+                said = (job.get("message") or "").strip()
+                job.update(resumeUnavailable=True, message=f"{reason} {said}".strip())
         if job["temporary"]:
             # Collection can write local scratch JSON before any paid request.
             # It is never saved translation output available to the user.

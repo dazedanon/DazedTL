@@ -196,6 +196,8 @@ class RunObservations:
                     "mode",
                     "dazedtl_source_versions",
                     "batch_link",
+                    # The connection it resumes on (Settings.resume_unavailable).
+                    "key_name",
                 )
                 if key in plan
             }

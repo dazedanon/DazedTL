@@ -128,6 +128,7 @@ def job(value):
             "localOnly",
             "nameTranslation",
             "repeatSubmission",
+            "resumeUnavailable",
         ),
     )
     result.setdefault("log", [])

@@ -23,7 +23,7 @@ from dazedtl.settings.execution import (
     runnable_mode,
     worker_secret,
 )
-from dazedtl.settings.store import Settings
+from dazedtl.settings.store import RUN_CONNECTION_REMOVED, Settings
 from dazedtl.storage import write_json
 from dazedtl.translation.requests import LINE_KEYS, logical_request
 
@@ -518,8 +518,33 @@ class SettingsTests(unittest.TestCase):
             self.assertEqual(settings.connection_usage(router), {"unfinished": 1})
             with self.assertRaisesRegex(ValueError, "changed"):
                 settings.remove_connection(view["revision"], router, 0)
+            stranded = {"mode": "translate", "key_name": key_name}
+            self.assertEqual(settings.resume_unavailable(stranded), "")
             view = settings.select(view["revision"], router)
             view = settings.remove_connection(view["revision"], router, 1)
+            # The same provider and key added again is a new connection, so
+            # the run can't resume and says to Translate instead.
+            view = settings.save_connection(
+                view["revision"], "openrouter", secret="router-key"
+            )
+            self.assertEqual(
+                settings.resume_unavailable(stranded), RUN_CONNECTION_REMOVED
+            )
+            self.assertIn("Press Translate", RUN_CONNECTION_REMOVED)
+            self.assertEqual(
+                settings.resume_unavailable({**stranded, "mode": "offline"}), ""
+            )
+            with self.assertRaisesRegex(
+                ValueError, "^The connection this run used was removed"
+            ):
+                settings.prepare_engine(resume=stranded)
+            with self.assertRaisesRegex(
+                ValueError, "^The connection this Batch used was removed"
+            ):
+                settings.batch_connection({"key_name": key_name}, {})
+            view = settings.remove_connection(
+                view["revision"], view["activeConnectionId"], 0
+            )
             self.assertEqual(
                 (
                     [item["id"] for item in view["connections"]],
