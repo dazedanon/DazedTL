@@ -514,6 +514,60 @@ class TranslationFileTests(unittest.TestCase):
             [("リリ", "はい。", "Yes.", True), ("リリ", "いいえ。", None, False)],
         )
 
+    def test_the_export_and_results_give_what_answers_an_edited_line_now(self):
+        # A hand edit answers its line in the progress export, which progress
+        # and packaging read, as in the results the injector writes, through
+        # an organize, a second edit and taking the edit back.
+        selected = self.project.read()
+        self.service.save(
+            self.identity,
+            selected["revision"],
+            {**selected["options"], "mode": "agent"},
+        )
+        units = WORK + "/work/source-units.json"
+        said = {"kind": "dialogue", "group": "a", "speaker": None}
+        write_json(
+            self.game / units,
+            {
+                "version": 1,
+                "units": [
+                    {"id": "a/1", "scene": "a", "source": "はい。"} | said,
+                    {"id": "a/2", "scene": "a", "source": "いいえ。"} | said,
+                ],
+            },
+        )
+        run = self.prepared(self.service.organize(self.identity, units))["run"]["id"]
+        self.accept(run, {"a/1": "Yes.", "a/2": "No."})
+        exchange = Exchange(self.service, None)
+
+        def edit(text, run, remove=False):
+            loaded = next(
+                row["translation"]
+                for row in exchange.rows(self.identity, "a")["rows"]
+                if row["source"] == "はい。"
+            )
+            parts = [{"id": "a/1", "text": text, "loaded": loaded}]
+            saved = exchange.edit(self.identity, "a", "a/1", parts, remove)
+            self.assertFalse(saved["problem"])
+            _job, plan = self.service.jobs.store.load(run, self.identity)
+            relative, _changed = Results(self.game).export(plan)
+            exported = {
+                row["source_id"]: row.get("translation")
+                for part in read_json(self.game / relative)["parts"]
+                for row in read_json(self.game / part)["units"]
+            }
+            given = read_json(
+                self.game / self.service.results(self.identity, run)["path"]
+            )["translations"]
+            return exported["a/1"], given["a/1"]
+
+        # Before any organize since, then once one reuses the edit, then
+        # edited again and taken back.
+        self.assertEqual(edit("Yep.", run), ("Yep.", "Yep."))
+        run = self.prepared(self.service.organize(self.identity, units))["run"]["id"]
+        self.assertEqual(edit("Sure.", run), ("Sure.", "Sure."))
+        self.assertEqual(edit("", run, remove=True), ("Yes.", "Yes."))
+
     def test_an_import_lands_on_lines_whose_id_and_source_match(self):
         selected = self.project.read()
         self.service.save(

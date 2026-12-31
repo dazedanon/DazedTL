@@ -379,6 +379,54 @@ def record(units, answered, found):
     }
 
 
+def answering(source, plan, listing, edits):
+    """The receipts that answer the run *plan*'s lines now in place of the
+    ones its requests and its record of reused lines name, by unit ID, each
+    as the request its receipt answers: the receipt of each hand edit in
+    force of *edits* (unit_edits `in_place`), which answers before any
+    other (current), and, for a line the plan reused from a receipt no
+    longer saved, as after the edit it named was edited again or taken
+    back, the receipt that answers it now (current), if any. *listing* is
+    Results.listing."""
+    value = {}
+    for identity, fingerprint in edits.items():
+        if listing.get(fingerprint, (None, None))[0]:
+            request = _imported(source, fingerprint)
+            if request is not None:
+                value[identity] = request
+    reused = plan.get("reused") or {"units": {}, "requests": {}}
+    pairs = {}
+    for identity, row in reused["units"].items():
+        given = reused["requests"].get(row["request"])
+        if (
+            identity in value
+            or listing.get(row["request"], (None, None))[0]
+            or not given
+            or identity not in given["sources"]
+        ):
+            continue
+        pairs.setdefault((given["language"], given["target"]), []).append(
+            {"id": identity, "source": given["sources"][identity], "constraints": {}}
+        )
+    if not pairs:
+        return value
+    found = {
+        fingerprint: item
+        for fingerprint, item in {
+            **_saved(source),
+            **{request["fingerprint"]: entry(request) for request in plan["requests"]},
+        }.items()
+        if listing.get(fingerprint, (None, None))[0]
+    }
+    for (language, target), units in pairs.items():
+        answered = current(source, units, language, target, found, listing)
+        for identity, fingerprint in answered.items():
+            value[identity] = _imported(source, fingerprint) or indexed(
+                fingerprint, found[fingerprint]
+            )
+    return value
+
+
 def _imported(source, fingerprint):
     """The request of lines imported from a translation file with
     *fingerprint*, in the game at *source*, or None for another request or
