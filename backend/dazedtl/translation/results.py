@@ -4,6 +4,7 @@ import os
 import stat
 import time
 from collections import Counter
+from collections.abc import Callable
 from functools import cached_property, partial
 from pathlib import Path
 
@@ -111,6 +112,18 @@ def _answer(row, request, value, output, identity, source_sha256):
         ):
             reviewed = review_digest(row["source"], output[identity])
         row["reviewed_sha256"] = reviewed
+
+
+# What a row holds of its answer (_answer), which another receipt's answer
+# takes the place of (Results.answered_units); a line DazedTL writes itself
+# is no longer one once another answers it.
+_ANSWERED = (
+    "translation",
+    "translated_from_sha256",
+    "request_sha256",
+    "reviewed_sha256",
+    "converted",
+)
 
 
 def _signature(path):
@@ -882,14 +895,26 @@ class Results:
     def reused_units(self, reused, identities, listing, quotes=True):
         """The export rows of a run's units its organize left out, which
         earlier requests' receipts answer (translation/unit_results), by
-        unit ID; a unit whose receipt is gone reads left."""
-        units, read = [], {}
+        unit ID, keeping the protected tokens the record holds; a unit whose
+        receipt is gone reads left."""
+        units, read, held = [], {}, {}
+        for identity in identities:
+            unit = reused["units"][identity]
+            if unit.get("constraints"):
+                held.setdefault(unit["request"], {})[identity] = unit["constraints"]
         for identity in identities:
             unit = reused["units"][identity]
             key = unit["request"]
             if key not in read:
                 request = indexed(key, reused["requests"][key])
-                read[key] = (request, *self._saved(request, listing, quotes))
+                value, output, left = self._saved(request, listing, quotes)
+                if value and key in held:
+                    # Its lines' protected tokens kept as written, as the
+                    # record keeps them from their units (unit_results
+                    # `record`).
+                    request = {**request, "constraints": held[key]}
+                    output = self.exported(request, value, quotes)
+                read[key] = (request, value, output, left)
             request, value, output, left = read[key]
             source = request["sources"][identity]
             row = {
@@ -911,6 +936,34 @@ class Results:
                 )
             units.append(row)
         return units
+
+    def answered_units(self, rows, answers, listing, quotes=True):
+        """Export *rows* with each line of *answers*, by unit ID, answered by
+        the receipt of the request given there instead of the one they name
+        (unit_edits `in_place`); a line that receipt gives no translation
+        reads left."""
+        read = {}
+        for row in rows:
+            identity = row["source_id"]
+            request = answers.get(identity)
+            if request is None:
+                continue
+            for key in _ANSWERED:
+                row.pop(key, None)
+            key = request["fingerprint"]
+            if key not in read:
+                read[key] = self._saved(request, listing, quotes)
+            value, output, left = read[key]
+            if value and identity in output and identity not in left:
+                _answer(
+                    row,
+                    request,
+                    value,
+                    output,
+                    identity,
+                    digest(request["sources"][identity].encode("utf-8")),
+                )
+        return rows
 
     def converted_units(self, converted, identities, target, quotes=True):
         """The export rows of a run's units no request sends (organize
@@ -966,10 +1019,36 @@ class Results:
         counted = (
             partial(self._rewritten, _requests(plan), quotes) if older else _content
         )
+        from .unit_edits import in_place
+
+        # The lines another receipt answers now than the plan names, such as
+        # one the user edited by hand.
+        answers = in_place(self.source, plan, listing)
+
+        def answered(identities, inputs, build):
+            """A part's inputs and builder with the lines of *identities*
+            that answers holds answered by its receipt, whose signature ends
+            each input it adds."""
+            mine = {key: answers[key] for key in identities if key in answers}
+            if not mine:
+                return inputs, build
+            return (
+                *inputs,
+                *(
+                    (
+                        key,
+                        request["fingerprint"],
+                        listing.get(request["fingerprint"], _NONE)[1],
+                    )
+                    for key, request in mine.items()
+                ),
+            ), lambda: self.answered_units(build(), mine, listing, quotes)
+
         # Each part's inputs, which fix its rows, ending with the signature of
         # a result file they read, and how its rows are built.
-        groups: list[tuple[tuple[tuple, ...], partial[list]]] = [
-            (
+        groups: list[tuple[tuple[tuple, ...], Callable[[], list]]] = [
+            answered(
+                [identity for request in group for identity in request["sources"]],
                 tuple(
                     (row["fingerprint"], listing.get(row["fingerprint"], _NONE)[1])
                     for row in group
@@ -993,12 +1072,17 @@ class Results:
                         reused["units"][identity][key]
                         for key in ("request", "kind", "speaker")
                     ),
+                    reused["units"][identity].get("constraints"),
                     listing.get(reused["units"][identity]["request"], _NONE)[1],
                 )
                 for identity in group
             )
             groups.append(
-                (inputs, partial(self.reused_units, reused, group, listing, quotes))
+                answered(
+                    group,
+                    inputs,
+                    partial(self.reused_units, reused, group, listing, quotes),
+                )
             )
         # Then the units no request sends, which the tool writes itself.
         converted = plan.get("converted") or {}
@@ -1012,7 +1096,8 @@ class Results:
                 for identity in group
             )
             groups.append(
-                (
+                answered(
+                    group,
                     inputs,
                     partial(self.converted_units, converted, group, target, quotes),
                 )

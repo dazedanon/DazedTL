@@ -277,6 +277,38 @@ class HeldFileTests(unittest.TestCase):
                         self.assertEqual(json.loads(path.read_bytes()), "new")
                         self.assertEqual(os.listdir(folder), ["file.json"])
 
+    def test_a_lock_waits_past_windows_giving_up_on_a_busy_lock(self):
+        # Windows' waiting lock gives up after ten seconds with "Resource
+        # deadlock avoided", which stopped parallel Text QA workers.
+        from util.qa.storage import _task_lock
+
+        class Locks:
+            LK_UNLCK, LK_LOCK, LK_NBLCK = 0, 1, 2
+
+            def __init__(self):
+                self.busy, self.calls = 2, []
+
+            def locking(self, _fd, mode, _bytes):
+                self.calls.append(mode)
+                if mode != self.LK_UNLCK and self.busy:
+                    self.busy -= 1
+                    raise OSError(36, "Resource deadlock avoided")
+
+        locks = Locks()
+        with (
+            TemporaryDirectory() as root,
+            patch.dict(sys.modules, {"msvcrt": locks}),
+            patch.object(system, "_WINDOWS", True),
+        ):
+            with _task_lock(Path(root)) as got:
+                self.assertTrue(got)
+                self.assertEqual(locks.calls, [Locks.LK_NBLCK] * 3)
+            self.assertEqual(locks.calls[-1], Locks.LK_UNLCK)
+            # Without waiting it says so at once.
+            locks.busy = 1
+            with _task_lock(Path(root), wait=False) as got:
+                self.assertFalse(got)
+
     def test_folder_deletes_wait_and_cleanups_leave_what_cannot_go(self):
         with TemporaryDirectory() as root:
             folder = Path(root, "empty")

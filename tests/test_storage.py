@@ -110,7 +110,7 @@ class StorageTests(unittest.TestCase):
         original = b'{"saved":"keep"}'
         self.path.write_bytes(original)
         with (
-            patch("dazedtl.storage.os.replace", side_effect=OSError("Replace failed")),
+            patch("dazedtl.system.os.replace", side_effect=OSError("Replace failed")),
             self.assertRaises(OSError),
         ):
             write_json(self.path, {"saved": "new"})

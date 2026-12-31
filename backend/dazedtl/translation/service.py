@@ -2094,9 +2094,8 @@ class Translation:
             missing.update(dict.fromkeys(request["sources"], row["state"]))
         # Lines an earlier request translated, which organize left out; one
         # whose translation is gone waits for the next organize.
-        for row in saved.reused_units(
-            reused, list(reused["units"]), saved.listing(), quotes
-        ):
+        listing = saved.listing()
+        for row in saved.reused_units(reused, list(reused["units"]), listing, quotes):
             if "translation" in row:
                 translations[row["source_id"]] = row["translation"]
             else:
@@ -2113,8 +2112,20 @@ class Translation:
                 job.update(status="ready", message="Ready")
             self.jobs.store.save(job)
         # A line the user edited by hand gives their text, whatever its
-        # request answered.
-        unit_edits.overlay(plan, translations, missing)
+        # request answered, as its progress export does.
+        answers = unit_edits.in_place(plan["source"], plan, listing)
+        for row in saved.answered_units(
+            [
+                {"source_id": identity, "source": request["sources"][identity]}
+                for identity, request in answers.items()
+            ],
+            answers,
+            listing,
+            quotes,
+        ):
+            if "translation" in row:
+                translations[row["source_id"]] = row["translation"]
+                missing.pop(row["source_id"], None)
         relative = WORK + "/work/results/" + run_id + ".json"
         write_json(
             project_path(plan["source"], relative, exists=False),

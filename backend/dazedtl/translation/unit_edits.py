@@ -25,7 +25,7 @@ method and on what the assistant's units file says of the line:
 
 An edit is in force while its unit keeps the source it was written for.
 Every writer of an Assistant-led game's text holds it (`kept`, util/hand_edits
-`hold`), a run's results give it (`overlay`), an estimate whose requests
+`hold`), a run's export and results give it (`in_place`), an estimate whose requests
 hold it can't be approved (`refuse_estimate`), Text QA leaves its corrections
 of it out (`left_out`, `kept_findings`), and a translation file import that
 gives the line other words replaces it (`replaced`).
@@ -934,14 +934,14 @@ def kept(workspace, project_id, root, files):
     return by_file
 
 
-def _held_in(plan, requests_only):
+def _held_in(source, plan, requests_only):
     """The hand edits in force on the units an Assistant-led or Manual run
-    plan holds, by unit ID: its requests', and unless *requests_only* the
+    plan of the game at *source* holds, by unit ID: its requests', and unless *requests_only* the
     units it reuses an earlier translation for and those it converts
     itself."""
     method = plan.get("method")
     method = MANUAL if method == MANUAL else LEN if not method else None
-    edits = record.read(plan["source"], method) if method else {}
+    edits = record.read(source, method) if method else {}
     if not edits:
         return {}
     sources = {}
@@ -964,13 +964,20 @@ def _held_in(plan, requests_only):
     }
 
 
-def overlay(plan, translations, missing):
-    """Gives each unit of a run's results the user edited by hand their
-    text, in place, whatever its requests answered (Translation
-    `results`)."""
-    for identity, edit in _held_in(plan, requests_only=False).items():
-        translations[identity] = edit["text"]
-        missing.pop(identity, None)
+def in_place(source, plan, listing):
+    """The receipts that answer the run *plan*'s lines now in place of the
+    ones it names (unit_results `answering`), which its progress export and
+    results read (Results.export, Translation `results`): each line the
+    user edited by hand gives their text, whatever its requests answered,
+    and a line whose edit was edited again or taken back gives what answers
+    it now. *source* is its game's folder and *listing* Results.listing."""
+    edits = _held_in(source, plan, requests_only=False)
+    return unit_results.answering(
+        source,
+        plan,
+        listing,
+        {identity: edit["receipt"] for identity, edit in edits.items()},
+    )
 
 
 def refuse_estimate(plan):
@@ -978,8 +985,8 @@ def refuse_estimate(plan):
     edited by hand since it was organized: it would pay for a line whose
     translation is theirs. Approval checks it beside the run's inputs
     (Translation `start`), not before each send, so a run already approved
-    goes on and its answer for the line loses to the edit (`overlay`)."""
-    if _held_in(plan, requests_only=True):
+    goes on and its answer for the line loses to the edit (`in_place`)."""
+    if _held_in(plan["source"], plan, requests_only=True):
         raise ValueError(ESTIMATE)
 
 

@@ -359,9 +359,10 @@ def _origins(results, answered):
 
 def record(units, answered, found):
     """A run's record of the units organize left out: each one's kind,
-    speaker and the request whose receipt answers it, by unit ID in play
-    order, and those requests' index entries, which the run's export and
-    results read the translations by (Results.reused_units)."""
+    speaker, the request whose receipt answers it and any constraints, such
+    as the protected tokens its translation keeps as written, by unit ID in
+    play order, and those requests' index entries, which the run's export
+    and results read the translations by (Results.reused_units)."""
     return {
         "units": {
             unit["id"]: {
@@ -369,6 +370,7 @@ def record(units, answered, found):
                 "kind": unit["kind"],
                 "speaker": unit["speaker"],
             }
+            | ({"constraints": unit["constraints"]} if unit["constraints"] else {})
             for unit in units
             if unit["id"] in answered
         },
@@ -377,6 +379,65 @@ def record(units, answered, found):
             for fingerprint in dict.fromkeys(answered.values())
         },
     }
+
+
+def answering(source, plan, listing, edits):
+    """The receipts that answer the run *plan*'s lines now in place of the
+    ones its requests and its record of reused lines name, by unit ID, each
+    as the request its receipt answers: the receipt of each hand edit in
+    force of *edits* (unit_edits `in_place`), which answers before any
+    other (current), and, for a line the plan reused from a receipt no
+    longer saved, as after the edit it named was edited again or taken
+    back, the receipt that answers it now (current), if any. *listing* is
+    Results.listing."""
+    value = {}
+    for identity, fingerprint in edits.items():
+        if listing.get(fingerprint, (None, None))[0]:
+            request = _imported(source, fingerprint)
+            if request is not None:
+                value[identity] = request
+    reused = plan.get("reused") or {"units": {}, "requests": {}}
+    pairs = {}
+    for identity, row in reused["units"].items():
+        given = reused["requests"].get(row["request"])
+        if (
+            identity in value
+            or listing.get(row["request"], (None, None))[0]
+            or not given
+            or identity not in given["sources"]
+        ):
+            continue
+        pairs.setdefault((given["language"], given["target"]), []).append(
+            {
+                "id": identity,
+                "source": given["sources"][identity],
+                "constraints": row.get("constraints", {}),
+            }
+        )
+    if not pairs:
+        return value
+    found = {
+        fingerprint: item
+        for fingerprint, item in {
+            **_saved(source),
+            **{request["fingerprint"]: entry(request) for request in plan["requests"]},
+        }.items()
+        if listing.get(fingerprint, (None, None))[0]
+    }
+    requests = {}
+    for (language, target), units in pairs.items():
+        answered = current(source, units, language, target, found, listing)
+        held = {unit["id"]: unit["constraints"] for unit in units}
+        for identity, fingerprint in answered.items():
+            if fingerprint not in requests:
+                requests[fingerprint] = _imported(source, fingerprint) or indexed(
+                    fingerprint, found[fingerprint]
+                )
+            value[identity] = requests[fingerprint]
+            if held[identity]:
+                # Its tokens as current read the receipt keeping them.
+                requests[fingerprint]["constraints"][identity] = held[identity]
+    return value
 
 
 def _imported(source, fingerprint):

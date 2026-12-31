@@ -2821,36 +2821,14 @@ def _evaluation_submit_lock(run_dir: Path):
     # Keep the lock beside the run directory so a completed run can be renamed
     # while the handle is open (notably on Windows).
     lock_path = run_dir.parent / f".{run_dir.name}.submit.lock"
-    lock_path.parent.mkdir(parents=True, exist_ok=True)
-    with open(lock_path, "a+b") as lock_file:
-        lock_file.seek(0, os.SEEK_END)
-        if lock_file.tell() == 0:
-            lock_file.write(b"\0")
-            lock_file.flush()
-        lock_file.seek(0)
-        try:
-            if os.name == "nt":
-                import msvcrt
-                msvcrt.locking(lock_file.fileno(), msvcrt.LK_NBLCK, 1)
-            else:
-                import fcntl
-                fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except OSError:
+    with system.locked(lock_path, wait=False) as got:
+        if not got:
             raise _EvaluationRunBusyError(
                 "This evaluation run is already being submitted or refreshed by "
                 "another DazedTL process. Close the other process or wait for it "
                 "to finish."
-            ) from None
-        try:
-            yield
-        finally:
-            lock_file.seek(0)
-            if os.name == "nt":
-                import msvcrt
-                msvcrt.locking(lock_file.fileno(), msvcrt.LK_UNLCK, 1)
-            else:
-                import fcntl
-                fcntl.flock(lock_file.fileno(), fcntl.LOCK_UN)
+            )
+        yield
 
 
 def submit_run(run_dir: str | Path, credentials: dict[str, str],
