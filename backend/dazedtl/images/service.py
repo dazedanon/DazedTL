@@ -210,6 +210,19 @@ def _apply(row, applied):
     row["applied"] = applied
 
 
+def _holds_source(row, source_hash):
+    """Whether results for the game file `source_hash` still hold for `row`:
+    the game holds that file, or the edit DazedTL applied in its place."""
+    current = row.get("sourceHash")
+    if not current or not source_hash:
+        return False
+    applied = row.get("applied") or {}
+    return current == source_hash or (
+        current == applied.get("runtimeHash")
+        and source_hash in {row.get("originalRuntimeHash"), applied.get("sourceHash")}
+    )
+
+
 def _review(row):
     """Whose review an apply of `row`'s edit rests on."""
     if row.get("aiReviewed"):
@@ -2473,9 +2486,9 @@ class ImageService:
             identities.add(identity)
             old = index.get(identity)
             row = self._inspect(project_id, old, old, key)
-            if result.get("sourceHash") != expected[identity]["sourceHash"] or row.get(
+            if result.get("sourceHash") != expected[identity][
                 "sourceHash"
-            ) != result.get("sourceHash"):
+            ] or not _holds_source(row, result.get("sourceHash")):
                 errors.append(
                     identity
                     + ": source evidence changed or is unavailable; findings remain unresolved."
@@ -2529,7 +2542,7 @@ class ImageService:
                 }
                 if result.get("reusedFrom"):
                     other = index.get(result["reusedFrom"])
-                    if not other or other.get("sourceHash") != row["sourceHash"]:
+                    if not other or not _holds_source(other, result["sourceHash"]):
                         raise ValueError(
                             "Discovery evidence may be reused only for byte-identical source images."
                         )

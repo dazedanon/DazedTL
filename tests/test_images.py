@@ -1406,6 +1406,67 @@ class ImageTests(unittest.TestCase):
             ["apply", "revision", "apply"],
         )
 
+    def test_a_report_saved_again_after_apply_keeps_the_applied_images_results(self):
+        self.choose(["img/A.png", "img/B.png"])
+        self.service.action(self.identity, "prepare")
+        request, _ = self.request("edit_task")
+        first, second = request["assets"]
+
+        def edited(asset, candidate):
+            write_bytes(self.game / asset["editable"], candidate)
+            self.recipe(asset, candidate)
+            return {
+                "id": asset["id"],
+                "sourceHash": asset["sourceHash"],
+                "candidateHash": digest(candidate),
+                "status": "edited",
+                "reason": "",
+                "review": {
+                    "version": 1,
+                    "visual": True,
+                    "alpha": True,
+                    "protectedPixels": True,
+                    "layout": True,
+                    "evidence": "Compared original/candidate at native resolution.",
+                },
+            }
+
+        def apply_ready():
+            preview = self.service.action(
+                self.identity, "preview_apply", {"ready_only": True}
+            )["preview"]
+            self.service.action(self.identity, "apply", {"token": preview["token"]})
+
+        def outcome():
+            task = self.service.state(self.identity)["editing"]
+            rows = self.service.list(self.identity)["items"]
+            return task["status"], task["errors"], [row["state"] for row in rows]
+
+        skipped = {
+            "id": second["id"],
+            "sourceHash": second["sourceHash"],
+            "candidateHash": second["editableHash"],
+            "status": "skipped",
+            "reason": "A logo.",
+        }
+        done = edited(first, png((2, 3, 4, 100)))
+        self.report(request, [done, skipped], True)
+        apply_ready()
+        # The assistant edits the image it had skipped and saves the same
+        # report, which still names the originals of both.
+        self.report(request, [done, edited(second, png((3, 4, 5, 100)))], True)
+        self.assertEqual(outcome(), ("complete", [], ["applied", "ready"]))
+        apply_ready()
+        # An applied image edited again from its original is ready again.
+        self.report(request, [edited(first, png((4, 5, 6, 100)))], True)
+        self.assertEqual(outcome(), ("complete", [], ["ready", "applied"]))
+        # A game file neither the report nor DazedTL wrote is still a conflict.
+        write_bytes(self.game / "img/B.png", png((7, 7, 7, 100)))
+        self.report(request, [edited(second, png((3, 4, 5, 100)))], True)
+        status, errors, _ = outcome()
+        self.assertEqual((status, len(errors)), ("partial", 1))
+        self.assertIn("source evidence changed", errors[0])
+
     def test_applied_receipt_and_reviewed_restore_preserve_frozen_original_and_existing_copies(
         self,
     ):
