@@ -2,15 +2,19 @@
 
 import hashlib
 import json
-import os
-import time
-from contextlib import contextmanager
 from copy import deepcopy
 from pathlib import Path
 
 # The writers and folders moved to the platform layer; these names stay for
 # their many callers.
-from .system import new_folder, staging_folder, write_bytes, write_json
+from .system import (
+    locked,
+    new_folder,
+    staging_folder,
+    try_lock,
+    write_bytes,
+    write_json,
+)
 
 __all__ = [
     "WorkspaceError",
@@ -106,34 +110,13 @@ def read_versioned_json(path, default, upgrades, validate):
     return migrated
 
 
-def _try_lock(handle, path):
-    """Takes an exclusive lock on an open file without waiting; False while
-    another thread or process holds it. Closing the handle releases it."""
-    try:
-        if os.name == "nt":
-            import msvcrt
-
-            if not path.stat().st_size:
-                handle.write(b"0")
-                handle.flush()
-            handle.seek(0)
-            msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
-        else:
-            import fcntl
-
-            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except OSError:
-        return False
-    return True
-
-
 def hold(path):
     """An open handle holding an exclusive lock on path until it is closed,
     or None while another thread or process holds it."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     handle = path.open("a+b")
-    if _try_lock(handle, path):
+    if try_lock(handle):
         return handle
     handle.close()
     return None
@@ -153,27 +136,7 @@ class WorkspaceLock:
         self.handle.close()
 
 
-@contextmanager
 def exclusive(path):
     """Holds an exclusive lock on path, waiting while another thread or
-    process holds it."""
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("a+b") as handle:
-        if os.name == "nt":
-            import msvcrt
-
-            # Windows' locking only tries, so it is tried again.
-            while not _try_lock(handle, path):
-                time.sleep(0.05)
-            try:
-                yield
-            finally:
-                handle.seek(0)
-                msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
-        else:
-            import fcntl
-
-            # Closing the handle releases the lock.
-            fcntl.flock(handle, fcntl.LOCK_EX)
-            yield
+    process holds it (system.locked)."""
+    return locked(path)

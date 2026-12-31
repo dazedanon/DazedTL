@@ -4,7 +4,6 @@ and its checkpoint, and the decisions and answers files."""
 from __future__ import annotations
 
 import json
-import os
 import re
 from contextlib import contextmanager
 from pathlib import Path
@@ -63,40 +62,8 @@ def _task_lock(task_dir: Path, wait: bool = True):
     Without *wait*, it yields whether it got the lock instead of waiting for
     another process to let go of it.
     """
-    lock_path = task_dir / ".checkpoint.lock"
-    lock_path.parent.mkdir(parents=True, exist_ok=True)
-    with open(lock_path, "a+b") as handle:
-        handle.seek(0, os.SEEK_END)
-        if handle.tell() == 0:
-            handle.write(b"\0")
-            handle.flush()
-        handle.seek(0)
-        try:
-            if os.name == "nt":
-                import msvcrt
-
-                msvcrt.locking(
-                    handle.fileno(), msvcrt.LK_LOCK if wait else msvcrt.LK_NBLCK, 1
-                )
-            else:
-                import fcntl
-
-                fcntl.flock(
-                    handle.fileno(), fcntl.LOCK_EX | (0 if wait else fcntl.LOCK_NB)
-                )
-        except OSError:
-            if wait:
-                raise
-            yield False
-            return
-        try:
-            yield True
-        finally:
-            handle.seek(0)
-            if os.name == "nt":
-                msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
-            else:
-                fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+    with system.locked(task_dir / ".checkpoint.lock", wait) as got:
+        yield got
 
 
 def _slug(value: str) -> str:

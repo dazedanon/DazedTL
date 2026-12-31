@@ -394,40 +394,10 @@ _ESTIMATE_STATIC_TOKENS_FILE = Path("log/estimate_static_tokens.json")
 _estimate_static_uncounted: set = set()
 
 
-@contextmanager
 def _file_lock(path):
     """Cross-process lock held on `path` while the block runs, so concurrent
     file workers serialize a read-merge-write of a file they share."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with open(path, "a+b") as lock_file:
-        if os.name == "nt":
-            import msvcrt
-
-            lock_file.seek(0, os.SEEK_END)
-            if lock_file.tell() == 0:
-                lock_file.write(b"\0")
-                lock_file.flush()
-            lock_file.seek(0)
-            # LK_LOCK gives up after 10 one-second tries; keep waiting.
-            while True:
-                try:
-                    msvcrt.locking(lock_file.fileno(), msvcrt.LK_LOCK, 1)
-                    break
-                except OSError:
-                    continue
-            try:
-                yield
-            finally:
-                lock_file.seek(0)
-                msvcrt.locking(lock_file.fileno(), msvcrt.LK_UNLCK, 1)
-        else:
-            import fcntl
-
-            fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX)
-            try:
-                yield
-            finally:
-                fcntl.flock(lock_file.fileno(), fcntl.LOCK_UN)
+    return system.locked(path)
 
 
 def _estimate_state_lock():
@@ -1632,35 +1602,13 @@ def _batch_file_lock():
 @contextmanager
 def _batch_submit_lock():
     """Prevent concurrent paid submissions for the translation batch queue."""
-    BATCH_SUBMIT_LOCK_FILE.parent.mkdir(parents=True, exist_ok=True)
-    with open(BATCH_SUBMIT_LOCK_FILE, "a+b") as lock_file:
-        lock_file.seek(0, os.SEEK_END)
-        if lock_file.tell() == 0:
-            lock_file.write(b"\0")
-            lock_file.flush()
-        lock_file.seek(0)
-        try:
-            if os.name == "nt":
-                import msvcrt
-                msvcrt.locking(lock_file.fileno(), msvcrt.LK_NBLCK, 1)
-            else:
-                import fcntl
-                fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except OSError:
+    with system.locked(BATCH_SUBMIT_LOCK_FILE, wait=False) as got:
+        if not got:
             raise RuntimeError(
                 "This translation batch is already being submitted by another "
                 "DazedTL process. Wait for it to finish before trying again."
-            ) from None
-        try:
-            yield
-        finally:
-            lock_file.seek(0)
-            if os.name == "nt":
-                import msvcrt
-                msvcrt.locking(lock_file.fileno(), msvcrt.LK_UNLCK, 1)
-            else:
-                import fcntl
-                fcntl.flock(lock_file.fileno(), fcntl.LOCK_UN)
+            )
+        yield
 
 
 class BatchFileCorruptionError(RuntimeError):

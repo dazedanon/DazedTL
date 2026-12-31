@@ -86,6 +86,7 @@ __all__ = [
     "Process",
     "Reader",
     "held_open",
+    "locked",
     "new_folder",
     "open_read",
     "popen",
@@ -106,6 +107,7 @@ __all__ = [
     "staging_folder",
     "stop_tree",
     "system_environment",
+    "try_lock",
     "unlink",
     "write_bytes",
     "write_json",
@@ -153,6 +155,69 @@ def held_open(path, attempts=2):
 
 def _key(path):
     return os.path.normcase(os.path.abspath(path))
+
+
+# Whether file locks take Windows' byte-range locks (msvcrt), as tests set to
+# check that path on any platform.
+_WINDOWS = os.name == "nt"
+
+
+def try_lock(handle):
+    """Takes an exclusive lock on the file open as *handle*, in a binary
+    append mode, without waiting; False while another thread or process
+    holds it. Closing the handle releases it."""
+    try:
+        if _WINDOWS:
+            import msvcrt
+
+            # Windows locks a byte range, so the file needs a byte.
+            handle.seek(0, os.SEEK_END)
+            if not handle.tell():
+                handle.write(b"\0")
+                handle.flush()
+            handle.seek(0)
+            msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)  # pyright: ignore[reportAttributeAccessIssue]
+        else:
+            import fcntl
+
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        return False
+    return True
+
+
+@contextmanager
+def locked(path, wait=True):
+    """Holds an exclusive lock on the file at *path* while the block runs,
+    across threads and processes, waiting while another holds it; with
+    *wait* False, yields whether it got the lock instead of waiting.
+    Windows' own waiting lock gives up after ten seconds with "Resource
+    deadlock avoided", so there it is tried again until it is free."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a+b") as handle:
+        if wait and not _WINDOWS:
+            import fcntl
+
+            fcntl.flock(handle, fcntl.LOCK_EX)
+        elif not try_lock(handle):
+            if not wait:
+                yield False
+                return
+            while not try_lock(handle):
+                time.sleep(0.05)
+        try:
+            yield True
+        finally:
+            handle.seek(0)
+            if _WINDOWS:
+                import msvcrt
+
+                msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)  # pyright: ignore[reportAttributeAccessIssue]
+            else:
+                import fcntl
+
+                fcntl.flock(handle, fcntl.LOCK_UN)
 
 
 def _simulate_reader(path, tree=False):
