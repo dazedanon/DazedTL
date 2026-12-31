@@ -359,9 +359,10 @@ def _origins(results, answered):
 
 def record(units, answered, found):
     """A run's record of the units organize left out: each one's kind,
-    speaker and the request whose receipt answers it, by unit ID in play
-    order, and those requests' index entries, which the run's export and
-    results read the translations by (Results.reused_units)."""
+    speaker, the request whose receipt answers it and any constraints, such
+    as the protected tokens its translation keeps as written, by unit ID in
+    play order, and those requests' index entries, which the run's export
+    and results read the translations by (Results.reused_units)."""
     return {
         "units": {
             unit["id"]: {
@@ -369,6 +370,7 @@ def record(units, answered, found):
                 "kind": unit["kind"],
                 "speaker": unit["speaker"],
             }
+            | ({"constraints": unit["constraints"]} if unit["constraints"] else {})
             for unit in units
             if unit["id"] in answered
         },
@@ -406,7 +408,11 @@ def answering(source, plan, listing, edits):
         ):
             continue
         pairs.setdefault((given["language"], given["target"]), []).append(
-            {"id": identity, "source": given["sources"][identity], "constraints": {}}
+            {
+                "id": identity,
+                "source": given["sources"][identity],
+                "constraints": row.get("constraints", {}),
+            }
         )
     if not pairs:
         return value
@@ -418,12 +424,19 @@ def answering(source, plan, listing, edits):
         }.items()
         if listing.get(fingerprint, (None, None))[0]
     }
+    requests = {}
     for (language, target), units in pairs.items():
         answered = current(source, units, language, target, found, listing)
+        held = {unit["id"]: unit["constraints"] for unit in units}
         for identity, fingerprint in answered.items():
-            value[identity] = _imported(source, fingerprint) or indexed(
-                fingerprint, found[fingerprint]
-            )
+            if fingerprint not in requests:
+                requests[fingerprint] = _imported(source, fingerprint) or indexed(
+                    fingerprint, found[fingerprint]
+                )
+            value[identity] = requests[fingerprint]
+            if held[identity]:
+                # Its tokens as current read the receipt keeping them.
+                requests[fingerprint]["constraints"][identity] = held[identity]
     return value
 
 

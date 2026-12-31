@@ -895,14 +895,26 @@ class Results:
     def reused_units(self, reused, identities, listing, quotes=True):
         """The export rows of a run's units its organize left out, which
         earlier requests' receipts answer (translation/unit_results), by
-        unit ID; a unit whose receipt is gone reads left."""
-        units, read = [], {}
+        unit ID, keeping the protected tokens the record holds; a unit whose
+        receipt is gone reads left."""
+        units, read, held = [], {}, {}
+        for identity in identities:
+            unit = reused["units"][identity]
+            if unit.get("constraints"):
+                held.setdefault(unit["request"], {})[identity] = unit["constraints"]
         for identity in identities:
             unit = reused["units"][identity]
             key = unit["request"]
             if key not in read:
                 request = indexed(key, reused["requests"][key])
-                read[key] = (request, *self._saved(request, listing, quotes))
+                value, output, left = self._saved(request, listing, quotes)
+                if value and key in held:
+                    # Its lines' protected tokens kept as written, as the
+                    # record keeps them from their units (unit_results
+                    # `record`).
+                    request = {**request, "constraints": held[key]}
+                    output = self.exported(request, value, quotes)
+                read[key] = (request, value, output, left)
             request, value, output, left = read[key]
             source = request["sources"][identity]
             row = {
@@ -1060,6 +1072,7 @@ class Results:
                         reused["units"][identity][key]
                         for key in ("request", "kind", "speaker")
                     ),
+                    reused["units"][identity].get("constraints"),
                     listing.get(reused["units"][identity]["request"], _NONE)[1],
                 )
                 for identity in group

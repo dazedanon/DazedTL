@@ -514,59 +514,105 @@ class TranslationFileTests(unittest.TestCase):
             [("リリ", "はい。", "Yes.", True), ("リリ", "いいえ。", None, False)],
         )
 
-    def test_the_export_and_results_give_what_answers_an_edited_line_now(self):
-        # A hand edit answers its line in the progress export, which progress
-        # and packaging read, as in the results the injector writes, through
-        # an organize, a second edit and taking the edit back.
+    def assistant_lines(self, units):
+        """Organizes *units* of the file "a" in an Assistant only project;
+        how to organize them again and read a line everywhere it shows."""
         selected = self.project.read()
         self.service.save(
             self.identity,
             selected["revision"],
             {**selected["options"], "mode": "agent"},
         )
-        units = WORK + "/work/source-units.json"
-        said = {"kind": "dialogue", "group": "a", "speaker": None}
+        relative = WORK + "/work/source-units.json"
+        said = {"kind": "dialogue", "group": "a", "scene": "a", "speaker": None}
         write_json(
-            self.game / units,
-            {
-                "version": 1,
-                "units": [
-                    {"id": "a/1", "scene": "a", "source": "はい。"} | said,
-                    {"id": "a/2", "scene": "a", "source": "いいえ。"} | said,
-                ],
-            },
+            self.game / relative,
+            {"version": 1, "units": [said | unit for unit in units]},
         )
-        run = self.prepared(self.service.organize(self.identity, units))["run"]["id"]
-        self.accept(run, {"a/1": "Yes.", "a/2": "No."})
         exchange = Exchange(self.service, None)
 
-        def edit(text, run, remove=False):
+        def organize():
+            return self.prepared(self.service.organize(self.identity, relative))["run"][
+                "id"
+            ]
+
+        def shown(run, identity):
+            """The line's translation in the progress export, in the results
+            the injector writes and on Lines."""
+            _job, plan = self.service.jobs.store.load(run, self.identity)
+            exported, _changed = Results(self.game).export(plan)
+            given = self.service.results(self.identity, run)["path"]
+            return (
+                next(
+                    row.get("translation")
+                    for part in read_json(self.game / exported)["parts"]
+                    for row in read_json(self.game / part)["units"]
+                    if row["source_id"] == identity
+                ),
+                read_json(self.game / given)["translations"].get(identity),
+                next(
+                    row["translation"]
+                    for row in exchange.rows(self.identity, "a")["rows"]
+                    if row["id"] == identity
+                ),
+            )
+
+        def edit(identity, text, remove=False):
             loaded = next(
                 row["translation"]
                 for row in exchange.rows(self.identity, "a")["rows"]
-                if row["source"] == "はい。"
+                if row["id"] == identity
             )
-            parts = [{"id": "a/1", "text": text, "loaded": loaded}]
-            saved = exchange.edit(self.identity, "a", "a/1", parts, remove)
+            parts = [{"id": identity, "text": text, "loaded": loaded}]
+            saved = exchange.edit(self.identity, "a", identity, parts, remove)
             self.assertFalse(saved["problem"])
-            _job, plan = self.service.jobs.store.load(run, self.identity)
-            relative, _changed = Results(self.game).export(plan)
-            exported = {
-                row["source_id"]: row.get("translation")
-                for part in read_json(self.game / relative)["parts"]
-                for row in read_json(self.game / part)["units"]
-            }
-            given = read_json(
-                self.game / self.service.results(self.identity, run)["path"]
-            )["translations"]
-            return exported["a/1"], given["a/1"]
 
+        return organize, shown, edit
+
+    def test_the_export_and_results_give_what_answers_an_edited_line_now(self):
+        # A hand edit answers its line in the progress export, which progress
+        # and packaging read, as in the results the injector writes, through
+        # an organize, a second edit and taking the edit back.
+        organize, shown, edit = self.assistant_lines(
+            [{"id": "a/1", "source": "はい。"}, {"id": "a/2", "source": "いいえ。"}]
+        )
+        run = organize()
+        self.accept(run, {"a/1": "Yes.", "a/2": "No."})
         # Before any organize since, then once one reuses the edit, then
         # edited again and taken back.
-        self.assertEqual(edit("Yep.", run), ("Yep.", "Yep."))
-        run = self.prepared(self.service.organize(self.identity, units))["run"]["id"]
-        self.assertEqual(edit("Sure.", run), ("Sure.", "Sure."))
-        self.assertEqual(edit("", run, remove=True), ("Yes.", "Yes."))
+        edit("a/1", "Yep.")
+        self.assertEqual(shown(run, "a/1"), ("Yep.",) * 3)
+        run = organize()
+        edit("a/1", "Sure.")
+        self.assertEqual(shown(run, "a/1"), ("Sure.",) * 3)
+        edit("a/1", "", remove=True)
+        self.assertEqual(shown(run, "a/1"), ("Yes.",) * 3)
+
+    def test_a_reused_or_edited_line_keeps_its_protected_tokens_as_written(self):
+        # The cleanup every translation gets, which drops a small ッ and
+        # writes 【】 as [], leaves a line's protected tokens alone however
+        # its translation was given: by its request, reused by a later
+        # organize, or edited by hand.
+        organize, shown, edit = self.assistant_lines(
+            [
+                {"id": "a/1", "source": "【KEY】を使う", "tokens": ["【KEY】"]},
+                {
+                    "id": "a/2",
+                    "source": "\\$[pitchッ]を見る",
+                    "tokens": ["\\$[pitchッ]"],
+                },
+            ]
+        )
+        run = organize()
+        self.accept(run, {"a/1": "Use 【KEY】", "a/2": "Look at \\$[pitchッ]"})
+        self.assertEqual(shown(run, "a/1"), ("Use 【KEY】",) * 3)
+        run = organize()
+        self.assertEqual(shown(run, "a/1"), ("Use 【KEY】",) * 3)
+        self.assertEqual(shown(run, "a/2"), ("Look at \\$[pitchッ]",) * 3)
+        edit("a/2", "See \\$[pitchッ]")
+        self.assertEqual(shown(run, "a/2"), ("See \\$[pitchッ]",) * 3)
+        run = organize()
+        self.assertEqual(shown(run, "a/2"), ("See \\$[pitchッ]",) * 3)
 
     def test_an_import_lands_on_lines_whose_id_and_source_match(self):
         selected = self.project.read()
