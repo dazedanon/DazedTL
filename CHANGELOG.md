@@ -3,6 +3,23 @@
 Every DazedTL release, newest first, in the [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) format.
 [release.mjs](scripts/release.mjs) writes each entry from [release/notes.md](release/notes.md).
 
+## [2.100.0] - 2026-12-31
+
+### Added
+
+- **Opening a game:** games whose files are packed inside their exe by Enigma Virtual Box now open like any other game, ready to translate.
+
+### Changed
+
+- **Assistant-led:** the Bakin guide tells your assistant to mask Japanese variable names inside `\$[...]` codes, which organize refuses as protected tokens.
+
+### Fixed
+
+- **Assistant-led:** a line edited by hand on Lines again, or with its edit taken back, no longer drops out of Progress and blocks packaging.
+- **Assistant-led:** protected tokens such as `\$[...]` keep their spelling after organizing again, editing on Lines or importing; organize and inject again to repair a game.
+- **Text QA:** parallel workers on Windows no longer stop with "Resource deadlock avoided".
+- **Assistant-led:** changing the model on Progress no longer opens Options; pick it from the menu right there.
+
 ## [2.99.2] - 2026-12-31
 
 ### Fixed
@@ -2250,6 +2267,7 @@ Every DazedTL release, newest first, in the [Keep a Changelog](https://keepachan
 - The first release of DazedTL as a desktop app, installed from a ZIP with a START launcher and updated from inside the app.
 - **Guided steps** for RPG Maker MV, MZ and VX Ace games, and **Assistant-led** for any game.
 
+[2.100.0]: https://github.com/dazedanon/DazedTL/compare/v2.99.2...v2.100.0
 [2.99.2]: https://github.com/dazedanon/DazedTL/compare/v2.99.1...v2.99.2
 [2.99.1]: https://github.com/dazedanon/DazedTL/compare/v2.99.0...v2.99.1
 [2.99.0]: https://github.com/dazedanon/DazedTL/compare/v2.98.0...v2.99.0
