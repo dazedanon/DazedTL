@@ -105,6 +105,12 @@ class Job(TypedDict):
         ]
     ]
     repeatSubmission: NotRequired[bool]
+    resumeUnavailable: NotRequired[
+        Annotated[
+            bool,
+            "The connection it froze was removed from Settings, so it can't resume (Settings.resume_unavailable); its message says so.",
+        ]
+    ]
     nameTranslation: NotRequired[NameTranslation | None]
     scopeComplete: NotRequired[bool]
     appliedOutputs: NotRequired[list[str]]

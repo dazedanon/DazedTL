@@ -13,6 +13,7 @@ import {
   projectStrip,
   runRows,
   runsListShows,
+  stripNeeded,
 } from "../app/src/features/runs/runsView.ts";
 
 const run = (fields: Partial<Job>) =>
@@ -83,6 +84,20 @@ test("a Guided strip leads with what waits for the user and offers each Batch's 
     [failed.status, failed.title, failed.detail, labels(failed.actions)],
     ["failed", "Run failed", "Timed out", ["Review resume"]],
   );
+  // A run whose connection was removed can only fail to resume, so it says
+  // what to do instead and Lines stops listing it as waiting for the user.
+  const stranded = guidedStrip(
+    run({
+      status: "failed",
+      message: "The connection this run used was removed. Timed out.",
+      resumeUnavailable: true,
+    }),
+  );
+  assert.deepEqual(
+    [stranded?.title, stranded?.detail, labels(stranded?.actions)],
+    ["Run failed", "The connection this run used was removed. Timed out.", []],
+  );
+  assert.equal(stripNeeded(stranded), false);
   // The backend refuses a resume while the app is busy with other work.
   assert.equal(
     guidedStrip(run({ status: "failed" }), true)!.actions[0].disabled,

@@ -135,7 +135,9 @@ export const canResumeRun = (run: Job) =>
   // Saved offline test runs stay in history but no longer run.
   !["estimate", "batch", "offline"].includes(run.mode || "") &&
   ["failed", "stopped", "interrupted"].includes(run.status) &&
-  !run.process?.retryBlocked;
+  !run.process?.retryBlocked &&
+  // Its connection was removed, and its message says to Translate instead.
+  !run.resumeUnavailable;
 export function completeForSelection(run: Job, selected: readonly string[]) {
   return (
     !!run.scopeComplete &&

@@ -190,8 +190,9 @@ export function GuidedDialogs({ w }: { w: GuidedWorkspace }) {
           />
           <DialogBody>
             <p>
-              Continue its frozen files, context, and provider settings.
-              Remaining requests may incur charges.
+              Resume continues with the run&apos;s saved model and settings, not
+              the ones selected now. To use your current model, cancel and press
+              Translate. Remaining requests may incur charges.
             </p>
           </DialogBody>
           <ActionBar
