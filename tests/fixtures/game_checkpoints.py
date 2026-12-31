@@ -175,7 +175,19 @@ for name, raw in (("packed", packed_raw), ("unreadable", packed_raw[:-2000])):
     (temporary / name / "Game.exe").write_bytes(raw)
     original_record.start(temporary / name)
     assert (original_record.view(temporary / name) or {}).get("packed")
-for name in ("packed", "unreadable"):
+# A loose file beside the packed exe, such as one translated after a hand
+# unpack that kept the exe, stays as it is: unpacking replaced it with the
+# packed copy, and a game recorded while packed, as 2.99.1 did on open, kept
+# no copy of the edit.
+edited = temporary / "edited"
+edited.mkdir()
+(edited / "Game.exe").write_bytes(packed_raw)
+original_files.ensure_found(edited)
+(edited / "data").mkdir()
+edited_bytes = packed_files["data/System.json"].replace(b"{", b'{"edited": 1, ', 1)
+(edited / "data/System.json").write_bytes(edited_bytes)
+original_record.start(edited)
+for name in ("packed", "unreadable", "edited"):
     for _attempt in range(400):
         if not (original_record.view(temporary / name) or {}).get("running"):
             break
@@ -190,6 +202,10 @@ assert packed_game.came_packed(packed) == ["Game.exe"]
 mode, blob, size = original_files.files(packed, found.commit)["Game.exe"]
 assert original_files.peek(packed, blob, size) == packed_raw
 assert not (packed / packed_game.KEPT / "unpacking.lock").exists()
+assert original_record.view(edited) is None, original_record.view(edited)
+assert not enigma.is_packed(edited / "Game.exe")
+assert (edited / "data/System.json").read_bytes() == edited_bytes
+assert (edited / "data/Map001.json").read_bytes() == packed_files["data/Map001.json"]
 unreadable = temporary / "unreadable"
 failed = original_record.view(unreadable)
 assert failed and failed["packed"] and "couldn't unpack" in failed["error"], failed

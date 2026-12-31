@@ -34,6 +34,7 @@ format this does not read.
 from __future__ import annotations
 
 import mmap
+import os
 import struct
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
@@ -174,19 +175,24 @@ def unpack_in_place(
     log: Callable[[str], None] = lambda _line: None,
 ) -> list[str]:
     """Unpacks the exe beside itself, as `unpack` writes them: its files into
-    its folder, replacing loose copies, then its original program in its
-    place. They are written into a new folder in `staging`, on the same
-    drive, and moved in once all are written, so a stop or a failure leaves
-    the folder as it was. Returns the paths moved in, relative to the exe's
-    folder, the program last."""
+    its folder, where no loose file of that name is, since one there may hold
+    the user's edits, then its original program in its place. They are
+    written into a new folder in `staging`, on the same drive, and moved in
+    once all are written, so a stop or a failure leaves the folder as it
+    was. Returns the paths moved in, relative to the exe's folder, the
+    program last."""
     exe = Path(exe)
+    moved = []
     with system.staging_folder(staging, ".unpacking-") as folder:
         names = unpack(exe, folder, progress=progress, stopped=stopped, log=log)
         for name in names:
             target = exe.parent / name
+            if target != exe and os.path.lexists(target):
+                continue
             target.parent.mkdir(parents=True, exist_ok=True)
             system.replace(folder / name, target)
-    return names
+            moved.append(name)
+    return moved
 
 
 @dataclass
