@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { app, root, dependencies, python } from "./dependencies.mjs";
 const modules = dependencies();
 const ruff = path.join(
@@ -66,6 +66,38 @@ function run(steps) {
       throw new Error("The build could not finish. Check the output above.");
   }
 }
+// Pyright checks for the system it runs on, and CI checks Windows only after
+// a landing, on Linux, has passed: four landings from 2026-11-28 to 12-31
+// turned dev's CI red with a call Windows' type check does not know, such as
+// fcntl.flock. So a build anywhere else also checks the types for Windows,
+// beside the other checks since it takes as long as the first.
+function windowsTypes() {
+  if (process.platform === "win32") return null;
+  const step = node("pyright/index.js", ["--pythonplatform", "Windows"]);
+  const child = spawn(step.command, step.args, {
+    cwd: root,
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  let output = "";
+  for (const stream of [child.stdout, child.stderr])
+    stream.setEncoding("utf8").on("data", (text) => (output += text));
+  /** @type {Promise<void>} */
+  const done = new Promise((resolve, reject) => {
+    child.on("error", reject);
+    child.on("close", (status) => {
+      if (status === 0) return resolve();
+      process.stderr.write(output);
+      reject(
+        new Error(
+          "The type check for Windows failed. Check the output above: a call Windows lacks goes behind an os.name or sys.platform test, which the check reads.",
+        ),
+      );
+    });
+  });
+  // A failure of another check is reported alone.
+  done.catch(() => {});
+  return { done, stop: () => child.kill() };
+}
 // What the renderer build reads. Its digest, not file times, decides whether a
 // build is current: a ZIP unpacked over an install keeps the archive's older
 // timestamps, and clocks can move backwards.
@@ -108,10 +140,13 @@ export function buildRenderer() {
   fs.writeFileSync(stamp, digest);
 }
 if (import.meta.main) {
+  const windows = windowsTypes();
   try {
     run(checks);
+    await windows?.done;
     buildRenderer();
   } catch (error) {
+    windows?.stop();
     console.error(error instanceof Error ? error.message : error);
     process.exitCode = 1;
   }

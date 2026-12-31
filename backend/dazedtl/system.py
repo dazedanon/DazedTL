@@ -158,7 +158,9 @@ def _key(path):
 
 
 # Whether file locks take Windows' byte-range locks (msvcrt), as tests set to
-# check that path on any platform.
+# check that path on any platform. A flag hides the platform from the type
+# check, which runs for Windows and Linux and knows msvcrt's calls on the one
+# and fcntl's on the other alone, so each such call tells it so.
 _WINDOWS = os.name == "nt"
 
 
@@ -180,7 +182,7 @@ def try_lock(handle):
         else:
             import fcntl
 
-            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)  # pyright: ignore[reportAttributeAccessIssue]
     except OSError:
         return False
     return True
@@ -199,7 +201,7 @@ def locked(path, wait=True):
         if wait and not _WINDOWS:
             import fcntl
 
-            fcntl.flock(handle, fcntl.LOCK_EX)
+            fcntl.flock(handle, fcntl.LOCK_EX)  # pyright: ignore[reportAttributeAccessIssue]
         elif not try_lock(handle):
             if not wait:
                 yield False
@@ -217,7 +219,7 @@ def locked(path, wait=True):
             else:
                 import fcntl
 
-                fcntl.flock(handle, fcntl.LOCK_UN)
+                fcntl.flock(handle, fcntl.LOCK_UN)  # pyright: ignore[reportAttributeAccessIssue]
 
 
 def _simulate_reader(path, tree=False):
