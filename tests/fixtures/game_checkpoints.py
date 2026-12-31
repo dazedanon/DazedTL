@@ -17,7 +17,7 @@ root, temporary = map(Path, sys.argv[1:])
 sys.path.insert(0, str(root / "backend/dazedtl/engine"))
 sys.path.insert(0, str(root / "backend"))
 
-from dazedtl.compatibility import game_write, original_record
+from dazedtl.compatibility import game_write, original_record, packed_game
 from dazedtl.compatibility.checkpoint_commits import Change, for_action, running
 from dazedtl.compatibility.game_write import write_game
 from dazedtl.compatibility.translation import TranslationEngine
@@ -25,10 +25,13 @@ from dazedtl.languages import DEFAULT_SOURCE
 from dazedtl.settings import language_pair
 from dazedtl.translation.project import DEFAULTS
 from desktop.backend.project import digest
+from util import enigma
 from util.game_settings import save_game_wrap_widths
 from util.len_git import setup_git
 from util.len_translation import LenProject
 from util.version_update import GitWorkflowError
+
+from tests import enigma_packing
 
 
 def git(game, *arguments):
@@ -155,6 +158,63 @@ assert original_record.view(racing) is None, original_record.view(racing)
 [found] = original_files.records(racing)
 mode, blob, size = original_files.files(racing, found.commit)["data/System.json"]
 assert original_files.peek(racing, blob, size) == before
+# A game whose files came packed in its exe by Enigma Virtual Box is
+# unpacked by the same background record once it has recorded the game, so
+# it opens as any game: the record keeps the packed exe, the files come out
+# and the exe gets its own program back. One the packer's table can't be read
+# from stays as it came, the failure said.
+sources = root / "tests/fixtures/mz-game"
+packed_files = {
+    path.relative_to(sources).as_posix(): path.read_bytes()
+    for path in sorted(sources.rglob("*"))
+    if path.is_file()
+}
+packed_raw = enigma_packing.packed(packed_files)
+for name, raw in (("packed", packed_raw), ("unreadable", packed_raw[:-2000])):
+    (temporary / name).mkdir()
+    (temporary / name / "Game.exe").write_bytes(raw)
+    original_record.start(temporary / name)
+    assert (original_record.view(temporary / name) or {}).get("packed")
+# A loose file beside the packed exe, such as one translated after a hand
+# unpack that kept the exe, stays as it is: unpacking replaced it with the
+# packed copy, and a game recorded while packed, as 2.99.1 did on open, kept
+# no copy of the edit.
+edited = temporary / "edited"
+edited.mkdir()
+(edited / "Game.exe").write_bytes(packed_raw)
+original_files.ensure_found(edited)
+(edited / "data").mkdir()
+edited_bytes = packed_files["data/System.json"].replace(b"{", b'{"edited": 1, ', 1)
+(edited / "data/System.json").write_bytes(edited_bytes)
+original_record.start(edited)
+for name in ("packed", "unreadable", "edited"):
+    for _attempt in range(400):
+        if not (original_record.view(temporary / name) or {}).get("running"):
+            break
+        time.sleep(0.05)
+packed = temporary / "packed"
+assert original_record.view(packed) is None, original_record.view(packed)
+assert engine.detect(packed) == "MVMZ"
+assert (packed / "data/System.json").read_bytes() == packed_files["data/System.json"]
+assert not enigma.is_packed(packed / "Game.exe")
+assert packed_game.came_packed(packed) == ["Game.exe"]
+[found] = original_files.records(packed)
+mode, blob, size = original_files.files(packed, found.commit)["Game.exe"]
+assert original_files.peek(packed, blob, size) == packed_raw
+assert not (packed / packed_game.KEPT / "unpacking.lock").exists()
+assert original_record.view(edited) is None, original_record.view(edited)
+assert not enigma.is_packed(edited / "Game.exe")
+assert (edited / "data/System.json").read_bytes() == edited_bytes
+assert (edited / "data/Map001.json").read_bytes() == packed_files["data/Map001.json"]
+unreadable = temporary / "unreadable"
+failed = original_record.view(unreadable)
+assert failed and failed["packed"] and "couldn't unpack" in failed["error"], failed
+assert sorted(path.name for path in unreadable.iterdir()) == [
+    ".dazedtl",
+    ".git",
+    "Game.exe",
+]
+assert not list((unreadable / packed_game.KEPT).iterdir())
 # Already compressed files, such as images, are kept without zlib, which
 # took nearly all of a record's time and can't shrink them; text keeps it.
 stored = game("stored")

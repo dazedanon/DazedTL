@@ -21,6 +21,10 @@ const credits: Credit[] = [
     v2: "RV2JSON, which reads VX Ace games, and UberWolf, which GameUpdate uses for Wolf RPG games.",
   },
   {
+    name: "mos9527",
+    v2: "evbunpack, which DazedTL's unpacking of games packed with Enigma Virtual Box is based on.",
+  },
+  {
     name: "m5kro",
     v1: "Other API providers, more target languages, line width settings and start scripts.",
   },

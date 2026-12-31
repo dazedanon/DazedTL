@@ -21,6 +21,7 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass
 from pathlib import Path
 
+from .. import enigma
 from ..ace import rgssad
 from .git_workflow import GitWorkflowError, UserFacingGitError, _is_local_only_asset, _is_tool_owned_path
 
@@ -108,6 +109,26 @@ def _archived(release: Path, files: list[str]) -> list[str]:
             ]
         except (OSError, rgssad.ArchiveError):
             continue  # Staging reports an archive it cannot read.
+    return found
+
+
+def _packed(release: Path, files: list[str]) -> list[str]:
+    """The files packed into the release's exes by Enigma Virtual Box, beside
+    each exe as opening the game and staging unpack them. A packed release
+    is little more than its exe, so without them a complete game reads as a
+    patch."""
+    found = []
+    for path in files:
+        if not path.casefold().endswith(".exe") or not enigma.is_packed(release / path):
+            continue
+        folder = path.rpartition("/")[0]
+        try:
+            found += [
+                (f"{folder}/" if folder else "") + name
+                for name in enigma.listing(release / path)
+            ]
+        except (OSError, enigma.PackedError):
+            continue  # Staging reports an exe it cannot unpack.
     return found
 
 
@@ -253,9 +274,10 @@ def inspect_release(game_root: str | Path, release_root: str | Path) -> ReleaseI
     if not files:
         raise UserFacingGitError("The release folder is empty.")
     own = _game_files(game)
-    # Archived files line up as the game holds them once extracted, and an
-    # Ace release's data covers the exports converting it writes.
-    held = files + _archived(release, files)
+    # Archived and packed files line up as the game holds them once
+    # extracted, and an Ace release's data covers the exports converting it
+    # writes.
+    held = files + _archived(release, files) + _packed(release, files)
     votes = _alignments(held, own)
     # A complete game replaces the game's root, so only its own folder varies.
     root = _best(votes, [pair for pair in votes if not pair[1]])

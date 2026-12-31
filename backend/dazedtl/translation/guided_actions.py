@@ -571,6 +571,8 @@ class GuidedActions:
 
     def confirm(self, context, plan):
         """Freezes a reviewed plan behind a one-use token."""
+        from dazedtl.compatibility.packed_game import came_packed
+
         from .release import patch_summary, public_version
 
         project_id, action = context.project_id, context.action
@@ -633,7 +635,9 @@ class GuidedActions:
             else None,
             "confirmation": not ACTIONS[action].one_click
             and not (action == "start" and options["mode"] == "estimate"),
-            "package": patch_summary(shown, omitted, stamp, archive)
+            "package": patch_summary(
+                shown, omitted, stamp, archive, came_packed(project["source"])
+            )
             if action == "release_patch"
             else None,
             "overwrite": bool(options.get("output_hash"))

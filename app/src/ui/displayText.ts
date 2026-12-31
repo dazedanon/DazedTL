@@ -1,3 +1,4 @@
+import type { Project } from "../api/contracts";
 /** Text for loosely typed run data; objects never render as "[object Object]". */
 export function displayText(value: unknown, fallback = "") {
   return typeof value === "string"
@@ -37,6 +38,16 @@ const engines: Record<string, string> = {
 /** The player-facing engine name for a backend engine code. */
 export function engineLabel(code: string) {
   return engines[code] || code;
+}
+
+/** The engine a project shows beside its name: none yet while its files
+ * are being unpacked as it opens (packed_game.py). */
+export function projectEngine(
+  project: Pick<Project, "engine" | "engine_label" | "originals">,
+) {
+  return project.originals?.running && project.originals.packed
+    ? "Preparing the game's files…"
+    : engineLabel(project.engine_label || project.engine);
 }
 
 // One formatter, as toLocaleString builds one per call, which a status poll

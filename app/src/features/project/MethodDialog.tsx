@@ -3,7 +3,8 @@ import type { Project, TranslationMethod } from "../../api/contracts";
 import { ActionBar } from "../../ui/ActionBar";
 import { Button } from "../../ui/Button";
 import { DialogBody, DialogHeader } from "../../ui/Dialog";
-import { engineLabel } from "../../ui/displayText";
+import { projectEngine } from "../../ui/displayText";
+import { Feedback } from "../../ui/Feedback";
 import { Modal } from "../../ui/Modal";
 import { OptionCards } from "../../ui/OptionCards";
 import { PathText } from "../../ui/PathText";
@@ -19,6 +20,9 @@ const methods: TranslationMethod[] = ["guided", "len", "manual"];
 /**
  * Chooses how a game is translated. A new game asks once; the Project page
  * can switch later, and the other method's saved work stays for a switch back.
+ * A game whose files are being unpacked as it opens has no engine to choose
+ * by yet, so the choice waits for it (packed_game.py), and an unpacking that
+ * failed says why.
  */
 export function MethodDialog({
   project,
@@ -31,26 +35,39 @@ export function MethodDialog({
   choose: (method: TranslationMethod) => void;
   close: () => void;
 }) {
+  const record = project.originals;
+  const preparing = !!record?.running && record.packed;
   const guidedSupported = guidedEngines.includes(project.engine);
   const recommended: TranslationMethod = guidedSupported ? "guided" : "len";
   const current = project.method;
   // Changing starts on the first other method the game can use; a first
   // choice on the recommended one.
-  const [method, setMethod] = useState<TranslationMethod>(
+  const initial = () =>
     current
       ? methods.find(
           (other) =>
             other !== current && (other !== "guided" || guidedSupported),
         )!
-      : recommended,
-  );
-  // The current method is marked and can't be chosen again.
+      : recommended;
+  const [method, setMethod] = useState<TranslationMethod>(initial);
+  // A game unpacked as it opens is recognized only then, so the choice
+  // starts again by its engine, keeping the dialog and its focus.
+  const [engine, setEngine] = useState(project.engine);
+  if (engine !== project.engine) {
+    setEngine(project.engine);
+    setMethod(initial());
+  }
+  // The current method is marked and can't be chosen again; nothing is
+  // recommended before the engine is known.
   const badge = (value: TranslationMethod) =>
     value === current
       ? "Current"
-      : value === recommended
+      : value === recommended && !preparing
         ? "Recommended"
         : undefined;
+  // Until then Guided reads as it will for an RPG Maker game, so the cards
+  // keep their size.
+  const guidedOffered = guidedSupported || preparing;
   return (
     <Modal
       label="Choose a translation method"
@@ -62,7 +79,8 @@ export function MethodDialog({
         title={`Translate ${project.name}`}
         description={
           <span className="path-line">
-            <span>{engineLabel(project.engine_label || project.engine)} ·</span>
+            {/* The footer says what is being prepared. */}
+            {!preparing && <span>{projectEngine(project)} ·</span>}
             <PathText path={project.source} />
           </span>
         }
@@ -70,9 +88,9 @@ export function MethodDialog({
       <DialogBody>
         <OptionCards
           label="Translation method"
-          value={method}
+          value={preparing ? null : method}
           autoFocus
-          disabled={busy}
+          disabled={busy || preparing}
           onChange={setMethod}
           options={[
             {
@@ -80,7 +98,7 @@ export function MethodDialog({
               title: methodLabels.guided,
               badge: badge("guided"),
               disabled: !guidedSupported || current === "guided",
-              description: guidedSupported
+              description: guidedOffered
                 ? "Prepare, translate, apply and release in stages, with an estimate before any paid work."
                 : "Available for RPG Maker MV, MZ and Ace games.",
             },
@@ -105,20 +123,32 @@ export function MethodDialog({
       </DialogBody>
       <ActionBar
         feedback={
-          <span className="method-note">
-            {current
-              ? `Your ${methodLabels[current]} work stays and returns if you switch back.`
-              : "You can change this later on the Project page."}
-          </span>
+          preparing ? (
+            <Feedback loading loadingText={record.message} />
+          ) : record?.packed && record.error ? (
+            <Feedback error={record.error} />
+          ) : (
+            <span className="method-note">
+              {current
+                ? `Your ${methodLabels[current]} work stays and returns if you switch back.`
+                : "You can change this later on the Project page."}
+            </span>
+          )
         }
       >
         <Button disabled={busy} onClick={close}>
           Cancel
         </Button>
-        <Button variant="primary" pending={busy} onClick={() => choose(method)}>
-          {current
-            ? `Switch to ${methodLabels[method]}`
-            : `Start with ${methodLabels[method]}`}
+        <Button
+          variant="primary"
+          pending={busy || preparing}
+          onClick={() => choose(method)}
+        >
+          {preparing
+            ? "Start"
+            : current
+              ? `Switch to ${methodLabels[method]}`
+              : `Start with ${methodLabels[method]}`}
         </Button>
       </ActionBar>
     </Modal>

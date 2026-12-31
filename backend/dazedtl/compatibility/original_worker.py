@@ -1,4 +1,5 @@
-"""Records one game's original files for the [background record](original_record.py).
+"""Records one game's original files for the [background record](original_record.py),
+then unpacks the game if its files came packed in its exe (packed_game).
 
 Its progress goes to standard output as JSON lines; a line on standard input,
 or its end when DazedTL exits, stops it between chunks of files.
@@ -22,7 +23,7 @@ from dazedtl.compatibility.runtime import activate
 activate()
 from util.version_update import GitWorkflowError
 
-from dazedtl.compatibility import original_files
+from dazedtl.compatibility import original_files, packed_game
 
 stopping = threading.Event()
 
@@ -40,6 +41,9 @@ def send(**event):
 threading.Thread(target=listen, daemon=True).start()
 try:
     original_files.ensure_found(
+        sys.argv[1], lambda message: send(message=message), stopping.is_set
+    )
+    packed_game.unpack(
         sys.argv[1], lambda message: send(message=message), stopping.is_set
     )
 except InterruptedError:

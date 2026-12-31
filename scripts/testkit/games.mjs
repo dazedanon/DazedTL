@@ -183,6 +183,8 @@ export const variants = {
     "MV and MZ: RPG Maker MV's open-source engine, placeholder images and no sound, so the game runs in the release playtest. TyranoScript: the engine's own open-source release in place of the stand-in runtime. KiriKiri, with loose-movie: KiriKiri Z's own release and KAG3 in place of the stand-in runtime, the game playing its opening on a layer before its lines, without sound; it runs under Wine.",
   encrypted:
     "VX Ace only: the game's Data packed into an encrypted Game.rgss3a, as shipped Ace games are.",
+  enigma:
+    "MV and MZ: every file of the game packed into Game.exe by Enigma Virtual Box, as some developers ship games, Game.exe's own program a stand-in that doesn't run.",
 };
 
 const readJson = (file) => JSON.parse(fs.readFileSync(file, "utf8"));
@@ -499,6 +501,24 @@ const aceGame = (command, game) =>
   );
 
 /**
+ * Packs every file of the game into its Game.exe, as Enigma Virtual Box
+ * does, with scripts/testkit/enigma_game.py; built before any profile
+ * exists, it compiles nothing.
+ */
+const enigmaGame = (game) =>
+  execFileSync(
+    python,
+    [
+      "-X",
+      "utf8",
+      "-B",
+      path.join(import.meta.dirname, "enigma_game.py"),
+      game,
+    ],
+    { encoding: "utf8" },
+  );
+
+/**
  * Builds a game from `names`: a base game first (mz when left out), then
  * variants in order. Returns the stand-in provider's mode the variants ask
  * for, such as lines to refuse.
@@ -676,10 +696,16 @@ export async function makeGame(names, game, change) {
   }
   if (rest.includes("encrypted"))
     throw new Error("The encrypted variant applies to the Ace game only.");
+  // Packed last, over every other variant's files.
+  const packs = rest.includes("enigma");
   if (base === "mv") {
     // Deployed, MV keeps the game in www and NW.js's package.json beside it.
     const www = contentFolder(names, game);
-    const mode = await makeGame(["mz", ...rest], www, change);
+    const mode = await makeGame(
+      ["mz", ...rest.filter((name) => name !== "enigma")],
+      www,
+      change,
+    );
     const manifest = readJson(path.join(www, "package.json"));
     fs.writeFileSync(
       path.join(game, "package.json"),
@@ -688,15 +714,20 @@ export async function makeGame(names, game, change) {
     // A playable game has no MZ project file left.
     for (const name of ["package.json", "game.rmmzproject"])
       fs.rmSync(path.join(www, name), { force: true });
+    if (packs) enigmaGame(game);
     return mode;
   }
+  if (packs && base !== "mz")
+    throw new Error("The enigma variant applies to the MV and MZ games only.");
   fs.cpSync(path.join(fixtures, "mz-game"), game, { recursive: true });
   const mode = {};
   for (const name of rest)
-    if (name !== "playable") Object.assign(mode, addVariant(game, name));
+    if (!["playable", "enigma"].includes(name))
+      Object.assign(mode, addVariant(game, name));
   change?.(path.join(game, "data"));
   // The engine goes in last, over every variant's data.
   if (rest.includes("playable")) await makePlayable(game);
+  if (packs) enigmaGame(game);
   return mode;
 }
 

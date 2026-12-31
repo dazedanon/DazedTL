@@ -22,7 +22,8 @@ export function OptionCards<T extends string>({
   className = "",
 }: {
   label: string;
-  value: T;
+  /** The chosen card, or null while none can be chosen yet. */
+  value: T | null;
   options: readonly OptionCard<T>[];
   onChange: (value: T) => void;
   disabled?: boolean;

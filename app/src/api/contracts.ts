@@ -3767,12 +3767,16 @@ export type ProjectOperation = {
 };
 
 /** The background record of the open game's original files, while it
-runs or after it ended without one. */
+runs or after it ended without one; `packed` while the game's files are
+still packed in its exe, which it unpacks once they are recorded: the
+game's engine is not known until it ends, or a stop or error left them
+packed. */
 export type OriginalRecord = {
   running: boolean;
   message: string;
   error: string;
   stopped: boolean;
+  packed: boolean;
 };
 
 /** The languages a project's game translates between. */

@@ -30,12 +30,16 @@ class ProjectOperation(TypedDict):
 
 class OriginalRecord(TypedDict):
     """The background record of the open game's original files, while it
-    runs or after it ended without one."""
+    runs or after it ended without one; `packed` while the game's files are
+    still packed in its exe, which it unpacks once they are recorded: the
+    game's engine is not known until it ends, or a stop or error left them
+    packed."""
 
     running: bool
     message: str
     error: str
     stopped: bool
+    packed: bool
 
 
 class GameLanguages(TypedDict):

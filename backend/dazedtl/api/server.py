@@ -246,6 +246,10 @@ class Application:
         if available:
             self.record_originals(project)
             self.unlist_inspector(project)
+            # A game unpacked once opened is recognized only then.
+            if self.locations.recognize(project):
+                value = self.projects.state()
+                project = value["project"]
         if project and project.get("backend_id") and available:
             # Queued work starts before this reads what runs.
             try:
