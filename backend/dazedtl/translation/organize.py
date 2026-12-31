@@ -374,8 +374,9 @@ def require_keepable_tokens(units, language, target):
             "Protected tokens must hold no source-language text, since accept "
             "refuses a line that keeps it untranslated and one that changes a "
             "protected token. Protect only the code around such text, such as "
-            "\\n2 of \\n2<Name>, or mask a code that holds no player text, then "
-            "organize again; units",
+            "\\n2 of \\n2<Name>, or mask a whole code that holds no player text, "
+            "such as a variable named in Japanese like \\$[名前], as ⟦0⟧ and put "
+            "it back on inject, then organize again; units",
             unkept,
         )
 

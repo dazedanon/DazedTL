@@ -335,6 +335,11 @@ broken lookup.
 
 - **key arguments, never translate**: `\$[var]` `\$L[var]` `\savevar[var]`
   `\f[font]` `\c[hex]` `\z[n]` `\w[n]`
+  - A variable named in Japanese, such as `\$[ピッチ力確認]`, is a lookup key
+    the player never sees. Mask the whole code as a sentinel (`⟦0⟧`) in the
+    unit's source and put it back on inject. Do not declare it as a protected
+    token: DazedTL's organize refuses a token that holds Japanese text, and
+    accept refuses it left in the text unmasked.
 - **display text, translate**: `\r[base,ruby]` (furigana) `\NPL/NPC/NPR[name]`
   (name plate) `\currentskill*consumption*[template]`
 - **bare, preserve**: `\n \b \i \u \s \R \^ \< \> \+ \-` and the ~400 keywords
