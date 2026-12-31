@@ -8,10 +8,14 @@ repeatable and a failure names its smallest input.
 """
 
 import re
+import struct
+import tempfile
 import unittest
+from pathlib import Path
 
-from hypothesis import HealthCheck, given, settings
+from hypothesis import HealthCheck, assume, given, settings
 from hypothesis import strategies as st
+from util import enigma
 from util.dazedwrap import measure_words, wrapText
 from util.runtime_text import (
     extract_control_codes,
@@ -20,6 +24,8 @@ from util.runtime_text import (
     split_protected_codes,
 )
 from util.vocab import glossary_row, split_glossary_row
+
+from tests import enigma_packing
 
 checked = settings(
     derandomize=True,
@@ -158,6 +164,66 @@ class GlossaryProperties(unittest.TestCase):
         self.assertEqual(
             split_glossary_row(glossary_row(source, translation, notes)),
             (source, translation, f" - {notes}" if notes else ""),
+        )
+
+
+# Packed games' file names: Japanese and ASCII, in folders.
+_PART = st.text(alphabet="あい勇者abcXYZ09_-. ", min_size=1, max_size=6).filter(
+    lambda name: name.strip(" .") == name and name not in (".", "..")
+)
+_PACKED_FILES = st.dictionaries(
+    st.lists(_PART, min_size=1, max_size=3).map("/".join),
+    st.one_of(st.binary(max_size=600), st.binary(max_size=8).map(lambda b: b * 90)),
+    max_size=6,
+).filter(
+    # A folder and a file can't share a name.
+    lambda files: (
+        not any(other.startswith(path + "/") for path in files for other in files)
+    )
+)
+
+
+class PackedGameProperties(unittest.TestCase):
+    @settings(checked, max_examples=30)
+    @given(
+        _PACKED_FILES,
+        st.booleans(),
+        st.sampled_from(["10_70", "9_70", "7_80"]),
+        st.booleans(),
+        st.booleans(),
+    )
+    def test_unpacking_gives_back_every_packed_file_and_the_program(
+        self, files, wide, version, legacy, compress
+    ):
+        # A misread table or header writes the game's files wrong or leaves
+        # an exe that doesn't start, and a packed game can't be read at all.
+        program = enigma_packing.program(wide)
+        try:
+            raw = enigma_packing.packed(
+                files, program, version=version, legacy=legacy, compress=compress
+            )
+        except ValueError:
+            assume(False)
+        with tempfile.TemporaryDirectory() as folder:
+            exe = Path(folder, "Game.exe")
+            exe.write_bytes(raw)
+            names = enigma.unpack(exe, Path(folder, "out"))
+            self.assertEqual(sorted(names[:-1]), sorted(files))
+            for name, data in files.items():
+                self.assertEqual(Path(folder, "out", name).read_bytes(), data)
+            restored = Path(folder, "out/Game.exe").read_bytes()
+        # The program comes back whole, but for its image size, which
+        # Windows only reserves memory by.
+        nt = struct.unpack_from("<I", program, 0x3C)[0]
+        size_of_image = range(nt + 24 + 56, nt + 24 + 60)
+        self.assertEqual(len(restored), len(program))
+        self.assertEqual(
+            [
+                i
+                for i in range(len(program))
+                if restored[i] != program[i] and i not in size_of_image
+            ],
+            [],
         )
 
 

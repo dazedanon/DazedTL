@@ -10,6 +10,11 @@ holds the record's lock ([original_files](original_files.py)
 `ensure_found`), so a write outside a request, in an operation's worker,
 waits for it and then finds the record. It stops at Stop or when DazedTL
 closes, between chunks of files; a stopped record keeps nothing.
+
+A game whose files came packed inside its exe is unpacked by the same worker
+once it is recorded ([packed_game](packed_game.py)), even when an earlier
+session recorded it: until that ends, its engine is not known, which the
+view says (`packed` while it runs), and the game's writes wait for it.
 """
 
 import json
@@ -21,12 +26,16 @@ from pathlib import Path
 
 from dazedtl import system
 
-from . import original_files
+from . import original_files, packed_game
 
 
 class RecordPending(ValueError):
     """A request's write that waits for the record of the game's original
     files, which the page shows with the record's progress."""
+
+
+# What a write waiting for a game's files to be unpacked says.
+PREPARING = "DazedTL is preparing the game's files. Try again once that finishes."
 
 
 @dataclass
@@ -35,6 +44,9 @@ class _Record:
     message: str = "Recording the original game files in Git."
     error: str = ""
     stopping: bool = False
+    # Whether the game's files are packed in its exe, which it unpacks
+    # once it has recorded them; once it ended, whether they still are.
+    packed: bool = False
     follower: threading.Thread = field(init=False)
 
 
@@ -53,7 +65,10 @@ def start(root):
     a record of it runs."""
     root = Path(root).resolve()
     with _lock:
-        if _alive(_records.get(str(root))) or original_files.recorded(root):
+        if _alive(_records.get(str(root))):
+            return
+        packed = packed_game.due(root)
+        if original_files.recorded(root) and not packed:
             return
         process = system.popen(
             [
@@ -69,7 +84,9 @@ def start(root):
             bufsize=1,
             group=True,
         )
-        record = _records[str(root)] = _Record(process)
+        record = _records[str(root)] = _Record(process, packed=packed)
+        if packed:
+            record.message = "Preparing the game's files…"
         record.follower = threading.Thread(
             target=_follow, args=(root, record), daemon=True
         )
@@ -89,9 +106,11 @@ def _follow(root, record):
             if "error" in event:
                 record.error = str(event["error"])[:2000]
     record.process.wait()
+    packed = record.packed and packed_game.due(root)
     with _lock:
         if record.process.returncode and not record.error and not record.stopping:
             record.error = "The record ended before it finished."
+        record.packed = packed
     if original_files.recorded(root):
         from dazedtl.projects import location
 
@@ -101,8 +120,9 @@ def _follow(root, record):
 
 def view(root):
     """The record of the game at `root` this backend started: whether it
-    runs, its progress, and that it stopped or why it failed; None without
-    one, or once one finished."""
+    runs, its progress, whether the game's files are packed in its exe,
+    which it unpacks, and that it stopped or why it failed; None without
+    one, or once one finished with the game recorded and unpacked."""
     root = Path(root).resolve()
     with _lock:
         record = _records.get(str(root))
@@ -110,7 +130,8 @@ def view(root):
             return None
         running = _alive(record)
         if not running and (
-            original_files.recorded(root) or not (record.error or record.stopping)
+            (original_files.recorded(root) and not record.packed)
+            or not (record.error or record.stopping)
         ):
             return None
         return {
@@ -120,6 +141,7 @@ def view(root):
             else "",
             "error": "" if running or record.stopping else record.error,
             "stopped": not running and record.stopping,
+            "packed": record.packed,
         }
 
 
@@ -132,8 +154,11 @@ def refusal(root):
         record = _records.get(str(root))
         running = _alive(record)
         error = "" if running or record is None or record.stopping else record.error
+        unpacking = running and record is not None and record.packed
     if not running:
         start(root)
+    if unpacking:
+        return RecordPending(PREPARING)
     waiting = (
         "DazedTL is recording the game's original files, which it keeps"
         " before it changes any of them. Try again once that finishes."

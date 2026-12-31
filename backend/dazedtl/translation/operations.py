@@ -11,7 +11,7 @@ from typing import Any
 
 from dazedtl import system
 from dazedtl.actions import stopped_note
-from dazedtl.compatibility import original_files
+from dazedtl.compatibility import original_files, packed_game
 from dazedtl.compatibility.checkpoint_commits import for_action, in_phase, running
 from dazedtl.freshness import Digests
 from dazedtl.languages import game_source
@@ -699,6 +699,9 @@ def _execute(engine, workspace, job, plan, stopped, progress, resources):
         copy.mkdir()
         try:
             recorded.extract(list(recorded.files), copy, stopped)
+            # A release packed in its exe, as a game can come, brings in its
+            # files, as opening the game unpacked them (packed_game).
+            packed_game.unpack_release(copy, progress, stopped)
             # The copy is laid out as the game: a release inside an extra
             # folder, or a patch for the game's www folder, lines up with it.
             layout = engine.release_stage(

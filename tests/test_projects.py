@@ -303,6 +303,14 @@ class LocationTests(unittest.TestCase):
         unknown = self.locations.open(other)
         self.assertEqual(unknown["engine"], UNRECOGNIZED)
         self.assertTrue(self.locations.holds(unknown))
+        # One recognized once opened, as a game unpacked then is, keeps its
+        # engine: Images read the saved one and took an MV game for another.
+        self.assertFalse(self.locations.recognize(unknown))
+        (other / "data").mkdir()
+        (other / "data/System.json").write_text("{}", encoding="utf-8")
+        self.assertTrue(self.locations.recognize(unknown))
+        self.assertEqual(self.projects.get(unknown["id"])["engine"], "MVMZ")
+        self.assertFalse(self.locations.recognize(self.projects.get(unknown["id"])))
 
     def test_a_project_with_work_at_the_new_folder_keeps_it(self):
         old = self.game("old", repository=False)

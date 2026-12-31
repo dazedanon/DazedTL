@@ -20,7 +20,7 @@ import { StatusIcon } from "../../ui/StatusIcon";
 import { TabPanel, Tabs, type Tab } from "../../ui/Tabs";
 import { displayLabels, displayMarks } from "../../ui/displayStatus";
 import { useRefocus } from "../../ui/useRefocus";
-import { engineLabel, sentence } from "../../ui/displayText";
+import { projectEngine, sentence } from "../../ui/displayText";
 import { AssistantTaskList } from "../assistant/AssistantTaskList";
 import { RecentProjectName } from "./RecentProject";
 import { useAssistantTasks } from "../assistant/useAssistantTasks";
@@ -124,7 +124,7 @@ export default function ProjectPage({
           // Each action sits beside what it changes: the method, and the
           // folder the path names.
           <span className="path-line">
-            <span>{engineLabel(project.engine_label || project.engine)}</span>
+            <span>{projectEngine(project)}</span>
             <span>·</span>
             <span>
               {project.method

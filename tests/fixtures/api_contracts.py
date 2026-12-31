@@ -175,6 +175,7 @@ try:
         "message": "Recorded 2 of 3 original files in Git.",
         "error": "",
         "stopped": False,
+        "packed": False,
     }
     with patch.object(original_record, "view", lambda _root: running):
         shown = call("workspace_snapshot", {})["application"]["project"]

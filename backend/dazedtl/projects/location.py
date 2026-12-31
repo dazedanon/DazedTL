@@ -297,6 +297,20 @@ class Locations:
             lambda identity: self.has_work(self.projects.get(identity)),
         )
 
+    def recognize(self, project):
+        """Records the engine of a project's game that no engine was
+        recognized in when it was opened but one is now, such as a game
+        unpacked once opened ([packed_game](../compatibility/packed_game.py)),
+        so what reads the saved project, such as Images, reads it; returns
+        whether it did."""
+        if project["engine"] != UNRECOGNIZED:
+            return False
+        detected = self.detect(Path(project["source"]))
+        if detected == UNRECOGNIZED:
+            return False
+        self.projects.recognize(project["id"], detected)
+        return True
+
     def keep(self, project):
         """Names the open project in its game, unless it names another."""
         keep(project["source"], project["id"], self.known)

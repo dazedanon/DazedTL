@@ -28,6 +28,9 @@ skills), runs inside `write_game`, which holds the rules such writes share:
   operation's worker records, waiting for a background record first.
   A file a game update's record keeps only the fingerprint of has its bytes
   kept in Git before a write that names it or `put`s it changes it.
+- While DazedTL unpacks a game whose files came packed in its exe
+  ([packed_game](packed_game.py)), a write to it waits in a worker and
+  refuses in a request.
 - The outermost write to a game whose Git is set up, but for a restore, also
   keeps an RPG Maker MV/MZ game's window title current
   ([window_title](../engine/util/window_title/__init__.py)), so its files
@@ -295,6 +298,10 @@ def write_game(
         original_files.ensure_found(root, log)
         # The repository may be new; it names its project from now on.
         location.adopt(root)
+    if outermost:
+        from . import packed_game
+
+        packed_game.wait(root, requesting.get(), log)
     if paths is not None:
         # A tool run inside the write may change them itself.
         original_files.keep_before_change(root, paths)

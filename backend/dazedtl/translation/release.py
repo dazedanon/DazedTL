@@ -242,10 +242,12 @@ def summary(files, exclusions, updater_stamp):
     }
 
 
-def patch_summary(files, omitted, updater_stamp, archive=None):
+def patch_summary(files, omitted, updater_stamp, archive=None, packed=()):
     """What a patch ZIP's review says it holds: its runtime `files`, the
     GameUpdate config it leaves out (`omitted`) and the encrypted game's
-    `archive` it carries rebuilt, if any."""
+    `archive` it carries rebuilt, if any. A game whose files came `packed`
+    in those exes (packed_game `came_packed`) is said to be: a player's
+    copy that is still packed reads its packed files, never the patch's."""
     value = summary(
         files,
         [{"path": name, "reason": UPDATER_OMITTED} for name in omitted],
@@ -257,6 +259,12 @@ def patch_summary(files, omitted, updater_stamp, archive=None):
             " with the translation; GameUpdate cannot update it."
         )
         value["generated"].append(archive)
+    if packed:
+        value["updater"] += (
+            f" This game came with its files packed inside {' and '.join(packed)},"
+            " which reads those packed copies instead of loose files, so this"
+            " patch shows no translation in a player's copy that is still packed."
+        )
     return value
 
 

@@ -235,6 +235,7 @@ class AssistantRelease:
             manifest = runtime_manifest(root, state["runtime_manifest"])
             contents = engine.patch_files(root, manifest)
             from dazedtl.compatibility.guided import ace_archive
+            from dazedtl.compatibility.packed_game import came_packed
 
             files = contents["files"]
             package = patch_summary(
@@ -242,6 +243,7 @@ class AssistantRelease:
                 contents["omitted"],
                 contents["updater_stamp"],
                 ace_archive(root),
+                came_packed(root),
             )
             game_version = status.get("original_version")
             # The build checks the patch is no less finished than this.

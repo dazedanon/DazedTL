@@ -273,6 +273,13 @@ class Projects:
             data["screen"] = "project"
         self._commit(data)
 
+    def recognize(self, project_id, detected):
+        """Records the engine detection now finds in a project's game
+        (location `Locations.recognize`)."""
+        data = deepcopy(self.data)
+        self._get(data, project_id)["engine"] = detected
+        self._commit(data)
+
     def choose_method(self, project_id, method):
         """Record the method chosen for a game; the other method's work stays."""
         if method not in CHOSEN:
