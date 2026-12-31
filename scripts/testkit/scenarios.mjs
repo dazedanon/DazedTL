@@ -2453,6 +2453,18 @@ const repriced = [
 // Live run keeps each such line in Japanese.
 const collapsed = "魔法の杖";
 
+/** Switches the model on Progress, which must stay shown. */
+async function switchModelOnProgress(page, from, next) {
+  await page.click(from);
+  await page.type('input[placeholder^="Search or enter a model"]', next);
+  await page.click(new RegExp(`^(Use “)?${next}”?$`));
+  await until(`Progress to show ${next}`, () =>
+    page.evaluate(
+      `document.querySelector(".translation-mode-summary")?.innerText.includes(${JSON.stringify(next)})`,
+    ),
+  );
+}
+
 const reorganized = [
   [
     "Open the game Assistant-led for Live API, the stand-in connected",
@@ -2479,11 +2491,14 @@ const reorganized = [
   ],
   assistantLed[1],
   [
-    "The assistant organizes all the text; approve its Live estimate on Progress and the run translates it",
+    "The assistant organizes all the text; Progress switches the model and back in place, then its approved Live estimate translates it",
     async ({ page, state }) => {
       await assistant(page, state, "organize", "--complete");
       const estimate = await organizedRun(page, state);
       await openProgress(page);
+      await switchModelOnProgress(page, model, "other-model");
+      await page.shot(path.join(state.work, "logs/progress-model.png"));
+      await switchModelOnProgress(page, "other-model", model);
       await page.click("Approve and start Live");
       const run = await until(
         "the Live run to end",
@@ -11297,7 +11312,7 @@ export const scenarios = {
   },
   "assistant-reorganized": {
     description:
-      "An Assistant-led Live API project on the collapsed-line game with a long scene: all its text organized, approved and translated, each later part of the split scene sent with the English the part before it got, then a glossary entry added and the text organized again, whose estimate quotes only the lines the run kept in Japanese.",
+      "An Assistant-led Live API project on the collapsed-line game with a long scene: all its text organized, the model switched on Progress and back, then approved and translated, each later part of the split scene sent with the English the part before it got, then a glossary entry added and the text organized again, whose estimate quotes only the lines the run kept in Japanese.",
     game: "collapsed-line+long-scene",
     steps: () => reorganized,
   },

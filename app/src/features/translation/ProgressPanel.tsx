@@ -26,6 +26,8 @@ import { Notice } from "../../ui/Notice";
 import { StepProgress } from "../../ui/StepProgress";
 import { EstimateCost, RunStrip } from "../runs/RunStrip";
 import { assistantStrip } from "../runs/runsView";
+import { ModelMenu } from "../settings/ModelMenu";
+import type { SettingsSection } from "../settings/Settings";
 import type { ProjectLink } from "../guided/workspace/model";
 import {
   approvalUntold,
@@ -63,6 +65,8 @@ export function ProgressPanel({
   action,
   openProject,
   showOptions,
+  settings,
+  disabled,
   resume,
   qa,
   finalCheck,
@@ -75,6 +79,9 @@ export function ProgressPanel({
   action: ReturnType<typeof useAction>;
   openProject: ProjectLink;
   showOptions: () => void;
+  settings: (section?: SettingsSection) => void;
+  /** Work is running, which holds the model as it holds Options. */
+  disabled: boolean;
   /** Copies the prompt that hands the work back to the assistant. */
   resume: ReactNode;
   /** The text QA task the assistant prepared, if any. */
@@ -138,17 +145,28 @@ export function ProgressPanel({
       : 0;
   return (
     <>
-      <p className="translation-mode-summary">
-        <span>
-          {modeLabels[options.mode]}
-          {options.mode !== "agent" &&
-            state.connection?.model &&
-            ` · ${state.connection.name} · ${state.connection.model}`}
-        </span>
-        <Button variant="link" onClick={showOptions}>
-          Change
-        </Button>
-      </p>
+      <div className="translation-mode-summary">
+        {options.mode !== "agent" && state.connection ? (
+          <>
+            <span>
+              {modeLabels[options.mode]} · {state.connection.name} ·
+            </span>
+            <ModelMenu
+              model={state.connection.model}
+              connection={state.connection.name}
+              disabled={disabled}
+              manage={() => settings("api")}
+            />
+          </>
+        ) : (
+          <>
+            <span>{modeLabels[options.mode]}</span>
+            <Button variant="link" onClick={showOptions}>
+              Change mode
+            </Button>
+          </>
+        )}
+      </div>
       <AssistantTask
         state={status}
         progress={activity && "last active " + timeAgo(activity, now)}

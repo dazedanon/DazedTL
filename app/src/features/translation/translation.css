@@ -13,13 +13,13 @@
 .lens-options .notice {
   margin-top: var(--space-4);
 }
-/* The mode in one line above the assistant's status, with its way back to
-   Options. */
+/* The mode in one line above the assistant's status, with the menu that
+   switches its model, or the way back to Options. */
 .translation-mode-summary {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: var(--space-1) var(--space-3);
+  gap: var(--space-1) var(--space-2);
   margin: 0 0 var(--space-4);
   color: var(--color-label);
 }

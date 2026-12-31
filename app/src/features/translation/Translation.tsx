@@ -373,6 +373,8 @@ function Workspace({
                 action={action}
                 openProject={openProject}
                 showOptions={() => void show("options")}
+                settings={settings}
+                disabled={disabled}
                 resume={copyControl("default", "resume")}
                 qa={qa}
                 finalCheck={finalCheck}
