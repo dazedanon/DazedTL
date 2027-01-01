@@ -213,9 +213,42 @@ fi
 # An update stopped partway, such as by a killed process, is undone first.
 undo_patch || exit 1
 
+# Unpacks a game whose files Enigma Virtual Box packed inside its exe, which
+# hides a patch's loose files: before looking for a patch, for one a player
+# extracted by hand, and after applying one. enigma/__main__.py says which
+# exes it unpacks and how. A failure leaves the game as it was and the run
+# goes on, since a patch may reach the game some other way.
+STILL_PACKED=0
+unpack_packed_game() {
+    local exe packed=""
+    [ "$STILL_PACKED" -eq 0 ] || return 0
+    for exe in "$ROOT_DIR"/*.[eE][xX][eE]; do
+        if [ -f "$exe" ] && grep -aqF .enigma1 <(head -c 4096 "$exe" 2> /dev/null); then
+            packed="${exe##*/}"
+        fi
+    done
+    [ -n "$packed" ] || return 0
+    if ! command -v python3 > /dev/null 2>&1; then
+        echo "ERROR: The game's files are packed inside $packed, and unpacking them needs Python 3, which is not installed. Install python3 with your package manager, then run GameUpdate again."
+        STILL_PACKED=1
+    elif ! ( cd "$SCRIPT_DIR" && python3 -B -m enigma "$ROOT_DIR" ); then
+        STILL_PACKED=1
+    fi
+}
+
+# Said last, where a player reads it.
+remind_still_packed() {
+    if [ "$STILL_PACKED" -ne 0 ]; then
+        echo "The game's files are still packed, so it may not show the translation. The error above says why."
+    fi
+}
+
+unpack_packed_game
+
 # Check if CONFIG_FILE exists
 if [ ! -f "$CONFIG_FILE" ]; then
     echo "Config file '$CONFIG_FILE' not found! Assuming no patching needed."
+    remind_still_packed
     exit 0
 fi
 
@@ -817,6 +850,7 @@ download_extract() {
         fi
     fi
 
+    unpack_packed_game
     # Retire Data.wolf if loose Data/ is ready after the patch copy.
     invoke_wolf_pre_setup
 
@@ -849,3 +883,4 @@ else
         echo "Already up to date (matches latest patch commit)."
     fi
 fi
+remind_still_packed

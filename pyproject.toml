@@ -47,6 +47,8 @@ ignore = ["TRY004"]
 # Keeps a hidden display apart from DazedTL's packages, with the standard
 # library alone, so it ends the display whatever became of the look.
 "backend/dazedtl/game_launch/_keeper.py" = ["TID251"]
+# Runs on players' computers with their own Python, without DazedTL.
+"backend/dazedtl/engine/gameupdate/**" = ["TID251"]
 # A single call that must stay raw is marked `# noqa: TID251 - <reason>`.
 # scripts/platform_calls.py applies these ignores to the calls this rule cannot
 # see (Path.replace, rename, unlink and rmdir, raw reads of run records and
@@ -63,7 +65,6 @@ exclude = [
   "backend/dazedtl/engine/assets",
   "backend/dazedtl/engine/data",
   "backend/dazedtl/engine/desktop",
-  "backend/dazedtl/engine/gameupdate",
   "backend/dazedtl/engine/modules",
   "backend/dazedtl/engine/scripts",
   "backend/dazedtl/engine/util/*.py",

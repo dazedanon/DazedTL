@@ -2,8 +2,14 @@
 inside its exe: the exe reads them from itself, ignoring loose copies beside
 it, and nothing else can read them until they are taken out.
 
-A port of evbunpack 0.2.6 by mos9527 (Apache-2.0, evbunpack.LICENSE.txt
-beside this file). It reads the same two layouts of the packed file table
+DazedTL reads packed games with this package, and every game that gets
+GameUpdate carries the folder, so a player's packed copy can be unpacked too:
+by __main__.py on Linux, with the player's own Python, and by Unpacker.cs, a
+port of this package, on Windows. So everything here runs on Python 3.9 with
+the standard library alone, and a change to what is read changes Unpacker.cs.
+
+A port of evbunpack 0.2.6 by mos9527 (Apache-2.0, LICENSE.txt beside this
+file). It reads the same two layouts of the packed file table
 (Enigma Virtual Box 7.80 and earlier kept each file's data in its table
 entry) and restores the exe's original program the same way: the program's
 import, relocation, exception and TLS directories come back from the
@@ -34,13 +40,10 @@ format this does not read.
 from __future__ import annotations
 
 import mmap
-import os
 import struct
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
-
-from util import system
 
 from .aplib import AplibError, depack
 
@@ -72,14 +75,21 @@ class PackedError(ValueError):
     why in words for the user."""
 
 
+class NoTable(PackedError):
+    """A packed exe holding no file table, such as one Enigma Protector
+    protects, whose sections have the same names: it hides no file."""
+
+
 def packed(root: Path) -> list[Path]:
     """The exes in the folder `root`, not below it, that Enigma Virtual Box
     packed, by name: their last two sections are the packer's .enigma1 and
     .enigma2. Reads only each exe's headers."""
+    try:
+        paths = sorted(Path(root).iterdir())
+    except OSError:
+        return []
     return [
-        path
-        for path in sorted(Path(root).glob("*.exe", case_sensitive=False))
-        if is_packed(path)
+        path for path in paths if path.suffix.lower() == ".exe" and is_packed(path)
     ]
 
 
@@ -101,17 +111,24 @@ def packed_below(folder: Path) -> list[Path]:
     return [
         exe
         for directory in sorted(
-            {path.parent for path in Path(folder).rglob("*.exe", case_sensitive=False)}
+            {
+                path.parent
+                for path in Path(folder).rglob("*")
+                if path.suffix.lower() == ".exe"
+            }
         )
         for exe in packed(directory)
     ]
 
 
-def listing(exe: Path) -> list[str]:
-    """The paths, relative to the exe's folder, of the files packed into its
-    own folder, which the game reads as if they sat beside it."""
+def listing(exe: Path) -> dict[str, int]:
+    """The files packed into the exe's own folder, which the game reads as
+    if they sat beside it: each path relative to that folder, and the size
+    it unpacks to."""
     with _Open(exe) as packed_exe:
-        return [entry.path for entry in packed_exe.files() if entry.default]
+        return {
+            entry.path: entry.size for entry in packed_exe.files() if entry.default
+        }
 
 
 def unpack(
@@ -166,35 +183,6 @@ def unpack(
         return [*written, Path(exe).name]
 
 
-def unpack_in_place(
-    exe: Path,
-    staging: Path,
-    *,
-    progress: Progress = lambda _done, _total: None,
-    stopped: Callable[[], bool] = lambda: False,
-    log: Callable[[str], None] = lambda _line: None,
-) -> list[str]:
-    """Unpacks the exe beside itself, as `unpack` writes them: its files into
-    its folder, where no loose file of that name is, since one there may hold
-    the user's edits, then its original program in its place. They are
-    written into a new folder in `staging`, on the same drive, and moved in
-    once all are written, so a stop or a failure leaves the folder as it
-    was. Returns the paths moved in, relative to the exe's folder, the
-    program last."""
-    exe = Path(exe)
-    moved = []
-    with system.staging_folder(staging, ".unpacking-") as folder:
-        names = unpack(exe, folder, progress=progress, stopped=stopped, log=log)
-        for name in names:
-            target = exe.parent / name
-            if target != exe and os.path.lexists(target):
-                continue
-            target.parent.mkdir(parents=True, exist_ok=True)
-            system.replace(folder / name, target)
-            moved.append(name)
-    return moved
-
-
 @dataclass
 class _Section:
     header: int
@@ -247,7 +235,7 @@ class _Image:
         except struct.error:
             raise PackedError("The file's headers are cut short.") from None
         ordered = sorted(self.sections, key=lambda section: section.virtual_address)
-        for before, after in zip(ordered, ordered[1:], strict=False):
+        for before, after in zip(ordered, ordered[1:]):
             before.next_address = after.virtual_address
 
     @property
@@ -361,7 +349,7 @@ class _Open:
         layout is the newer one unless only the older one reads whole."""
         start = self.data.find(MAGIC, self.enigma1.raw_pointer)
         if start < 0:
-            raise PackedError(
+            raise NoTable(
                 "The exe holds no packed files; they may sit in a separate package file."
             )
         errors = []

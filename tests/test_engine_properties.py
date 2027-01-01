@@ -13,9 +13,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from gameupdate.gameupdate import enigma
 from hypothesis import HealthCheck, assume, given, settings
 from hypothesis import strategies as st
-from util import enigma
 from util.dazedwrap import measure_words, wrapText
 from util.runtime_text import (
     extract_control_codes,

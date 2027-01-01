@@ -1312,7 +1312,12 @@ class ReleaseTests(unittest.TestCase):
                     # The write names what it installed, so its checkpoint takes
                     # the files into the patch.
                     self.assertLessEqual(
-                        {"GameUpdate.bat", "gameupdate/patch.sh", "README.md"},
+                        {
+                            "GameUpdate.bat",
+                            "gameupdate/patch.sh",
+                            "gameupdate/enigma/Unpacker.cs",
+                            "README.md",
+                        },
                         set(written),
                     )
                     # Options that leave GameUpdate out take it out again, and the

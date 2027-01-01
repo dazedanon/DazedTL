@@ -275,7 +275,7 @@ To list, check or restore them, run these from the DazedTL folder, or ask your a
 .venv/bin/python scripts/backups.py --game "/path/to/game" restore --id SNAPSHOT_ID --destination "/path/to/new-recovery-folder"
 ```
 
-Don't edit or delete files in the backup folder by hand: backups share files.
+Don't edit or delete files in the backup folder: backups share them.
 
 ## Make a remote repository
 
@@ -296,25 +296,27 @@ Upload only what you may store: a private repository isn't permission to share s
 
 ## Publishing with GameUpdate
 
-GameUpdate updates players to your latest translation from a public Git repository on GitGud, GitHub or a Forgejo server such as Codeberg.
+GameUpdate brings players your latest translation from a public repository on GitGud, GitHub or a Forgejo server such as Codeberg.
 Set up, or **Options** in Manual, adds `GameUpdate.bat`, its scripts and a `README.md` for players to the game.
 
-1. In **Settings > Publishing**, choose the site and enter the owner of your repositories, such as `dazed-translations`.
+1. In **Settings > Publishing**, choose the site and enter your repositories' owner, such as `dazed-translations`.
    Leave the owner empty if you don't use GameUpdate.
 2. Confirm the game's repository under **GameUpdate**, in the **Release** task or on **Options**; DazedTL fills it in from the game's Git remote when it can.
 3. Push the translation to that repository before you build a ZIP; see [Make a remote repository](#make-a-remote-repository), and make it public when you release.
-   Otherwise GameUpdate stays off in that ZIP, since it can't tell which version players start from.
+   Otherwise GameUpdate stays off in that ZIP, not knowing which version players have.
 
 If the site refuses its download, GameUpdate uses Git, which Linux players must install.
-GameUpdate can't update an encrypted VX Ace game, so share a new patch for each update instead.
+It can't update an encrypted VX Ace game, so share a new patch each time.
+
+If the game came packed inside `Game.exe`, tell players to run GameUpdate once, which unpacks their copy (on Linux with Python 3).
 
 DazedTL saves the repository in the game's `gameupdate/patch-config.txt`:
 
 | Key | Meaning |
 | --- | --- |
 | `forge` | `gitlab` (the default), `github` or `forgejo` (`gitea` also works) |
-| `host` | The host name only; defaults to `gitgud.io`, `github.com` or `codeberg.org` to match `forge` |
-| `username` | The user, organization or group that owns the repository (`owner` and `org` also work) |
+| `host` | Host name; defaults to `forge`'s: `gitgud.io`, `github.com` or `codeberg.org` |
+| `username` | The repository's owner (`owner` and `org` also work) |
 | `repo` | The repository name |
 | `branch` | The branch players update from |
 

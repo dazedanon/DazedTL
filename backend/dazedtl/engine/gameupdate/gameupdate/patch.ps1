@@ -848,6 +848,53 @@ function Invoke-SrpgUnpacker {
     }
 }
 
+$script:StillPacked = $false
+function Expand-PackedGame {
+    <#
+    Unpacks a game whose files Enigma Virtual Box packed inside its exe, which
+    hides a patch's loose files: before looking for a patch, for one a player
+    extracted by hand, and after applying one. enigma\__main__.py says which
+    exes it unpacks and how, and enigma\Unpacker.cs does it. A failure leaves
+    the game as it was and the run goes on, since a patch may reach the game
+    some other way.
+    #>
+    param(
+        [Parameter(Mandatory = $true)][string]$Root,
+        [Parameter(Mandatory = $true)][string]$BundleRoot
+    )
+    if ($script:StillPacked) { return }
+    # Compiling the unpacker takes a second, so only for a game that needs it.
+    $packed = Get-ChildItem -LiteralPath $Root -Filter '*.exe' -File | Where-Object {
+        $head = New-Object byte[] 4096
+        try {
+            $stream = New-Object System.IO.FileStream($_.FullName, [IO.FileMode]::Open, [IO.FileAccess]::Read, ([IO.FileShare]'ReadWrite, Delete'))
+            try { [void]$stream.Read($head, 0, $head.Length) } finally { $stream.Dispose() }
+        }
+        catch { } # One that can't be read reads as not packed.
+        [Text.Encoding]::ASCII.GetString($head).Contains('.enigma1')
+    } | Select-Object -First 1
+    if (-not $packed) { return }
+    try {
+        if (-not ('GameUpdate.PackedGame' -as [type])) {
+            Add-Type -LiteralPath (Join-Path $BundleRoot 'enigma\Unpacker.cs') -ErrorAction Stop
+        }
+        $limit = Get-PatchPathLimit
+        $say = [Action[string]] { param($line) Write-Host $line }
+        $script:StillPacked = -not [GameUpdate.PackedGame]::Unpack($Root, $limit.File, $limit.Folder, $say)
+    }
+    catch {
+        Write-Host ('ERROR: GameUpdate couldn''t unpack {0}. {1}' -f $packed.Name, $_.Exception.Message)
+        $script:StillPacked = $true
+    }
+}
+
+function Write-StillPacked {
+    # Said last, where a player reads it.
+    if ($script:StillPacked) {
+        Write-Host 'The game''s files are still packed, so it may not show the translation. The error above says why.'
+    }
+}
+
 function Test-WolfLooseDataReady {
     param([Parameter(Mandatory = $true)][string]$DataDir)
     if (-not (Test-Path -LiteralPath $DataDir -PathType Container)) {
@@ -1707,10 +1754,12 @@ try {
     # An update stopped partway, such as by a closed window, is undone first.
     Undo-PatchFiles -Root $GameRoot -BundleRoot $PatchBundleRoot
     Remove-StalePatchZipArtifactsInGameRoot -Root $GameRoot
+    Expand-PackedGame -Root $GameRoot -BundleRoot $PatchBundleRoot
 
     $configPath = Join-Path $PatchBundleRoot 'patch-config.txt'
     if (-not (Test-Path -LiteralPath $configPath)) {
         Write-Host 'patch-config.txt not found next to patch.ps1 - skipping patch.'
+        Write-StillPacked
         Wait-ConsolePause
         exit 0
     }
@@ -1770,6 +1819,7 @@ try {
 
     if ($patchDlExit -eq 10) {
         Write-Host 'Already up to date.'
+        Write-StillPacked
         Wait-ConsolePause
         exit 0
     }
@@ -1781,6 +1831,7 @@ try {
         exit 1
     }
 
+    Expand-PackedGame -Root $GameRoot -BundleRoot $PatchBundleRoot
     Invoke-SrpgPostApply -Root $GameRoot
     # Safety: if Data/ is ready (from unpack or patch files) but Data.wolf
     # remains, retire it so the archive does not override loose English files.
@@ -1789,6 +1840,7 @@ try {
     Write-Host 'Cleaning up...'
     Remove-PatchTempArtifacts -Root $GameRoot
     Write-Host 'Done.'
+    Write-StillPacked
 
     Wait-ConsolePause
     exit 0

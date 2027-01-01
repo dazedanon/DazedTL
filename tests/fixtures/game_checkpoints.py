@@ -25,7 +25,7 @@ from dazedtl.languages import DEFAULT_SOURCE
 from dazedtl.settings import language_pair
 from dazedtl.translation.project import DEFAULTS
 from desktop.backend.project import digest
-from util import enigma
+from gameupdate.gameupdate import enigma
 from util.game_settings import save_game_wrap_widths
 from util.len_git import setup_git
 from util.len_translation import LenProject

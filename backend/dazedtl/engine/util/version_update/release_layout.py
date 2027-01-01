@@ -21,7 +21,8 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass
 from pathlib import Path
 
-from .. import enigma
+from gameupdate.gameupdate import enigma
+
 from ..ace import rgssad
 from .git_workflow import GitWorkflowError, UserFacingGitError, _is_local_only_asset, _is_tool_owned_path
 

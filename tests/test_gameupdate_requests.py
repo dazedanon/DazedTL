@@ -5,8 +5,11 @@ challenge page (HTTP 403), which broke every GitGud game's GameUpdate. When
 the forge's API or archive download fails anyway, GameUpdate reads the branch
 from Git's ref advertisement and fetches it with Git's own protocol."""
 
+import ast
 import base64
 import hashlib
+import io
+import itertools
 import json
 import os
 import re
@@ -16,8 +19,14 @@ import sys
 import time
 import unittest
 import zipfile
+from contextlib import redirect_stdout
 from pathlib import Path
 from tempfile import TemporaryDirectory
+
+from gameupdate.gameupdate import enigma
+from gameupdate.gameupdate.enigma.__main__ import unpack_game
+
+from tests import enigma_packing
 
 ROOT = Path(__file__).resolve().parents[1]
 GAMEUPDATE = ROOT / "backend/dazedtl/engine/gameupdate"
@@ -295,6 +304,71 @@ class GameUpdateRequestTests(unittest.TestCase):
             json.loads((game / "www/data/Map001.json").read_text(encoding="utf-8")),
             {"translated": True},
         )
+
+    def check_packed_copy(self, run, sha):
+        """A player's copy packed in its exe shows the patch *sha* that
+        *run*, a whole GameUpdate run on a game, applies, and so does the
+        game's next version, packed as well, put over it."""
+        game = self.game()
+        exe, kept = game / "Game.exe", game / "Game.exe.packed.bak"
+        script, save = game / "www/js/plugins.js", game / "www/save/global.rpgsave"
+        save.parent.mkdir(parents=True)
+        save.write_bytes(b"the player's")
+        for version in (b"first", b"second"):
+            packed = enigma_packing.packed(
+                {
+                    "www/data/Map001.json": b'{"translated": false}',
+                    "www/js/plugins.js": version,
+                    "www/save/global.rpgsave": b"the developer's",
+                }
+            )
+            exe.write_bytes(packed)
+            output = run(game)
+            self.assert_applied(game, output, sha)
+            self.assertFalse(enigma.is_packed(exe), output)
+            self.assertEqual(kept.read_bytes(), packed)
+            self.assertEqual(script.read_bytes(), version)
+            self.assertEqual(save.read_bytes(), b"the player's")
+            self.assertFalse((game / "gameupdate/unpacking").exists())
+
+    @unittest.skipUnless(
+        POSIX_TOOLS,
+        "patch.sh runs where bash, git, jq and unzip do; Windows players run patch.ps1",
+    )
+    def test_patch_sh_unpacks_a_packed_copy_so_the_patch_shows(self):
+        # A packed exe reads its own files and ignores a patch's beside it,
+        # so players installed the patch and the game stayed in Japanese.
+        self.stand_in_curl()
+
+        def run(game):
+            result = self.patch_sh(game, os.environ)
+            return result.stdout + result.stderr
+
+        self.check_packed_copy(run, SHA)
+
+    def test_a_packed_exe_that_hides_nothing_or_cant_be_read_stays(self):
+        # Unpacking every packed exe would change games whose translation
+        # already shows, and a failed one must still leave a game that runs.
+        whole = enigma_packing.packed({"www/js/main.js": b"run", "nw.dll": b"x" * 9999})
+        for raw, loose, done in (
+            (whole, "www/js/other.js", True),
+            (whole[:-2000], "www/js/main.js", False),
+        ):
+            with self.subTest(loose=loose):
+                game = self.game(f"game-{done}")
+                (game / "www/js").mkdir(parents=True)
+                (game / loose).write_bytes(b"loose")
+                (game / "Game.exe").write_bytes(raw)
+                before = snapshot(game)
+                with redirect_stdout(io.StringIO()) as said:
+                    self.assertEqual(unpack_game(game), done)
+                self.assertEqual(
+                    "couldn't unpack Game.exe" in said.getvalue(), not done
+                )
+                self.assertEqual(snapshot(game), before)
+        # Linux players run it with their own Python, often years old.
+        for path in (GAMEUPDATE / "gameupdate/enigma").glob("*.py"):
+            ast.parse(path.read_text(encoding="utf-8"), feature_version=(3, 9))
 
     @unittest.skipUnless(
         POSIX_TOOLS,
@@ -773,6 +847,7 @@ class PatchPs1Tests(unittest.TestCase):
     game = GameUpdateRequestTests.game
     patch_repository = GameUpdateRequestTests.patch_repository
     assert_applied = GameUpdateRequestTests.assert_applied
+    check_packed_copy = GameUpdateRequestTests.check_packed_copy
 
     def powershell(self, body, env=None, shell=POWERSHELL):
         script = (
@@ -1320,6 +1395,53 @@ class PatchPs1Tests(unittest.TestCase):
         self.assert_applied(game, output, head)
         self.assertFalse((game / ".dazedtl").exists())
         self.assertFalse((game / "gameupdate/gameupdate.lock").exists())
+
+    def test_patch_ps1_unpacks_a_packed_copy_so_the_patch_shows(self):
+        config, head = self.patch_repository()
+        env = git_env(self.root, **config)
+        # GameUpdate.bat's fallback, whose C# compiler is the older one.
+        self.check_packed_copy(
+            lambda game: self.script(game, "", env, shell=WINDOWS_POWERSHELL), head
+        )
+
+    def test_the_windows_unpacker_writes_what_the_python_one_does(self):
+        # Unpacker.cs is a port: a layout it reads otherwise gives Windows
+        # players broken files that no Linux run shows.
+        files = {
+            "www/data/Map001.json": "日本語".encode() * 40,
+            "www/img/立ち絵/アリス.png": bytes(range(256)) * 90,
+            "package.json": b"{}",
+        }
+        layouts = itertools.product(
+            (True, False), ("10_70", "9_70", "7_80"), (False, True), (False, True)
+        )
+        games = []
+        for number, (wide, version, legacy, compress) in enumerate(layouts):
+            raw = enigma_packing.packed(
+                files,
+                enigma_packing.program(wide),
+                version=version,
+                legacy=legacy,
+                compress=compress,
+            )
+            for side in ("python", "windows"):
+                game = self.root / side / str(number)
+                (game / "gameupdate").mkdir(parents=True)
+                (game / "package.json").write_bytes(b"patched")
+                (game / "Game.exe").write_bytes(raw)
+            with redirect_stdout(io.StringIO()):
+                self.assertTrue(unpack_game(self.root / "python" / str(number)))
+            games.append(f"'{game}'")
+        output = self.powershell(
+            f"Add-Type -LiteralPath '{GAMEUPDATE / 'gameupdate/enigma/Unpacker.cs'}'; "
+            "$say = [Action[string]] { param($line) Write-Host $line }; "
+            f"foreach ($game in {', '.join(games)}) {{ "
+            "[void][GameUpdate.PackedGame]::Unpack($game, 259, 247, $say) }",
+            shell=WINDOWS_POWERSHELL,
+        )
+        self.assertEqual(
+            snapshot(self.root / "windows"), snapshot(self.root / "python"), output
+        )
 
     def test_patch_ps1_shows_players_its_errors_without_their_tags(self):
         output = self.script(self.game(), "", os.environ, status=404)

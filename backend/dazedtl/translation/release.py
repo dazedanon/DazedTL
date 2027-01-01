@@ -92,6 +92,8 @@ _TEMP_SUFFIXES = (
 _ADDED = "Not part of the game or its translation"
 _UPDATER_CONFIG = "gameupdate/patch-config.txt"
 _UPDATER_STATE = "gameupdate/previous_patch_sha.txt"
+# What has GameUpdate unpack a player's packed copy; older copies lack it.
+_UNPACKER = "gameupdate/enigma/Unpacker.cs"
 UPDATER_OMITTED = "GameUpdate disabled in this local ZIP: no verified public version"
 # Windows refuses these names, so extracting a ZIP that holds one fails there.
 _WINDOWS_DEVICE = re.compile(r"(?:con|prn|aux|nul|(?:com|lpt)[0-9¹²³])(?:\..*)?")
@@ -247,7 +249,8 @@ def patch_summary(files, omitted, updater_stamp, archive=None, packed=()):
     GameUpdate config it leaves out (`omitted`) and the encrypted game's
     `archive` it carries rebuilt, if any. A game whose files came `packed`
     in those exes (packed_game `came_packed`) is said to be: a player's
-    copy that is still packed reads its packed files, never the patch's."""
+    copy that is still packed reads its packed files, never the patch's,
+    until GameUpdate unpacks it."""
     value = summary(
         files,
         [{"path": name, "reason": UPDATER_OMITTED} for name in omitted],
@@ -262,8 +265,13 @@ def patch_summary(files, omitted, updater_stamp, archive=None, packed=()):
     if packed:
         value["updater"] += (
             f" This game came with its files packed inside {' and '.join(packed)},"
-            " which reads those packed copies instead of loose files, so this"
-            " patch shows no translation in a player's copy that is still packed."
+            " so a player's copy that is still packed shows no translation"
+            + (
+                " until they run GameUpdate once, which unpacks it."
+                if _UNPACKER in files
+                else ". GameUpdate can unpack it for them: add GameUpdate to the"
+                " game, or recreate its files, and build the patch again."
+            )
         )
     return value
 

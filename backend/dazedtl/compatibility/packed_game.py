@@ -1,5 +1,5 @@
 """A game whose files came packed inside its exe by Enigma Virtual Box
-(util/enigma), unpacked when DazedTL opens it, so it opens as any game would
+([enigma](../engine/gameupdate/gameupdate/enigma)), unpacked when DazedTL opens it, so it opens as any game would
 and every method, engine and step reads its files. Nothing asks the user.
 
 - The [background record](original_record.py) unpacks it right after it
@@ -18,11 +18,13 @@ and every method, engine and step reads its files. Nothing asks the user.
   (`packed` in the record's view).
 - `.dazedtl/enigma/unpacked.json` names each exe unpacked, which patches
   read: a player's copy that is still packed reads its packed files, never a
-  patch's loose ones (`came_packed`).
+  patch's loose ones (`came_packed`), until GameUpdate unpacks it
+  ([enigma/__main__.py](../engine/gameupdate/gameupdate/enigma/__main__.py)).
 """
 
 from __future__ import annotations
 
+import os
 import time
 from collections.abc import Callable
 from contextlib import contextmanager
@@ -39,7 +41,7 @@ _LOCK = KEPT / "unpacking.lock"
 def due(root) -> bool:
     """Whether the game at `root` waits to be unpacked: its Git is not set
     up and an exe beside its files is packed. Reads only exe headers."""
-    from util import enigma
+    from gameupdate.gameupdate import enigma
     from util.paths import game_git_set_up
 
     root = Path(root)
@@ -69,7 +71,7 @@ def unpack(
     """Unpacks every packed exe of the game at `root` that `due` finds, in
     one write to the game, and returns the files it wrote. Raises ValueError
     saying why an exe can't be unpacked, InterruptedError at a stop."""
-    from util import enigma
+    from gameupdate.gameupdate import enigma
 
     from .game_write import write_game
 
@@ -103,7 +105,7 @@ def unpack_release(
     game's new official release, as opening the game unpacked it, so its
     update brings in files rather than a packed exe that would hide them
     again. Returns the names of the exes unpacked."""
-    from util import enigma
+    from gameupdate.gameupdate import enigma
 
     unpacked = []
     for exe in enigma.packed_below(Path(folder)):
@@ -113,7 +115,13 @@ def unpack_release(
 
 
 def _in_place(exe: Path, staging: Path, log, stopped) -> list[str]:
-    from util import enigma
+    """Unpacks the exe beside itself: its files into its folder, where no
+    loose file of that name is, since one there may hold the user's edits,
+    then its original program in its place. They are written into a new
+    folder in `staging`, on the same drive, and moved in once all are
+    written, so a stop or a failure leaves the folder as it was. Returns the
+    paths moved in, relative to the exe's folder, the program last."""
+    from gameupdate.gameupdate import enigma
 
     shown = -1
 
@@ -124,18 +132,27 @@ def _in_place(exe: Path, staging: Path, log, stopped) -> list[str]:
             shown = share
             log(f"Preparing the game's files ({share}%).")
 
+    moved = []
     try:
-        names = enigma.unpack_in_place(
-            exe, staging, progress=progress, stopped=stopped, log=log
-        )
+        with system.staging_folder(staging, ".unpacking-") as folder:
+            names = enigma.unpack(
+                exe, folder, progress=progress, stopped=stopped, log=log
+            )
+            for name in names:
+                target = exe.parent / name
+                if target != exe and os.path.lexists(target):
+                    continue
+                target.parent.mkdir(parents=True, exist_ok=True)
+                system.replace(folder / name, target)
+                moved.append(name)
     except enigma.PackedError as error:
         raise ValueError(
             f"The game's files are packed inside {exe.name}, and DazedTL "
             f"couldn't unpack them. {error} Assistant-led can still "
             "investigate the game."
         ) from None
-    log(f"Unpacked {len(names) - 1:,} files from {exe.name}.")
-    return names
+    log(f"Unpacked {len(moved) - 1:,} files from {exe.name}.")
+    return moved
 
 
 def wait(root, requesting: bool, log: Callable[[str], None]) -> None:

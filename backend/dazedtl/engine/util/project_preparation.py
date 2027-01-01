@@ -22,8 +22,9 @@ GAMEUPDATE_STATE = "gameupdate/previous_patch_sha.txt"
 # What GameUpdate keeps in gameupdate/ on a player's computer, never in a
 # patch: patch.ps1's Git for Windows, the folder it unpacks it in first, the
 # lock one run holds (gameupdate.pid where patch.sh has no flock), the copies
-# of the scripts the launchers run, and the undo record of a patch being
-# applied.
+# of the scripts the launchers run, the undo record of a patch being applied,
+# and the folder a packed game is unpacked in first with the list of its exes
+# unpacked before (enigma/__main__.py).
 GAMEUPDATE_LOCAL_NAMES = frozenset(
     {
         "mingit",
@@ -33,6 +34,8 @@ GAMEUPDATE_LOCAL_NAMES = frozenset(
         "patch2.ps1",
         "patch2.sh",
         "undo",
+        "unpacking",
+        "unpacked.txt",
     }
 )
 
@@ -68,7 +71,8 @@ def copy_files(src: str | Path, dst: str | Path, *, skip_names=frozenset(),
     dst.mkdir(parents=True, exist_ok=True)
     copied, errors = 0, []
     for path in src.rglob("*"):
-        if not path.is_file():
+        # Python's caches, where a checkout's enigma package leaves them.
+        if not path.is_file() or path.parent.name == "__pycache__":
             continue
         relative = path.relative_to(src)
         target = dst / relative
@@ -166,12 +170,14 @@ def remove_gameupdate(game_root: str | Path, *, source: str | Path | None = None
                 log(f"  removed gameupdate/{name}")
         except (OSError, ValueError) as exc:
             errors.append(f"gameupdate/{name}: {exc}")
-    folder = root / "gameupdate"
-    try:
-        if folder.is_dir() and not folder.is_symlink() and not any(folder.iterdir()):
-            system.rmdir(folder)
-    except OSError as exc:
-        errors.append(f"gameupdate: {exc}")
+    folders = {parent for name in names for parent in PurePosixPath(name).parents if parent.name}
+    for name in sorted(folders, reverse=True):
+        folder = root / name
+        try:
+            if folder.is_dir() and not folder.is_symlink() and not any(folder.iterdir()):
+                system.rmdir(folder)
+        except OSError as exc:
+            errors.append(f"{name}: {exc}")
     plugins = rpgmaker_layout(root)
     if plugins and plugins["plugins_js"]:
         check = plugins["plugins_js"].parent / "plugins/TranslationUpdateCheck.js"

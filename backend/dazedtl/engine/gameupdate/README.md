@@ -2,6 +2,7 @@
 1. Click Code
 2. Click Download ZIP
 3. Extract to game folder and Replace All.
+4. If the game still isn't translated, run GameUpdate (below) once. Some games keep their files packed inside `Game.exe`, and GameUpdate unpacks them.
 
 ## Future Patching
 Run **`GameUpdate.bat`** (Windows) or **`GameUpdate_linux.sh`** (Linux) from the game folder to auto patch.
@@ -14,4 +15,4 @@ After patching manually, reopen the game and choose **I installed this update ma
 1. Make sure your path doesn't contain any Japanese characters or lots of whitespace.
 2. Make sure you actually have permissions in the folder.
 3. GameUpdate only needs internet access to this public repository; no account is required.
-4. On Linux, if GameUpdate says Git is not installed, install it with the command it shows, then run GameUpdate again.
+4. On Linux, if GameUpdate says Git or Python is not installed, install it as it says, then run GameUpdate again.
