@@ -366,6 +366,17 @@ class GameUpdateRequestTests(unittest.TestCase):
                     "couldn't unpack Game.exe" in said.getvalue(), not done
                 )
                 self.assertEqual(snapshot(game), before)
+        # Without a config GameUpdate can't apply the patch again over a new
+        # version's files, and a player was left in Japanese, told nothing.
+        game = self.game("game-again")
+        (game / "gameupdate/patch-config.txt").unlink()
+        (game / "www/js").mkdir(parents=True)
+        for version in (1, 2):
+            (game / "www/js/main.js").write_bytes(b"patched")
+            (game / "Game.exe").write_bytes(whole)
+            with redirect_stdout(io.StringIO()) as said:
+                self.assertTrue(unpack_game(game))
+            self.assertEqual("Extract its patch" in said.getvalue(), version == 2)
         # Linux players run it with their own Python, often years old.
         for path in (GAMEUPDATE / "gameupdate/enigma").glob("*.py"):
             ast.parse(path.read_text(encoding="utf-8"), feature_version=(3, 9))
@@ -1415,7 +1426,7 @@ class PatchPs1Tests(unittest.TestCase):
         layouts = itertools.product(
             (True, False), ("10_70", "9_70", "7_80"), (False, True), (False, True)
         )
-        games = []
+        games, said = [], io.StringIO()
         for number, (wide, version, legacy, compress) in enumerate(layouts):
             raw = enigma_packing.packed(
                 files,
@@ -1429,19 +1440,25 @@ class PatchPs1Tests(unittest.TestCase):
                 (game / "gameupdate").mkdir(parents=True)
                 (game / "package.json").write_bytes(b"patched")
                 (game / "Game.exe").write_bytes(raw)
-            with redirect_stdout(io.StringIO()):
-                self.assertTrue(unpack_game(self.root / "python" / str(number)))
+            # Then the same packed exe again, as a new version is put there.
+            for _ in range(2):
+                (self.root / "python" / str(number) / "Game.exe").write_bytes(raw)
+                with redirect_stdout(said):
+                    self.assertTrue(unpack_game(self.root / "python" / str(number)))
             games.append(f"'{game}'")
         output = self.powershell(
             f"Add-Type -LiteralPath '{GAMEUPDATE / 'gameupdate/enigma/Unpacker.cs'}'; "
             "$say = [Action[string]] { param($line) Write-Host $line }; "
             f"foreach ($game in {', '.join(games)}) {{ "
-            "[void][GameUpdate.PackedGame]::Unpack($game, 259, 247, $say) }",
+            "$exe = Join-Path $game 'Game.exe'; $raw = [IO.File]::ReadAllBytes($exe); "
+            "foreach ($time in 1, 2) { [IO.File]::WriteAllBytes($exe, $raw); "
+            "[void][GameUpdate.PackedGame]::Unpack($game, 259, 247, $say) } }",
             shell=WINDOWS_POWERSHELL,
         )
         self.assertEqual(
             snapshot(self.root / "windows"), snapshot(self.root / "python"), output
         )
+        self.assertEqual(output.split(), said.getvalue().split())
 
     def test_patch_ps1_shows_players_its_errors_without_their_tags(self):
         output = self.script(self.game(), "", os.environ, status=404)

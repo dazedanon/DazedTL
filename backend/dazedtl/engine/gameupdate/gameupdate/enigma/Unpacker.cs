@@ -73,11 +73,12 @@ namespace GameUpdate {
         static void Unpack(string exe, string folder, string staging, int fileLimit, int folderLimit, Action<string> say) {
             string root = Path.GetDirectoryName(exe), name = Path.GetFileName(exe);
             string record = Path.Combine(folder, "unpacked.txt");
+            bool again;
             using (PackedExe packed = new PackedExe(exe)) {
                 List<Entry> entries = packed.Files().FindAll(delegate(Entry entry) { return entry.Default; });
                 List<string> before = new List<string>();
                 if (File.Exists(record)) before.AddRange(File.ReadAllLines(record, Encoding.UTF8));
-                bool again = before.Contains(name);
+                again = before.Contains(name);
                 if (!again && !entries.Exists(delegate(Entry entry) {
                     return !Saves.IsMatch(entry.Path) && Present(Under(root, entry.Path));
                 })) return;
@@ -125,6 +126,10 @@ namespace GameUpdate {
             Record(record, name);
             say("Unpacked the game's files. The packed game is kept as " + Path.GetFileName(kept)
                 + "; delete it once the game runs.");
+            if (again && !File.Exists(Path.Combine(folder, "patch-config.txt"))) {
+                say("This was a new version of the game, whose files replaced the ones here. "
+                    + "Extract its patch over the game once more.");
+            }
         }
 
         static void Record(string record, string name) {

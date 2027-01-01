@@ -113,6 +113,11 @@ def _unpack(exe: Path, folder: Path) -> None:
         f"Unpacked the game's files. The packed game is kept as {kept.name}; "
         "delete it once the game runs."
     )
+    if again and not (folder / "patch-config.txt").is_file():
+        print(
+            "This was a new version of the game, whose files replaced the ones "
+            "here. Extract its patch over the game once more."
+        )
 
 
 class _Progress:
