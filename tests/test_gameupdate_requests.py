@@ -1440,6 +1440,14 @@ class PatchPs1Tests(unittest.TestCase):
         self.assert_applied(game, output, head)
         self.assertIn("couldn't unpack Game.exe", output)
         self.assertIn("still packed", output)
+        # In a folder too deep to compile the unpacker from, the player got
+        # only the compiler's own error.
+        output = self.powershell(
+            "$script:StillPacked = $false; "
+            f"Expand-PackedGame -Root '{game}' -BundleRoot '{game / ('d' * 260)}'"
+        )
+        self.assertIn("couldn't unpack Game.exe", output)
+        self.assertIn("Move the game to a shorter folder", output)
 
     def test_the_windows_unpacker_writes_what_the_python_one_does(self):
         # Unpacker.cs is a port: a layout it reads otherwise gives Windows

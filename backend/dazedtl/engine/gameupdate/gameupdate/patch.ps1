@@ -884,16 +884,23 @@ function Expand-PackedGame {
         [Text.Encoding]::ASCII.GetString($head).Contains('.enigma1')
     } | Select-Object -First 1
     if (-not $packed) { return }
+    $unpacker = Join-Path $BundleRoot 'enigma\Unpacker.cs'
     try {
         if (-not ('GameUpdate.PackedGame' -as [type])) {
-            Add-Type -LiteralPath (Join-Path $BundleRoot 'enigma\Unpacker.cs') -ErrorAction Stop
+            Add-Type -LiteralPath $unpacker -ErrorAction Stop
         }
         $limit = Get-PatchPathLimit
         $say = [Action[string]] { param($line) Write-Host $line }
         if (-not [GameUpdate.PackedGame]::Unpack($Root, $limit.File, $limit.Folder, $say)) { $script:StillPacked = $true }
     }
     catch {
-        Write-Host ('ERROR: GameUpdate couldn''t unpack {0}. {1}' -f $packed.Name, $_.Exception.Message)
+        $reason = $_.Exception.Message
+        # Windows PowerShell compiles nothing from a longer path, so the
+        # unpacker never gets to say this itself.
+        if ($unpacker.Length -gt 259) {
+            $reason = 'The path to its folder is too long. Move the game to a shorter folder, such as C:\Games, then run GameUpdate again.'
+        }
+        Write-Host ('ERROR: GameUpdate couldn''t unpack {0}. {1}' -f $packed.Name, $reason)
         $script:StillPacked = $true
     }
 }
