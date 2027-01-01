@@ -48,6 +48,11 @@ def unpack_game(root: Path) -> bool:
     and returns whether none is left that does."""
     folder = root / "gameupdate"
     shutil.rmtree(folder / "unpacking", ignore_errors=True)
+    # A run that ended while swapping an exe left only the packed one.
+    for kept in root.glob("*" + KEPT):
+        exe = kept.with_name(kept.name[: -len(KEPT)])
+        if exe.suffix.lower() == ".exe" and not os.path.lexists(exe):
+            os.replace(kept, exe)
     done = True
     for exe in packed(root):
         try:

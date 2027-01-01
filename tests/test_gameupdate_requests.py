@@ -314,7 +314,7 @@ class GameUpdateRequestTests(unittest.TestCase):
         script, save = game / "www/js/plugins.js", game / "www/save/global.rpgsave"
         save.parent.mkdir(parents=True)
         save.write_bytes(b"the player's")
-        for version in (b"first", b"second"):
+        for version in (b"first", b"second", b"stopped while swapping the exe"):
             packed = enigma_packing.packed(
                 {
                     "www/data/Map001.json": b'{"translated": false}',
@@ -323,6 +323,8 @@ class GameUpdateRequestTests(unittest.TestCase):
                 }
             )
             exe.write_bytes(packed)
+            if version.startswith(b"stopped"):
+                exe.replace(kept)
             output = run(game)
             self.assert_applied(game, output, sha)
             self.assertFalse(enigma.is_packed(exe), output)
@@ -366,6 +368,15 @@ class GameUpdateRequestTests(unittest.TestCase):
                     "couldn't unpack Game.exe" in said.getvalue(), not done
                 )
                 self.assertEqual(snapshot(game), before)
+        # A run that ended while swapping the exe left the game without one.
+        game = self.game("game-stopped")
+        (game / "www/js").mkdir(parents=True)
+        (game / "www/js/main.js").write_bytes(b"patched")
+        (game / "Game.exe.packed.bak").write_bytes(whole)
+        with redirect_stdout(io.StringIO()):
+            self.assertTrue(unpack_game(game))
+        self.assertTrue((game / "Game.exe").is_file())
+        self.assertFalse(enigma.is_packed(game / "Game.exe"))
         # Without a config GameUpdate can't apply the patch again over a new
         # version's files, and a player was left in Japanese, told nothing.
         game = self.game("game-again")

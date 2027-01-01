@@ -222,7 +222,10 @@ STILL_PACKED=0
 unpack_packed_game() {
     local exe packed=""
     [ "$STILL_PACKED" -eq 0 ] || return 0
-    for exe in "$ROOT_DIR"/*.[eE][xX][eE]; do
+    # A .packed.bak counts where its exe is missing: the run that was putting
+    # the unpacked one there ended first.
+    for exe in "$ROOT_DIR"/*.[eE][xX][eE]{,.packed.bak}; do
+        [[ "$exe" == *.packed.bak && -e "${exe%.packed.bak}" ]] && continue
         if [ -f "$exe" ] && grep -aqF .enigma1 <(head -c 4096 "$exe" 2> /dev/null); then
             packed="${exe##*/}"
         fi

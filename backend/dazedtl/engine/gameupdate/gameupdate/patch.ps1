@@ -864,7 +864,13 @@ function Expand-PackedGame {
     )
     if ($script:StillPacked) { return }
     # Compiling the unpacker takes a second, so only for a game that needs it.
-    $packed = Get-ChildItem -LiteralPath $Root -Filter '*.exe' -File | Where-Object {
+    # A .packed.bak counts where its exe is missing: the run that was putting
+    # the unpacked one there ended first.
+    $exes = @(Get-ChildItem -LiteralPath $Root -File | Where-Object {
+        $_.Extension -eq '.exe' -or ($_.Name -like '*.exe.packed.bak' -and
+            -not (Test-Path -LiteralPath ($_.FullName -replace '\.packed\.bak$', '')))
+    })
+    $packed = $exes | Where-Object {
         $exe = $_
         $head = New-Object byte[] 4096
         try {

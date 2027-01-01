@@ -45,6 +45,13 @@ namespace GameUpdate {
             string folder = Path.Combine(root, "gameupdate");
             string staging = Path.Combine(folder, "unpacking");
             Clear(staging);
+            // A run that ended while swapping an exe left only the packed one.
+            foreach (string kept in Directory.GetFiles(root, "*" + Kept)) {
+                string exe = kept.Substring(0, kept.Length - Kept.Length);
+                if (exe.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && !Present(exe)) {
+                    Settled(delegate { File.Move(kept, exe); });
+                }
+            }
             string[] exes = Directory.GetFiles(root, "*.exe");
             Array.Sort(exes, StringComparer.Ordinal);
             bool done = true;
