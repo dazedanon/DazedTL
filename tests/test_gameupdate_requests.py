@@ -1415,6 +1415,21 @@ class PatchPs1Tests(unittest.TestCase):
             lambda game: self.script(game, "", env, shell=WINDOWS_POWERSHELL), head
         )
 
+    def test_patch_ps1_says_when_it_cant_read_an_exe(self):
+        # A packed exe another program held whole was skipped without a word.
+        game = self.game()
+        exe = game / "Game.exe"
+        exe.write_bytes(enigma_packing.packed({"www/data/Map001.json": b"{}"}))
+        config, head = self.patch_repository()
+        output = self.script(
+            game,
+            f"$held = [IO.File]::Open('{exe}', 'Open', 'Read', 'None'); ",
+            git_env(self.root, **config),
+        )
+        self.assert_applied(game, output, head)
+        self.assertIn("couldn't unpack Game.exe", output)
+        self.assertIn("still packed", output)
+
     def test_the_windows_unpacker_writes_what_the_python_one_does(self):
         # Unpacker.cs is a port: a layout it reads otherwise gives Windows
         # players broken files that no Linux run shows.

@@ -865,12 +865,16 @@ function Expand-PackedGame {
     if ($script:StillPacked) { return }
     # Compiling the unpacker takes a second, so only for a game that needs it.
     $packed = Get-ChildItem -LiteralPath $Root -Filter '*.exe' -File | Where-Object {
+        $exe = $_
         $head = New-Object byte[] 4096
         try {
-            $stream = New-Object System.IO.FileStream($_.FullName, [IO.FileMode]::Open, [IO.FileAccess]::Read, ([IO.FileShare]'ReadWrite, Delete'))
+            $stream = New-Object System.IO.FileStream($exe.FullName, [IO.FileMode]::Open, [IO.FileAccess]::Read, ([IO.FileShare]'ReadWrite, Delete'))
             try { [void]$stream.Read($head, 0, $head.Length) } finally { $stream.Dispose() }
         }
-        catch { } # One that can't be read reads as not packed.
+        catch {
+            Write-Host ('ERROR: GameUpdate couldn''t unpack {0}. {1} Close the game, then run GameUpdate again.' -f $exe.Name, $_.Exception.GetBaseException().Message)
+            $script:StillPacked = $true
+        }
         [Text.Encoding]::ASCII.GetString($head).Contains('.enigma1')
     } | Select-Object -First 1
     if (-not $packed) { return }
@@ -880,7 +884,7 @@ function Expand-PackedGame {
         }
         $limit = Get-PatchPathLimit
         $say = [Action[string]] { param($line) Write-Host $line }
-        $script:StillPacked = -not [GameUpdate.PackedGame]::Unpack($Root, $limit.File, $limit.Folder, $say)
+        if (-not [GameUpdate.PackedGame]::Unpack($Root, $limit.File, $limit.Folder, $say)) { $script:StillPacked = $true }
     }
     catch {
         Write-Host ('ERROR: GameUpdate couldn''t unpack {0}. {1}' -f $packed.Name, $_.Exception.Message)
