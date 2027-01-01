@@ -47,12 +47,14 @@ def unpack_game(root: Path) -> bool:
     """Unpacks each packed exe of the game at `root` that hides a loose file,
     and returns whether none is left that does."""
     folder = root / "gameupdate"
-    shutil.rmtree(folder / "unpacking", ignore_errors=True)
-    # A run that ended while swapping an exe left only the packed one.
+    # A run that ended while swapping an exe left only the packed one, and the
+    # unpacked one still staged. Without that, the player took the exe away.
     for kept in root.glob("*" + KEPT):
         exe = kept.with_name(kept.name[: -len(KEPT)])
-        if exe.suffix.lower() == ".exe" and not os.path.lexists(exe):
+        staged = folder / "unpacking" / exe.name
+        if staged.is_file() and not os.path.lexists(exe):
             os.replace(kept, exe)
+    shutil.rmtree(folder / "unpacking", ignore_errors=True)
     done = True
     for exe in packed(root):
         try:

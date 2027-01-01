@@ -325,6 +325,9 @@ class GameUpdateRequestTests(unittest.TestCase):
             exe.write_bytes(packed)
             if version.startswith(b"stopped"):
                 exe.replace(kept)
+                staged = game / "gameupdate/unpacking/Game.exe"
+                staged.parent.mkdir()
+                staged.write_bytes(enigma_packing.program())
             output = run(game)
             self.assert_applied(game, output, sha)
             self.assertFalse(enigma.is_packed(exe), output)
@@ -332,6 +335,12 @@ class GameUpdateRequestTests(unittest.TestCase):
             self.assertEqual(script.read_bytes(), version)
             self.assertEqual(save.read_bytes(), b"the player's")
             self.assertFalse((game / "gameupdate/unpacking").exists())
+        # An exe the player renamed is no stopped run: the old version's files
+        # were put back over the game's.
+        exe.replace(game / "Play.exe")
+        before = snapshot(game)
+        output = run(game)
+        self.assertEqual(snapshot(game), before, output)
 
     @unittest.skipUnless(
         POSIX_TOOLS,
@@ -373,6 +382,8 @@ class GameUpdateRequestTests(unittest.TestCase):
         (game / "www/js").mkdir(parents=True)
         (game / "www/js/main.js").write_bytes(b"patched")
         (game / "Game.exe.packed.bak").write_bytes(whole)
+        (game / "gameupdate/unpacking").mkdir()
+        (game / "gameupdate/unpacking/Game.exe").write_bytes(enigma_packing.program())
         with redirect_stdout(io.StringIO()):
             self.assertTrue(unpack_game(game))
         self.assertTrue((game / "Game.exe").is_file())

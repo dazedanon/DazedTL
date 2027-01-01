@@ -44,14 +44,16 @@ namespace GameUpdate {
         public static bool Unpack(string root, int fileLimit, int folderLimit, Action<string> say) {
             string folder = Path.Combine(root, "gameupdate");
             string staging = Path.Combine(folder, "unpacking");
-            Clear(staging);
-            // A run that ended while swapping an exe left only the packed one.
+            // A run that ended while swapping an exe left only the packed one,
+            // and the unpacked one still staged. Without that, the player took
+            // the exe away.
             foreach (string kept in Directory.GetFiles(root, "*" + Kept)) {
                 string exe = kept.Substring(0, kept.Length - Kept.Length);
-                if (exe.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && !Present(exe)) {
+                if (File.Exists(Path.Combine(staging, Path.GetFileName(exe))) && !Present(exe)) {
                     Settled(delegate { File.Move(kept, exe); });
                 }
             }
+            Clear(staging);
             string[] exes = Directory.GetFiles(root, "*.exe");
             Array.Sort(exes, StringComparer.Ordinal);
             bool done = true;
