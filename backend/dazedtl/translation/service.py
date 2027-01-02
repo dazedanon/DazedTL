@@ -242,6 +242,7 @@ OPERATIONS = {
         {"backup_id", "destination"},
     ),
     "rpgmaker_prepare": ("Prepare RPG Maker files", {"data_path"}),
+    "wolf_prepare": ("Prepare WOLF files", set()),
     "git_setup": (
         history_label("git_setup"),
         {"version", "original", "untranslated", "manifest"},

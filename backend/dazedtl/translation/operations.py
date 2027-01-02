@@ -428,6 +428,8 @@ def _execute(engine, workspace, job, plan, stopped, progress, resources):
         )
         result = engine.rpgmaker_prepare(source, options, data, log=progress)
         state["preparation"] = {"complete": True}
+    elif action == "wolf_prepare":
+        result = engine.wolf_prepare(source, log=progress)
     elif action == "git_setup":
         current = engine.git_status(source, options)
         manifest = None

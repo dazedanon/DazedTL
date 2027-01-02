@@ -782,6 +782,13 @@ def _relayout_metric_arg(value: int | str | None, *, zero_is_auto: bool = False)
     return str(int(value))
 
 
+def unprotect(data: PathLike, log_fn=None) -> WolfResult:
+    """``wolf unprotect <Data> -o <Data>``: writes a protected Wolf Pro game's
+    BasicData files plain in place, only those it changes, so the game loads
+    them loose without its "Restricted Data" dialog."""
+    return _run(["unprotect", _str(data), "-o", _str(data)], log_fn=log_fn)
+
+
 def pack(
     directory: PathLike,
     output: PathLike,

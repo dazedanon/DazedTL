@@ -5359,3 +5359,53 @@ class WorkflowTests(unittest.TestCase):
         for full in (True, False):
             with self.assertRaisesRegex(ValueError, again):
                 delivery.verify(self.game, full=full)
+
+
+class WolfPreparationTests(unittest.TestCase):
+    def test_a_packed_wolf_game_is_unpacked_and_its_archive_set_aside(self):
+        # A packed WOLF game read its loose Data only once Data.wolf was out
+        # of the way, and the assistant unpacked it by hand before Git setup.
+        from dazedtl.compatibility.translation import WOLF_ASIDE
+
+        with TemporaryDirectory() as folder:
+            game = Path(folder) / "game"
+            data = Path(folder) / "packing"
+            (data / "BasicData").mkdir(parents=True)
+            (data / "BasicData" / "Game.dat").write_bytes(b"\x00game settings")
+            (data / "MapData").mkdir()
+            (data / "MapData" / "Title.mps").write_bytes(b"\x00title map")
+            game.mkdir()
+            (game / "Game.exe").write_bytes(b"MZ")
+            from util import wolfdawn
+
+            packed = wolfdawn.pack(data, game / "Data.wolf")
+            self.assertEqual(packed.returncode, 0, packed.stderr)
+            engine = TranslationEngine(Path(folder) / "profile")
+            result = engine.wolf_prepare(game)
+            self.assertEqual(
+                (result["unpacked"], result["set_aside"]),
+                (["Data.wolf"], f"{WOLF_ASIDE}/Data.wolf"),
+            )
+            self.assertEqual(
+                (game / "Data/MapData/Title.mps").read_bytes(), b"\x00title map"
+            )
+            self.assertFalse((game / "Data.wolf").exists())
+            self.assertTrue((game / WOLF_ASIDE / "Data.wolf").is_file())
+            # Preparing again changes nothing.
+            self.assertEqual(
+                engine.wolf_prepare(game),
+                {"unpacked": [], "plain": [], "set_aside": None},
+            )
+            # A Wolf Pro game's protected BasicData is listed as WolfDawn
+            # writes it plain, in its own indented words.
+            listing = wolfdawn.WolfResult(
+                returncode=0,
+                stdout="  BasicData/Game.dat: Wolf Pro 3.50 notice removed\n"
+                "unprotect: 1 file(s) written plain\n",
+                stderr="",
+                argv=[],
+            )
+            with patch.object(wolfdawn, "unprotect", return_value=listing):
+                self.assertEqual(
+                    engine.wolf_prepare(game)["plain"], ["Data/BasicData/Game.dat"]
+                )

@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import tempfile
 from contextlib import contextmanager, nullcontext, redirect_stdout
 from dataclasses import asdict
@@ -30,6 +31,10 @@ from dazedtl.translation.skill_users import for_batch
 from . import git_blobs, plamo, request_parameters
 from .git_blobs import git as _git
 from .openrouter_batch import ResultsUnavailable
+
+# Where a WOLF game's packed Data.wolf waits once preparation unpacked it:
+# the game reads its loose Data folder only while the archive is away.
+WOLF_ASIDE = ".dazedtl/wolf"
 
 
 class ProviderFailure(RuntimeError):
@@ -859,6 +864,66 @@ class TranslationEngine:
             result = self._prepare(source, options, data_path, log)
             game.wrote(*result.get("gameupdate_removed", ()))
             return result
+
+    def wolf_prepare(self, source, log=None):
+        """Prepares a WOLF game's files for translation, in one write to the
+        game: each archive not yet unpacked is unpacked beside it, a Wolf Pro
+        game's protected BasicData is written plain, and a packed Data.wolf
+        is set aside in WOLF_ASIDE, since the game reads a loose Data folder
+        only while it is out of the way. Git setup after it then records
+        loose files the game loads as the original, and a new injection
+        starts from them (operation baseline)."""
+        from util import wolfdawn
+        from util.project_scanner import detect_wolf_layout
+
+        from .game_write import write_game
+
+        log = log or (lambda _line: None)
+        root = Path(source).resolve()
+        layout = detect_wolf_layout(root)
+        if layout["engine"] != "WOLF":
+            raise ValueError("Only a WOLF game is prepared this way.")
+        unpacked = []
+        with write_game(root, log=log, pack=False) as game:
+            for archive in layout["unpack_gaps"]:
+                result = wolfdawn.unpack_all([archive], archive.parent, log_fn=log)
+                if result.returncode:
+                    raise ValueError(
+                        f"WolfDawn could not unpack {archive.name}: "
+                        + (result.stderr.strip() or result.stdout.strip())
+                    )
+                unpacked.append(archive.relative_to(root).as_posix())
+            data = root / "Data"
+            plain = []
+            if data.is_dir():
+                result = wolfdawn.unprotect(data, log_fn=log)
+                if result.returncode:
+                    raise ValueError(
+                        "WolfDawn could not write the protected data plain: "
+                        + (result.stderr.strip() or result.stdout.strip())
+                    )
+                plain = [
+                    "Data/" + match.group(1)
+                    for match in re.finditer(
+                        r"^\s*(\S.*?): .*removed\s*$",
+                        result.stdout + "\n" + result.stderr,
+                        re.MULTILINE,
+                    )
+                ]
+                game.wrote(*plain)
+            archive = root / "Data.wolf"
+            aside = None
+            if archive.is_file() and (data / "BasicData").is_dir():
+                target = root / WOLF_ASIDE / archive.name
+                target.parent.mkdir(parents=True, exist_ok=True)
+                if target.exists():
+                    raise ValueError(
+                        f"{WOLF_ASIDE}/{archive.name} already holds an archive set aside."
+                    )
+                system.rename(archive, target)
+                game.wrote(archive.name)
+                aside = f"{WOLF_ASIDE}/{archive.name}"
+        return {"unpacked": unpacked, "plain": plain, "set_aside": aside}
 
     def gameupdate(self, source, options, log=None):
         """Installs GameUpdate's files in a game of an engine whose patches
