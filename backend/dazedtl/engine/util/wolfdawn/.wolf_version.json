@@ -2,5 +2,10 @@
   "platforms": {
     "linux": "528b9bfb1d1f5a6bf9edd4df72b415dbc4e5a4e0",
     "windows": "528b9bfb1d1f5a6bf9edd4df72b415dbc4e5a4e0"
-  }
+  },
+  "patches": [
+    "0001-Decompile-events-whose-block-structure-does-not-rebu.patch",
+    "0002-Write-a-protected-game-s-BasicData-plain-with-wolf-u.patch",
+    "0003-Read-WOLF-s-bare-codes-by-their-fixed-names.patch"
+  ]
 }

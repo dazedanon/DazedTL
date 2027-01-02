@@ -59,7 +59,7 @@ The references mention them for context only.
 - `IL2CPP-Trainer-Template`: native trainer skeleton, out of scope for translation.
 - `DazedMTLTool`: superseded by the live DazedTL application at `DAZEDTL_ROOT`. Upstream: https://github.com/dazedanon/DazedMTLTool
 - WolfDawn: use the live DazedTL installation at `DAZEDTL_ROOT/util/wolfdawn/bin/windows/wolf.exe` (or `linux/wolf`).
-  The upstream commit it was built from is in `DAZEDTL_ROOT/util/wolfdawn/.wolf_version.json`, and its update instructions are in `DAZEDTL_ROOT/util/wolfdawn/bin/PROVENANCE.md`.
+  The upstream commit it was built from, and the DazedTL patches applied on top, are in `DAZEDTL_ROOT/util/wolfdawn/.wolf_version.json`; its update instructions are in `DAZEDTL_ROOT/util/wolfdawn/bin/PROVENANCE.md`.
   Upstream: https://gitgud.io/zero64801/wolfdawn
 - `forge-mvmz`: the live DazedTL application carries the same overlay under `util/forge/` (`upstream/Forge_MV.js`, `Forge_MZ.js`).
 - The finished mod projects goblin-toybox, ntrmeishi, Sodom and natuiso, and the IDA databases for Wolf RPG.
