@@ -5164,6 +5164,26 @@ class WorkflowTests(unittest.TestCase):
         kinds = [row.kind for row in original_files.records(self.game)]
         self.assertEqual(kinds, [original_files.FOUND, original_files.PREPARED])
         write_json(self.game / "source.json", {"line": "Yes."})
+        # Injecting again starts from the prepared Japanese file, never from
+        # the translated one the game now holds.
+        write_json(self.game / WORK / "work/inject.json", ["source.json", "gone.dat"])
+        base = operation(
+            "baseline", files=WORK + "/work/inject.json", destination=WORK + "/work/ja"
+        )
+        self.assertEqual((base["files"], base["missing"]), (1, ["gone.dat"]))
+        self.assertEqual(
+            read_json(self.game / WORK / "work/ja/source.json"), {"line": "はい。"}
+        )
+        for destination, refusal in (
+            (WORK + "/work/ja", "new or empty"),
+            ("www/ja", "inside .dazedtl/len-method/work"),
+        ):
+            with self.assertRaisesRegex(ValueError, refusal):
+                operation(
+                    "baseline",
+                    files=WORK + "/work/inject.json",
+                    destination=destination,
+                )
         (self.game / "js/plugins/DazedTL_Fixes.js").write_text(
             "// Fix\n", encoding="utf-8"
         )

@@ -5,6 +5,7 @@
 - **Release playtest:** it now finds menu commands, status lines and text on pictures cut off at their edges.
 - **Assistant-led:** the QA check no longer lists normal English length, numbers written as words or pronouns the review already checks.
 - **Assistants:** every task now has them measure screenshots, captures and images with OpenCV in DazedTL's own Python, on Linux too.
+- **Assistant-led:** each injection of a WOLF or other non-RPG Maker game can now start from the saved Japanese files, with no hand checkout.
 
 ### Fixed
 

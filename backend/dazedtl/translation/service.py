@@ -258,6 +258,10 @@ OPERATIONS = {
         "Rebase source metadata to the current original",
         {"source", "translated", "output", "backup_id", "expected_original_commit"},
     ),
+    "baseline": (
+        "Copy the saved Japanese files for a new injection",
+        {"files", "destination", "backup_id"},
+    ),
     "census": ("Find the game's text to translate", {"decoded"}),
     "checkpoint": (history_label("checkpoint"), {"manifest", "message"}),
     "package": ("Package local translation patch", set()),
@@ -2997,6 +3001,7 @@ If you won't translate a request, skip it and go on; it stays declined. Use the 
                 )
         required = {
             "restore_backup": {"backup_id", "destination"},
+            "baseline": {"files", "destination"},
             "git_setup": {"version"},
             "relabel_version": {"version"},
             "line_widths": {"widths"},
