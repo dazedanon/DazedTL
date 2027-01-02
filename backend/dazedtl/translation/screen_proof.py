@@ -1350,21 +1350,23 @@ def _scanned(output, labels):
         size = _png_size(picture)
         texts = []
         for row in rows:
-            rect = [_number(row.get(key)) for key in ("x", "y", "width", "height")]
+            parts = [_number(row.get(key)) for key in ("x", "y", "width", "height")]
             wide, high = (
                 _number(row.get("screen_width")),
                 _number(row.get("screen_height")),
             )
-            if None in rect:
+            rect = [part for part in parts if part is not None]
+            if len(rect) != 4:
                 continue
             # A picture taken at another size than the screen the driver
             # measured in is scaled to it.
             if size and wide and high:
+                across, down = size[0] / wide, size[1] / high
                 rect = [
-                    rect[0] * size[0] / wide,
-                    rect[1] * size[1] / high,
-                    rect[2] * size[0] / wide,
-                    rect[3] * size[1] / high,
+                    rect[0] * across,
+                    rect[1] * down,
+                    rect[2] * across,
+                    rect[3] * down,
                 ]
             texts.append({"text": row.get("text", ""), "rect": rect})
         for fact in scan(picture, {"texts": texts}):
