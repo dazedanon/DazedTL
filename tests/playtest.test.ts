@@ -354,7 +354,11 @@ test("the playtest records a label drawn past what its window shows", async () =
   const { playtest, sent, show, Window_Base } = game();
   // A menu command a plugin draws with no room, as the player saw
   // "Special Settin" cut off at its window's edge.
-  show(new Window_Base()).contents.drawText("Special Settings " + "x".repeat(30), 0, 0);
+  show(new Window_Base()).contents.drawText(
+    "Special Settings " + "x".repeat(30),
+    0,
+    0,
+  );
   // A label squeezed into its room, a price set against the right edge and
   // one centred: all of each shows.
   const fits = show(new Window_Base());
