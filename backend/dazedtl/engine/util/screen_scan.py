@@ -83,10 +83,19 @@ def _rect(value: Any) -> tuple[int, int, int, int] | None:
 
 
 def _gray(picture: str | Path):
-    """The picture in shades of gray, or None where it can't be read."""
-    import cv2
+    """The picture in shades of gray, or None where it can't be read.
 
-    image = cv2.imread(str(picture), cv2.IMREAD_GRAYSCALE)
+    Through imdecode, as imagetools' load_rgba reads: OpenCV's own path
+    handling returns None on Windows for a path with Japanese in it, which a
+    game's folder or a user's profile often holds.
+    """
+    import cv2
+    import numpy as np
+
+    try:
+        image = cv2.imdecode(np.fromfile(str(picture), dtype=np.uint8), cv2.IMREAD_GRAYSCALE)
+    except Exception:
+        return None
     return image if image is not None and image.size else None
 
 
