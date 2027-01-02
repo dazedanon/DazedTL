@@ -1,5 +1,5 @@
 {
-  "description": "Text boxes of a game's own for the layout check: NameBox shows a message's speaker in a name box as wide as the name, as MZ does, and Codex adds a screen whose help window is half the screen wide, narrower than the item screen's, beside a window that draws the potion's <infowindow:...> note.",
+  "description": "Text boxes of a game's own for the layout check: NameBox shows a message's speaker in a name box as wide as the name, as MZ does, and Codex adds a screen whose help window is half the screen wide, narrower than the item screen's, beside a window that draws the potion's <infowindow:...> note. ProfileNotes adds a menu command named for the first actor's nickname and a screen whose window, half the screen wide, draws her profile a line at a time, both with plain drawText and no room, so their long English runs past what the player sees, as a game's own status page did.",
   "plugins": [
     {
       "name": "NameBox",
@@ -12,6 +12,12 @@
       "status": true,
       "description": "図鑑",
       "parameters": {}
+    },
+    {
+      "name": "ProfileNotes",
+      "status": true,
+      "description": "プロフィール",
+      "parameters": {}
     }
   ],
   "database": {
@@ -19,6 +25,12 @@
       "1": {
         "note": "<infowindow:村の薬屋が作る薬。\n苦いが、よく効く。>"
       }
+    }
+  },
+  "provider": {
+    "reply": {
+      "見習い魔法少女": "Apprentice Magical Girl of the Forest Village",
+      "森の村に住む元気な女の子": "A cheerful girl who lives in the village deep in the forest, far from anyone.\nShe is searching for the magic staff her grandmother lost long ago."
     }
   }
 }

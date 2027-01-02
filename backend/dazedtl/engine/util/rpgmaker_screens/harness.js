@@ -103,6 +103,12 @@
     for (const window of windows(scene())) {
       if (!window.visible || !window.contents || window.openness <= 0) continue;
       const padding = window.padding || 0;
+      // What the player sees of the contents: the bitmap cuts off what it
+      // can't hold, and the window shows no more than its inner width.
+      const visible = Math.min(
+        window.contents.width,
+        typeof window.contentsWidth === "function" ? window.contentsWidth() : Infinity,
+      );
       for (const entry of drawn) {
         if (entry.bitmap !== window.contents) continue;
         const width = entry.maxWidth > 0 ? Math.min(entry.measured, entry.maxWidth) : entry.measured;
@@ -115,7 +121,7 @@
           ...(entry.maxWidth > 0 && entry.measured > entry.maxWidth + 0.5
             ? { squeezed: Math.round((entry.maxWidth / entry.measured) * 100) / 100 }
             : {}),
-          ...(start + width > window.contents.width + 0.5 || start < -0.5 || right > Graphics.width + 0.5
+          ...(start + width > visible + 0.5 || start < -0.5 || right > Graphics.width + 0.5
             ? { clipped: true }
             : {}),
         };

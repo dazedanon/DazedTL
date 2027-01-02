@@ -306,6 +306,27 @@ const playtest = [
   },
 ];
 
+// A menu command and a status page's lines drawn with no room, whose
+// English runs past what the player sees (text-boxes' ProfileNotes), as a
+// player's screenshot showed "Special Settin" and lines past their window.
+const cutText = [
+  "The playtest finds text past its window: a menu command and a status page's lines",
+  async ({ page }) => {
+    const project = (await page.call("workspace_snapshot")).application.project;
+    const summary = await page.call("translation_playtest", {
+      project_id: project.id,
+      step: "report",
+    });
+    const report = JSON.parse(fs.readFileSync(summary.report, "utf8"));
+    const cut = report.problems
+      .filter((problem) => problem.check === "overflow")
+      .map((problem) => problem.window);
+    for (const window of ["Window_MenuCommand", "Window_ProfileNotes"])
+      if (!cut.includes(window))
+        throw new Error(`No overflow on ${window}: ${JSON.stringify(cut)}`);
+  },
+];
+
 /** The layout check of the open project at `widths`, through the project
  * helper, as an assistant runs it. */
 async function layoutCheck(page, state, widths) {
@@ -11383,13 +11404,14 @@ export const scenarios = {
   },
   playtested: {
     description:
-      "Translated and applied, then played by the release playtest, which prints what it found; the layout check then finds every text box, among them the entry of a glossary screen that stops the game unless opened on a glossary, a plugin's help window half the screen wide as listWidth's budget, and asked again with nothing changed opens none, then after the plugin narrows that window shows only it; and the assistant of the Line widths task sets each width from the narrowest box.",
+      "Translated and applied, then played by the release playtest, which prints what it found and finds a menu command and a status page's lines past their windows; the layout check then finds every text box, among them the entry of a glossary screen that stops the game unless opened on a glossary, a plugin's help window half the screen wide as listWidth's budget, and asked again with nothing changed opens none, then after the plugin narrows that window shows only it; and the assistant of the Line widths task sets each width from the narrowest box.",
     game: "choice-help+hud+text-boxes+glossary-screen+playable",
     steps: () => [
       open,
       ...setup,
       ...translateAll,
       playtest,
+      cutText,
       textBoxes,
       guidedWidths,
     ],

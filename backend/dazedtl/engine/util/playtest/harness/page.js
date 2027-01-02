@@ -635,11 +635,21 @@
     }
   }
 
+  /** The width of a window's contents its text may reach before the player
+   * loses it: the room the window lays text out in, or less where its
+   * contents bitmap is narrower, as after the window grew without new
+   * contents, since the bitmap cuts off what it can't hold. */
+  function visibleWidth(window_) {
+    const width = window_.contentsWidth();
+    const contents = window_.contents;
+    return contents && contents.width > 0 ? Math.min(width, contents.width) : width;
+  }
+
   /** Text a window drew past its contents; `text` is what it drew, and
    * nothing drawn, as at a closing line break, can't run past them. */
   function checkBounds(textState, drew, text) {
     if (!drew || this._playtestMeasuring || !/\S/.test(text)) return;
-    const width = this.contentsWidth();
+    const width = visibleWidth(this);
     const height = this.contentsHeight();
     // A window too small for a line only stands in for drawing elsewhere.
     if (width < 24 || height < 12) return;
@@ -658,6 +668,51 @@
       overflow(this, textState, "bottom");
   }
 
+  /** Text a window draws in one call into its own contents, as a command's
+   * name or a plugin's line of stats, that runs past what the player sees:
+   * drawn with a room (maxWidth) it is squeezed into it, so only its start
+   * and that room can take it past, as `align` places it. */
+  function plainBounds(bitmap, [text, x, y, maxWidth, lineHeight, align]) {
+    const window_ = boxes.owners.get(bitmap);
+    if (
+      !window_ ||
+      window_.contents !== bitmap ||
+      boxes.depth ||
+      window_._playtestMeasuring ||
+      state.measuring
+    )
+      return;
+    const shown = String(text ?? "");
+    const visible = shown.replace(/\s+$/, "");
+    if (!/\S/.test(visible)) return;
+    const width = visibleWidth(window_);
+    // A window too small for a line only stands in for drawing elsewhere.
+    if (width < 24) return;
+    let ink = bitmap.measureTextWidth(visible);
+    let left = Number(x) || 0;
+    // MV reads a missing room as 0xffffffff, which squeezes nothing.
+    if (maxWidth > 0 && maxWidth < 0xffffff) {
+      if (align === "center")
+        left += Math.max(0, (maxWidth - bitmap.measureTextWidth(shown)) / 2);
+      else if (align === "right")
+        left += Math.max(0, maxWidth - bitmap.measureTextWidth(shown));
+      ink = Math.min(ink, maxWidth);
+    }
+    if (left + ink > width + 2)
+      overflow(
+        window_,
+        {
+          text: shown,
+          index: shown.length,
+          x: Math.round(left + ink),
+          y: Number(y) || 0,
+          height: Number(lineHeight) || 0,
+        },
+        "right",
+      );
+  }
+
+  // ---------------------------------------------------------------- boxes
   // ---------------------------------------------------------------- boxes
 
   // The layout check's text boxes (util/playtest/boxes.py): each window a
@@ -1499,6 +1554,7 @@
     });
     after(Bitmap.prototype, "drawText", function (values) {
       drawn(values[0], this);
+      plainBounds(this, values);
       if (boxes.on && !boxes.depth) label(this, values);
     });
     // Which window a bitmap is the contents of, for the layout check's

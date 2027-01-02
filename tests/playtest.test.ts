@@ -350,6 +350,34 @@ test("the playtest measures a row's right edge by its last visible glyph", async
   );
 });
 
+test("the playtest records a label drawn past what its window shows", async () => {
+  const { playtest, sent, show, Window_Base } = game();
+  // A menu command a plugin draws with no room, as the player saw
+  // "Special Settin" cut off at its window's edge.
+  show(new Window_Base()).contents.drawText("Special Settings " + "x".repeat(30), 0, 0);
+  // A label squeezed into its room, a price set against the right edge and
+  // one centred: all of each shows.
+  const fits = show(new Window_Base());
+  fits.contents.drawText("y".repeat(60), 0, 0, 400, 36);
+  fits.contents.drawText("100 G", 0, 36, 400, 36, "right");
+  fits.contents.drawText("Title", 0, 72, 400, 36, "center");
+  // A status window that grew after drawing its contents: the bitmap still
+  // cuts its lines off at its old width.
+  const grown = show(new Window_Base());
+  grown.contents.width = 300;
+  grown.drawTextEx("z".repeat(35), 0, 0);
+  await playtest.look();
+  assert.deepEqual(
+    sent
+      .filter((event) => event.type === "overflow")
+      .map((event) => [event.value.edge, event.value.x]),
+    [
+      ["right", 470],
+      ["right", 350],
+    ],
+  );
+});
+
 test("the playtest names the event command whose text a window draws", async () => {
   // A translated message and its choices, then the help a plugin shows in
   // the message window for each choice, as MPP_ChoiceEX does, from an
