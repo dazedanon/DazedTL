@@ -5409,3 +5409,36 @@ class WolfPreparationTests(unittest.TestCase):
                 self.assertEqual(
                     engine.wolf_prepare(game)["plain"], ["Data/BasicData/Game.dat"]
                 )
+
+    def test_a_retry_finishes_an_unpack_that_failed_part_way(self):
+        # An unpack stopped by a full disk left files a retry read as done,
+        # and the retry set Data.wolf aside over a game missing its maps.
+        from util import wolfdawn
+
+        with TemporaryDirectory() as folder:
+            game, data = Path(folder) / "game", Path(folder) / "packing"
+            (data / "BasicData").mkdir(parents=True)
+            (data / "BasicData" / "Game.dat").write_bytes(b"\x00game settings")
+            (data / "MapData").mkdir()
+            (data / "MapData" / "Title.mps").write_bytes(b"\x00title map")
+            game.mkdir()
+            (game / "Game.exe").write_bytes(b"MZ")
+            self.assertEqual(wolfdawn.pack(data, game / "Data.wolf").returncode, 0)
+            engine = TranslationEngine(Path(folder) / "profile")
+
+            def part_way(_archives, out, log_fn=None, **_options):
+                (Path(out) / "Data/BasicData").mkdir(parents=True)
+                (Path(out) / "Data/MapData").mkdir(parents=True)
+                (Path(out) / "Data/MapData/Title.mps").write_bytes(b"\x00title map")
+                return wolfdawn.WolfResult(4, "", "No space left on device", [])
+
+            with (
+                patch.object(wolfdawn, "unpack_all", part_way),
+                self.assertRaisesRegex(ValueError, "could not unpack Data.wolf"),
+            ):
+                engine.wolf_prepare(game)
+            self.assertTrue((game / "Data.wolf").is_file())
+            engine.wolf_prepare(game)
+            self.assertEqual(
+                (game / "Data/BasicData/Game.dat").read_bytes(), b"\x00game settings"
+            )

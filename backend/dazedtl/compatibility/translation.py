@@ -884,14 +884,30 @@ class TranslationEngine:
         if layout["engine"] != "WOLF":
             raise ValueError("Only a WOLF game is prepared this way.")
         unpacked = []
+        aside_folder = root / WOLF_ASIDE
+        # An unpack that stopped part way, as on a full disk, leaves files a
+        # retry would read as a finished unpack; its mark, kept until it
+        # succeeds, has the retry unpack again and set nothing aside.
+        marks = {
+            archive: aside_folder / f"{archive.name}.unpacking"
+            for archive in layout["archives"]
+        }
+        gaps = [
+            archive
+            for archive in layout["archives"]
+            if archive in layout["unpack_gaps"] or marks[archive].exists()
+        ]
         with write_game(root, log=log, pack=False) as game:
-            for archive in layout["unpack_gaps"]:
+            for archive in gaps:
+                aside_folder.mkdir(parents=True, exist_ok=True)
+                marks[archive].write_text("", encoding="utf-8")
                 result = wolfdawn.unpack_all([archive], archive.parent, log_fn=log)
                 if result.returncode:
                     raise ValueError(
                         f"WolfDawn could not unpack {archive.name}: "
                         + (result.stderr.strip() or result.stdout.strip())
                     )
+                marks[archive].unlink()
                 unpacked.append(archive.relative_to(root).as_posix())
             data = root / "Data"
             plain = []
