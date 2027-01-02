@@ -516,8 +516,10 @@ class Playtest:
                 "The playtest found nothing to fix; report it with its coverage."
             )
         seen_looks = state.get("looks", 0)
-        if seen_looks and state["current"] and not (
-            operation and operation["status"] == "running"
+        if (
+            seen_looks
+            and state["current"]
+            and not (operation and operation["status"] == "running")
         ):
             following += (
                 f" The scan of its captures found {seen_looks} look(s) at text "

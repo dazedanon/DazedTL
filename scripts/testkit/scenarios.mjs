@@ -328,7 +328,8 @@ const cutText = [
     console.log(`\n  Looks: ${JSON.stringify(report.looks)}`);
     if (
       !report.looks?.some(
-        (look) => look.fact === "past-frame" && look.text.startsWith("Apprentice"),
+        (look) =>
+          look.fact === "past-frame" && look.text.startsWith("Apprentice"),
       )
     )
       throw new Error("The scan did not find the sprite's nickname cut off.");

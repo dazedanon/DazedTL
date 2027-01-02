@@ -6,10 +6,9 @@ from tempfile import TemporaryDirectory
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "backend/dazedtl/engine"))
 
-import cv2  # noqa: E402
-import numpy as np  # noqa: E402
-
-from util.screen_scan import scan  # noqa: E402
+import cv2
+import numpy as np
+from util.screen_scan import scan
 
 
 def picture(folder, draw):
@@ -24,7 +23,9 @@ def picture(folder, draw):
 
 
 def text(image, words, x, y):
-    cv2.putText(image, words, (x, y + 20), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (255, 255, 255), 2)
+    cv2.putText(
+        image, words, (x, y + 20), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (255, 255, 255), 2
+    )
 
 
 class ScreenScanTests(unittest.TestCase):
@@ -40,12 +41,23 @@ class ScreenScanTests(unittest.TestCase):
                 return [fact["fact"] for fact in found]
 
             self.assertEqual(
-                facts(lambda image: text(image, "far out of anyone's reach", 300, 300), [300, 300, 200, 28]),
+                facts(
+                    lambda image: text(image, "far out of anyone's reach", 300, 300),
+                    [300, 300, 200, 28],
+                ),
                 ["crosses-border"],
             )
             # Inside the frame; a price set against its right edge.
-            self.assertEqual(facts(lambda image: text(image, "Serious", 150, 300), [150, 300, 100, 28]), [])
-            self.assertEqual(facts(lambda image: text(image, "150 G", 330, 300), [330, 300, 68, 28]), [])
+            self.assertEqual(
+                facts(
+                    lambda image: text(image, "Serious", 150, 300), [150, 300, 100, 28]
+                ),
+                [],
+            )
+            self.assertEqual(
+                facts(lambda image: text(image, "150 G", 330, 300), [330, 300, 68, 28]),
+                [],
+            )
 
             # A fence behind a label: many straight edges are a texture.
             def fence(image):
@@ -56,7 +68,9 @@ class ScreenScanTests(unittest.TestCase):
             self.assertEqual(facts(fence, [450, 300, 160, 28]), [])
             # Past the screen, past its own sprite's frame, and across a
             # window's edge it is drawn over.
-            self.assertEqual(facts(lambda image: None, [700, 50, 160, 28]), ["past-screen"])
+            self.assertEqual(
+                facts(lambda image: None, [700, 50, 160, 28]), ["past-screen"]
+            )
             self.assertEqual(
                 facts(lambda image: None, [150, 50, 160, 28], frame=[150, 50, 100, 40]),
                 ["past-frame"],
@@ -65,13 +79,25 @@ class ScreenScanTests(unittest.TestCase):
             found = scan(
                 shown,
                 {
-                    "windows": [{"window": "Window_Status", "frame": [0, 0, 408, 300], "padding": 18}],
+                    "windows": [
+                        {
+                            "window": "Window_Status",
+                            "frame": [0, 0, 408, 300],
+                            "padding": 18,
+                        }
+                    ],
                     "texts": [{**line, "rect": [350, 100, 150, 28]}],
                 },
             )
-            self.assertEqual([(fact["fact"], fact["note"]) for fact in found], [
-                ("crosses-border", "This text runs across the edge of Window_Status.")
-            ])
+            self.assertEqual(
+                [(fact["fact"], fact["note"]) for fact in found],
+                [
+                    (
+                        "crosses-border",
+                        "This text runs across the edge of Window_Status.",
+                    )
+                ],
+            )
 
 
 if __name__ == "__main__":
