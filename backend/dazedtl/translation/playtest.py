@@ -85,6 +85,17 @@ with how often each appears, how many characters the fitter counts it as (`count
 (`drawn`); keep more spare for one drawn wider than counted, and name them in {record}."""
 
 
+# What the assistant does with the scan of the playtest's captures, in both
+# methods' steps.
+LOOKS_STEP = (
+    "The report's looks are what DazedTL's scan of its captures saw of text "
+    "on sprites and pictures, which windows do not cut off: text past the "
+    "screen, past its sprite or across a frame drawn under it. Look at the "
+    "capture each names; fix text that is cut off as you fix a window sized "
+    "for the Japanese, and leave what is right. Looks never hold the check."
+)
+
+
 def final_check(playtest, plugins, qa, launch):
     """The playtest's part of the copied Text QA task for an RPG Maker MV/MZ
     game: the final check the assistant runs with QA, given the helper's
@@ -103,7 +114,7 @@ def final_check(playtest, plugins, qa, launch):
 For this RPG Maker MV/MZ game, this task is also the final check: DazedTL plays the game and you fix what it finds. Do it while QA's workers review, so the playtest's findings in translated text join their review. Never ask the user to play the game or look at it.
 Below, PLAYTEST stands for `{playtest}`, PLUGINS for `{plugins}`, QA for `{qa}` and LAUNCH for `{launch}`; PLAYTEST, PLUGINS and QA each alone print where their work stands.
 
-1. Run `PLAYTEST --run --wait 20`. DazedTL checks the game's files and plays it in a hidden window for a few minutes, up to ten on a system without a GPU, and writes nothing into the game. `PLAYTEST --report` names the report file; read its problems, and look at the capture each problem the tour saw names, an image in the report folder's captures.
+1. Run `PLAYTEST --run --wait 20`. DazedTL checks the game's files and plays it in a hidden window for a few minutes, up to ten on a system without a GPU, and writes nothing into the game. `PLAYTEST --report` names the report file; read its problems, and look at the capture each problem the tour saw names, an image in the report folder's captures. {LOOKS_STEP}
 2. Each problem names its fix:
    - `text-qa`: text QA corrects it, since the playtest hands it to this task's review; nothing more to do while QA reviews.
    - `plugin-files`: Japanese in a plugin, which Plugin files decides. Run `PLUGINS --task`: it hands out only what is left, such as text Plugin files kept in Japanese that the playtest saw drawn, which it decides again with that evidence, or says nothing is. Follow the task it prints until it reports complete, then run `PLUGINS --apply` to put the checked files into the game. Text Plugin files kept on purpose that the playtest did not see stays as it decided.
@@ -504,6 +515,14 @@ class Playtest:
             following = (
                 "The playtest found nothing to fix; report it with its coverage."
             )
+        seen_looks = state.get("looks", 0)
+        if seen_looks and state["current"] and not (
+            operation and operation["status"] == "running"
+        ):
+            following += (
+                f" The scan of its captures found {seen_looks} look(s) at text "
+                "on sprites or pictures: see the report's looks."
+            )
         result = {
             "current": state["current"],
             "finished_at": state.get("finished_at", ""),
@@ -517,6 +536,7 @@ class Playtest:
             "stops": len(self.stops(project_id)),
             "fixes": fixes,
             **({"operation": operation} if operation else {}),
+            **({"looks": seen_looks} if seen_looks else {}),
         }
         layout = self.layout(project_id, native)
         if layout:

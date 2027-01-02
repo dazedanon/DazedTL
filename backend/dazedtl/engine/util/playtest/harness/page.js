@@ -668,11 +668,37 @@
       overflow(this, textState, "bottom");
   }
 
+  /** Where text drawn in one call shows on its bitmap: its start and the
+   * width of its ink, as MV/MZ squeeze it into its room (maxWidth) and
+   * `align` places it there; MV reads a missing room as 0xffffffff, which
+   * squeezes nothing. Null for text with nothing to see. */
+  function inkSpan(bitmap, [text, x, y, maxWidth, lineHeight, align]) {
+    const shown = String(text ?? "");
+    const visible = shown.replace(/\s+$/, "");
+    if (!/\S/.test(visible)) return null;
+    let ink = bitmap.measureTextWidth(visible);
+    let left = Number(x) || 0;
+    if (maxWidth > 0 && maxWidth < 0xffffff) {
+      if (align === "center")
+        left += Math.max(0, (maxWidth - bitmap.measureTextWidth(shown)) / 2);
+      else if (align === "right")
+        left += Math.max(0, maxWidth - bitmap.measureTextWidth(shown));
+      ink = Math.min(ink, maxWidth);
+    }
+    return {
+      text: shown,
+      left,
+      ink,
+      y: Number(y) || 0,
+      height: Number(lineHeight) || Math.round((bitmap.fontSize || 28) * 1.25),
+    };
+  }
+
   /** Text a window draws in one call into its own contents, as a command's
    * name or a plugin's line of stats, that runs past what the player sees:
-   * drawn with a room (maxWidth) it is squeezed into it, so only its start
-   * and that room can take it past, as `align` places it. */
-  function plainBounds(bitmap, [text, x, y, maxWidth, lineHeight, align]) {
+   * drawn with a room it is squeezed into it, so only its start and that
+   * room can take it past. */
+  function plainBounds(bitmap, values) {
     const window_ = boxes.owners.get(bitmap);
     if (
       !window_ ||
@@ -682,34 +708,98 @@
       state.measuring
     )
       return;
-    const shown = String(text ?? "");
-    const visible = shown.replace(/\s+$/, "");
-    if (!/\S/.test(visible)) return;
     const width = visibleWidth(window_);
     // A window too small for a line only stands in for drawing elsewhere.
     if (width < 24) return;
-    let ink = bitmap.measureTextWidth(visible);
-    let left = Number(x) || 0;
-    // MV reads a missing room as 0xffffffff, which squeezes nothing.
-    if (maxWidth > 0 && maxWidth < 0xffffff) {
-      if (align === "center")
-        left += Math.max(0, (maxWidth - bitmap.measureTextWidth(shown)) / 2);
-      else if (align === "right")
-        left += Math.max(0, maxWidth - bitmap.measureTextWidth(shown));
-      ink = Math.min(ink, maxWidth);
-    }
-    if (left + ink > width + 2)
+    const span = inkSpan(bitmap, values);
+    if (span && span.left + span.ink > width + 2)
       overflow(
         window_,
         {
-          text: shown,
-          index: shown.length,
-          x: Math.round(left + ink),
-          y: Number(y) || 0,
-          height: Number(lineHeight) || 0,
+          text: span.text,
+          index: span.text.length,
+          x: Math.round(span.left + span.ink),
+          y: span.y,
+          height: span.height,
         },
         "right",
       );
+  }
+
+  // Text drawn on bitmaps no window holds, as a sprite's or a picture's
+  // label, by bitmap, which the window checks never see; each capture
+  // sends where it shows for the captures' scan (util/screen_scan).
+  const SPRITE_TEXTS = 40;
+  const spriteTexts = new WeakMap();
+
+  /** Notes text drawn on a bitmap no window holds. */
+  function spriteText(bitmap, values) {
+    if (state.measuring || boxes.owners.get(bitmap)) return;
+    const span = inkSpan(bitmap, values);
+    if (!span) return;
+    const found = spriteTexts.get(bitmap) || [];
+    if (found.length >= SPRITE_TEXTS) return;
+    found.push({
+      text: clip(span.text),
+      x: span.left,
+      y: span.y,
+      width: span.ink,
+      height: span.height,
+    });
+    spriteTexts.set(bitmap, found);
+  }
+
+  /** What a capture shows, for its scan: each open window's frame and
+   * padding, and where each sprite's text shows beside its sprite's frame,
+   * all in screen pixels. */
+  function layoutNow() {
+    const found = { windows: [], texts: [] };
+    const round = (values) => values.map((value) => Math.round(value));
+    const stack = scene() ? [scene()] : [];
+    while (stack.length && found.texts.length < 200) {
+      const node = stack.pop();
+      if (!node || node.visible === false) continue;
+      const t = node.worldTransform;
+      if (window.Window && node instanceof Window) {
+        if (t && node.worldVisible && node.openness >= 255 && node.width > 0)
+          found.windows.push({
+            window: node.constructor.name,
+            frame: round([t.tx, t.ty, node.width * t.a, node.height * t.d]),
+            padding: Math.round((Number(node.padding) || 0) * t.a),
+          });
+      } else {
+        const texts = node.bitmap && spriteTexts.get(node.bitmap);
+        if (texts && t && node.worldVisible && node.worldAlpha > 0.05) {
+          const frame = node._frame || {
+            x: 0,
+            y: 0,
+            width: node.bitmap.width,
+            height: node.bitmap.height,
+          };
+          const ax = ((node.anchor && node.anchor.x) || 0) * frame.width;
+          const ay = ((node.anchor && node.anchor.y) || 0) * frame.height;
+          const place = (px, py) => {
+            const lx = px - frame.x - ax;
+            const ly = py - frame.y - ay;
+            return [t.a * lx + t.c * ly + t.tx, t.b * lx + t.d * ly + t.ty];
+          };
+          const [fx, fy] = place(frame.x, frame.y);
+          const [gx, gy] = place(frame.x + frame.width, frame.y + frame.height);
+          for (const row of texts) {
+            const [x0, y0] = place(row.x, row.y);
+            const [x1, y1] = place(row.x + row.width, row.y + row.height);
+            found.texts.push({
+              text: row.text,
+              sprite: node.constructor.name,
+              rect: round([x0, y0, x1 - x0, y1 - y0]),
+              frame: round([fx, fy, gx - fx, gy - fy]),
+            });
+          }
+        }
+      }
+      if (node.children) stack.push(...node.children);
+    }
+    return found;
   }
 
   // ---------------------------------------------------------------- boxes
@@ -1555,7 +1645,26 @@
     after(Bitmap.prototype, "drawText", function (values) {
       drawn(values[0], this);
       plainBounds(this, values);
+      spriteText(this, values);
       if (boxes.on && !boxes.depth) label(this, values);
+    });
+    // A bitmap cleared shows none of the text drawn on it before.
+    after(Bitmap.prototype, "clear", function () {
+      spriteTexts.delete(this);
+    });
+    after(Bitmap.prototype, "clearRect", function ([x, y, width, height]) {
+      const found = spriteTexts.get(this);
+      if (found)
+        spriteTexts.set(
+          this,
+          found.filter(
+            (row) =>
+              row.x + row.width <= x ||
+              row.x >= x + width ||
+              row.y + row.height <= y ||
+              row.y >= y + height,
+          ),
+        );
     });
     // Which window a bitmap is the contents of, for the layout check's
     // boxes, and the lines of the text a window lays out itself.
@@ -1835,9 +1944,22 @@
   function snapshot(kind) {
     if (state.captures >= CAPTURE_LIMIT) return null;
     try {
-      const data = SceneManager.snap().canvas.toDataURL("image/jpeg", 0.82);
+      // Lossless, so the scan reads glyph edges as the player sees them.
+      const data = SceneManager.snap().canvas.toDataURL("image/png");
       const name = `${String(++state.captures).padStart(3, "0")}-${kind}`;
-      send("capture", { name, stop: state.stop, scene: sceneName(), data });
+      let layout = null;
+      try {
+        layout = layoutNow();
+      } catch {
+        // A scene the layout can't read still gets its picture.
+      }
+      send("capture", {
+        name,
+        stop: state.stop,
+        scene: sceneName(),
+        data,
+        ...(layout && { layout }),
+      });
       return name;
     } catch {
       return null;

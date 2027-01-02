@@ -956,6 +956,29 @@ def _source(game_root: str | Path) -> str | None:
         return None
 
 
+def looks(out: Path, captures: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """What the scan of the tour's captures (util/screen_scan) found about
+    text on sprites and pictures, once per fact and text, each with the
+    capture that shows it: facts for the assistant to look at, never
+    problems that hold the check."""
+    from util import screen_scan
+
+    found: dict[tuple[str, str], dict[str, Any]] = {}
+    for capture in captures:
+        if not capture.get("layout"):
+            continue
+        for fact in screen_scan.scan(out / capture["file"], capture["layout"]):
+            found.setdefault(
+                (fact["fact"], fact["text"]),
+                {
+                    **fact,
+                    "capture": capture["name"],
+                    **({"scene": capture["scene"]} if capture.get("scene") else {}),
+                },
+            )
+    return list(found.values())
+
+
 def run(
     game_root: str | Path,
     data_root: str | Path,
@@ -1002,6 +1025,7 @@ def run(
         **merged,
     }
     report["observations"] = observations(report)
+    report["looks"] = looks(target, report.get("captures") or [])
     if previous:
         report["since"] = compare(previous, report)
     (target / "report.json").write_text(

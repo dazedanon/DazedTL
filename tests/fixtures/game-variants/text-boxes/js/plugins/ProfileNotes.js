@@ -3,7 +3,8 @@
  * @plugindesc プロフィール: a menu command named for the first actor's
  * nickname, drawn with no room, and a screen whose window half the screen
  * wide draws the actor's profile a line at a time with no room either, as
- * a game's own status page may.
+ * a game's own status page may, over a sprite as narrow as the Japanese
+ * that draws her nickname.
  */
 (function () {
   var mz = Utils.RPGMAKER_NAME === "MZ";
@@ -61,6 +62,12 @@
   Scene_Profile.prototype.create = function () {
     Scene_MenuBase.prototype.create.call(this);
     this.addWindow(new Window_ProfileNotes());
+    // A title drawn on a sprite as narrow as the Japanese, below the page.
+    var title = new Sprite(new Bitmap(300, 40));
+    title.bitmap.drawText($dataActors[1].nickname, 0, 0, undefined, 40);
+    title.x = 24;
+    title.y = Graphics.boxHeight - 80;
+    this.addChild(title);
   };
   Scene_Profile.prototype.update = function () {
     Scene_MenuBase.prototype.update.call(this);

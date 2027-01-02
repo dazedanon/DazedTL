@@ -25,7 +25,7 @@ from dazedtl.compatibility.translation import gameupdate_engine_names
 from . import claims, launch_gate
 from .census import HELP_SEGMENT
 from .helper_command import LOOPBACK_NOTE, len_opening
-from .playtest import game_fixes, layout_check
+from .playtest import LOOKS_STEP, game_fixes, layout_check
 from .project import media, review_focus
 from .result_checks import CHECK_STEP
 
@@ -611,7 +611,7 @@ def _checks(inputs):
 
 {handed}
 
-1. Inject and verify the actual installed game, then take {check}, before Text QA. Keep the runtime manifest complete: every file the patch changes or adds, which checkpoints take into the patch. Complete targeted structural, source/live and runtime QA, and record a check you can't make as pending, never as passed. For RPG Maker MV/MZ, the release playtest is DazedTL's too: after injection, run playtest --run --wait 20, which checks the game's files and plays it in a hidden window without writing to it, and read the report playtest --report names. Each problem names its fix: translate `plugin-files` and `translate` problems, {source} a plugin or the game's data still holds, through your extraction and injection steps; {playtest_text}; and a `game` problem is {fixes} Run it again with --stops FILE for places its report lists as not reached when you know the event or map that leads there. Report anything still out of reach as a coverage gap; never ask the user to play.
+1. Inject and verify the actual installed game, then take {check}, before Text QA. Keep the runtime manifest complete: every file the patch changes or adds, which checkpoints take into the patch. Complete targeted structural, source/live and runtime QA, and record a check you can't make as pending, never as passed. For RPG Maker MV/MZ, the release playtest is DazedTL's too: after injection, run playtest --run --wait 20, which checks the game's files and plays it in a hidden window without writing to it, and read the report playtest --report names. {LOOKS_STEP} Each problem names its fix: translate `plugin-files` and `translate` problems, {source} a plugin or the game's data still holds, through your extraction and injection steps; {playtest_text}; and a `game` problem is {fixes} Run it again with --stops FILE for places its report lists as not reached when you know the event or map that leads there. Report anything still out of reach as a coverage gap; never ask the user to play.
 2. {qa}
 3. When the patch carries a BepInEx plugin, which looks the game's text up as it runs, run hook-probes after the last export, start the game once so the plugin's self-test answers, as a launch-check look that starts the game does, its report saying whether it answered, and run hook-probes --check. Fix every line it names in the plugin's store, start the game and check again, as after any change to the export or the plugin; state's probes holds what it found. Then go on, and say in your report what it found, each line you couldn't fix, and why when it couldn't be judged.
 4. Once QA's corrections are in, take {prove}, and fix what it finds that is the translation's; once nothing changes the build anymore, {finished} Neither the playtest nor a runtime hook's probes stand in for it, nor it for them."""

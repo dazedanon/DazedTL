@@ -946,6 +946,8 @@ export type PlaytestState = {
   played?: boolean;
   complete?: boolean;
   coverage?: PlaytestCoverage;
+  /** Facts the scan of its captures found about text on sprites and pictures, for the assistant to look at. */
+  looks?: number;
   since?: PlaytestSince;
   unreadable?: string;
   /** Nothing plays the game, the latest report is of the game as it is, and no text problem waits for QA; a report that could not play settles it once no crash stops it. MV/MZ's QA task finishes then. */
@@ -1143,10 +1145,12 @@ export type PlaytestStatus = {
   /** The saved report file. */
   report?: string;
   layout?: LayoutCheck;
+  /** Facts the scan of the captures found about text on sprites and pictures, for the assistant to look at; none holds the check. */
+  looks?: number;
 };
 
 export type PlaytestCapture = {
-  /** A data URL of the JPEG. */
+  /** A data URL of the capture, a PNG or an older JPEG. */
   url: string;
 };
 

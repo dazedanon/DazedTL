@@ -93,8 +93,8 @@ launch((run) => {
     } else if (type === "done") {
       finished = true;
     } else if (type === "capture") {
-      const file = `${run.fileName(value.name)}.jpg`;
-      const data = String(value.data || "").split(",", 2)[1];
+      const [head, data] = String(value.data || "").split(",", 2);
+      const file = `${run.fileName(value.name)}.${/image\/png/.test(head) ? "png" : "jpg"}`;
       if (data) {
         fs.writeFileSync(path.join(captures, file), Buffer.from(data, "base64"));
         report.captures.push({
@@ -102,6 +102,7 @@ launch((run) => {
           file: `captures/${file}`,
           stop: value.stop,
           scene: value.scene,
+          ...(value.layout && { layout: value.layout }),
         });
       }
     } else if (type === "error") report.errors.push(value);

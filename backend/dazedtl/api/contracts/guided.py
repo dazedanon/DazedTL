@@ -658,6 +658,12 @@ class PlaytestState(TypedDict):
     ]
     complete: NotRequired[bool]
     coverage: NotRequired[PlaytestCoverage]
+    looks: NotRequired[
+        Annotated[
+            int,
+            "Facts the scan of its captures found about text on sprites and pictures, for the assistant to look at.",
+        ]
+    ]
     since: NotRequired[PlaytestSince]
     unreadable: NotRequired[str]
     settled: Annotated[
@@ -856,10 +862,16 @@ class PlaytestStatus(TypedDict):
     operation: NotRequired[PlaytestOperation]
     report: NotRequired[Annotated[str, "The saved report file."]]
     layout: NotRequired[LayoutCheck]
+    looks: NotRequired[
+        Annotated[
+            int,
+            "Facts the scan of the captures found about text on sprites and pictures, for the assistant to look at; none holds the check.",
+        ]
+    ]
 
 
 class PlaytestCapture(TypedDict):
-    url: Annotated[str, "A data URL of the JPEG."]
+    url: Annotated[str, "A data URL of the capture, a PNG or an older JPEG."]
 
 
 class TextMisfit(TypedDict):

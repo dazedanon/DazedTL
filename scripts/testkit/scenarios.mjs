@@ -310,7 +310,7 @@ const playtest = [
 // English runs past what the player sees (text-boxes' ProfileNotes), as a
 // player's screenshot showed "Special Settin" and lines past their window.
 const cutText = [
-  "The playtest finds text past its window: a menu command and a status page's lines",
+  "The playtest finds text past its window: a menu command and a status page's lines, and its scan a sprite's title",
   async ({ page }) => {
     const project = (await page.call("workspace_snapshot")).application.project;
     const summary = await page.call("translation_playtest", {
@@ -324,6 +324,14 @@ const cutText = [
     for (const window of ["Window_MenuCommand", "Window_ProfileNotes"])
       if (!cut.includes(window))
         throw new Error(`No overflow on ${window}: ${JSON.stringify(cut)}`);
+    // The sprite's nickname, which no window cuts off, is the scan's.
+    console.log(`\n  Looks: ${JSON.stringify(report.looks)}`);
+    if (
+      !report.looks?.some(
+        (look) => look.fact === "past-frame" && look.text.startsWith("Apprentice"),
+      )
+    )
+      throw new Error("The scan did not find the sprite's nickname cut off.");
   },
 ];
 

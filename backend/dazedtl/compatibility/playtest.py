@@ -417,7 +417,9 @@ def seen_plugin_text(folder):
     if not found:
         return {"report": "", "texts": []}
     saved, report = found
-    captures = Path(folder) / STORAGE / saved["report"] / "captures"
+    base = Path(folder) / STORAGE / saved["report"]
+    # Each capture's file as the report names it.
+    files = {row["name"]: row["file"] for row in report.get("captures", [])}
     texts = {}
 
     def add(text, seen):
@@ -434,8 +436,8 @@ def seen_plugin_text(folder):
                     else ""
                 ),
                 **(
-                    {"capture": str(captures / (seen["capture"] + ".jpg"))}
-                    if seen.get("capture")
+                    {"capture": str(base / files[seen["capture"]])}
+                    if seen.get("capture") in files
                     else {}
                 ),
             }
@@ -668,6 +670,7 @@ def playtest_state(folder, guard, focus="release"):
         "complete": bool(report.get("complete")),
         "problems": [_problem(row, review, not focus) for row in report["problems"]],
         **({"since": report["since"]} if report.get("since") else {}),
+        **({"looks": len(report["looks"])} if report.get("looks") else {}),
         "gaps": list(report.get("gaps") or []),
         "coverage": {
             "stops": [
@@ -693,17 +696,19 @@ def capture(folder, name):
     import re
 
     found = latest(folder)
-    if (
-        not found
-        or not re.fullmatch(r"\d{3}-[a-z]+", str(name))
-        or not any(row["name"] == name for row in found[1].get("captures", []))
-    ):
-        raise ValueError("That capture is not in the latest playtest.")
-    saved = found[0]
-    path = project_path(
-        Path(folder) / STORAGE, f"{saved['report']}/captures/{name}.jpg"
+    row = next(
+        (
+            row
+            for row in (found[1].get("captures", []) if found else [])
+            if row["name"] == name
+        ),
+        None,
     )
+    if not row or not re.fullmatch(r"\d{3}-[a-z]+", str(name)):
+        raise ValueError("That capture is not in the latest playtest.")
+    path = project_path(Path(folder) / STORAGE, f"{found[0]['report']}/{row['file']}")
+    kind = "png" if path.suffix == ".png" else "jpeg"
     return {
-        "url": "data:image/jpeg;base64,"
+        "url": f"data:image/{kind};base64,"
         + base64.b64encode(path.read_bytes()).decode("ascii")
     }
