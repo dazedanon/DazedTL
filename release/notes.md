@@ -5,6 +5,7 @@
 - **Release playtest:** it now finds menu commands, status lines and text on pictures cut off at their edges.
 - **Assistant-led:** the QA check no longer lists normal English length, numbers written as words or pronouns the review already checks.
 - **Assistants:** every task now has them measure screenshots, captures and images with OpenCV in DazedTL's own Python, on Linux too.
+- **Screen proof:** each look now lists labels its pictures show past the screen or across a frame drawn under them.
 
 ### Fixed
 

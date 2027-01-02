@@ -547,6 +547,63 @@ class BudgetTests(Proofs):
         self.assertTrue(self.look("prove")["skipped"])
         self.assertEqual(len(self.started), 1)
 
+    def test_the_scan_finds_a_label_past_the_screen_on_its_picture(self):
+        # A Bakin menu whose English label runs off the right edge: the
+        # driver measured it against no room, so only the picture shows it.
+        import cv2
+        import numpy as np
+
+        screen = np.full((624, 816, 3), 40, np.uint8)
+        picture = cv2.imencode(".png", screen)[1].tobytes()
+        label = {"screen": "menu", "box": "item", "y": "50", "height": "28"}
+        size = {"screen_width": "816", "screen_height": "624"}
+        labels = tsv(
+            screen_proof.FILES["labels.tsv"],
+            [
+                {**label, **size, "text": "Recover all HP", "x": "700", "width": "160"},
+                {**label, **size, "text": "Items", "x": "100", "width": "60"},
+                # Half-size screen units: the same label, scaled to the picture.
+                {
+                    **label,
+                    "screen": "half",
+                    "text": "Skills",
+                    "x": "350",
+                    "y": "25",
+                    "width": "80",
+                    "height": "14",
+                    "screen_width": "408",
+                    "screen_height": "312",
+                },
+                {
+                    **label,
+                    **size,
+                    "screen": "@check",
+                    "text": "Unpictured",
+                    "x": "900",
+                    "width": "60",
+                },
+            ],
+        )
+        facts = self.look(
+            **{
+                "boxes.tsv": self.boxes({"box": "item"}),
+                "pictures.tsv": self.pictures(("menu.png", "item")),
+                "labels.tsv": labels,
+                "menu.png": picture,
+                "half.png": picture,
+            }
+        )
+        self.assertEqual(
+            [
+                (f["fact"], f["text"], f["screen"], f.get("picture"))
+                for f in facts["scan"]
+            ],
+            [
+                ("past-screen", "Recover all HP", "menu", facts["pictures"]["kept"][0]),
+                ("past-screen", "Skills", "half", None),
+            ],
+        )
+
     def test_only_one_picture_of_each_instance_and_fifty_for_a_version(self):
         tight = {"box": "item", "line": "Tight", "line_width": "790"}
         facts = self.look(

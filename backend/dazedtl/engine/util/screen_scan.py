@@ -1,5 +1,6 @@
 """What a picture of a game's screen shows about text that does not fit,
-for the assistant to look at (the release playtest's captures).
+for the assistant to look at (the release playtest's captures, and screen
+proof's pictures with their driver's labels, translation/screen_proof.py).
 
 A game's windows cut their own text off at their inner edge, and the
 playtest measures what they draw itself (util/playtest/harness/page.js). Text

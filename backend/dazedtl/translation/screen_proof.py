@@ -102,6 +102,8 @@ RECORD = ".dazedtl/screen-proof.json"
 LOCK = ".dazedtl/screen-proof.lock"
 KEPT = ".dazedtl/screen-proof"
 DRIVER = KEPT + "/driver"
+# The most scan facts one look reports; the rest repeat what these show.
+SCANNED = 20
 PICTURES = KEPT + "/pictures"
 VERSION = 1
 KINDS = ("build", "original")
@@ -1328,6 +1330,76 @@ def look(
         held.close()
 
 
+def _scanned(output, labels):
+    """What the OpenCV scan (util.screen_scan) finds on the look's pictures:
+    each screen's labels laid over its picture, for text past the screen's
+    edge or across a frame drawn under it, which a label's width against its
+    box's room cannot show. Facts for the assistant to look at, never a
+    fault or a status; at most SCANNED of them."""
+    from util.screen_scan import scan
+
+    screens = {}
+    for row in labels:
+        screens.setdefault(row.get("screen") or "", []).append(row)
+    found, seen = [], set()
+    for screen, rows in screens.items():
+        picture = output / f"{screen}.png"
+        # A screen named with "@" was measured without a picture.
+        if not screen or Path(screen).name != screen or not picture.is_file():
+            continue
+        size = _png_size(picture)
+        texts = []
+        for row in rows:
+            rect = [_number(row.get(key)) for key in ("x", "y", "width", "height")]
+            wide, high = (
+                _number(row.get("screen_width")),
+                _number(row.get("screen_height")),
+            )
+            if None in rect:
+                continue
+            # A picture taken at another size than the screen the driver
+            # measured in is scaled to it.
+            if size and wide and high:
+                rect = [
+                    rect[0] * size[0] / wide,
+                    rect[1] * size[1] / high,
+                    rect[2] * size[0] / wide,
+                    rect[3] * size[1] / high,
+                ]
+            texts.append({"text": row.get("text", ""), "rect": rect})
+        try:
+            facts = scan(picture, {"texts": texts})
+        except Exception:
+            continue
+        for fact in facts:
+            if (fact["fact"], fact["text"]) in seen or len(found) >= SCANNED:
+                continue
+            seen.add((fact["fact"], fact["text"]))
+            found.append(fact | {"screen": screen})
+    return found
+
+
+def _pictured(fact, kept):
+    """A scan *fact* with the kept picture of its screen, when one was kept."""
+    name = f"{fact['screen']}.png"
+    for relative in kept:
+        if relative.rsplit("/", 1)[-1].split("-", 1)[-1] == name:
+            return fact | {"picture": f"{PICTURES}/{relative}"}
+    return fact
+
+
+def _png_size(path):
+    """A PNG's width and height from its header, or None."""
+    try:
+        with open(path, "rb") as file:
+            head = file.read(24)
+    except OSError:
+        return None
+    if head[:8] != b"\x89PNG\r\n\x1a\n" or head[12:16] != b"IHDR":
+        return None
+    return int.from_bytes(head[16:20], "big"), int.from_bytes(head[20:24], "big")
+
+
 def _kept(source, kind, point, copy, target, answer, waited):
     """Reads what the driver wrote, keeps it in the record, and returns the
     look's facts."""
@@ -1339,6 +1411,8 @@ def _kept(source, kind, point, copy, target, answer, waited):
     measured = bool(tables["boxes.tsv"] or tables["messages.tsv"])
     version = originals.version(source)
     build = copy["build"]
+    # Before _import moves the pictures out of the output folder.
+    scanned = _scanned(output, tables["labels.tsv"])
     with _changing(source) as record:
         looks = record["looks"].setdefault(build, {})
         _why, extra = _look_refusal(record, build, point)
@@ -1398,6 +1472,9 @@ def _kept(source, kind, point, copy, target, answer, waited):
             },
             "driver": {name: len(rows) for name, rows in tables.items() if rows},
             **({"faults": faults} if faults else {}),
+            **(
+                {"scan": [_pictured(fact, kept) for fact in scanned]} if scanned else {}
+            ),
             "messages": {
                 "measured": len(tables["messages.tsv"]),
                 "wider_than_room": sum(
