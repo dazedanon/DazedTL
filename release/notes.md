@@ -2,6 +2,7 @@
 
 ### Changed
 
+- **Release playtest:** it now finds menu commands and status lines cut off at their window's edge.
 - **Assistant-led:** the QA check no longer lists normal English length, numbers written as words or pronouns the review already checks.
 
 ### Fixed
