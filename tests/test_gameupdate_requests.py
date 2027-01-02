@@ -357,6 +357,34 @@ class GameUpdateRequestTests(unittest.TestCase):
 
         self.check_packed_copy(run, SHA)
 
+    @unittest.skipUnless(
+        POSIX_TOOLS and sys.platform.startswith("linux"),
+        "patch.sh runs UberWolfCli under wine on Linux only",
+    )
+    def test_patch_sh_unpacks_a_packed_wolf_game_under_wine(self):
+        # UberWolfCli read a Unix path as a switch and unpacked nothing, so a
+        # Linux player's packed WOLF game never showed the patch.
+        self.stand_in_curl()
+        game = self.game()
+        for name in ("Game.exe", "Data.wolf", "gameupdate/UberWolfCli.exe"):
+            (game / name).write_bytes(b"x")
+        self.command(
+            "winepath",
+            '[ "$1" = -w ] && printf "Z:%s\\n" "$2" | tr / "\\\\\\\\"\n',
+        )
+        self.command(
+            "wine",
+            'eval "target=\\${$#}"\n'
+            'case "$target" in Z:*) ;; *) exit 106 ;; esac\n'
+            'root=$(printf "%s" "${target#Z:}" | tr "\\\\\\\\" /)\n'
+            'mkdir -p "$(dirname "$root")/Data/BasicData"\n'
+            'touch "$(dirname "$root")/Data/BasicData/CommonEvent.dat"\n',
+        )
+        result = self.patch_sh(game, os.environ)
+        output = result.stdout + result.stderr
+        self.assertTrue((game / "Data/BasicData/CommonEvent.dat").is_file(), output)
+        self.assertTrue((game / "Data.wolf.bak").is_file(), output)
+
     def test_a_packed_exe_that_hides_nothing_or_cant_be_read_stays(self):
         # Unpacking every packed exe would change games whose translation
         # already shows, and a failed one must still leave a game that runs.

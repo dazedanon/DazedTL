@@ -600,7 +600,17 @@ invoke_wolf_pre_setup() {
     fi
 
     echo "[Pre-Setup] Unpacking Data.wolf with UberWolfCli (one-time)..."
-    if ! run_windows_exe "$cli" -o "$data_wolf"; then
+    # UberWolfCli takes a Unix path for a switch and finds no game exe from a
+    # relative one, so under wine it needs the Windows form of the full path.
+    local target="$data_wolf"
+    case "$(uname -s)" in
+        Linux*)
+            if command -v winepath > /dev/null 2>&1; then
+                target="$(WINEDEBUG=-all winepath -w "$data_wolf" 2> /dev/null || printf '%s' "$data_wolf")"
+            fi
+            ;;
+    esac
+    if ! run_windows_exe "$cli" -o "$target"; then
         echo "[Pre-Setup] ERROR: UberWolfCli unpack failed."
         return 0
     fi
