@@ -75,6 +75,9 @@ class ScreenScanTests(unittest.TestCase):
                 facts(lambda image: None, [150, 50, 160, 28], frame=[150, 50, 100, 40]),
                 ["past-frame"],
             )
+            # A sprite with a NaN transform sends null or NaN: that row is skipped.
+            self.assertEqual(facts(lambda image: None, [24, 544, None, 40]), [])
+            self.assertEqual(facts(lambda image: None, [24, float("nan"), 50, 40]), [])
             shown = picture(folder, lambda image: None)
             found = scan(
                 shown,

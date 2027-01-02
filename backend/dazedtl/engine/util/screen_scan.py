@@ -74,7 +74,11 @@ def _rect(value: Any) -> tuple[int, int, int, int] | None:
     """A rectangle [x, y, width, height] with room in it, or None."""
     if not isinstance(value, (list, tuple)) or len(value) != 4:
         return None
-    x, y, w, h = (int(round(float(part))) for part in value)
+    try:
+        # A sprite with a NaN transform sends null or NaN.
+        x, y, w, h = (int(round(float(part))) for part in value)
+    except TypeError, ValueError, OverflowError:
+        return None
     return (x, y, w, h) if w > 0 and h > 0 else None
 
 
