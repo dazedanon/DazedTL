@@ -10,4 +10,5 @@
 
 ### Fixed
 
+- **WOLF games:** text reflow no longer fails on some games, and lines with a word glued to a text-outline code are no longer skipped.
 - **GameUpdate:** on Linux, packed WOLF games now unpack so the translation shows, instead of stopping with "UberWolfCli unpack failed".
