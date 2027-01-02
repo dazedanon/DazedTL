@@ -1367,11 +1367,7 @@ def _scanned(output, labels):
                     rect[3] * size[1] / high,
                 ]
             texts.append({"text": row.get("text", ""), "rect": rect})
-        try:
-            facts = scan(picture, {"texts": texts})
-        except Exception:
-            continue
-        for fact in facts:
+        for fact in scan(picture, {"texts": texts}):
             if (fact["fact"], fact["text"]) in seen or len(found) >= SCANNED:
                 continue
             seen.add((fact["fact"], fact["text"]))
