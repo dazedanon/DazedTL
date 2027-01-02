@@ -626,6 +626,9 @@ class TextQA:
         # Text QA's own review checks an RPG Maker game's text the same way;
         # with the review off, these checks are all that run.
         units, task = None, ""
+        # On another engine Text QA's review reads the same units, and its
+        # reviewers judge each pronoun slip.
+        reviewed = not _reads(project.root) and bool(self.focus(project_id))
         if _reads(project.root) and self.focus(project_id):
             native = self.native(project_id)
             qa = self.qa(project_id, native)
@@ -642,7 +645,12 @@ class TextQA:
                 )
         languages = language_pair.pair(translation.settings, project.root)
         result = check(
-            project.root, languages["source"], languages["target"], answers, units
+            project.root,
+            languages["source"],
+            languages["target"],
+            answers,
+            units,
+            reviewed,
         )
         if task:
             # The Text QA tab reads what is left of them as of this check.

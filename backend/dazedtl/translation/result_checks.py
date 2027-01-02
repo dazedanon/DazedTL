@@ -23,9 +23,11 @@ from .results import exported_translations
 CHECK_FILE = WORK + "/work/qa-check.json"
 # The rules a report's hits are found by: 1, Text QA's mechanical flags, its
 # glossary hint and its reviewed lint families; 2, with its censor-mask flag
-# and pronoun check. Raise it when the same text would give other hits;
-# answers carry over to hits that stay the same.
-CHECK_VERSION = 2
+# and pronoun check; 3, only the flags that can be a defect, as Text QA's
+# deep review takes them (selection `defect_flags`), and no pronoun check on
+# lines Text QA's review reads. Raise it when the same text would give other
+# hits; answers carry over to hits that stay the same.
+CHECK_VERSION = 3
 # An answer is one line, as a declined line's reason is.
 ANSWER_LIMIT = 300
 # Text QA's hint for a line whose translation lacks a glossary term the
@@ -36,8 +38,8 @@ GLOSSARY_HINT = "glossary"
 CHECK_STEP = (
     "Run qa --check, which checks your exported translations with Text QA's "
     "text-only rules, such as glossary terms, numbers and codes kept, text "
-    "left untranslated, censor masks, pronouns against the glossary's genders "
-    f"and suspicious length, and lists each hit in {CHECK_FILE} "
+    "left untranslated, censor masks and pronouns against the glossary's "
+    f"genders, and lists each hit in {CHECK_FILE} "
     "with its units. Correct a wrong line with a correction receipt that "
     "carries its request's current result_sha256 as replaces_sha256, accept "
     "it and inject it again; answer a line that is right with qa --check "
@@ -46,13 +48,16 @@ CHECK_STEP = (
 )
 
 
-def hits(rows, glossary_text, target):
+def hits(rows, glossary_text, target, reviewed=False):
     """The hits of export *rows* (results `exported_translations`): one per
     rule and distinct line, with the units that hold it, in the export's
-    order. Run within the game's `reading` of its language pair."""
+    order; with *reviewed*, when Text QA's review reads these lines and its
+    reviewers judge each pronoun slip, without the pronoun check. Run within
+    the game's `reading` of its language pair."""
     from util import rpgmaker_qa_glossary as glossary_rules
     from util import rpgmaker_qa_lint as lint
     from util.qa import mechanical, pronouns
+    from util.qa.selection import defect_flags
 
     # What the families read from the whole game, as Text QA reads it from
     # an inventory: its distinct lines and every unit's.
@@ -83,7 +88,7 @@ def hits(rows, glossary_text, target):
         )
     # A pronoun against a character's glossary gender, read as Text QA reads
     # a scene: each export batch is one document.
-    characters = pronouns.cast(glossary_text, target)
+    characters = pronouns.cast("" if reviewed else glossary_text, target)
     batches = defaultdict(list)
     for row in rows:
         batches[row["batch"]].append(row)
@@ -98,7 +103,10 @@ def hits(rows, glossary_text, target):
     for source, live in lines:
         # Each rule that finds something in the line, with what it found.
         line_hits = [
-            (flag, {}) for flag in mechanical.evidence(source, live, None)["flags"]
+            (flag, {})
+            for flag in defect_flags(
+                source, live, mechanical.evidence(source, live, None)["flags"], target
+            )
         ]
         proposals = {
             family: proposed
@@ -160,7 +168,7 @@ def _answers(given, current):
     return {identity: reason.strip() for identity, reason in given.items()}
 
 
-def _checked(root, source_language, target, units):
+def _checked(root, source_language, target, units, reviewed=False):
     """The export rows a check reads, of *units* when it names them, the
     game's glossary, the basis of a report of them and the report saved."""
     from util.paths import GAME_GLOSSARY_RELATIVE, read_guidance_file
@@ -186,6 +194,7 @@ def _checked(root, source_language, target, units):
             ),
             "glossary": digest(glossary_text.encode("utf-8")),
             "languages": [source_language, target],
+            "reviewed": reviewed,
         },
     )
     path = project_path(root, CHECK_FILE, exists=False)
@@ -193,23 +202,28 @@ def _checked(root, source_language, target, units):
     return rows, glossary_text, basis, saved
 
 
-def open_hits(root, source_language, target, units=None):
+def open_hits(root, source_language, target, units=None, reviewed=False):
     """How many hits of the saved report wait for the assistant's correction
     or answer, while it is the report of the translations *units* hold now;
     None before it is."""
-    _rows, _glossary, basis, saved = _checked(root, source_language, target, units)
+    _rows, _glossary, basis, saved = _checked(
+        root, source_language, target, units, reviewed
+    )
     if compare(Basis.read(saved.get("basis")), basis) is not None:
         return None
     return sum("answer" not in row for row in saved["hits"])
 
 
-def check(root, source_language, target, answers=None, units=None):
+def check(root, source_language, target, answers=None, units=None, reviewed=False):
     """Checks the game at *root*'s exported translations, or only those of
     *units* when it names them, saving the hits with the answers given now
-    and before at CHECK_FILE, and gives the counts and the next step."""
+    and before at CHECK_FILE, and gives the counts and the next step;
+    *reviewed* as `hits` takes it."""
     from dazedtl.languages import reading
 
-    rows, glossary_text, basis, saved = _checked(root, source_language, target, units)
+    rows, glossary_text, basis, saved = _checked(
+        root, source_language, target, units, reviewed
+    )
     path = project_path(root, CHECK_FILE, exists=False)
     earlier = {
         row["id"]: row["answer"] for row in saved.get("hits", []) if "answer" in row
@@ -221,7 +235,7 @@ def check(root, source_language, target, answers=None, units=None):
         ]
     else:
         with reading(source_language, target):
-            found = hits(rows, glossary_text, target)
+            found = hits(rows, glossary_text, target, reviewed)
     given = _answers(answers or {}, {row["id"] for row in found})
     for row in found:
         answer = given.get(row["id"]) or earlier.get(row["id"])

@@ -1053,6 +1053,31 @@ def _number_defect(source: str, live: str, target: str = lint.DEFAULT_TARGET) ->
     )
 
 
+def defect_flags(
+    source: str, live: str, flags, target: str = lint.DEFAULT_TARGET
+) -> list[str]:
+    """The mechanical *flags* of a line that can be a translation defect,
+    the one rule for which flags a reviewer or an assistant must look at
+    (Text QA's deep review, Assistant-led qa --check): the forced flags,
+    with a number mismatch only when it can be a defect and a runtime-token
+    mismatch only when the translation into *target* lost a source code.
+    An unusual length alone is ordinary English growth and never is."""
+    evidence = mechanical.evidence(source, live, None)
+    return [
+        flag for flag in flags
+        if flag in FORCED_DEEP_MECHANICAL_FLAGS
+        and not (
+            flag == "visible-number-mismatch"
+            and not _number_defect(source, live, target)
+        )
+        and not (
+            flag == "runtime-token-mismatch"
+            and not Counter(evidence["source_runtime_tokens"])
+            - Counter(evidence["live_runtime_tokens"])
+        )
+    ]
+
+
 def _forced_deep_reasons(
     item: dict[str, Any], target: str = lint.DEFAULT_TARGET
 ) -> list[str]:
@@ -1063,20 +1088,7 @@ def _forced_deep_reasons(
     *target* lost.
     """
     source, live = str(item["source"]), str(item["translation"])
-    evidence = mechanical.evidence(source, live, None)
-    reasons = {
-        reason for reason in item.get("risk") or []
-        if reason in FORCED_DEEP_MECHANICAL_FLAGS
-        and not (
-            reason == "visible-number-mismatch"
-            and not _number_defect(source, live, target)
-        )
-        and not (
-            reason == "runtime-token-mismatch"
-            and not Counter(evidence["source_runtime_tokens"])
-            - Counter(evidence["live_runtime_tokens"])
-        )
-    }
+    reasons = set(defect_flags(source, live, item.get("risk") or [], target))
     if set(item.get("event_codes") or []) & FORCED_DEEP_EVENT_CODES:
         reasons.add("choice-context")
     return sorted(reasons)

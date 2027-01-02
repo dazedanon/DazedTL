@@ -745,6 +745,15 @@ class TextQATests(unittest.TestCase):
                 # spelled out.
                 row("first/6", "ミナは剣を抜いた。", "Mina drew his sword."),
                 row("first/7", "ま〇こ", "pussy"),
+                # Ordinary English: growth past 3x, a count as a word, and a
+                # number spelled out (912, 201 false hits on Alegria).
+                row(
+                    "first/8",
+                    "全体に大ダメージを与える。",
+                    "Deals heavy damage to every enemy on the entire field.",
+                ),
+                row("first/9", "1度だけだよ。", "Only once."),
+                row("first/10", "25人もいる。", "There are twenty-five of them."),
             )
             guided, _calls = fake_guided(game, {}, method="len")
             guided.translation.settings = SimpleNamespace(
@@ -754,19 +763,24 @@ class TextQATests(unittest.TestCase):
             state = service.check("project")
             _close_contracts()
             TypeAdapter(TextQaCheck).validate_json(json.dumps(state), strict=True)
+            # Text QA's review reads these units and judges each pronoun
+            # slip, so qa --check leaves them to it: on Alegria 1,282 slips
+            # reached the assistant as hits, all about people the glossary
+            # does not name.
+            reviewed = {
+                "censor-mask-mismatch": 1,
+                "glossary": 1,
+                "lint:level-tag-spacing": 1,
+                "visible-number-mismatch": 1,
+            }
             self.assertEqual(
-                (state["lines"], state["open"], state["rules"]),
-                (
-                    6,
-                    5,
-                    {
-                        "censor-mask-mismatch": 1,
-                        "gender-pronoun": 1,
-                        "glossary": 1,
-                        "lint:level-tag-spacing": 1,
-                        "visible-number-mismatch": 1,
-                    },
-                ),
+                (state["lines"], state["open"], state["rules"]), (9, 4, reviewed)
+            )
+            guided.qa_focus = lambda _id: None
+            state = service.check("project")
+            self.assertEqual(
+                (state["open"], state["rules"]),
+                (5, {**reviewed, "gender-pronoun": 1}),
             )
             self.assertEqual(state["next"], CHECK_STEP)
             report = json.loads((game / CHECK_FILE).read_text(encoding="utf-8"))
@@ -801,6 +815,7 @@ class TextQATests(unittest.TestCase):
             state = service.check("project")
             self.assertEqual((state["hits"], state["open"]), (1, 0))
             # Text QA reads RPG Maker games itself.
+            guided.qa_focus = lambda _id: "release"
             (game / "tyrano").rmdir()
             (game / "data").mkdir()
             (game / "data/System.json").write_text("{}", encoding="utf-8")

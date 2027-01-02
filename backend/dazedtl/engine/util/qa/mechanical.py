@@ -80,6 +80,29 @@ _ORDINAL_RE = re.compile(
     + r"))(?![A-Za-z0-9_])",
     re.IGNORECASE,
 )
+_NUMBER_WORD = "(?:" + "|".join(_NUMBER_WORDS) + ")"
+_COMPOUND_RE = re.compile(
+    rf"(?<![A-Za-z0-9_]){_NUMBER_WORD}(?:(?:[ -]|\s+and\s+){_NUMBER_WORD})+"
+    r"(?![A-Za-z0-9_])",
+    re.IGNORECASE,
+)
+
+
+def _compound_value(text: str) -> str:
+    """The number a run of number words such as "two hundred and ten" says."""
+    total = current = 0
+    for word in re.findall(_NUMBER_WORD, text, re.IGNORECASE):
+        value = int(_NUMBER_WORDS[word.casefold()])
+        if value == 100:
+            current = (current or 1) * 100
+        elif value == 1000:
+            total += (current or 1) * 1000
+            current = 0
+        else:
+            current += value
+    return str(total + current)
+
+
 _THOUSANDS_RE = re.compile(r"^-?\d{1,3}(?:,\d{3})+$")
 # A censor mask: 〇 or ● standing in for letters the author hid, as in ま〇こ
 # or ●●●, which a translation keeps (pu〇sy) and never adds. A 〇 among other
@@ -110,6 +133,10 @@ def _numbers_match(source_numbers: list[str], live: str) -> bool:
         digits, word = match.groups()
         value = digits or _NUMBER_WORDS[word.casefold()]
         tokens.append((match.start(), value, True))
+    # A number spelled in words, as "twenty-five" or "two hundred and ten",
+    # stands for one number; its words alone may still match or be skipped.
+    for match in _COMPOUND_RE.finditer(live):
+        tokens.append((match.start(), _compound_value(match.group(0)), True))
     tokens.sort()
     # matched[j]: the first j source numbers are matched by the tokens so far.
     matched = [True] + [False] * len(source_numbers)
