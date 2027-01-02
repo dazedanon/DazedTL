@@ -1,4 +1,8 @@
-"""Build WolfDawn ``wolf`` binaries from upstream source (temporary shallow clone)."""
+"""Build WolfDawn ``wolf`` binaries from upstream source (temporary shallow clone).
+
+DazedTL carries fixes upstream does not have yet as ``git format-patch`` files in
+``patches/``; every build applies them, in name order, on top of upstream ``master``.
+"""
 
 from __future__ import annotations
 
@@ -21,6 +25,7 @@ WOLFDAWN_PROJECT = "zero64801/wolfdawn"
 WOLFDAWN_BRANCH = "master"
 GITGUD_API = gitgud.API
 CLONE_URL = f"{_GITGUD_HOST}/{WOLFDAWN_PROJECT}.git"
+PATCH_DIR = Path(__file__).resolve().parent / "patches"
 
 _BUILD_TARGETS: dict[str, dict[str, str | None]] = {
     "linux": {"triple": None, "exe": "wolf"},
@@ -83,8 +88,16 @@ def buildable_from_source(platform: str) -> bool:
     return False
 
 
-def _run(cmd: list[str], *, cwd: Path | None = None, env: dict[str, str] | None = None, log_fn=None) -> bool:
-    _log(f"$ {' '.join(cmd)}", log_fn)
+def _run(
+    cmd: list[str],
+    *,
+    cwd: Path | None = None,
+    env: dict[str, str] | None = None,
+    log_fn=None,
+    quiet: bool = False,
+) -> bool:
+    if not quiet:
+        _log(f"$ {' '.join(cmd)}", log_fn)
     try:
         proc = system.run(
             cmd,
@@ -98,6 +111,8 @@ def _run(cmd: list[str], *, cwd: Path | None = None, env: dict[str, str] | None 
     except OSError as exc:
         _log(f"ERROR: {exc}", log_fn)
         return False
+    if quiet:
+        return proc.returncode == 0
     if proc.stdout.strip():
         for line in proc.stdout.strip().splitlines()[-8:]:
             _log(line, log_fn)
@@ -127,6 +142,38 @@ def clone_source(dest: Path, log_fn=print) -> bool:
         ["git", "clone", "--depth", "1", "--branch", WOLFDAWN_BRANCH, CLONE_URL, str(dest)],
         log_fn=log_fn,
     )
+
+
+def carried_patches() -> list[Path]:
+    """The fixes every build applies on top of upstream, in the order they apply."""
+    return sorted(PATCH_DIR.glob("*.patch"))
+
+
+def apply_carried_patches(source_dir: Path, log_fn=print) -> bool:
+    """Apply each carried patch to a fresh upstream checkout.
+
+    A patch that no longer applies stops the build, so a refresh never ships
+    binaries without a fix DazedTL relies on. One upstream has taken in
+    reverse-applies cleanly, and the message says to delete it.
+    """
+    for patch in carried_patches():
+        if _run(["git", "apply", "--check", str(patch)], cwd=source_dir, quiet=True):
+            if not _run(["git", "apply", str(patch)], cwd=source_dir, log_fn=log_fn):
+                return False
+            continue
+        if _run(["git", "apply", "--check", "--reverse", str(patch)], cwd=source_dir, quiet=True):
+            _log(
+                f"ERROR: upstream already has {patch.name}; delete it from {PATCH_DIR}.",
+                log_fn,
+            )
+        else:
+            _log(
+                f"ERROR: {patch.name} no longer applies to upstream {WOLFDAWN_BRANCH}; "
+                "rebase it on the new upstream source.",
+                log_fn,
+            )
+        return False
+    return True
 
 
 def _artifact_path(source_dir: Path, platform: str) -> Path:
@@ -197,7 +244,8 @@ def build_and_install_platforms(
     platforms: tuple[str, ...] = ("linux", "windows"),
     log_fn=print,
 ) -> dict[str, bool]:
-    """Clone upstream source to a temp dir, build each platform, install successes."""
+    """Clone upstream source to a temp dir, apply the carried patches, build each
+    platform, install successes."""
     results = {platform: False for platform in platforms}
     buildable = [p for p in platforms if buildable_from_source(p)]
     if not buildable:
@@ -211,6 +259,8 @@ def build_and_install_platforms(
     with system.staging_folder(tempfile.gettempdir(), "wolfdawn-src-") as tmp:
         source_dir = tmp / "wolfdawn"
         if not clone_source(source_dir, log_fn=log_fn):
+            return results
+        if not apply_carried_patches(source_dir, log_fn=log_fn):
             return results
         for platform in buildable:
             results[platform] = build_and_install_platform(source_dir, platform, log_fn=log_fn)

@@ -1,0 +1,474 @@
+From b132da0a81cdeadb5edad221867933af70938cf8 Mon Sep 17 00:00:00 2001
+From: DazedAnon <dazedanon@gmail.com>
+Date: Sat, 2 Jan 2027 07:36:18 -0600
+Subject: [PATCH 1/3] Decompile events whose block structure does not rebuild
+ itself
+
+Some editor-made common events hold commands that disagree with their
+own block structure: a BranchEnd whose indent matches no open block
+(after a StartLoop2 or Stop), a branch header that flags an else case
+that never follows or names more conditions than it has cases, or a
+command indented outside its block. On one Wolf Pro game 20 of 2,972
+command lists did not survive decompile then compile: one failed with
+"trailing content", so compile and relayout refused the whole
+CommonEvent.dat, and the rest compiled to different bytes, which a
+relayout of that file would have written back.
+
+A closer that closes nothing now prints as a plain BranchEnd or LoopEnd
+statement and leaves the block stack alone, so such events keep their
+readable block form. Any program whose block form still does not
+compile back to its exact commands is written verbatim instead: a
+leading @verbatim line, then one statement per command at the indent
+its leading whitespace gives, with blank slots, openers, case markers
+and closers as @raw statements. Messages stay readable there, so
+relayout reflows them in place. @raw also keeps a single zero-length
+string arg, which it used to read back as none.
+---
+ crates/wolf-decompiler/src/compile/cmd.rs    |   4 +-
+ crates/wolf-decompiler/src/compile/lex.rs    |   9 +-
+ crates/wolf-decompiler/src/compile/mod.rs    |  38 ++++--
+ crates/wolf-decompiler/src/wolfscript/mod.rs | 121 +++++++++++++++----
+ crates/wolf-decompiler/src/wolfscript/ops.rs |  17 +--
+ crates/wolf-decompiler/tests/recompile.rs    |  96 +++++++++++++++
+ 6 files changed, 242 insertions(+), 43 deletions(-)
+
+diff --git a/crates/wolf-decompiler/src/compile/cmd.rs b/crates/wolf-decompiler/src/compile/cmd.rs
+index 758ef4e..71e5913 100644
+--- a/crates/wolf-decompiler/src/compile/cmd.rs
++++ b/crates/wolf-decompiler/src/compile/cmd.rs
+@@ -36,7 +36,9 @@ fn parse_raw(line: &str, indent: u8) -> std::result::Result<RawCommand, String>
+                     .collect::<std::result::Result<_, _>>()?;
+             }
+         } else if let Some(v) = tok.strip_prefix("s:") {
+-            if !v.is_empty() {
++            if v == "~" {
++                strs = vec![WStr(Vec::new())];
++            } else if !v.is_empty() {
+                 strs = v
+                     .split(',')
+                     .map(|h| from_hex(h).map(WStr))
+diff --git a/crates/wolf-decompiler/src/compile/lex.rs b/crates/wolf-decompiler/src/compile/lex.rs
+index f5f38a6..221cac1 100644
+--- a/crates/wolf-decompiler/src/compile/lex.rs
++++ b/crates/wolf-decompiler/src/compile/lex.rs
+@@ -1,10 +1,12 @@
+ //! Line lexer: trimmed, non-empty lines with their source line numbers. The decompiler indents
+-//! by depth, but the parser reconstructs `indent` from block nesting, so leading whitespace is
+-//! discarded here.
++//! by depth, and the parser reconstructs `indent` from block nesting, so the leading whitespace
++//! is kept only as a count, which a `@verbatim` program reads as each command's indent.
+ 
+ pub struct Line {
+     pub no: u32,
+     pub text: String,
++    /// Leading whitespace in indent units of four spaces (a tab counts as one unit).
++    pub indent: usize,
+ }
+ 
+ impl std::fmt::Debug for Line {
+@@ -23,9 +25,12 @@ pub fn lines(text: &str) -> Vec<Line> {
+             if t.is_empty() {
+                 None
+             } else {
++                let lead = &raw[..raw.len() - t.len()];
++                let columns: usize = lead.chars().map(|c| if c == '\t' { 4 } else { 1 }).sum();
+                 Some(Line {
+                     no: (i + 1) as u32,
+                     text: t.to_string(),
++                    indent: columns / 4,
+                 })
+             }
+         })
+diff --git a/crates/wolf-decompiler/src/compile/mod.rs b/crates/wolf-decompiler/src/compile/mod.rs
+index c62e67f..f57bac5 100644
+--- a/crates/wolf-decompiler/src/compile/mod.rs
++++ b/crates/wolf-decompiler/src/compile/mod.rs
+@@ -9,6 +9,10 @@
+ //!   * Suppressed `Blank` slots. The editor keeps one trailing empty command at the end of every
+ //!     block body, re-inserted on compile.
+ //!
++//! A program that starts with `@verbatim` (after any `@v35`) infers none of this: each line is one
++//! command at the indent its leading whitespace gives. The decompiler writes that form for a
++//! program whose block structure does not rebuild itself.
++//!
+ //! Correctness is driven by the round-trip gate `parse(decompile(cmds)) == cmds`. Operands are
+ //! parsed in their numeric form here (`Self[n]`, `V[n]`, `CSelf[n]`, literal). Name resolution
+ //! (the reverse glossary/symbol lookup) layers on top.
+@@ -38,18 +42,30 @@ pub fn compile_commands_enc(text: &str, utf8: bool) -> Result<Vec<RawCommand>> {
+     let v35 = lines.first().map(|l| l.text == "@v35").unwrap_or(false);
+     let body = if v35 { &lines[1..] } else { &lines[..] };
+ 
+-    let mut p = Parser {
+-        lines: body,
+-        pos: 0,
+-        utf8,
+-    };
+     let mut out = Vec::new();
+-    p.block_body(0, &mut out)?;
+-    if p.pos != p.lines.len() {
+-        return Err(Error::invalid(format!(
+-            "trailing content at line {}: {:?}",
+-            p.lines[p.pos].no, p.lines[p.pos].text
+-        )));
++    if body.first().map(|l| l.text == crate::wolfscript::VERBATIM) == Some(true) {
++        // One command per line at the indent its leading whitespace gives, nothing implied.
++        for line in &body[1..] {
++            let indent = u8::try_from(line.indent).map_err(|_| {
++                Error::invalid(format!("line {}: indent {} is too deep", line.no, line.indent))
++            })?;
++            let cmd = cmd::parse_leaf(&line.text, indent, utf8)
++                .map_err(|e| Error::invalid(format!("line {}: {e}", line.no)))?;
++            out.push(cmd);
++        }
++    } else {
++        let mut p = Parser {
++            lines: body,
++            pos: 0,
++            utf8,
++        };
++        p.block_body(0, &mut out)?;
++        if p.pos != p.lines.len() {
++            return Err(Error::invalid(format!(
++                "trailing content at line {}: {:?}",
++                p.lines[p.pos].no, p.lines[p.pos].text
++            )));
++        }
+     }
+ 
+     if v35 {
+diff --git a/crates/wolf-decompiler/src/wolfscript/mod.rs b/crates/wolf-decompiler/src/wolfscript/mod.rs
+index 9f01aa2..c6f1228 100644
+--- a/crates/wolf-decompiler/src/wolfscript/mod.rs
++++ b/crates/wolf-decompiler/src/wolfscript/mod.rs
+@@ -24,6 +24,9 @@ use crate::text::{decode_wstr, quote_wstr, wstr_to_literal};
+ 
+ const INDENT_UNIT: &str = "    ";
+ 
++/// First line of a program written one statement per command (see `Renderer::verbatim`).
++pub(crate) const VERBATIM: &str = "@verbatim";
++
+ /// Common-event call-by-ID base. A stored target of `500000 + id` calls common event `id`.
+ const CALL_BY_ID_BASE: u32 = 500_000;
+ 
+@@ -38,6 +41,13 @@ enum Block {
+     Other,
+ }
+ 
++/// An open block and the indent of the command that opened it. Wolf gives a block's closer the
++/// indent of its opener, so a closer at any other indent closes nothing (see `commands`).
++struct Open {
++    indent: u8,
++    block: Block,
++}
++
+ pub struct Renderer<'a> {
+     utf8: bool,
+     symbols: &'a SymbolTable,
+@@ -185,7 +195,7 @@ impl<'a> Renderer<'a> {
+         // the lossless `@raw` form and rides on a block line as a ` @b:HEX` suffix.
+         let v35 = cmds.iter().any(|c| c.v35_blob.is_some());
+         let mut out = String::new();
+-        let mut stack: Vec<Block> = Vec::new();
++        let mut stack: Vec<Open> = Vec::new();
+ 
+         for cmd in cmds {
+             if Self::is_blank_slot(cmd) {
+@@ -196,8 +206,22 @@ impl<'a> Renderer<'a> {
+             } else {
+                 blob_suffix(cmd)
+             };
++            // Some shipped events hold a BranchEnd or LoopEnd that closes nothing: its indent is
++            // not the indent of the innermost open block (seen after `StartLoop2` and `Stop` in
++            // editor-made events). The engine passes over it. Rendered as `}` it would close the
++            // enclosing block early, so it stays a plain statement and leaves the stack alone.
++            let stray_closer = matches!(cmd.cid, 498 | 499)
++                && stack.last().map(|open| open.indent) != Some(cmd.indent);
+             // Case markers consume the next positional label from the enclosing block.
+             let line = match cmd.cid {
++                _ if stray_closer => {
++                    let labeled = self.labeled(cmd);
++                    if self.display || self.recompilable(cmd, &labeled, v35) {
++                        labeled
++                    } else {
++                        raw_form(cmd)
++                    }
++                }
+                 401 => case_marker(cmd, &mut stack, &blob),
+                 402 => format!(
+                     "}} case* {} {{{blob}",
+@@ -229,25 +253,89 @@ impl<'a> Renderer<'a> {
+             out.push_str(&line);
+             out.push('\n');
+ 
+-            match cmd.cid {
+-                102 => stack.push(Block::Choices {
++            let opened = match cmd.cid {
++                102 => Some(Block::Choices {
+                     options: self.choice_options(cmd),
+                     next: 0,
+                 }),
+-                111 | 112 => stack.push(Block::Conditional {
++                111 | 112 => Some(Block::Conditional {
+                     conds: self.branch_conditions(cmd),
+                     next: 0,
+                 }),
+-                170 | 179 => stack.push(Block::Other),
+-                498 | 499 => {
++                170 | 179 => Some(Block::Other),
++                498 | 499 if !stray_closer => {
+                     stack.pop();
++                    None
+                 }
+-                _ => {}
++                _ => None,
++            };
++            if let Some(block) = opened {
++                stack.push(Open {
++                    indent: cmd.indent,
++                    block,
++                });
+             }
+         }
+         out
+     }
+ 
++    /// One statement per command, in order, each at its own indent, with nothing left for the
++    /// parser to infer: blank slots, block openers, case markers and closers are written out as
++    /// `@raw` statements. The fallback for a program whose block structure does not rebuild
++    /// itself, such as a branch whose header names more conditions than it has cases, an else
++    /// case the header does not flag, or a command indented outside its block. Other statements
++    /// keep their readable form, so `Message` lines stay editable (and `relayout` can reflow
++    /// them); a line added at the same indent compiles in place.
++    fn verbatim(&self, cmds: &[RawCommand]) -> String {
++        let v35 = cmds.iter().any(|c| c.v35_blob.is_some());
++        let mut out = format!("{VERBATIM}\n");
++        for cmd in cmds {
++            let line = if is_structural(cmd.cid)
++                || matches!(cmd.cid, 401 | 402 | 421)
++                || Self::is_blank_slot(cmd)
++            {
++                raw_form(cmd)
++            } else {
++                let pretty = self.line(cmd);
++                if self.recompilable(cmd, &pretty, v35) {
++                    pretty
++                } else {
++                    let labeled = self.labeled(cmd);
++                    if self.recompilable(cmd, &labeled, v35) {
++                        labeled
++                    } else {
++                        raw_form(cmd)
++                    }
++                }
++            };
++            for _ in 0..cmd.indent as usize {
++                out.push_str(INDENT_UNIT);
++            }
++            out.push_str(&line);
++            out.push('\n');
++        }
++        out
++    }
++
++    /// The recompilable text of a program: the block form, or the [`Self::verbatim`] form when
++    /// the block form does not compile back to exactly `cmds`. Either way
++    /// `compile_commands_enc(text, utf8) == cmds`.
++    fn recompilable_program(&self, cmds: &[RawCommand]) -> String {
++        let with_directive = |body: String| {
++            // A leading `@v35` directive tells the recompiler to re-add per-command blobs.
++            if cmds.iter().any(|c| c.v35_blob.is_some()) {
++                format!("@v35\n{body}")
++            } else {
++                body
++            }
++        };
++        let text = with_directive(self.commands(cmds));
++        match crate::compile::compile_commands_enc(&text, self.utf8) {
++            Ok(back) if back == cmds => text,
++            _ => with_directive(self.verbatim(cmds)),
++        }
++    }
++
+     /// True if the leaf line parses back to exactly this command (a lossless display form). Under
+     /// v3.5 the recompiler re-adds an empty trailing blob to each command, so a pretty form is
+     /// lossless exactly when the command's own blob is empty.
+@@ -740,9 +828,9 @@ impl<'a> Renderer<'a> {
+ 
+ /// `blob` is the line's ` @b:HEX` suffix or empty. It goes right after the brace, ahead of any
+ /// label comment, so label text can never be read back as a blob.
+-fn case_marker(cmd: &RawCommand, stack: &mut [Block], blob: &str) -> String {
++fn case_marker(cmd: &RawCommand, stack: &mut [Open], blob: &str) -> String {
+     let arg0 = cmd.int_args.first().copied().unwrap_or(0);
+-    match stack.last_mut() {
++    match stack.last_mut().map(|open| &mut open.block) {
+         // Choices: show the real ChoiceCase index, which is recompile-safe. A label comment keeps
+         // it readable.
+         Some(Block::Choices { options, next }) => {
+@@ -776,13 +864,7 @@ pub fn decompile_commands(cmds: &[RawCommand]) -> String {
+ /// exact inverse regardless of Shift-JIS or UTF-8.
+ pub fn decompile_commands_enc(cmds: &[RawCommand], utf8: bool) -> String {
+     let symbols = SymbolTable::new();
+-    let body = Renderer::with_symbols(utf8, &symbols).commands(cmds);
+-    // A leading `@v35` directive tells the recompiler to re-add per-command blobs.
+-    if cmds.iter().any(|c| c.v35_blob.is_some()) {
+-        format!("@v35\n{body}")
+-    } else {
+-        body
+-    }
++    Renderer::with_symbols(utf8, &symbols).recompilable_program(cmds)
+ }
+ 
+ /// Decompile a flat command list in annotate mode, the unified read-plus-edit form. Readable
+@@ -798,12 +880,7 @@ pub fn decompile_commands_annotated(
+ ) -> String {
+     let r = Renderer::with_symbols(utf8, symbols).for_edit();
+     r.current_ce.set(ce_id);
+-    let body = r.commands(cmds);
+-    if cmds.iter().any(|c| c.v35_blob.is_some()) {
+-        format!("@v35\n{body}")
+-    } else {
+-        body
+-    }
++    r.recompilable_program(cmds)
+ }
+ 
+ /// Decompile an entire map, resolving names via `symbols`.
+diff --git a/crates/wolf-decompiler/src/wolfscript/ops.rs b/crates/wolf-decompiler/src/wolfscript/ops.rs
+index 8c10959..c160d64 100644
+--- a/crates/wolf-decompiler/src/wolfscript/ops.rs
++++ b/crates/wolf-decompiler/src/wolfscript/ops.rs
+@@ -204,7 +204,8 @@ pub(crate) fn escape_inline(s: &str) -> String {
+ }
+ 
+ /// Fully lossless fallback for commands the pretty or labeled forms cannot reproduce, such as
+-/// `Move` with a route block, or v3.5 trailing blobs.
++/// `Move` with a route block, or v3.5 trailing blobs. String args are comma-joined hex, so no
++/// strings is `s:` and a single empty string, which would read the same, is `s:~`.
+ pub(crate) fn raw_form(cmd: &RawCommand) -> String {
+     use wolf_formats::Writer;
+     let ints = cmd
+@@ -213,12 +214,14 @@ pub(crate) fn raw_form(cmd: &RawCommand) -> String {
+         .map(|v| v.to_string())
+         .collect::<Vec<_>>()
+         .join(",");
+-    let strs = cmd
+-        .str_args
+-        .iter()
+-        .map(|s| hex(s.as_bytes()))
+-        .collect::<Vec<_>>()
+-        .join(",");
++    let strs = match cmd.str_args.as_slice() {
++        [only] if only.as_bytes().is_empty() => "~".to_string(),
++        args => args
++            .iter()
++            .map(|s| hex(s.as_bytes()))
++            .collect::<Vec<_>>()
++            .join(","),
++    };
+     let route = match &cmd.move_route {
+         Some(mr) => {
+             let mut w = Writer::new();
+diff --git a/crates/wolf-decompiler/tests/recompile.rs b/crates/wolf-decompiler/tests/recompile.rs
+index f441dc6..4094b7d 100644
+--- a/crates/wolf-decompiler/tests/recompile.rs
++++ b/crates/wolf-decompiler/tests/recompile.rs
+@@ -358,3 +358,99 @@ fn branch_header_bit_0x10_is_the_else_flag() {
+         "{err}"
+     );
+ }
++
++#[test]
++fn a_branch_end_that_closes_nothing_stays_a_statement() {
++    // Shipped events can hold a BranchEnd whose indent matches no open block. This one follows a
++    // StartLoop2 (176) that ends a one-case branch inside a loop, as a real menu event has it.
++    // Printed as `}`, it closed the loop early, so the document failed to compile ("trailing
++    // content") and `relayout` refused the whole CommonEvent.dat.
++    let cmds = vec![
++        bare(170, vec![], 0),                    // loop {
++        bare(111, vec![1, 1_600_013, 4, 2], 1),  //     branch when (CSelf[13] == 4)
++        bare(401, vec![1], 1),                   //
++        leaf(101, vec![], 2, &["left"]),         //         Message "left"
++        bare(176, vec![], 2),                    //         StartLoop2
++        bare(0, vec![], 2),                      //
++        bare(499, vec![], 1),                    //     }
++        bare(499, vec![], 1),                    //     the BranchEnd that closes nothing
++        leaf(101, vec![], 1, &["still in loop"]), //    Message "still in loop"
++        bare(0, vec![], 1),                      //
++        bare(498, vec![], 0),                    // }
++        bare(0, vec![], 0),
++    ];
++    let text = decompile_commands(&cmds);
++    assert!(!text.contains("@verbatim"), "block form expected:\n{text}");
++    assert!(
++        text.contains("\n    BranchEnd\n"),
++        "the stray closer should print as a statement inside the loop:\n{text}"
++    );
++    assert_eq!(compile_commands(&text).expect("compile"), cmds);
++}
++
++#[test]
++fn a_program_whose_blocks_do_not_rebuild_is_written_verbatim() {
++    // Editor-made events can disagree with their own block structure. This branch header flags an
++    // else case (0x10) that never follows, and a DebugMessage sits at the loop's own indent inside
++    // the loop. No block text rebuilds these bytes, so the program is written one statement per
++    // command, and it still compiles back exactly.
++    let cmds = vec![
++        bare(111, vec![0x11, 1_600_000, 1, 2], 0),
++        bare(401, vec![1], 0),
++        leaf(101, vec![], 1, &["flagged else, none follows"]),
++        bare(0, vec![], 1),
++        bare(499, vec![], 0),
++        bare(170, vec![], 0),
++        leaf(101, vec![], 1, &["in loop"]),
++        bare(0, vec![], 1),
++        leaf(106, vec![], 0, &["outdented"]),
++        bare(498, vec![], 0),
++        bare(0, vec![], 0),
++    ];
++    let text = decompile_commands(&cmds);
++    assert!(text.starts_with("@verbatim\n"), "verbatim form expected:\n{text}");
++    assert_eq!(compile_commands(&text).expect("compile"), cmds);
++
++    // Messages stay readable there, so `relayout` can reflow them: a message split in two at its
++    // own indent compiles in place, and every other command keeps its bytes.
++    let cfg = wolf_decompiler::relayout::RelayoutConfig {
++        width: 14,
++        width_face: 14,
++        max_rows: 1,
++        ..Default::default()
++    };
++    let (reflowed, changed, added) = wolf_decompiler::relayout_wscript(&text, &cfg, None, None);
++    assert!(changed >= 1 && added >= 1, "expected a page split:\n{reflowed}");
++    let back = compile_commands(&reflowed).expect("compile reflowed");
++    let messages: Vec<u8> = back
++        .iter()
++        .filter(|c| c.cid == 101)
++        .map(|c| c.indent)
++        .collect();
++    assert!(
++        messages.len() > 2 && messages.iter().all(|&i| i == 1),
++        "{messages:?}"
++    );
++    let others = |v: &[RawCommand]| -> Vec<RawCommand> {
++        v.iter().filter(|c| c.cid != 101).cloned().collect()
++    };
++    assert_eq!(others(&back), others(&cmds));
++}
++
++#[test]
++fn raw_keeps_a_single_zero_length_string() {
++    // `@raw` joins string args as hex, so one zero-length string once read back as none.
++    let cmd = RawCommand {
++        str_args: vec![WStr(Vec::new())],
++        ..bare(112, vec![1, 3_000_000], 0)
++    };
++    let cmds = vec![
++        cmd,
++        bare(401, vec![1], 0),
++        bare(0, vec![], 1),
++        bare(499, vec![], 0),
++        bare(0, vec![], 0),
++    ];
++    let text = decompile_commands(&cmds);
++    assert_eq!(compile_commands(&text).expect("compile"), cmds, "{text}");
++}

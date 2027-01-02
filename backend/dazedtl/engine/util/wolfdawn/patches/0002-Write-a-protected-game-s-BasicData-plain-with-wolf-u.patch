@@ -1,0 +1,240 @@
+From 194745eb3038183d79ad00b105579e5628fccf89 Mon Sep 17 00:00:00 2001
+From: DazedAnon <dazedanon@gmail.com>
+Date: Sat, 2 Jan 2027 07:40:24 -0600
+Subject: [PATCH 2/3] Write a protected game's BasicData plain with wolf
+ unprotect
+
+A Wolf Pro game's unpacked BasicData keeps its protection: Pro 3.50
+puts a notice in front of Game.dat, CommonEvent.dat, DataBase.dat and
+CDataBase.dat, and other schemes encrypt the files on their own. Loaded
+loose, such a game shows a restricted-data dialog, so translators had
+to run UberWolf under Wine to get loadable files.
+
+wolf unprotect <data-dir> [-o <out-dir>] writes the plain form of
+every protected BasicData file under <data-dir> or <data-dir>/BasicData,
+with a Pro database's .project decrypted alongside its .dat. It writes
+only the files it changes, at their path under <data-dir>, so -o naming
+<data-dir> rewrites them in place; no -o is a dry run. On a Pro 3.50
+game the four files come out byte for byte as UberWolf writes them.
+---
+ crates/wolf-cli/src/cmd.rs  | 179 ++++++++++++++++++++++++++++++++++++
+ crates/wolf-cli/src/main.rs |   2 +
+ 2 files changed, 181 insertions(+)
+
+diff --git a/crates/wolf-cli/src/cmd.rs b/crates/wolf-cli/src/cmd.rs
+index 7443c42..272f54a 100644
+--- a/crates/wolf-cli/src/cmd.rs
++++ b/crates/wolf-cli/src/cmd.rs
+@@ -5067,6 +5067,135 @@ pub(crate) fn cmd_unpack_all(args: &[String]) -> ExitCode {
+     }
+ }
+ 
++/// `wolf unprotect <data-dir> [-o <out-dir>]`. Writes the plain form of a protected game's
++/// BasicData files (`Game.dat`, `CommonEvent.dat` and the database `.dat` and `.project` pairs
++/// under `<data-dir>` or `<data-dir>/BasicData`), as UberWolf does: a Wolf Pro 3.50 notice comes
++/// off, and a file encrypted on its own (Wolf 2.x, Pro 3.1, 3.3 or 3.5) is decrypted, with a Pro
++/// database's `.project` too. Such a game refuses its loose data with a restricted-data dialog
++/// while the files stay protected, so an unpacked game only loads loose once they are plain. The
++/// content is unchanged: every reader here takes either form. Only changed files are written, to
++/// `<out-dir>` at their path under `<data-dir>`, so `-o` naming `<data-dir>` itself rewrites them
++/// in place. No `-o` is a dry run.
++pub(crate) fn cmd_unprotect(args: &[String]) -> ExitCode {
++    let mut input: Option<PathBuf> = None;
++    let mut out_dir: Option<PathBuf> = None;
++    let mut it = args.iter();
++    while let Some(a) = it.next() {
++        match a.as_str() {
++            "-o" | "--output" => out_dir = it.next().map(PathBuf::from),
++            _ => input = Some(PathBuf::from(a)),
++        }
++    }
++    let Some(dir) = input else {
++        eprintln!("unprotect: usage: wolf unprotect <data-dir> [-o <out-dir>]  (no -o = dry run)");
++        return ExitCode::from(64);
++    };
++    let basic = basic_data_dir(&dir);
++
++    // (path, plain bytes, what was removed) for every file that changes.
++    let mut plain: Vec<(PathBuf, Vec<u8>, String)> = Vec::new();
++    let mut errors = 0usize;
++    let read = |path: &Path| std::fs::read(path).map_err(|e| e.to_string());
++    let describe = |notice: bool, encryption: Option<&wolf_formats::Protection>| {
++        let mut parts = Vec::new();
++        if notice {
++            parts.push("Wolf Pro 3.50 notice removed".to_string());
++        }
++        if let Some(p) = encryption {
++            parts.push(format!("{} protection decrypted", p.scheme_name()));
++        }
++        parts.join(", ")
++    };
++
++    let game_dat = basic.join("Game.dat");
++    if game_dat.exists() {
++        match read(&game_dat).and_then(|b| GameDat::read(&b).map_err(|e| e.to_string())) {
++            Ok(mut gd) if gd.protected || gd.encryption.is_some() => {
++                let what = describe(gd.protected, gd.encryption.as_ref());
++                gd.protected = false;
++                gd.encryption = None;
++                plain.push((game_dat, gd.write(), what));
++            }
++            Ok(_) => {}
++            Err(e) => {
++                eprintln!("  ! {}: {e}", game_dat.display());
++                errors += 1;
++            }
++        }
++    }
++    let common = basic.join("CommonEvent.dat");
++    if common.exists() {
++        match read(&common).and_then(|b| CommonEventsFile::read(&b).map_err(|e| e.to_string())) {
++            Ok(mut ce) if ce.protected || ce.encryption.is_some() => {
++                let what = describe(ce.protected, ce.encryption.as_ref());
++                ce.protected = false;
++                ce.encryption = None;
++                plain.push((common, ce.write(), what));
++            }
++            Ok(_) => {}
++            Err(e) => {
++                eprintln!("  ! {}: {e}", common.display());
++                errors += 1;
++            }
++        }
++    }
++    for (project, dat) in discover_data_dir(&basic).dbs {
++        let loaded = read(&project).and_then(|p| {
++            let d = read(&dat)?;
++            let db = Database::read(&p, &d).map_err(|e| e.to_string())?;
++            Ok((p, db))
++        });
++        match loaded {
++            Ok((project_bytes, mut db)) if db.dat_protected || db.dat_encryption.is_some() => {
++                let what = describe(db.dat_protected, db.dat_encryption.as_ref());
++                db.dat_protected = false;
++                db.dat_encryption = None;
++                let (project_plain, dat_plain) = db.write();
++                plain.push((dat, dat_plain, what));
++                if project_plain != project_bytes {
++                    plain.push((project, project_plain, "decrypted with its .dat".to_string()));
++                }
++            }
++            Ok(_) => {}
++            Err(e) => {
++                eprintln!("  ! {}: {e}", dat.display());
++                errors += 1;
++            }
++        }
++    }
++
++    for (path, bytes, what) in &plain {
++        let relp = rel(&dir, path);
++        println!("  {relp}: {what}");
++        if let Some(od) = &out_dir {
++            let dest = od.join(&relp);
++            if let Some(parent) = dest.parent() {
++                let _ = std::fs::create_dir_all(parent);
++            }
++            if let Err(e) = std::fs::write(&dest, bytes) {
++                eprintln!("  ! write {}: {e}", dest.display());
++                errors += 1;
++            }
++        }
++    }
++    if out_dir.is_some() {
++        println!(
++            "unprotect: {} file(s) written plain to the out dir ({errors} error(s))",
++            plain.len()
++        );
++    } else {
++        println!(
++            "unprotect: {} file(s) WOULD be written plain (dry run; pass -o <out-dir> to write)",
++            plain.len()
++        );
++    }
++    if errors > 0 {
++        ExitCode::from(4)
++    } else {
++        ExitCode::SUCCESS
++    }
++}
++
+ /// Recursively gather `(relative-path, bytes)` for every file under `dir`.
+ fn gather_files(base: &Path, dir: &Path, out: &mut Vec<(String, Vec<u8>)>) -> std::io::Result<()> {
+     for entry in std::fs::read_dir(dir)? {
+@@ -5442,6 +5571,56 @@ mod tests {
+         assert!(font.starts_with(&[0, 1, 0, 0]), "not a TrueType font");
+     }
+ 
++    #[test]
++    fn unprotect_writes_protected_basic_data_plain() {
++        // Loose, a protected game shows a restricted-data dialog until its BasicData is plain:
++        // Wolf Pro 3.50 puts a notice in front, Pro 3.5 also encrypts the file on its own.
++        use wolf_archive::protect::{protect, unprotect, DataFile};
++        let plain = CommonEventsFile {
++            protected: false,
++            encryption: None,
++            indicator: 0,
++            magic: [0x57, 0, 0, 0x4F, 0x4C, b'U', 0x46, 0x43, 0],
++            version: 0x8A,
++            events: Vec::new(),
++            terminator: 0x89,
++            utf8: true,
++            v35: false,
++            packed: None,
++        }
++        .write();
++        let mut noise: Vec<u8> = (0..400u32)
++            .map(|i| (i.wrapping_mul(2_654_435_761) >> 13) as u8)
++            .collect();
++        noise[1] = 0x50;
++        noise[5] = 0x57;
++        let pro35 = unprotect(&noise, DataFile::CommonEvent).remove(0).1;
++        let notice = [wolf_formats::PROTECTION_NOTICE, &plain].concat();
++        let encrypted = protect(&plain, &pro35);
++
++        let tmp = std::env::temp_dir().join(format!("wolfdawn-unprotect-{}", std::process::id()));
++        let mut results = Vec::new();
++        for shipped in [&notice, &encrypted] {
++            let data = tmp.join("Data");
++            let file = data.join("BasicData").join("CommonEvent.dat");
++            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
++            std::fs::write(&file, shipped).unwrap();
++            let dry = cmd_unprotect(&[data.display().to_string()]);
++            let after_dry = std::fs::read(&file).unwrap();
++            let arg = data.display().to_string();
++            let code = cmd_unprotect(&[arg.clone(), "-o".into(), arg]);
++            results.push((dry, after_dry, code, std::fs::read(&file).unwrap()));
++        }
++        let _ = std::fs::remove_dir_all(&tmp);
++        let shipped = [&notice, &encrypted];
++        for ((dry, after_dry, code, written), shipped) in results.into_iter().zip(shipped) {
++            assert_eq!(dry, ExitCode::SUCCESS);
++            assert_eq!(&after_dry, shipped, "a dry run writes nothing");
++            assert_eq!(code, ExitCode::SUCCESS);
++            assert_eq!(written, plain, "rewritten plain in place");
++        }
++    }
++
+     #[test]
+     fn unpack_all_uses_a_wolf_pro_key_file() {
+         // Archives UberWolf packed with the key its code derives from this key file.
+diff --git a/crates/wolf-cli/src/main.rs b/crates/wolf-cli/src/main.rs
+index 979011d..6d6ab9c 100644
+--- a/crates/wolf-cli/src/main.rs
++++ b/crates/wolf-cli/src/main.rs
+@@ -19,6 +19,7 @@ fn main() -> ExitCode {
+         Some("pack") => cmd_pack(&args[1..]),
+         Some("unpack") => cmd_unpack(&args[1..]),
+         Some("unpack-all") => cmd_unpack_all(&args[1..]),
++        Some("unprotect") => cmd_unprotect(&args[1..]),
+         Some("db-json") => cmd_db_json(&args[1..]),
+         Some("db-apply") => cmd_db_apply(&args[1..]),
+         Some("gamedat-json") => cmd_gamedat_json(&args[1..]),
+@@ -71,6 +72,7 @@ fn usage() {
+          wolf pack      <dir> -o <out.wolf> [--encrypt --version 0x14b | --like <orig> | --format ver5|ver6]\n  \
+          wolf unpack    <archive.wolf> -o <dir>\n  \
+          wolf unpack-all <data-dir|archive.wolf>... [-o <out-dir>]  (unpack every archive, each into out/<name>/, with a Wolf Pro game's own key when it has one, and decrypt the loose .wolfx files)\n  \
++         wolf unprotect <data-dir> [-o <out-dir>]  (write a protected game's Game.dat, CommonEvent.dat and database files plain, as UberWolf does, so its loose data loads without the restricted-data dialog; only changed files, at their path under <data-dir>, so -o <data-dir> rewrites in place; no -o = dry run)\n  \
+          wolf db-json   <X.project|data-dir> [-o out]\n  \
+          wolf db-apply  <edited.json> --base <X.project> -o <out.project>\n  \
+          wolf gamedat-json  <Game.dat> [-o out.json]\n  \

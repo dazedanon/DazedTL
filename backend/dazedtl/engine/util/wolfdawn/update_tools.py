@@ -2,8 +2,8 @@
 
 End users receive prebuilt binaries under ``util/wolfdawn/bin/<platform>/`` via
 DazedTL updates. Maintainers refresh them with ``--refresh-all`` or ``--force``,
-which record the upstream commit each platform was built from in the committed
-``.wolf_version.json``.
+which record the upstream commit each platform was built from, and the carried
+patches applied on top of it, in the committed ``.wolf_version.json``.
 """
 
 from __future__ import annotations
@@ -22,6 +22,7 @@ from util.wolfdawn import (
 )
 from util.wolfdawn.build_tools import (
     build_and_install_platforms,
+    carried_patches,
     upstream_commit,
 )
 
@@ -69,7 +70,7 @@ def refresh_wolfdawn_binary(
     platforms: Sequence[str] | None = None,
     log_fn=print,
 ) -> bool:
-    """Rebuild WolfDawn binaries from upstream source.
+    """Rebuild WolfDawn binaries from upstream source plus the carried patches.
 
     A release download only fills a missing binary: the newest release can be
     older than the bundled build, so it never replaces one.
@@ -88,11 +89,17 @@ def refresh_wolfdawn_binary(
     )
 
     ok = True
-    versions = _load_versions()
-    platform_versions = versions.get("platforms")
+    previous = _load_versions()
+    platform_versions = previous.get("platforms")
     if not isinstance(platform_versions, dict):
         platform_versions = {}
     versions = {"platforms": platform_versions}
+    if any(source_results.values()):
+        patches = [patch.name for patch in carried_patches()]
+    else:
+        patches = previous.get("patches")
+    if patches:
+        versions["patches"] = patches
 
     for plat in targets:
         if source_results.get(plat):

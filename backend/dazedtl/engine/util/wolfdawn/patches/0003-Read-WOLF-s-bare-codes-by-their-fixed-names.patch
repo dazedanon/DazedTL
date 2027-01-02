@@ -1,0 +1,299 @@
+From e7027d53dac00a10a06dc4c2553ee4280e4e27f3 Mon Sep 17 00:00:00 2001
+From: DazedAnon <dazedanon@gmail.com>
+Date: Sat, 2 Jan 2027 07:55:14 -0600
+Subject: [PATCH 3/3] Read WOLF's bare codes by their fixed names
+
+The WOLF editor manual lists \E (edged text), \N (plain text), \A+ and
+\A- (antialiasing on and off) without an argument, and code names are
+case-sensitive. The tokenizers read a code name as a maximal
+alphanumeric run, so an English word glued to a bare code became part
+of its name: the inject guard read "\EPress" as a code \EPress, not the
+source's \E, and skipped the line, and relayout measured "Press" as
+zero-width. A bracket right after a bare code was read as its argument
+("\E[Note]"), so translators had to reorder codes or swap brackets for
+parentheses before inject.
+
+read_code_name now holds the rule once, and code_takes_argument says a
+bare code never takes "[..]". strip_control_codes, code_multiset (the
+inject guard), the relayout width measure, pseudo_text and the mt-export
+sentinel mask all call them. Every other name is still a maximal run,
+so \cself, \space and game-specific codes read as before. pseudo_text
+no longer puts a separating space after a bare code, since nothing can
+merge into it.
+---
+ crates/wolf-cli/src/cmd.rs             |  9 ++-
+ crates/wolf-decompiler/src/mt.rs       | 35 ++++++-----
+ crates/wolf-decompiler/src/relayout.rs | 14 ++---
+ crates/wolf-decompiler/src/strings.rs  | 84 +++++++++++++++++---------
+ 4 files changed, 80 insertions(+), 62 deletions(-)
+
+diff --git a/crates/wolf-cli/src/cmd.rs b/crates/wolf-cli/src/cmd.rs
+index 272f54a..6cd9cd5 100644
+--- a/crates/wolf-cli/src/cmd.rs
++++ b/crates/wolf-cli/src/cmd.rs
+@@ -8,6 +8,7 @@ use wolf_decompiler::relayout::{
+     relayout_db_descriptions, relayout_map_bytes, unescape_wscript, DbFieldWidths,
+     DescRelayoutConfig, GeometryScan, RelayoutConfig, SpeakerScan,
+ };
++use wolf_decompiler::strings::{code_takes_argument, read_code_name};
+ use wolf_decompiler::{
+     apply_database_edit, apply_game_dat, apply_memory, apply_stats_summary,
+     audit_common_events_to_json, audit_db_to_json, audit_map_to_json, build_memory,
+@@ -3580,11 +3581,9 @@ fn match_wolf_code(ch: &[char], i: usize) -> Option<(String, usize)> {
+         '\\' if i + 1 < ch.len() => {
+             let n = ch[i + 1];
+             if n.is_ascii_alphabetic() {
+-                let mut j = i + 1;
+-                while j < ch.len() && ch[j].is_ascii_alphanumeric() {
+-                    j += 1;
+-                }
+-                if j < ch.len() && ch[j] == '[' {
++                let name = read_code_name(&mut ch[i + 1..].iter().copied().peekable());
++                let j = i + 1 + name.chars().count();
++                if code_takes_argument(&name) && j < ch.len() && ch[j] == '[' {
+                     let mut depth = 1i32;
+                     let mut k = j + 1;
+                     while k < ch.len() && depth > 0 {
+diff --git a/crates/wolf-decompiler/src/mt.rs b/crates/wolf-decompiler/src/mt.rs
+index e3c01cb..0b7961b 100644
+--- a/crates/wolf-decompiler/src/mt.rs
++++ b/crates/wolf-decompiler/src/mt.rs
+@@ -13,7 +13,7 @@ use std::fmt::Write as _;
+ 
+ use serde_json::Value;
+ 
+-use crate::strings::overflow_risk;
++use crate::strings::{code_takes_argument, overflow_risk, read_code_name};
+ 
+ // ----------------------------------------------------------------------------
+ // Generic source/text walker
+@@ -318,11 +318,11 @@ pub fn pseudo_text(source: &str) -> String {
+ 
+     let mut out = String::with_capacity(source.len());
+     let mut chars = source.chars().peekable();
+-    // True right after a bracketless `\` code (`\n`, `\E`): its name is a maximal alphanumeric
+-    // run, so a generated ASCII letter placed directly after it would MERGE into the code name
+-    // (`\n` + `jup…` reads back as the code `\njup…`) and trip the inject guard. In the source
+-    // this never happens — the adjacent char was non-alphanumeric (Japanese) or already part of
+-    // the name. A single separating space breaks the run.
++    // True right after a bracketless `\` code whose name is a maximal alphanumeric run (`\n`):
++    // a generated ASCII letter placed directly after it would MERGE into the code name (`\n` +
++    // `jup…` reads back as the code `\njup…`) and trip the inject guard. In the source this
++    // never happens — the adjacent char was non-alphanumeric (Japanese) or already part of the
++    // name. A single separating space breaks the run. The bare codes (`\E`) need none.
+     let mut bare_code = false;
+     while let Some(c) = chars.next() {
+         match c {
+@@ -330,16 +330,11 @@ pub fn pseudo_text(source: &str) -> String {
+             // copied through verbatim — altering any of it would trip the inject code guard.
+             '\\' => {
+                 out.push('\\');
+-                let mut named = false;
+-                if matches!(chars.peek(), Some(c) if c.is_ascii_alphanumeric()) {
+-                    named = true;
+-                    while matches!(chars.peek(), Some(c) if c.is_ascii_alphanumeric()) {
+-                        out.push(chars.next().unwrap());
+-                    }
+-                } else if let Some(c) = chars.next() {
+-                    out.push(c);
+-                }
+-                if chars.peek() == Some(&'[') {
++                let name = read_code_name(&mut chars);
++                let run = name.starts_with(|c: char| c.is_ascii_alphanumeric());
++                let mut named = run && code_takes_argument(&name);
++                out.push_str(&name);
++                if code_takes_argument(&name) && chars.peek() == Some(&'[') {
+                     named = false;
+                     out.push(chars.next().unwrap());
+                     let mut depth = 1usize;
+@@ -382,8 +377,9 @@ pub fn pseudo_text(source: &str) -> String {
+                     out.push(next_letter());
+                 }
+             }
+-            // Any other kept char is non-alphanumeric here (the code walker consumed every
+-            // adjacent alphanumeric into the name), so it breaks the run by itself.
++            // Any other kept char is a digit or a non-letter, which never follows a run name
++            // (the code walker consumed every adjacent alphanumeric into it), so it breaks the
++            // run by itself.
+             c => {
+                 bare_code = false;
+                 out.push(c);
+@@ -874,6 +870,9 @@ mod tests {
+         // A bracketed code needs no separator, and a trailing bare code stays exact.
+         assert!(!pseudo_text("\\c[2]あ").starts_with("\\c[2] "));
+         assert_eq!(pseudo_text("\\E"), "\\E");
++        // A bare code cannot absorb a following letter, so it gets no separator.
++        let edged = pseudo_text("\\Eこんにちは");
++        assert!(edged.starts_with("\\E") && !edged.starts_with("\\E "), "got {edged:?}");
+     }
+ 
+     #[test]
+diff --git a/crates/wolf-decompiler/src/relayout.rs b/crates/wolf-decompiler/src/relayout.rs
+index 8e3679f..7a546bb 100644
+--- a/crates/wolf-decompiler/src/relayout.rs
++++ b/crates/wolf-decompiler/src/relayout.rs
+@@ -24,7 +24,7 @@ use wolf_formats::Result;
+ use crate::document::{
+     compile_common_events_edit, compile_map_edit, decompile_common_events_edit, decompile_map_edit,
+ };
+-use crate::strings::{char_cells, strip_control_codes};
++use crate::strings::{char_cells, code_takes_argument, read_code_name, strip_control_codes};
+ use crate::text::{decode_wstr, text_to_wstr};
+ 
+ /// Box geometry for a relayout pass. `width` is the plain box, `width_face` the
+@@ -223,16 +223,9 @@ fn measure_row_cells(s: &str, resolve: &SubResolver) -> usize {
+     while let Some(c) = chars.next() {
+         match c {
+             '\\' => {
+-                let mut name = String::new();
+-                if matches!(chars.peek(), Some(c) if c.is_ascii_alphanumeric()) {
+-                    while matches!(chars.peek(), Some(c) if c.is_ascii_alphanumeric()) {
+-                        name.push(chars.next().unwrap());
+-                    }
+-                } else if let Some(c) = chars.next() {
+-                    name.push(c);
+-                }
++                let name = read_code_name(&mut chars);
+                 let mut arg = String::new();
+-                let has_arg = chars.peek() == Some(&'[');
++                let has_arg = code_takes_argument(&name) && chars.peek() == Some(&'[');
+                 if has_arg {
+                     chars.next();
+                     let mut depth = 1usize;
+@@ -3085,6 +3078,7 @@ mod tests {
+         assert_eq!(measure_row_cells("abc", &z), 3);
+         assert_eq!(measure_row_cells("あいう", &z), 6);
+         assert_eq!(measure_row_cells("\\c[6]hi", &z), 2);
++        assert_eq!(measure_row_cells("\\EPress", &z), 5);
+     }
+ 
+     #[test]
+diff --git a/crates/wolf-decompiler/src/strings.rs b/crates/wolf-decompiler/src/strings.rs
+index 556a9f9..93f3bb5 100644
+--- a/crates/wolf-decompiler/src/strings.rs
++++ b/crates/wolf-decompiler/src/strings.rs
+@@ -279,15 +279,51 @@ pub(crate) fn has_translatable_text(s: &str) -> bool {
+     trimmed.chars().any(|c| c.is_alphabetic()) && !is_noise_token(trimmed)
+ }
+ 
++/// Read the name of a control code whose `\` was just consumed.
++///
++/// WOLF's bare codes are read by their fixed names: `\E` (edged text), `\N` (plain text),
++/// `\A+` and `\A-` (antialiasing on and off). The editor manual lists them without an argument,
++/// code names are case-sensitive, and no other code starts with `E`, `N` or `A+`/`A-`, so a
++/// word glued to one stays text (`\EPress` is `\E` then `Press`). Every other name is a maximal
++/// run of ASCII letters and digits like `cself`/`space`/`f`, so `\cself` is never cut short, or
++/// else a single symbol like `-`/`>`/`.`/`|`/`!`/`^`.
++pub fn read_code_name<I: Iterator<Item = char>>(chars: &mut std::iter::Peekable<I>) -> String {
++    let mut name = String::new();
++    match chars.peek().copied() {
++        Some(c @ ('E' | 'N')) => {
++            chars.next();
++            name.push(c);
++        }
++        Some(c) if c.is_ascii_alphanumeric() => {
++            while let Some(c) = chars.next_if(char::is_ascii_alphanumeric) {
++                name.push(c);
++            }
++            if name == "A" {
++                if let Some(sign) = chars.next_if(|c| matches!(c, '+' | '-')) {
++                    name.push(sign);
++                }
++            }
++        }
++        Some(_) => name.extend(chars.next()),
++        None => {}
++    }
++    name
++}
++
++/// Whether a code of this name can carry a `[..]` argument. The bare codes never do, so a
++/// bracket right after one is text (`\E[Note]` shows `[Note]`).
++pub fn code_takes_argument(name: &str) -> bool {
++    !matches!(name, "E" | "N" | "A+" | "A-")
++}
++
+ /// Remove Wolf inline control codes so the remaining real text can be measured. Used by the
+ /// displayable heuristic and name detection.
+ ///
+-/// A Wolf code is `\` plus a name (a run of ASCII letters/digits like `cself`/`space`/`f`/`E`,
+-/// or a single symbol like `-`/`>`/`<`/`.`/`|`/`!`/`^`) plus an optional `[..]` argument whose
+-/// brackets may nest, as in `\f[\cself[19]]`. The code name must be a maximal run so `\cself`
+-/// is consumed whole rather than leaving a bogus `self`, and nested args must be tracked so a
+-/// stray `]…` does not leak. Both would otherwise read as translatable text. The line-alignment
+-/// tags `<R>` and `<C>` are also dropped since they are formatting, not words.
++/// A Wolf code is `\` plus a name ([`read_code_name`]) plus an optional `[..]` argument whose
++/// brackets may nest, as in `\f[\cself[19]]`. The name must be read whole so `\cself` is not
++/// cut into a bogus `self`, and nested args must be tracked so a stray `]…` does not leak. Both
++/// would otherwise read as translatable text. The line-alignment tags `<R>` and `<C>` are also
++/// dropped since they are formatting, not words.
+ ///
+ /// Ruby/furigana `\r[base,reading]` is special-cased. It renders `base` with `reading` as
+ /// furigana, so the translatable-text check keeps the base (the text before the first comma)
+@@ -302,19 +338,11 @@ pub fn strip_control_codes(s: &str) -> String {
+     while let Some(c) = chars.next() {
+         match c {
+             '\\' => {
+-                // The code name: a maximal alphanumeric run, else a single symbol char.
+-                let mut name = String::new();
+-                if matches!(chars.peek(), Some(c) if c.is_ascii_alphanumeric()) {
+-                    while matches!(chars.peek(), Some(c) if c.is_ascii_alphanumeric()) {
+-                        name.push(chars.next().unwrap());
+-                    }
+-                } else if let Some(c) = chars.next() {
+-                    name.push(c);
+-                }
++                let name = read_code_name(&mut chars);
+                 // An optional `[..]` argument, honouring nested brackets. Capture its body so
+                 // the ruby base can be re-emitted.
+                 let mut arg = String::new();
+-                let has_arg = chars.peek() == Some(&'[');
++                let has_arg = code_takes_argument(&name) && chars.peek() == Some(&'[');
+                 if has_arg {
+                     chars.next();
+                     let mut depth = 1usize;
+@@ -730,19 +758,9 @@ fn code_multiset(s: &str) -> Vec<String> {
+     while let Some(c) = chars.next() {
+         match c {
+             '\\' => {
+-                let mut code = String::from("\\");
+-                let mut name = String::new();
+-                if matches!(chars.peek(), Some(c) if c.is_ascii_alphanumeric()) {
+-                    while matches!(chars.peek(), Some(c) if c.is_ascii_alphanumeric()) {
+-                        let ch = chars.next().unwrap();
+-                        name.push(ch);
+-                        code.push(ch);
+-                    }
+-                } else if let Some(c) = chars.next() {
+-                    name.push(c);
+-                    code.push(c);
+-                }
+-                let has_arg = chars.peek() == Some(&'[');
++                let name = read_code_name(&mut chars);
++                let mut code = format!("\\{name}");
++                let has_arg = code_takes_argument(&name) && chars.peek() == Some(&'[');
+                 if has_arg {
+                     code.push(chars.next().unwrap());
+                     let mut depth = 1usize;
+@@ -2338,6 +2356,8 @@ mod tests {
+             strip_control_codes("「\\cself[8]」を手に入れた。"),
+             "「」を手に入れた。"
+         );
++        // A word glued to a bare code is still a word.
++        assert_eq!(strip_control_codes("\\EPress\\A+[A]"), "Press[A]");
+     }
+ 
+     #[test]
+@@ -2420,6 +2440,12 @@ mod tests {
+         );
+         assert_ne!(code_multiset("@1\nHi"), code_multiset("Hi")); // dropped @ prefix
+         assert_eq!(code_multiset("<R>\\f[\\cself[3]]X").len(), 2); // <R> plus nested \f[..]
++        // The bare codes end at their fixed name: a word or bracket glued to one is text, so
++        // `\EPress` keeps the source's `\E`, while `\A+` and `\A-` stay whole codes.
++        assert_eq!(code_multiset("\\EPress \\NStart"), code_multiset("\\E押す\\N開始"));
++        assert_eq!(code_multiset("\\E[Note]"), vec!["\\E"]);
++        assert_eq!(code_multiset("\\A+あ\\A-"), vec!["\\A+", "\\A-"]);
++        assert_ne!(code_multiset("\\A+あ"), code_multiset("\\A +a"));
+     }
+ 
+     #[test]
