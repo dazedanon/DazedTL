@@ -84,6 +84,8 @@ version so only new text needs translating. `wolf roles Data` dumps every DB fie
 
 **The four inject outcomes are not equivalent.** `applied`. `untranslated` (text equals source - a benign no-op, count it as untranslated and never as a safety skip). `drifted` (the base no longer holds `source` - a file-level baseline problem, not a translation problem). Per-line safety skip (the guard rejected the codes).
 
+**Inject from the Japanese baseline every time.** Before each inject, the first and every one after, run the helper's operation `baseline` with `files` (a project-relative JSON list of the files the inject writes) and `destination` (a new folder in `.dazedtl/len-method/work`), and inject from that folder into the game. It writes the prepared original's bytes, so nothing drifts and no hand checkout of the original files is needed.
+
 Per-line diagnostics parse as `^<locator>: (control-code mismatch|text not representable in Shift-JIS)<rest>$`. **Resolve every locator structurally back into the live JSON** so "12 lines were skipped" becomes 12 editable rows:
 
 | locator form | JSON path |

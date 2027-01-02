@@ -40,6 +40,59 @@ def lifecycle(workspace, project_id) -> dict[str, Any]:
     return read_json(path) if path.exists() else {"version": 1}
 
 
+# Where a baseline may be written: the assistant's work folder, which stays on
+# this computer and no patch or checkpoint holds.
+BASELINE_ROOT = ".dazedtl/len-method/work"
+
+
+def saved_original(workspace, project_id, source, identity, state):
+    """The saved original an injection reads its Japanese files from: the one
+    *identity* names (a commit of refs/dazedtl/originals or an old backup's
+    ID), else the game as its current version's baseline was prepared."""
+    if identity:
+        return originals.by_id(workspace, project_id, source, identity, state)
+    found = originals.prepared(workspace, project_id, source, state, or_found=False)
+    if found is None:
+        raise ValueError("No prepared original is saved yet: run git_setup first.")
+    return found
+
+
+def _baseline(workspace, project_id, source, arguments, state, stopped):
+    """Writes the saved Japanese bytes of the files an injector writes into a
+    new or empty folder under BASELINE_ROOT, so every injection starts from
+    the same text rather than from the game's translated files, which an
+    injector reading its own output would translate twice or refuse."""
+    target = project_path(source, arguments["destination"], exists=False)
+    if not target.is_relative_to(project_path(source, BASELINE_ROOT, exists=False)):
+        raise ValueError(f"Choose a baseline folder inside {BASELINE_ROOT}.")
+    if target.exists() and (not target.is_dir() or any(target.iterdir())):
+        raise ValueError("Choose a new or empty baseline folder.")
+    names = read_json(project_path(source, arguments["files"]))
+    if not isinstance(names, list) or not all(isinstance(name, str) for name in names):
+        raise ValueError("files must name a JSON list of game file paths.")
+    saved = saved_original(
+        workspace, project_id, source, arguments.get("backup_id"), state
+    )
+    # Each name as the game's records write it, relative to the game folder.
+    wanted = list(
+        dict.fromkeys(
+            project_path(source, name, exists=False)
+            .relative_to(Path(source).resolve())
+            .as_posix()
+            for name in names
+        )
+    )
+    held = [name for name in wanted if name in saved.files]
+    target.mkdir(parents=True, exist_ok=True)
+    saved.extract(held, target, stopped)
+    return {
+        "destination": arguments["destination"],
+        "original": saved.id,
+        "files": len(held),
+        "missing": [name for name in wanted if name not in saved.files],
+    }
+
+
 def backup_path(workspace, project_id, source, identity):
     return backups.lookup(source, Path(workspace) / "backups" / project_id, identity)
 
@@ -424,7 +477,7 @@ def _execute(engine, workspace, job, plan, stopped, progress, resources):
         output = project_path(source, arguments["output"], exists=False)
         staged = project_path(source, arguments["translated"])
         if arguments.get("backup_id"):
-            saved = originals.by_id(
+            saved = saved_original(
                 workspace, job["project_id"], source, arguments["backup_id"], state
             )
             if arguments["source"] not in saved.files:
@@ -737,6 +790,10 @@ def _execute(engine, workspace, job, plan, stopped, progress, resources):
             "layout": layout,
             "preparation_required": not prepared,
         }
+    elif action == "baseline":
+        result = _baseline(
+            workspace, job["project_id"], source, arguments, state, stopped
+        )
     elif action == "restore_backup":
         target = Path(arguments["destination"]).expanduser().absolute()
         if target.resolve().is_relative_to(source) or source.is_relative_to(

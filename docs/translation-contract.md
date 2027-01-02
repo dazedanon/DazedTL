@@ -185,7 +185,7 @@ Every change DazedTL makes to the game is a [checkpoint](architecture.md#checkpo
 - The app also checkpoints the assistant's own work at each progress report and when a translation run ends, named for the last report's phase, and `write_rpgmaker` and `rebase_rpgmaker` wait for that checkpoint.
 - Undoing a phase's checkpoint, or going back past it, reopens that phase and every later one, and a game update reopens extraction and every later phase ([progress_report](../backend/dazedtl/translation/progress_report.py)).
 - Changes made outside DazedTL get their own checkpoint before DazedTL's next change.
-- Don't create full workspace copies or checkpoint ZIPs; `restore_backup` restores an older backup `backups` lists into a new folder outside the game.
+- Don't create full workspace copies or checkpoint ZIPs; `restore_backup` restores an old backup outside the game; `baseline` writes injection's Japanese input.
 
 Packaging:
 
