@@ -104,7 +104,8 @@ you will hesitate to run.
 ## Scope native checks to changed behavior
 
 **And if the game runs on this machine, capture the screen instead of squinting
-at it.** A screenshot can be measured; a memory of one cannot. See
+at it.** A screenshot can be measured, with OpenCV (cv2) in DazedTL's own Python; a memory
+of one cannot. See
 `text-fitting.md`, "If you CAN launch it, capture the screen and measure it in
 PIXELS" - it turns "that looks a bit high" into "the ink centre is 8.9px above
 the plate centre in a 48.2px plate", which is the difference between guessing at

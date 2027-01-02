@@ -1369,7 +1369,8 @@ $p = Get-Process -Name '<player exe>'
 $g.CopyFromScreen($pt.X, $pt.Y, 0, 0, $size)       # -> PNG
 ```
 
-Then measure the PNG rather than eyeballing it. For a column of framed buttons:
+Then measure the PNG rather than eyeballing it, with OpenCV (cv2) in DazedTL's
+own Python. For a column of framed buttons:
 rows where nearly every pixel is bright are the frame lines, and sparse bright
 rows between two of them are text ink. The gap between the two centres is the
 error, in pixels, with no judgement involved.

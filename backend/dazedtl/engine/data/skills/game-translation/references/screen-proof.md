@@ -107,7 +107,7 @@ python -I "<skill>/tools/Screen Proof/faults.py" <build copy>/screen-proof [<ori
 
 It reads `labels.tsv` and `messages.tsv` and reports, one a line, a message wider than its room, two texts of different boxes covering each other on one screen, and text below the bottom of the screen.
 Give it the original copy's output from a look with the same steps, or every overlap and every bottom edge the game has itself is reported as well.
-It does not see a label wider than its box, such as a button's: compare each label's `width` in `labels.tsv` with its box's `width` in `boxes.tsv`, and look at the pictures of those that are wider.
+It does not see a label wider than its box, such as a button's: compare each label's `width` in `labels.tsv` with its box's `width` in `boxes.tsv`, and look at the pictures of those that are wider, measuring the text's ink against its frame with OpenCV (cv2) in DazedTL's own Python.
 Fix what is the translation's, such as a line to shorten or a font fact to correct, and prove it again on the next build.
 
 ## Reporting and skipping

@@ -55,28 +55,39 @@ def helper_command(workspace, project_id, *operation):
     )
 
 
-def windows_note():
-    """How an assistant on Windows runs the commands, Python and Git its task
-    needs.
+def python_note():
+    """How an assistant runs the Python its task needs, and on Windows the
+    commands and Git too.
 
-    A fresh Windows has only the Microsoft Store placeholder for Python and no
-    Git but DazedTL's bundled copy, and Python prints to pipes and reads files
-    in the ANSI code page, which cannot hold Japanese, so an assistant's own
-    script over game text fails with UnicodeEncodeError unless UTF-8 mode is
-    on. The example takes system.shell_command's form, which has PowerShell
-    decode UTF-8 too, and system.shell_note says how to run that form outside
-    PowerShell. Every copied task starts with this note, most through
-    task_opening.
+    DazedTL's own Python always holds OpenCV, NumPy and Pillow, which an
+    assistant's own script needs to measure a screenshot, a capture or an image
+    instead of judging it by eye, while `python` on PATH may lack them: on Linux
+    it often has no cv2. On Windows a fresh system has only the Microsoft Store
+    placeholder for Python and no Git but DazedTL's bundled copy, and Python
+    prints to pipes and reads files in the ANSI code page, which cannot hold
+    Japanese, so an assistant's own script over game text fails with
+    UnicodeEncodeError unless UTF-8 mode is on. The example takes
+    system.shell_command's form, which has PowerShell decode UTF-8 too, and
+    system.shell_note says how to run that form outside PowerShell. Every
+    copied task starts with this note, most through task_opening.
     """
-    if os.name != "nt":
-        return ""
     python = system.shell_command(system.python_command("script.py"))
+    tools = (
+        " It holds OpenCV (cv2), NumPy and Pillow: measure screenshots, captures"
+        " and images with them rather than by eye."
+    )
+    if os.name != "nt":
+        return (
+            f"Run Python you write with DazedTL's own Python, `{python}`, and install"
+            " nothing into it." + tools + "\n\n"
+        )
     note = (
         "Run Python you write with DazedTL's own Python in UTF-8 mode,"
         f" `{python}`,"
         " and install nothing into it:"
         " `python` on PATH may be missing or the Microsoft Store placeholder, and without"
         " -X utf8 printing or reading Japanese text fails with UnicodeEncodeError."
+        + tools
     )
     git = shutil.which("git")
     if git and any(part.startswith("mingit-") for part in Path(git).parts):
@@ -137,5 +148,5 @@ def notes_note(root, *, read_only=False):
 def task_opening(root, *, read_only=False):
     """What every task DazedTL hands an assistant to work on the game opens
     with; the translator of declined requests, which only translates them,
-    opens with windows_note and translator_opening alone."""
-    return windows_note() + GAME_TEXT_NOTE + notes_note(root, read_only=read_only)
+    opens with python_note and translator_opening alone."""
+    return python_note() + GAME_TEXT_NOTE + notes_note(root, read_only=read_only)

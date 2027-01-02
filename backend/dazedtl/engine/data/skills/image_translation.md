@@ -35,7 +35,8 @@ it when a clean source, deterministic rebuild, or another available method produ
 faithful result. It does not authorize downloading models or performing broader generative edits.
 Use these exact local paths with platform-appropriate command quoting:
 
-- Image Editor Python, as a command quoted for your shell: `{{IMAGE_TOOL_PYTHON}}`
+- Image Editor Python, as a command quoted for your shell: `{{IMAGE_TOOL_PYTHON}}`; it holds
+  OpenCV (cv2), NumPy, SciPy and Pillow for measuring, masks and lettering
 - Local inpainting bridge: `{{IMAGE_INPAINT_CLI}}`
 - Family background solver: `{{IMAGE_FAMILY_CLI}}`
 - Text recipe fitter: `{{IMAGE_RECIPE_CLI}}`

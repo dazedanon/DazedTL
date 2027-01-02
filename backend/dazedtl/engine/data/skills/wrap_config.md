@@ -23,7 +23,7 @@ I need `width`, `faceWidth`, `listWidth`, and `noteWidth`, the rows a message wi
    fixed/clipped windows from scrolling, paging, or auto-sizing windows.
 4. Account for the real font face and base size plus `\\{`, `\\}`, `\\FS[n]`, custom font codes,
    inline icons/images, and plugin scaling. Measure representative English glyphs in the real font
-   when possible; otherwise state the conservative average used. Never copy pixels directly into a
+   with Pillow's ImageFont in DazedTL's own Python when possible; otherwise state the conservative average used. Never copy pixels directly into a
    character-count setting.
 5. Simulate the final wrapping of representative short, long, icon-heavy, control-code-heavy, and
    font-changed values, including explicit line breaks. A recommendation is valid only when every

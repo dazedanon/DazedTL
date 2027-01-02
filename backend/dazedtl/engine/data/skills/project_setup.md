@@ -287,7 +287,8 @@ geometry rather than generic RPG Maker defaults whenever project code is availab
    other fixed reservations. Derive visible row capacity from usable height and the largest
    applicable line height.
 4. Convert usable pixels to DazedTL's character-count wrap setting by measuring representative
-   English glyphs in the real font when possible. Otherwise use a conservative documented average
+   English glyphs in the real font, with Pillow's ImageFont in DazedTL's own Python, when possible.
+   Otherwise use a conservative documented average
    glyph width. Never copy a pixel width directly into `width`, `listWidth`, or `noteWidth`.
 5. Simulate final wrapping for representative short, median, long, control-code-heavy, icon-heavy,
    font-changed, and explicitly line-broken values. Use the largest effective font when one shared

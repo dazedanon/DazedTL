@@ -759,9 +759,13 @@ class WorkflowTests(unittest.TestCase):
         )
         prompt = self.service.translator_prompt(self.identity, run)["handoff"]
         self.assertIn("- 1: b/1", prompt)
-        # On Windows the setup note goes first (windows_note).
+        # On Windows the setup note goes first (python_note).
         self.assertLess(
             prompt.index(FICTION_NOTE), prompt.index("Translate the requests listed")
+        )
+        # Every platform's assistant measures with OpenCV in DazedTL's own Python.
+        self.assertLess(
+            prompt.index("OpenCV (cv2)"), prompt.index("Translate the requests listed")
         )
         self.assertIn(f"accept --run {run}", prompt)
         finishing = self.prepared(self.service.finish(self.identity, run))

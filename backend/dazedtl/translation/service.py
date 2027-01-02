@@ -72,9 +72,9 @@ from .helper_command import (
     CONNECTION,
     LOOPBACK_NOTE,
     helper_command,
+    python_note,
     task_opening,
     translator_opening,
-    windows_note,
 )
 from .jobs import (
     IN_FLIGHT,
@@ -2720,7 +2720,7 @@ If you won't translate a request, skip it and go on; it stays declined. Use the 
 
 {LOOPBACK_NOTE}
 """
-        handoff = windows_note() + handoff
+        handoff = python_note() + handoff
         path = project_path(project.root, WORK + "/translator-handoff.md", exists=False)
         write_bytes(path, handoff.encode("utf-8"))
         return {"handoff": handoff, "path": str(path)}

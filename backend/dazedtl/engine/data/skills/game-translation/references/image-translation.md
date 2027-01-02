@@ -23,7 +23,7 @@ avoid adding a new subtitle band merely to hide difficult lettering.
 **Toolkit:** `tools/Image Translation/imgtl.py`.
 Read its adjacent `README.md`, then copy the helper beside the per-game recipes.
 It provides probes, erasers, masks and styled text with Pillow/NumPy; some helpers
-also need SciPy or OpenCV. Inspect the actual function signature before adapting
+also need SciPy or OpenCV, which DazedTL's own Python holds. Inspect the actual function signature before adapting
 an example: this reference also describes algorithms from other applications,
 including morphology/OCR workflows that are not implemented by `imgtl.glyph_mask`.
 The shared `load()` converts to RGBA and `save()` selects an encoder from the

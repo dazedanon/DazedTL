@@ -209,7 +209,8 @@ refused.
   Give one speaker's voice corrections one `family_key`, such as `voice:char`, and a `sweep` rule only for wording that recurs word for word.
 - An `interface-fit` check means the game drew this text with too little room on a screen
   DazedTL captured while running a copy of the game: squeezed narrower than it needs, or cut off
-  at its window's edge. Open every capture the check names and look at the text there. When it is
+  at its window's edge. Open every capture the check names and look at the text there, measuring its edge with OpenCV
+  (cv2) in DazedTL's own Python when the eye cannot tell. When it is
   cut off or hard to read, give a shorter `correction` with the same meaning, category `ui`; when
   it reads in full, review it `clean` and say what the capture shows. Text the capture shows cut
   off outside your items gets an observation.
