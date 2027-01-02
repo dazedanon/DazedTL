@@ -907,7 +907,7 @@ class TranslationEngine:
                         f"WolfDawn could not unpack {archive.name}: "
                         + (result.stderr.strip() or result.stdout.strip())
                     )
-                marks[archive].unlink()
+                system.unlink(marks[archive])
                 unpacked.append(archive.relative_to(root).as_posix())
             data = root / "Data"
             plain = []
