@@ -704,7 +704,7 @@ def capture(folder, name):
         ),
         None,
     )
-    if not row or not re.fullmatch(r"\d{3}-[a-z]+", str(name)):
+    if not found or not row or not re.fullmatch(r"\d{3}-[a-z]+", str(name)):
         raise ValueError("That capture is not in the latest playtest.")
     path = project_path(Path(folder) / STORAGE, f"{found[0]['report']}/{row['file']}")
     kind = "png" if path.suffix == ".png" else "jpeg"
